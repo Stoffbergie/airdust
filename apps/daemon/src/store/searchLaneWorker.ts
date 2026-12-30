@@ -13,13 +13,20 @@ import type {
   SearchLaneResponse,
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
-import { describeReadableMail, indexMailTexts, prepareMailSearch } from "./SearchMailQuery.ts";
+import {
+  describeNewestMail,
+  describeReadableMail,
+  indexMailTexts,
+  prepareMailSearch,
+} from "./SearchMailQuery.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;
 const LONGEST_MAIL_REST_MS = 120_000;
 /** Apple Mail writes all the time, and each time all of its mail is compared again. */
 const MAIL_REST_PER_WORK = 1000;
+/** How long to go without a comparison while no message is new, as a search makes its own. */
+const COMPARE_ANYWAY_MS = 30 * 60_000;
 /** Leaves the disk to the first answers and the first sync. */
 const INDEX_DELAY_MS = 60_000;
 
@@ -50,21 +57,34 @@ NodeWorkerThreads.parentPort?.on("message", (request: SearchLaneRequest) => {
 let isPreparingMail = false;
 let restsUntilMs = 0;
 let preparedFor: string | undefined;
+let preparedNewest: string | undefined;
+let preparedAtMs = 0;
+
+/** Whether what Apple Mail wrote since the last time was only about mail that is known. */
+function hasNoNewMail(newest: string | undefined): boolean {
+  const isRecent = performance.now() - preparedAtMs < COMPARE_ANYWAY_MS;
+  return isRecent && newest !== undefined && newest === preparedNewest;
+}
 
 /**
  * Keeps the words of mail ready for the next search, which looks for new subjects and senders by
- * itself. Rests in between to use a small part of the time at most, however much mail there is,
- * unless another account may be read by now.
+ * itself. Rests in between to use a small part of the time at most, however much mail there is, and
+ * for longer while no message is new, unless another account may be read by now.
  */
 async function keepMailSearchReady(): Promise<void> {
   if (isPreparingMail) return;
   const readableMail = describeReadableMail(db);
-  if (performance.now() < restsUntilMs && readableMail === preparedFor) return;
+  const isSameMail = readableMail === preparedFor;
+  if (isSameMail && performance.now() < restsUntilMs) return;
+  const newest = describeNewestMail(db);
+  if (isSameMail && hasNoNewMail(newest)) return;
   isPreparingMail = true;
   preparedFor = readableMail;
+  preparedAtMs = performance.now();
   const before = process.threadCpuUsage();
-  prepareMailSearch(db);
-  await indexMailTexts(db);
+  const hasWords = prepareMailSearch(db);
+  const hasTexts = await indexMailTexts(db);
+  preparedNewest = hasWords && hasTexts ? newest : undefined;
   const { user, system } = process.threadCpuUsage(before);
   const restMs = ((user + system) / 1000) * MAIL_REST_PER_WORK;
   restsUntilMs = performance.now() + Math.min(LONGEST_MAIL_REST_MS, restMs);

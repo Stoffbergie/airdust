@@ -8,6 +8,14 @@ export interface ListRow {
 /** What changed since a list was read, for each table of which it knows the changed rows. */
 export type ChangesByTable = Readonly<Record<string, ChangedRows>>;
 
+/** Something that rows show and that is not in the store, such as who is there. */
+export interface OutsideState {
+  /** All of it as text. */
+  readonly now: string;
+  /** The rows that what changed since an earlier text can have touched. */
+  readonly findTouched: (before: string) => ReadonlyArray<string>;
+}
+
 /** A list that can be read a few rows at a time, sorted by one place for each row. */
 export interface TrackedList<Row extends ListRow, Part> {
   /** Makes the part of the snapshot from the rows. */
@@ -15,6 +23,8 @@ export interface TrackedList<Row extends ListRow, Part> {
   readonly tables: ReadonlyArray<TrackedTable>;
   /** The rows that changes can have touched, or `undefined` when only a full read can tell. */
   readonly findTouched: (changes: ChangesByTable) => ReadonlyArray<string> | undefined;
+  /** What rows show that is not in the store. */
+  readonly outside?: OutsideState | undefined;
   /** Reads the rows with certain ids, or all of them. */
   readonly readRows: (ids?: ReadonlyArray<string>) => ReadonlyArray<Row>;
   /**
@@ -78,11 +88,17 @@ function insertRow<Row extends ListRow>(
 export function refreshList<Row extends ListRow>(
   before: ReadonlyArray<Row>,
   list: TrackedList<Row, unknown>,
-  since: { readonly changes: TableChanges; readonly reads: TableReads },
+  since: {
+    readonly changes: TableChanges;
+    readonly reads: TableReads;
+    readonly outside: string | undefined;
+  },
 ): ReadonlyArray<Row> | undefined {
   const changes = listChanges(since.changes, since.reads, list.tables);
-  const touched = changes && list.findTouched(changes);
-  if (touched === undefined) return undefined;
+  const touchedInStore = changes && list.findTouched(changes);
+  if (touchedInStore === undefined) return undefined;
+  const touchedOutside = list.outside?.findTouched(since.outside ?? "") ?? [];
+  const touched = [...new Set([...touchedInStore, ...touchedOutside])];
   if (touched.length === 0) return before;
   const readAgain = list.readRows(touched);
   const fresh = new Map(readAgain.map((row) => [row.id, row]));

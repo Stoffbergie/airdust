@@ -14,7 +14,7 @@ import { hasWrittenAnything, toDraftRecipients } from "./draftRecipients.ts";
 import { lacksPictures } from "./messageFiles.ts";
 import type { Recipient } from "./recipients.ts";
 import { useRecipients } from "./useRecipients.ts";
-import { beginsChat, type ChatPlace, needsNewChat, useSendChat } from "./useSendChat.ts";
+import { type ChatPlace, needsNewChat, useSendChat } from "./useSendChat.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -101,7 +101,6 @@ export function useMessageDraft(
     mailAccounts,
     allowSend,
     hasWrongFile,
-    isFirst: place !== undefined && beginsChat(place),
     error:
       chat.error ??
       (isUnknown ? { text: "Could not load people. Close this and try again." } : undefined),

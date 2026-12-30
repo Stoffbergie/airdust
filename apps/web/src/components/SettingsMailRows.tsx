@@ -5,6 +5,7 @@ import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { MissingAccessRow } from "./MissingAccessRow.tsx";
+import { ShowAppInDockRow } from "./ShowAppInDockRow.tsx";
 import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -93,37 +94,11 @@ function MailAccountRow({
   );
 }
 
-/** Whether Apple Mail is an app in the Dock, or fetches mail in the background. */
-function ShowAppleMailRow({ ws }: { readonly ws: Workspace }) {
-  const state = ws.snapshot?.appleMail;
-  const { checked, toggle } = useOptimisticToggle({
-    key: "apple-mail",
-    value: state === "shown",
-    revision: ws.revision,
-    onToggle: ws.showAppleMail,
-  });
-  if (state === undefined) return null;
-  return (
-    <SettingGroup heading="The Apple Mail app">
-      <SettingRow
-        name="Show Apple Mail in the Dock"
-        note={state === "closed" ? "Closed" : undefined}
-        detail={
-          state === "closed"
-            ? "New mail comes in once Apple Mail runs again"
-            : "When off, it fetches your mail out of sight"
-        }
-      >
-        <ToggleSwitch checked={checked} onChange={toggle} label="Show Apple Mail in the Dock" />
-      </SettingRow>
-    </SettingGroup>
-  );
-}
-
 /** The accounts of Apple Mail with their names, and whether its app shows in the Dock. */
 export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
   const { canReadFiles } = usePermissionChecks(ws, { scope: "none" });
   const accounts = ws.accounts.filter((account) => account.source === "mail");
+  const appState = ws.snapshot?.appleMail;
   const isReading = accounts.length === 0 && ws.snapshot?.firstSyncPending === true;
   return (
     <>
@@ -136,7 +111,16 @@ export function SettingsMailRows({ ws }: { readonly ws: Workspace }) {
           <SettingRow name={isReading ? "Reading Apple Mail" : "No accounts in Apple Mail yet"} />
         )}
       </SettingGroup>
-      <ShowAppleMailRow ws={ws} />
+      {appState !== undefined && (
+        <ShowAppInDockRow
+          appName="Apple Mail"
+          state={appState}
+          revision={ws.revision}
+          hiddenDetail="When off, it fetches your mail out of sight"
+          closedDetail="New mail comes in once Apple Mail runs again"
+          onToggle={ws.showAppleMail}
+        />
+      )}
     </>
   );
 }

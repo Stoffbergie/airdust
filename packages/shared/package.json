@@ -37,7 +37,6 @@
     "./traceFailure": "./src/traceFailure.ts",
     "./webAddressNames": "./src/webAddressNames.ts",
     "./webLinks": "./src/webLinks.ts",
-    "./whatsappPage": "./src/whatsappPage.ts",
     "./writeMarkdown": "./src/writeMarkdown.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
     "./writtenText": "./src/writtenText.ts",

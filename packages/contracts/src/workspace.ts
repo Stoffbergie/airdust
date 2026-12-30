@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { AccountSummary, SourceConfigMap, SourceKind, SourceStatusSummary } from "./accounts.ts";
+import {
+  AccountSummary,
+  MacAppState,
+  SourceConfigMap,
+  SourceKind,
+  SourceStatusSummary,
+} from "./accounts.ts";
 import {
   AccessRequestView,
   AgentConnectionView,
@@ -172,10 +178,6 @@ export const NetworkView = Schema.Struct({
 });
 export type NetworkView = typeof NetworkView.Type;
 
-/** How Apple Mail runs: as any other app, in the background without a Dock icon, or not at all. */
-export const AppleMailState = Schema.Literals(["shown", "hidden", "closed"]);
-export type AppleMailState = typeof AppleMailState.Type;
-
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
@@ -191,7 +193,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   /** Left out while Airdust does not show others whether the owner is there. */
   ownPresence: Schema.optional(OwnPresenceView),
   /** Left out while no mail is read from Apple Mail. */
-  appleMail: Schema.optional(AppleMailState),
+  appleMail: Schema.optional(MacAppState),
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
   permissions: SystemPermissionsState,

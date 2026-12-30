@@ -88,7 +88,8 @@ export function isReadMarkDueSoon(store: StoreDb): boolean {
     store.db,
     `SELECT 1 FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1,
        json_each(c.meta_json, '$.owedReads') owed
-     WHERE owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0 LIMIT 1`,
+     WHERE c.is_included = 1
+       AND (owed.value ->> '$.dueAtMs' > ? OR owed.value ->> '$.dueAtMs' = 0) LIMIT 1`,
     Date.now() - SENT_SOON_MS,
   );
   mayBeDueSoon = due !== undefined;

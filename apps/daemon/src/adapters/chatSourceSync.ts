@@ -22,6 +22,7 @@ import {
   noteChatProblem,
   noteChatReach,
   noteChatRead,
+  readChatReadAtMs,
 } from "./chatReach.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
 import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
@@ -136,7 +137,7 @@ async function syncJob(
     onStored: isAnswerAwaited ? showProgress : undefined,
     onNewestStored: onStored,
   });
-  const { changed, problem, isComplete } = result;
+  const { changed, problem, isWhole } = result;
   if (!isStillOn()) {
     if (changed) onStored();
     return false;
@@ -145,7 +146,7 @@ async function syncJob(
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();
   if (problem !== undefined) return false;
-  if (isComplete === true) noteChatRead(account.id);
+  if (isWhole === true) noteChatRead(account.id);
   await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
   return foundNothingNew(result);
 }
@@ -156,7 +157,7 @@ async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void
   const isStillOn = () => isChatAccountOn(store, id) && !isChatAccountPaused(id);
   const isLive = readAccountRow(store, id)?.freshness === "live" && isStillOn();
   if (isLive && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
-    noteChatRead(id);
+    if (readChatReadAtMs(id) !== undefined) noteChatRead(id);
     await finishHealthyChatSync(store, job, isStillOn, onStored);
     return;
   }

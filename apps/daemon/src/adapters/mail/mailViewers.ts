@@ -1,5 +1,6 @@
+import { readProgram } from "../macApp.ts";
 import { indent, lines } from "./appleScriptText.ts";
-import { readMailProcess, readProgram } from "./mailProcess.ts";
+import { readMailProcess } from "./mailProcess.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
 
 const ASK_TIMEOUT_MS = 5000;
