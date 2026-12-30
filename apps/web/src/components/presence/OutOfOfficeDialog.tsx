@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { OwnPresenceView } from "@airdust/contracts";
+import type { OwnPresenceAccount, OwnPresenceView } from "@airdust/contracts";
 
 import {
   addDays,
@@ -46,6 +46,10 @@ function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): A
   };
 }
 
+function describeReach(source: OwnPresenceAccount["source"], address: string): string {
+  return source === "slack" ? "Slack" : `Teams, and mail to ${address}`;
+}
+
 function writeMessage(backDay: string, today: string): string {
   return `I’m away until ${formatDayName(backDay, today)} and won’t read this before then.`;
 }
@@ -74,7 +78,7 @@ function AccountChoices(props: {
               <span className="min-w-0 flex-1 leading-[18px]">
                 <span className="block truncate text-[14px] font-medium">{label}</span>
                 <span className="block truncate text-[12.5px] text-ink-muted" title={address}>
-                  {isOn ? `Teams, and mail to ${address}` : "Stays as it is"}
+                  {isOn ? describeReach(source, address) : "Stays as it is"}
                 </span>
               </span>
               <ToggleSwitch

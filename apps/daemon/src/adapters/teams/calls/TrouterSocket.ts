@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import { asRecord, asString } from "../../jsonValue.ts";
+import { openWebSocket } from "../../webSocket.ts";
 import type { TeamsAuthSession } from "../teamsApi.ts";
 import { assertTeamsResponse, pinnedTeamsFetch } from "../teamsHttp.ts";
 import { isTrustedTeamsUrl } from "../tokenCrypto.ts";
@@ -66,11 +67,6 @@ async function allocate(session: TeamsAuthSession, endpointId: string): Promise<
   };
 }
 
-/** Node also sends headers with a socket, which the types of a browser leave out. */
-function openWithHeaders(url: string, headers: Readonly<Record<string, string>>): WebSocket {
-  return Reflect.construct(WebSocket, [url, { headers }]);
-}
-
 /** Opens the socket itself. The sign-in only goes to Teams, which `fetch` makes sure of first. */
 async function openSocket(session: TeamsAuthSession, { server, query }: Allocation) {
   const headers = { "X-Skypetoken": session.skypeToken };
@@ -79,7 +75,7 @@ async function openSocket(session: TeamsAuthSession, { server, query }: Allocati
   const [socketId = ""] = (await response.text()).trim().split(":");
   const url = `${server}socket.io/1/websocket/${encodeURIComponent(socketId)}?${query}`;
   if (socketId === "" || !isTrustedTeamsUrl(url)) throw new Error("Teams opened no connection");
-  const socket = openWithHeaders(url.replace(/^https:/, "wss:"), headers);
+  const socket = openWebSocket(url.replace(/^https:/, "wss:"), headers);
   const limit = setTimeout(() => socket.close(), CONNECT_LIMIT_MS);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => resolve(), { once: true });

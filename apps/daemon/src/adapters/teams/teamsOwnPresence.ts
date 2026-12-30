@@ -3,10 +3,12 @@ import type { OutOfOffice, OwnStatus } from "@airdust/contracts";
 
 import type { PersonPresence } from "../../store/peoplePresence.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { ensureTeamsSession, requestTeams, type TeamsAuthSession } from "./teamsApi.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
+import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
 /** Teams ends a status without an end after a day, so one that stays gets an end far away. */
 const NEVER = "2099-12-31T00:00:00.000Z";
@@ -35,7 +37,7 @@ async function changeOwnPresence(
 }
 
 /** Tells Teams that this computer is there, which Teams forgets when it is not told again. */
-export async function tellTeamsOnline(accountId: string, endpointId: string): Promise<void> {
+async function tellTeamsOnline(accountId: string, endpointId: string): Promise<void> {
   const stayActive = { path: "reportmyactivity/", method: "POST" } as const;
   const body = { endpointId, isActive: true };
   try {
@@ -57,15 +59,12 @@ export async function tellTeamsOnline(accountId: string, endpointId: string): Pr
 }
 
 /** Tells Teams that this computer is gone. */
-export async function tellTeamsGone(accountId: string, endpointId: string): Promise<void> {
+async function tellTeamsGone(accountId: string, endpointId: string): Promise<void> {
   await changeOwnPresence(accountId, { path: `endpoints/${endpointId}`, method: "DELETE" });
 }
 
 /** Shows the owner as busy with their status, or takes that away. */
-export async function setTeamsStatus(
-  accountId: string,
-  status: OwnStatus | undefined,
-): Promise<void> {
+async function setTeamsStatus(accountId: string, status: OwnStatus | undefined): Promise<void> {
   if (status === undefined) {
     await changeOwnPresence(accountId, {
       path: "publishnote",
@@ -123,7 +122,7 @@ function writeReplies(replies: Record<string, unknown>, away: OutOfOffice) {
  * Turns on the replies of Teams and Outlook for a time away, or turns them off. Replies that no
  * longer are for the time away `before` were changed in Outlook, and are not turned off.
  */
-export async function setTeamsOutOfOffice(
+async function setTeamsOutOfOffice(
   accountId: string,
   away: OutOfOffice | undefined,
   before: OutOfOffice | undefined,
@@ -141,7 +140,7 @@ export async function setTeamsOutOfOffice(
 }
 
 /** Asks Teams how the owner looks to others right now. */
-export async function readTeamsOwnPresence(accountId: string): Promise<PersonPresence | undefined> {
+async function readTeamsOwnPresence(accountId: string): Promise<PersonPresence | undefined> {
   const session = await openSession(accountId);
   let seen: PersonPresence | undefined;
   await fetchTeamsPresence(session, [session.selfMri], (_person, presence) => {
@@ -149,3 +148,13 @@ export async function readTeamsOwnPresence(accountId: string): Promise<PersonPre
   });
   return seen;
 }
+
+/** The owner in Teams, which adds the meetings of its own calendar itself. */
+export const TEAMS_OWN_PRESENCE: OwnPresenceApp = {
+  isSignedIn: () => isTeamsSessionUnlocked(),
+  tellOnline: tellTeamsOnline,
+  tellGone: tellTeamsGone,
+  setStatus: setTeamsStatus,
+  setOutOfOffice: setTeamsOutOfOffice,
+  readShown: readTeamsOwnPresence,
+};

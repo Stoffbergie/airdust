@@ -27,14 +27,22 @@ export function OutOfOfficePreview(props: {
       {props.accounts.map(({ accountId, source, label }) => (
         <div key={accountId} className={CARD_CLASS}>
           <div className="flex items-center gap-2.5">
-            <PresenceDot shows="outOfOffice" />
+            <PresenceDot shows={source === "slack" ? "online" : "outOfOffice"} />
             <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>
             <SourceBrandIcon kind={source} size={17} />
           </div>
-          <p className="pt-1 text-[light-dark(#5b3fb0,#b9a3fb)]">Out of office</p>
-          <p className="text-ink-secondary">
-            Back on {String(day)} {monthName}
-          </p>
+          {source === "slack" ? (
+            <p className="pt-1 text-ink-secondary">
+              🌴 Out of office until {String(day)} {monthName}
+            </p>
+          ) : (
+            <>
+              <p className="pt-1 text-[light-dark(#5b3fb0,#b9a3fb)]">Out of office</p>
+              <p className="text-ink-secondary">
+                Back on {String(day)} {monthName}
+              </p>
+            </>
+          )}
         </div>
       ))}
       <h3 className="pt-3 text-[13px] text-ink-muted">When they write to you</h3>

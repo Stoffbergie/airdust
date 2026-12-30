@@ -1,6 +1,6 @@
 import type { OwnPresenceView } from "@airdust/contracts";
 
-import { describeShown } from "../../lib/ownPresence.ts";
+import { describeShown, findDot } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { PresenceDot } from "./PresenceDot.tsx";
@@ -21,7 +21,7 @@ export function PresenceAccounts(props: { readonly view: OwnPresenceView; readon
                 {account.label}
               </span>
               <span className="ml-auto flex min-w-0 items-center gap-2 text-[13px] text-ink-secondary">
-                <PresenceDot shows={account.isWaiting ? "offline" : account.shows} />
+                <PresenceDot shows={findDot(account)} />
                 <span className="truncate" title={shown}>
                   {shown}
                 </span>

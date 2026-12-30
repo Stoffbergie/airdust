@@ -17,9 +17,18 @@ const OwnPresenceState = Schema.Struct({
   toldStatus: Schema.Record(Schema.String, Schema.String),
   /** The same for the time away. */
   toldOutOfOffice: Schema.Record(Schema.String, Schema.String),
+  /** By account, the mail address where the app does not show it. */
+  addresses: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 /** What the owner chose to show, and which accounts know. */
 export type OwnPresenceState = typeof OwnPresenceState.Type;
+
+/** A status as one account shows it, which can also say what is in its calendar. */
+export interface StatusLine extends OwnStatus {
+  readonly isMeeting?: true;
+  /** What whoever writes gets, while the owner is out of office. */
+  readonly reply?: string;
+}
 
 const decodeState = Schema.decodeUnknownSync(Schema.fromJsonString(OwnPresenceState));
 

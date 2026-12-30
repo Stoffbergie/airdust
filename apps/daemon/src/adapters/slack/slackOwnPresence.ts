@@ -1,0 +1,130 @@
+import type { StatusLine } from "../../store/ownPresenceState.ts";
+import type { PersonPresence } from "../../store/peoplePresence.ts";
+import type { OwnPresenceApp } from "../ownPresenceApps.ts";
+import { slackEmojiToShortcode } from "./slackEmoji.ts";
+import {
+  asRecord,
+  asString,
+  slackPostForm,
+  slackPostForWorkspace,
+  type SlackWorkspaceSession,
+} from "./slackHttp.ts";
+import { SlackLine } from "./slackLine.ts";
+import { getUnlockedSlackSession } from "./slackSessionReader.ts";
+
+const MAX_STATUS_LENGTH = 100;
+
+/** By account, the open connection. */
+const lines = new Map<string, SlackLine>();
+
+function findSession(accountId: string): SlackWorkspaceSession {
+  const session = getUnlockedSlackSession(accountId);
+  if (session === undefined) throw new Error("This Slack workspace is not signed in");
+  return session;
+}
+
+/** Someone who once chose Away in Slack stays away until that is taken back. */
+async function takeBackAway(session: SlackWorkspaceSession): Promise<void> {
+  const seen = await slackPostForm("users.getPresence", session, { user: session.userId });
+  if (seen["manual_away"] !== true) return;
+  await slackPostForm("users.setPresence", session, { presence: "auto" });
+}
+
+async function tellOnline(accountId: string): Promise<void> {
+  const known = lines.get(accountId);
+  if (known?.isOpen() === true) {
+    known.tellActive();
+    return;
+  }
+  known?.close();
+  lines.delete(accountId);
+  const session = findSession(accountId);
+  const line = await SlackLine.open(session);
+  lines.set(accountId, line);
+  line.tellActive();
+  await takeBackAway(session);
+}
+
+function tellGone(accountId: string): Promise<void> {
+  lines.get(accountId)?.close();
+  lines.delete(accountId);
+  return Promise.resolve();
+}
+
+async function readProfile(session: SlackWorkspaceSession): Promise<Record<string, unknown>> {
+  const answer = await slackPostForWorkspace({
+    method: "users.profile.get",
+    session,
+    params: { user: session.userId },
+  });
+  return asRecord(answer["profile"]);
+}
+
+async function changeProfile(
+  session: SlackWorkspaceSession,
+  profile: Readonly<Record<string, string | number>>,
+): Promise<void> {
+  await slackPostForWorkspace({
+    method: "users.profile.set",
+    session,
+    params: { profile: JSON.stringify(profile) },
+  });
+}
+
+function writeProfile(line: StatusLine | undefined) {
+  if (line === undefined) {
+    return { status_text: "", status_emoji: "", status_expiration: 0, ooo_message: "" };
+  }
+  const shortcode = slackEmojiToShortcode(line.emoji);
+  const text = shortcode === undefined ? `${line.emoji} ${line.text}` : line.text;
+  return {
+    status_text: text.slice(0, MAX_STATUS_LENGTH),
+    status_emoji: shortcode === undefined ? ":speech_balloon:" : `:${shortcode}:`,
+    status_expiration: line.untilMs === undefined ? 0 : Math.ceil(line.untilMs / 1000),
+    ooo_message: line.reply ?? "",
+  };
+}
+
+/** Whether the status in Slack is something the owner set there, instead of `before`. */
+function isOwnersStatus(profile: Record<string, unknown>, before: StatusLine | undefined): boolean {
+  const text = asString(profile["status_text"]);
+  if (text === "" && asString(profile["status_emoji"]) === "") return false;
+  return before === undefined || text !== writeProfile(before).status_text;
+}
+
+/**
+ * Shows a status in Slack, or takes away the one from before. What the owner set in Slack itself
+ * only gives way to what they choose here, and not to a meeting.
+ */
+async function setStatus(
+  accountId: string,
+  line: StatusLine | undefined,
+  before: StatusLine | undefined,
+): Promise<void> {
+  const session = findSession(accountId);
+  if (line === undefined || line.isMeeting === true) {
+    const profile = await readProfile(session);
+    if (isOwnersStatus(profile, before)) {
+      if (before?.reply !== undefined) await changeProfile(session, { ooo_message: "" });
+      return;
+    }
+  }
+  await changeProfile(session, writeProfile(line));
+}
+
+async function readShown(accountId: string): Promise<PersonPresence> {
+  const session = findSession(accountId);
+  const seen = await slackPostForm("users.getPresence", session, { user: session.userId });
+  return asString(seen["presence"]) === "active" ? "online" : "offline";
+}
+
+/** The owner in Slack: active or not, with a status that also tells of meetings and time away. */
+export const SLACK_OWN_PRESENCE: OwnPresenceApp = {
+  isSignedIn: (accountId) => getUnlockedSlackSession(accountId) !== undefined,
+  tellOnline,
+  tellGone,
+  setStatus,
+  readShown,
+  readAddress: async (accountId) =>
+    asString((await readProfile(findSession(accountId)))["email"]).toLowerCase(),
+};
