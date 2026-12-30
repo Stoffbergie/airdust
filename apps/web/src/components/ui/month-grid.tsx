@@ -56,8 +56,9 @@ function findDayClass(
   if (day.isSelected) return "bg-accent font-[650] text-accent-fg";
   if (day.isOver) return "text-ink-muted";
   if (day.isToday)
-    return "cursor-pointer font-bold text-[color-mix(in_srgb,var(--ev-work-dot)_60%,var(--ink))] hover:bg-ink/7 focus-visible:bg-ink/12";
-  if (cell.out) return "cursor-pointer text-ink-muted hover:bg-ink/7 focus-visible:bg-ink/12";
+    return "cursor-pointer font-bold text-[color-mix(in_srgb,var(--ev-work-dot)_60%,var(--ink))] hover:bg-ink/7 focus-visible:bg-ink/12 focus-visible:text-ink";
+  if (cell.out)
+    return "cursor-pointer text-ink-muted hover:bg-ink/7 focus-visible:bg-ink/12 focus-visible:text-ink";
   return "cursor-pointer font-medium text-ink hover:bg-ink/7 focus-visible:bg-ink/12";
 }
 
