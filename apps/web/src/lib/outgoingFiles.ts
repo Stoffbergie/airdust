@@ -2,10 +2,15 @@
 import { toast } from "@ui-sdk/react/toast";
 import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
-import { callDaemonRpc, type DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
-import { readFailure } from "@airdust/shared/knownFailure";
+import {
+  callDaemonRpc,
+  type DaemonRpcEnvelope,
+  fetchFromDaemon,
+} from "@airdust/client-runtime/daemonClient";
+import { readFailure, refuse } from "@airdust/shared/knownFailure";
 
 import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
+import { showFailure, showFailureNotice } from "./notices.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -47,6 +52,16 @@ function readSize(file: PickedFile): number {
   return file instanceof File ? file.size : file.sizeBytes;
 }
 
+/** A file that was moved, changed or locked since it was picked cannot be read any more. */
+async function requireReadable(file: File): Promise<void> {
+  await file
+    .slice(0, 1)
+    .arrayBuffer()
+    .catch(() =>
+      refuse("A file cannot be read. Check that it is still there, then attach it again"),
+    );
+}
+
 async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
   if (!(file instanceof File)) {
     return callDaemonRpc<AttachedFileItem>("mail.attachRecentFile", {
@@ -54,11 +69,15 @@ async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
       fileId: file.id,
     });
   }
-  const response = await fetch(`/api/outgoing-files?name=${encodeURIComponent(file.name)}`, {
-    method: "POST",
-    headers: { "content-type": file.type || "application/octet-stream" },
-    body: file,
-  });
+  await requireReadable(file);
+  const response = await fetchFromDaemon(
+    `/api/outgoing-files?name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "content-type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
   const payload = (await response.json()) as DaemonRpcEnvelope<AttachedFileItem>;
   if (!response.ok || payload.result === undefined) {
     throw readFailure(payload, `Could not attach ${file.name}`);
@@ -73,22 +92,34 @@ export function isPastedText(clipboard: DataTransfer): boolean {
   return html.body.textContent.trim() !== "" && clipboard.getData("text/plain").trim() !== "";
 }
 
+/** The browser hands out a folder as a file that nobody can read. */
+function withoutFolders(transfer: DataTransfer): ReadonlyArray<File> {
+  const items = [...transfer.items].filter(({ kind }) => kind === "file");
+  return [...transfer.files].filter(
+    (_file, index) => items[index]?.webkitGetAsEntry()?.isDirectory !== true,
+  );
+}
+
 /** Event handlers that take files dropped or pasted onto an element. */
 export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) {
-  const takeFiles = (event: SyntheticEvent, files: FileList): void => {
-    if (files.length === 0) return;
+  const takeFiles = (event: SyntheticEvent, transfer: DataTransfer): void => {
+    if (transfer.files.length === 0) return;
     event.preventDefault();
-    onFiles([...files]);
+    const files = withoutFolders(transfer);
+    if (files.length < transfer.files.length) {
+      showFailureNotice({ text: "A folder cannot be attached. Compress it, or add its files" });
+    }
+    if (files.length > 0) onFiles(files);
   };
   return {
     onDragOver: (event: DragEvent) => event.preventDefault(),
-    onDrop: (event: DragEvent) => takeFiles(event, event.dataTransfer.files),
+    onDrop: (event: DragEvent) => takeFiles(event, event.dataTransfer),
     onPaste: (event: ClipboardEvent) => {
       const isInTextField =
         event.target instanceof HTMLElement &&
         (event.target.isContentEditable || event.target.matches("input, textarea"));
       if (isInTextField && isPastedText(event.clipboardData)) return;
-      takeFiles(event, event.clipboardData.files);
+      takeFiles(event, event.clipboardData);
     },
   };
 }
@@ -136,6 +167,6 @@ export async function attachFiles(
   actions.onDone?.();
   for (const upload of uploads) {
     if (upload.status === "fulfilled") continue;
-    toast(upload.reason instanceof Error ? upload.reason.message : "Could not attach a file");
+    showFailure(upload.reason, "Could not attach a file");
   }
 }

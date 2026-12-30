@@ -4,7 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isAttaching } from "./draftActivity.ts";
-import { checkReminderDraft } from "./reminderDraftKey.ts";
+import { checkReminderDraft, readReminderDraftStatus } from "./reminderDraftKey.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import type { LocalDraftEntry } from "./savedDraftEntries.ts";
 import { readStartedReply, removeSavedReply } from "./savedDrafts.ts";
@@ -37,12 +37,8 @@ export async function openUnsentReminderReply(
 ): Promise<void> {
   if (mail.reminderId === undefined || mail.draftKey === undefined) return;
   const hasOpenedOther = ctx.watchOpenings();
-  const status = await checkReminderDraft(mail.reminderId, mail.draftKey);
+  const status = await readReminderDraftStatus(mail.reminderId, mail.draftKey);
   if (hasOpenedOther()) return;
-  if (status === "error") {
-    toast("Could not open this reminder");
-    return;
-  }
   if (status === "open" && ctx.openReminderDraft(mail.reminderId)) return;
   const target =
     mail.inboxId === undefined

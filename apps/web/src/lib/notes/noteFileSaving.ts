@@ -1,9 +1,12 @@
 // @effect-diagnostics globalFetch:off
 import { toast } from "@ui-sdk/react/toast";
 
+import { fetchFromDaemon } from "@airdust/client-runtime/daemonClient";
 import type { NoteFile } from "@airdust/contracts";
+import { type FailureAnswer, readFailure } from "@airdust/shared/knownFailure";
 
 import { saveAsDownload } from "../desktopHost.ts";
+import { showFailure } from "../notices.ts";
 import { flushOpenNote } from "./noteSaver.ts";
 
 /** Where a window gets a picture or another file in a note. */
@@ -41,9 +44,12 @@ function withEnding(name: string, content: Blob, response: Response): string {
 /** Gets a file in a note as it was put there, or nothing when it is not on this Mac. */
 export async function fetchNoteFile(noteId: string, file: NoteFile): Promise<File | undefined> {
   await flushOpenNote(noteId);
-  const response = await fetch(`${noteFileUrl(noteId, file.id)}?original`);
+  const response = await fetchFromDaemon(`${noteFileUrl(noteId, file.id)}?original`);
   if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`File download failed: ${String(response.status)}`);
+  if (!response.ok) {
+    const answer = (await response.json().catch(() => ({}))) as Partial<FailureAnswer>;
+    throw readFailure(answer, `File download failed: ${String(response.status)}`);
+  }
   const content = await response.blob();
   return new File([content], withEnding(file.name, content, response), { type: content.type });
 }
@@ -53,8 +59,8 @@ async function saveNoteFile(noteId: string, file: NoteFile): Promise<void> {
     const original = await fetchNoteFile(noteId, file);
     if (original === undefined) toast("This file is not on this Mac.");
     else saveAsDownload(original, original.name);
-  } catch {
-    toast("The file could not be saved.");
+  } catch (error) {
+    showFailure(error, "The file could not be saved");
   }
 }
 

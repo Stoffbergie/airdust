@@ -80,21 +80,25 @@ export function isReminderCompleted(reminderId: string): boolean {
   return completedReminderIds.has(reminderId);
 }
 
+/** Whether a reply still belongs to its reminder, or lost the message it answers there. */
+export async function readReminderDraftStatus(
+  reminderId: string,
+  draftKey: string,
+): Promise<"open" | "orphaned"> {
+  if (!completedReminderIds.has(reminderId)) return "orphaned";
+  const origin = await callDaemonRpc<ReminderOriginView | null>("reminders.getOrigin", {
+    id: reminderId,
+  });
+  if (origin === null || !hasSomeoneToTell(origin)) return "orphaned";
+  return buildReminderDraftKey(reminderId, origin) === draftKey ? "open" : "orphaned";
+}
+
 /** Checks whether a reminder can still open `draftKey`, distinguishing transient RPC errors. */
 export async function checkReminderDraft(
   reminderId: string,
   draftKey: string,
 ): Promise<"open" | "orphaned" | "error"> {
-  if (!completedReminderIds.has(reminderId)) return "orphaned";
-  try {
-    const origin = await callDaemonRpc<ReminderOriginView | null>("reminders.getOrigin", {
-      id: reminderId,
-    });
-    if (origin === null || !hasSomeoneToTell(origin)) return "orphaned";
-    return buildReminderDraftKey(reminderId, origin) === draftKey ? "open" : "orphaned";
-  } catch {
-    return "error";
-  }
+  return readReminderDraftStatus(reminderId, draftKey).catch(() => "error" as const);
 }
 
 function readMailOutboxKeys(): Readonly<Record<string, string>> {

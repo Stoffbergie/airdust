@@ -1,10 +1,8 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument, NoteFile } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
-import { showFailure } from "../notices.ts";
+import { showFailure, showFailureNotice } from "../notices.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { MergedText, NoteText } from "./noteMerge.ts";
@@ -202,7 +200,9 @@ export class NoteWriting {
         return;
       }
     }
-    toast("The picture could not be saved to the note.");
+    showFailureNotice({
+      text: "This note keeps changing in another window. Add the picture again",
+    });
   }
 
   /** Takes in the note as it is saved now, which another window may have changed. */
