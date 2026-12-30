@@ -55,7 +55,8 @@ export function readUserGroupMention(
 ): ChatTextSpan {
   const group = names.userGroup(id);
   const text = label || `@${group?.handle ?? UNNAMED_GROUP}`;
-  return { text, mention: true, ...(group?.isOwn === true && { isForMe: true }) };
+  const groupId = id.toLowerCase();
+  return { text, mention: true, groupId, ...(group?.isOwn === true && { isForMe: true }) };
 }
 
 function readBroadcast(id: string, label: string, names: SlackNames): ChatTextSpan {

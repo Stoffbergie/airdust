@@ -1,5 +1,6 @@
 import type { BusyTimesView, ChatSourceId, MessageToEdit, WrittenText } from "@airdust/contracts";
 
+import type { MentionGroup } from "../store/mentionGroups.ts";
 import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonStatus, SeenPerson } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
@@ -237,6 +238,10 @@ export interface ChatDriver {
   readonly fetchMentionedGroup?: (
     question: ChatGroupQuestion,
   ) => Promise<ChatGroupFacts | undefined>;
+  /** Lists the groups of a workspace a message can name. Absent when the provider has none. */
+  readonly fetchMentionGroups?: (
+    workspaceTeamId: string | undefined,
+  ) => Promise<ReadonlyArray<MentionGroup>>;
   /** Reads someone's small picture, or nothing when they have none. */
   readonly fetchPicture: (
     person: string,

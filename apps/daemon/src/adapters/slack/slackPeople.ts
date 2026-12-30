@@ -8,6 +8,7 @@ import type {
 } from "../chatDriver.ts";
 import { isUnknownToSlack } from "../chatProblem.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { fetchSlackGroupsToMention } from "./slackGroupsToMention.ts";
 import {
   cacheSlackUserName,
   readSlackPersonName,
@@ -153,6 +154,7 @@ export function createSlackPeopleReader(
   ChatDriver,
   | "fetchMemberIds"
   | "fetchMentionedGroup"
+  | "fetchMentionGroups"
   | "fetchPeople"
   | "fetchPicture"
   | "fetchPresence"
@@ -161,6 +163,8 @@ export function createSlackPeopleReader(
   return {
     ...createSlackGroupReader(store, session, deps),
     fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
+    fetchMentionGroups: (workspaceTeamId) =>
+      fetchSlackGroupsToMention(session, workspaceTeamId, deps),
     fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
     fetchPicture: (userId, workspaceTeamId) =>
       fetchSlackPicture(session, userId, deps, workspaceTeamId),

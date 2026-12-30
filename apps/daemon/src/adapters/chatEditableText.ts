@@ -34,12 +34,12 @@ function readMarker(
 
 function toWrittenSpans(line: Line, markerLength = 0): WrittenLine["spans"] {
   return line
-    .map(({ bold, italic, underline, href, personId: mentionId, text }, index) => ({
+    .map(({ bold, italic, underline, href, personId, groupId, text }, index) => ({
       bold,
       italic,
       underline,
       href,
-      mentionId,
+      mentionId: personId ?? groupId,
       text: index === 0 ? text.slice(markerLength) : text,
     }))
     .filter(({ text }) => text.length > 0);

@@ -15,6 +15,7 @@ import { isBotPersonKey } from "./chatAuthorId.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { queryMailedPeople } from "./mailedPeople.ts";
+import { listGroupsToMention } from "./mentionGroups.ts";
 import {
   type AccountPerson,
   CAN_START_CHATS_SQL,
@@ -244,13 +245,14 @@ function readAccountPeople(
 
 /** Lists whom a message in a chat can name, those written with last first. */
 export function queryPeopleToMention(db: DatabaseSync, channelId: string): PeopleToMentionView {
-  const chat = sqlGet<{ readonly account_id: string; readonly meta_json: string }>(
-    db,
-    `SELECT account_id, meta_json FROM containers WHERE id = ?`,
-    channelId,
-  );
+  const chat = sqlGet<{
+    readonly account_id: string;
+    readonly kind: string;
+    readonly meta_json: string;
+  }>(db, `SELECT account_id, kind, meta_json FROM containers WHERE id = ?`, channelId);
   const account = readEnabledChatAccounts(db).find(({ id }) => id === chat?.account_id);
-  if (account === undefined) return { isRead: true, isComplete: true, here: [], others: [] };
+  if (account === undefined)
+    return { isRead: true, isComplete: true, here: [], groups: [], others: [] };
   const { excludedKeys } = readAccountKeySets(db, account);
   const memberKeys = new Set(listChatMemberKeys(db, channelId));
   const here: Array<ChatPersonToMention> = [];
@@ -269,6 +271,8 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     (isHere ? here : others).push({ id, name, email, initials, tint, avatarUrl });
   }
   const meta = parseJsonSafe<ChatContainerMeta>(chat?.meta_json ?? "", {});
+  const isInChannel = chat?.kind === "channel";
+  const groups = isInChannel ? listGroupsToMention(account.id, meta.workspaceTeamId) : [];
   const isWithOnePerson = people.some(
     ({ personId, dmId }) => personId !== undefined && dmId === channelId,
   );
@@ -276,6 +280,7 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     isRead: meta.membersReadAtMs !== undefined,
     isComplete: meta.hasAllMembers === true || isWithOnePerson,
     here,
+    groups,
     others,
   };
 }
