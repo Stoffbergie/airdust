@@ -40,7 +40,7 @@ const PROPOSAL_WORDS = new Set(
 const OTHER_TIME_BEHIND =
   /^(?: ?(?:or|and|\/|,) ?(?:at )?\d{1,2}(?:[:.]\d{2})?(?: ?[ap]m)?)+ ?\(?(?:in )?/i;
 /** Beside these words, an hour before the afternoon is not that hour or belongs to the next day. */
-const AT_NIGHT = /\b(?:night|tonight)\b/i;
+const AT_NIGHT = /\b(?:tonight|night(?! shift))\b/i;
 const AFTERNOON_START = 13 * 60;
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;

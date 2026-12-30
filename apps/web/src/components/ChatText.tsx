@@ -241,7 +241,7 @@ export function ChatText(props: {
   const parts = splitChatText(props.spans, props.markerLength !== undefined);
   const isWholeMessage =
     props.isOnlyText === true && parts.length === 1 && parts[0]?.kind === "paragraph";
-  const wholeText = props.spans.map((span) => span.text).join("");
+  const wholeText = props.spans.map((span) => (span.strike === true ? " " : span.text)).join("");
   const sent = { sentAt: props.sentAt, isWholeMessage, wholeText };
   const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
   const renderWords = (spans: ReadonlyArray<ChatTextSpan>) =>

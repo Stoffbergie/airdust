@@ -64,6 +64,8 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
     const { dateKey, startMinute } = readTimeInText(words, sentKey);
     return dateKey === undefined && startMinute !== undefined;
   };
+  const isSameDay = (words: string, dateKey: string | undefined) =>
+    dateKey !== undefined && readTimeInText(words, sentKey).dateKey === dateKey;
   const wholeRead = readTimeInText(zone.text, sentKey);
   const outside = wholeRead.ranges.filter(
     (range) => bracket !== undefined && range.to <= bracket && isClock(slice(zone.text, range)),
@@ -72,7 +74,10 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
   const isSaidTwice = hasOwnClock && outside.length > 0;
   const text = isSaidTwice ? outside.reduce(blank, zone.text) : zone.text;
   const read = readTimeInText(text, sentKey);
-  const withoutTimes = read.ranges.reduce(blank, text);
+  const withoutFirstDay = read.ranges.reduce(blank, text);
+  const withoutTimes = readTimeInText(withoutFirstDay, sentKey)
+    .ranges.filter((range) => isSameDay(slice(text, range), read.dateKey))
+    .reduce(blank, withoutFirstDay);
   const clock = read.ranges.find(
     (range) =>
       MAY_SAY_WHEN.test(slice(text, range)) &&
