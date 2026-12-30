@@ -99,7 +99,7 @@ export function createMainWindow(options: {
   });
   lockDownWindow(win, options.appUrl);
   askBeforeLeavingCall(win);
-  offerCorrections(win.webContents);
+  offerCorrections(win);
   restWhileUntouched(win);
   dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());

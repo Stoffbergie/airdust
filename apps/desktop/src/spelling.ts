@@ -4,8 +4,10 @@ import * as Electron from "electron";
  * Offers corrections on a right click on a misspelled word. The menu is that of the system, because
  * it opens over every dialog and leaves the cursor in the text, where the word is replaced.
  */
-export function offerCorrections(contents: Electron.WebContents): void {
-  contents.on("context-menu", (_event, { isEditable, misspelledWord, dictionarySuggestions }) => {
+export function offerCorrections(window: Electron.BrowserWindow): void {
+  const contents = window.webContents;
+  contents.on("context-menu", (_event, params) => {
+    const { isEditable, misspelledWord, dictionarySuggestions } = params;
     if (!isEditable || misspelledWord === "") return;
     const menu = new Electron.Menu();
     for (const suggestion of dictionarySuggestions) {
@@ -25,6 +27,6 @@ export function offerCorrections(contents: Electron.WebContents): void {
         click: () => contents.session.addWordToSpellCheckerDictionary(misspelledWord),
       }),
     );
-    menu.popup();
+    menu.popup({ window, x: params.x, y: params.y, sourceType: params.menuSourceType });
   });
 }

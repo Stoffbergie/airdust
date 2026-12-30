@@ -3,6 +3,11 @@ const LINK_MENU_EVENT = "airdust:link-menu";
 const OVER_MENUS = "[popover]";
 const HAS_MENU = /^(?:https?|mailto|tel):/i;
 
+/** In a text whose spelling is checked, a right click is for the word and not for its link. */
+function isInCheckedText(link: Element): boolean {
+  return link instanceof HTMLElement && link.isContentEditable && link.spellcheck;
+}
+
 /** A link that was right-clicked, and where in the window. */
 export interface PointedLink {
   readonly href: string;
@@ -31,6 +36,7 @@ export function watchLinkMenus(onOpen: (link: PointedLink) => void): () => void 
     (event) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (link === null || event.defaultPrevented || link.closest(OVER_MENUS) !== null) return;
+      if (isInCheckedText(link)) return;
       const href = link.getAttribute("href") ?? "";
       if (openLinkMenu({ href, x: event.clientX, y: event.clientY })) event.preventDefault();
     },
