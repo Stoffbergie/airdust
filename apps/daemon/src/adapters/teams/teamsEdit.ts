@@ -136,13 +136,13 @@ export async function openTeamsMessage(
   const raw = await fetchRawMessage(session, message, deps);
   const hasCards = parseTeamsMessageCards(raw, new Map()) !== undefined;
   if (!EDITABLE_TYPES.has(asString(raw["messagetype"])) || hasCards) throw refuseLossyEdit("Teams");
-  const html = readHtml(raw);
-  const usedKeys = readCompanyEmoji(html).map(
+  const parts = splitKeptParts(readHtml(raw));
+  const usedKeys = readCompanyEmoji(parts.own).map(
     ({ name, pictureUrl }) => [name, pictureUrl] as const,
   );
   const companyEmojiKeys = new Map([...message.companyEmojiKeys, ...usedKeys]);
   const kept = {
-    ...splitKeptParts(html),
+    ...parts,
     companyEmoji: drawCompanyEmoji(session, companyEmojiKeys),
   };
   const text = toMessageToEdit(raw, kept);

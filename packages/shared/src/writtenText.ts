@@ -164,7 +164,8 @@ function linkLine(spans: ReadonlyArray<WrittenSpan>): ReadonlyArray<WrittenSpan>
   const linked: Array<ReadonlyArray<WrittenSpan>> = [];
   let run: Array<WrittenSpan> = [];
   for (const span of spans) {
-    if (span.href === undefined && span.mentionId === undefined && span.emoji === undefined) {
+    const { href, mentionId, emoji, fileId } = span;
+    if ([href, mentionId, emoji, fileId].every((value) => value === undefined)) {
       run.push(span);
       continue;
     }

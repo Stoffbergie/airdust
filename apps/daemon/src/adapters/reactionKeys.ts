@@ -36,6 +36,8 @@ export function findReactionEmoji(
 ): ReactionName | undefined {
   const { accountId, itemId } = message;
   const name = given.replace(/^:|:$/g, "");
+  const isOwn = listOwnEmoji(store.db, accountId).names.includes(name);
+  if (isOwn && accountId.startsWith("teams:") && given === `:${name}:`) return { emoji: given };
   const named = slackShortcodeToEmoji(name);
   const shown = readChatReactions(store, itemId).find(
     ({ emoji }) => emoji === given || emoji === named,
@@ -44,6 +46,6 @@ export function findReactionEmoji(
   const isStandard = !named.startsWith(":");
   const sign = toShownSign(accountId, isStandard ? named : name);
   if (sign !== undefined) return { emoji: sign };
-  if (listOwnEmoji(store.db, accountId).names.includes(name)) return { emoji: named };
+  if (isOwn) return { emoji: named };
   return findUsedReaction(store, itemId, named);
 }

@@ -1,6 +1,6 @@
 // @effect-diagnostics globalFetch:off globalDate:off
 import type { WrittenText } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
+import { linkAddresses, readPlainText } from "@airdust/shared/writtenText";
 
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type {
@@ -124,7 +124,7 @@ async function postTeamsMessageDirect(
       ? `${args.conversationId};messageid=${args.rootMessageId}`
       : args.conversationId;
   const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
-  const written = nameCompanyEmoji(args.written, args.companyEmojiKeys.keys());
+  const written = nameCompanyEmoji(linkAddresses(args.written), args.companyEmojiKeys.keys());
   const { content, mentions } = toTeamsContent(written, {
     pictures: args.pictures.htmlByFileId,
     companyEmoji: drawCompanyEmoji(session, args.companyEmojiKeys),

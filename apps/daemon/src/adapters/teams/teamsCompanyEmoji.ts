@@ -5,13 +5,14 @@ import { addOwnEmoji, listOwnEmojiPictures, type OwnEmoji } from "../../store/ow
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { updateChatContainerMeta } from "../chatContainerMeta.ts";
+import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
 import { nameOwnEmoji } from "../ownEmojiInText.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { COMPANY_EMOJI_TYPE, readCompanyEmojiKey } from "./teamsElements.ts";
 import { runOnceForAccount } from "./teamsStoredMessages.ts";
 
+const PICTURE_TIMEOUT_MS = 15_000;
 const PICTURE_ID = /\/objects\/([^/"]+)\/views\/imgt\d*_anim/;
 
 /** What Teams calls each emoji of a company that is known here, by its name. */
@@ -45,7 +46,9 @@ export async function fetchCompanyEmojiPicture(
   const emoji = readCompanyEmojiKey(key);
   if (emoji === undefined) return undefined;
   const url = toPictureUrl(session, emoji.pictureId);
-  const request = { operation: "emoji", url, signIn: "file", signal } as const;
+  const timeout = AbortSignal.timeout(PICTURE_TIMEOUT_MS);
+  const untilDone = signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
+  const request = { operation: "emoji", url, signIn: "file", signal: untilDone } as const;
   return readPictureResponse(await requestTeams(session, request, deps));
 }
 
@@ -80,6 +83,15 @@ function listReactedEmoji(store: StoreDb, accountId: string): ReadonlyArray<OwnE
   });
 }
 
+/** Has the next sync read a chat again, back to a message that is stored here already. */
+function readAgainFrom(store: StoreDb, containerId: string, fromMs: number): void {
+  const { completeToMs = 0 } = readChatContainerMeta(store, containerId);
+  updateChatContainerMeta(store, containerId, {
+    activityKey: undefined,
+    completeToMs: Math.min(completeToMs, fromMs - 1),
+  });
+}
+
 /**
  * Learns once which emoji of a company the messages already here use. Those with one in their text
  * hold it as a picture file, so their chats are read again.
@@ -88,11 +100,12 @@ export function learnStoredCompanyEmoji(store: StoreDb, accountId: string): void
   runOnceForAccount(store, accountId, "teams_company_emoji_v1", () => {
     const files = sqlAll<{
       readonly container_id: string;
+      readonly created_at: number;
       readonly filename: string;
       readonly storage_ref: string;
     }>(
       store.db,
-      `SELECT container_id, filename, storage_ref FROM attachments
+      `SELECT container_id, created_at, filename, storage_ref FROM attachments
        WHERE account_id = ? AND source = 'teams' AND storage_ref LIKE '%/views/imgt%_anim%'
        ORDER BY created_at`,
       accountId,
@@ -101,9 +114,10 @@ export function learnStoredCompanyEmoji(store: StoreDb, accountId: string): void
       const key = `${filename};${PICTURE_ID.exec(storage_ref)?.[1] ?? ""}`;
       return readCompanyEmojiKey(key) === undefined ? [] : [{ name: filename, pictureUrl: key }];
     });
-    addOwnEmoji(store.db, accountId, [...written, ...listReactedEmoji(store, accountId)]);
-    for (const containerId of new Set(files.map(({ container_id }) => container_id))) {
-      updateChatContainerMeta(store, containerId, { activityKey: undefined });
+    const used = [...written, ...listReactedEmoji(store, accountId)];
+    if (addOwnEmoji(store.db, accountId, used)) store.bumpRevision();
+    for (const { container_id, created_at } of files) {
+      readAgainFrom(store, container_id, created_at);
     }
   });
 }
