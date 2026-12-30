@@ -1,4 +1,4 @@
-import { Flag, Pencil } from "lucide-react";
+import { Flag, Mic, Pencil } from "lucide-react";
 
 import { useAgentCopyNote } from "../lib/agentCopy.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
@@ -13,6 +13,9 @@ export function InboxRowTime({ item }: { readonly item: InboxItem }) {
       )}
       {(item.kind === "agent" || item.draftId !== undefined) && (
         <Pencil size={10} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />
+      )}
+      {item.isVoice === true && (
+        <Mic size={10} strokeWidth={2} aria-label="Voice message" className="text-ink-muted" />
       )}
       <span role="status">{copyNote?.label ?? item.time}</span>
     </span>
