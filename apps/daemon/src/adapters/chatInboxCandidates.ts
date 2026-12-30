@@ -1,6 +1,10 @@
 import type { AvatarTint } from "@airdust/contracts";
 
-import { type ChatNotifyChoice, comesToInbox } from "../store/chatNotify.ts";
+import {
+  type ChatNotifyChoice,
+  comesToInbox,
+  type DefaultNotifyRule,
+} from "../store/chatNotify.ts";
 import { isGroupChat } from "../store/groupChat.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, IS_UNREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
@@ -81,12 +85,12 @@ export function pickInboxMessage(
     readonly connectedAtMs: number;
     readonly bringUnread: boolean;
     readonly notify: ChatNotifyChoice | undefined;
-    readonly defaultReach: "everything" | "mentions";
+    readonly defaultRule: DefaultNotifyRule;
   },
 ): ChatInboxCandidate | undefined {
   let latest: ChatInboxCandidate | undefined;
   for (const cand of candidates) {
-    if (cand.isSelf || !comesToInbox(cand, start.notify, start.defaultReach)) continue;
+    if (cand.isSelf || !comesToInbox(cand, start.notify, start.defaultRule)) continue;
     const isBacklog = cand.createdAtMs <= start.connectedAtMs;
     if (isBacklog && !(start.bringUnread && cand.isUnread)) continue;
     if (latest === undefined || cand.createdAtMs > latest.createdAtMs) latest = cand;

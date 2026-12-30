@@ -34,6 +34,8 @@ export interface ListedChatConversation {
   readonly mayHaveUnreadMention?: boolean | undefined;
   /** True when the conversation is muted in Teams or Slack itself. */
   readonly isMuted?: boolean | undefined;
+  /** True when the provider itself notifies the person of every message in it. */
+  readonly notifiesAll?: boolean | undefined;
 }
 
 /** Every conversation the provider returned. */

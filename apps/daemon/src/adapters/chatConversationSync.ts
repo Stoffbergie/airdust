@@ -1,11 +1,9 @@
 import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
-import { sqlAll } from "../store/queryRows.ts";
 import { threadQuotedReplies } from "../store/quotedThreads.ts";
 import { hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
-  type ChatContainerMeta,
   extendCompleteRange,
   isChatInboxKeptUnread,
   readChatContainerMeta,
@@ -25,10 +23,10 @@ import { readArrivedMessages } from "./chatEveryoneMention.ts";
 import {
   markChatInboxRead,
   projectChatConversationToInbox,
-  readAssumedReadMs,
   readConnectedAtMs,
   refreshChatInboxRow,
 } from "./chatInboxProjection.ts";
+import { storeListedMeta } from "./chatListedMeta.ts";
 import { chatMessagePreview, isOnlyInThread, type ParsedChatMessage } from "./chatMessage.ts";
 import {
   buildChatMessageId,
@@ -40,6 +38,7 @@ import {
 } from "./chatMessageStore.ts";
 import { readQuotedParents } from "./chatQuotedParents.ts";
 import {
+  listArrivingReplies,
   listReadMessages,
   markArrivedRepliesRead,
   markOldRepliesRead,
@@ -95,31 +94,6 @@ export function refreshChatUnread(
   return Number(result.changes) > 0 || isUndownloadedNews || inboxChanged;
 }
 
-function storeListedMeta(
-  store: StoreDb,
-  containerId: string,
-  listed: ListedChatConversation,
-): ChatContainerMeta {
-  const known = readChatContainerMeta(store, containerId);
-  const { readUpToMs, lookedAtMs } = listed;
-  const next = {
-    workspaceTeamId: listed.workspaceTeamId,
-    latestMs: listed.latestMs || known.latestMs,
-    providerReadMs: readUpToMs ?? known.providerReadMs,
-    providerLookedAtMs: readUpToMs === undefined ? known.providerLookedAtMs : lookedAtMs,
-    readMarkMs: listed.readMarkMs ?? known.readMarkMs,
-    providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
-    assumedReadMs:
-      known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),
-  };
-  const keys = Object.keys(next) as ReadonlyArray<keyof typeof next>;
-  if (keys.some((key) => next[key] !== known[key])) {
-    updateChatContainerMeta(store, containerId, next);
-  }
-  if (known.assumedReadMs === undefined) markOldRepliesRead(store, containerId);
-  return known;
-}
-
 /** Gives a stored conversation the name its people have now, and returns whether that is new. */
 export function renameListedConversation(
   store: StoreDb,
@@ -152,7 +126,11 @@ export function storeListedConversation(
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
   const inboxChanged = removeUnwantedInboxMessage(store, containerId);
-  return containerChanged || repliesChanged || unreadChanged || inboxChanged;
+  const notifiedOfAll = known.providerNotifiesAllFromMs !== undefined;
+  const notifyChanged = notifiedOfAll !== (listed.notifiesAll === true);
+  return [containerChanged, repliesChanged, unreadChanged, inboxChanged, notifyChanged].some(
+    Boolean,
+  );
 }
 
 interface ProjectToInboxArgs {
@@ -215,28 +193,6 @@ function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMess
   const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
   const moved = threadQuotedReplies(store.db, target.containerId, false);
   return [removed, stored, settled, moved].some(Boolean);
-}
-
-function listArrivingReplies(
-  store: StoreDb,
-  target: ChatMessageTarget,
-  messages: ReadonlyArray<ParsedChatMessage>,
-): ReadonlyArray<string> {
-  const { notify } = readChatContainerMeta(store, target.containerId);
-  const bringsEverything = notify?.reach === "everything";
-  const ids = messages
-    .filter((message) => message.parentExternalId !== undefined)
-    .filter((message) => message.isMention || bringsEverything)
-    .map((message) => buildChatMessageId(target, message.externalId));
-  if (ids.length === 0) return ids;
-  const known = sqlAll<{ readonly id: string }>(
-    store.db,
-    `SELECT id FROM items
-     WHERE (? OR (flags_mask & 16) != 0) AND id IN (SELECT value FROM json_each(?))`,
-    bringsEverything ? 1 : 0,
-    JSON.stringify(ids),
-  ).map((row) => row.id);
-  return ids.filter((id) => !known.includes(id));
 }
 
 /** Stores the replies of one thread, and returns whether anything changed. */

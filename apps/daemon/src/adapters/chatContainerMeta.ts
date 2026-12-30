@@ -65,6 +65,8 @@ export interface ChatContainerMeta {
   readonly notify?: ChatNotifyChoice | undefined;
   /** True when muted in Teams or Slack itself. */
   readonly providerMuted?: boolean | undefined;
+  /** Set while Teams itself notifies of every message: later ones than this moment all come in. */
+  readonly providerNotifiesAllFromMs?: number | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }
