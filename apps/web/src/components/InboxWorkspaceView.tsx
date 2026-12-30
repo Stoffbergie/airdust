@@ -46,6 +46,7 @@ interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
   readonly calendars: ShownCalendars;
   readonly items: ReadonlyArray<InboxItem>;
+  readonly listKey: string;
   readonly selectedItem: InboxItem | null;
   readonly openedMention: OpenedMention;
   readonly renderReminder: (opened: OpenedReminder) => ReactNode;
@@ -268,6 +269,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         title={props.folderLabel ?? "Inbox"}
         lines={props.lines}
         items={props.items}
+        listKey={props.listKey}
         folder={props.mailFolder}
         meetingsNow={props.meetingsNow}
         mailClosedNote={props.mailClosedNote}

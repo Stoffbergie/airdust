@@ -26,8 +26,8 @@ export function describeFailure(
 }
 
 /** Shows what went wrong along the bottom of the window, until the person closes it. */
-export function showFailureNotice({ text, report }: FailureNotice): void {
-  const options = { id: text, duration: Infinity };
+export function showFailureNotice({ text, report }: FailureNotice, id = text): void {
+  const options = { id, duration: Infinity };
   if (report === undefined) toast.warning(text, options);
   else toast.error(text, { ...options, action: { label: "Report", onAction: report } });
 }

@@ -1,16 +1,18 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import type { InboxItem } from "./workspaceTypes.ts";
 
 const UNDO_MS = 8_000;
+/** How long the row of a notice gets to come into view before a line takes its place. */
+const ROW_APPEARS_WITHIN_MS = 150;
 
 /** The list on screen, as it was when somebody did something to one of its rows. */
 export interface ShownList {
   readonly name: string;
-  /** Its groups from top to bottom, for a row that was the only one in its group. */
-  readonly groups: ReadonlyArray<string>;
+  /** Its rows from top to bottom, for the place of the one that left. */
+  readonly rows: ReadonlyArray<InboxItem>;
 }
 
 interface NewRowNotice {
@@ -21,7 +23,8 @@ interface NewRowNotice {
   readonly sendsAt?: number | undefined;
   /** The list it left. In any other place it is a line along the bottom of the window. */
   readonly list: ShownList | undefined;
-  readonly undo: () => Promise<void>;
+  /** Returns whether it went through. */
+  readonly undo: () => Promise<boolean>;
 }
 
 /**
@@ -35,6 +38,9 @@ export interface RowNotice extends NewRowNotice {
 let notices: ReadonlyArray<RowNotice> = [];
 let shownListName: string | undefined;
 let shownItems: ReadonlyArray<InboxItem> = [];
+/** The notices that need no line, as their row is on screen. */
+const inView = new Set<RowNotice>();
+const undoing = new Set<RowNotice>();
 const listeners = new Set<() => void>();
 
 function lineId(notice: RowNotice): string {
@@ -50,12 +56,18 @@ function endNotice(notice: RowNotice): void {
 
 /** Takes back what happened to a row. The notice stays until the row is there again. */
 export async function undoRowNotice(notice: RowNotice): Promise<void> {
-  await notice.undo();
-  endNotice(notice);
+  if (undoing.has(notice)) return;
+  undoing.add(notice);
+  const isUndone = await notice.undo();
+  undoing.delete(notice);
+  if (isUndone) endNotice(notice);
+  else placeNotice(notice);
 }
 
+/** Shows a notice as a line along the bottom of the window for as long as its row is not in view. */
 function placeNotice(notice: RowNotice): void {
-  if (notice.list !== undefined && notice.list.name === shownListName) {
+  if (!notices.includes(notice) || undoing.has(notice)) return;
+  if (inView.has(notice)) {
     toast.dismiss(lineId(notice));
     return;
   }
@@ -71,10 +83,31 @@ export function readRowName(item: InboxItem): string {
   return item.sender.replace(/^Draft · /, "");
 }
 
-/** Reads which list is on screen, before a row leaves it. */
-export function readShownList(): ShownList | undefined {
-  if (shownListName === undefined) return undefined;
-  return { name: shownListName, groups: [...new Set(shownItems.map(({ group }) => group))] };
+/** Reads the list on screen before a row leaves it, or nothing when the row is not in it. */
+export function readShownList(itemId: string): ShownList | undefined {
+  if (shownListName === undefined || !shownItems.some(({ id }) => id === itemId)) return undefined;
+  return { name: shownListName, rows: shownItems };
+}
+
+/** Follows whether the row of a notice can be seen, for the element that is the row. */
+export function useNoticeInView(notice: RowNotice) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (row === null) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting === true) inView.add(notice);
+      else inView.delete(notice);
+      placeNotice(notice);
+    });
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      inView.delete(notice);
+      setTimeout(() => placeNotice(notice), ROW_APPEARS_WITHIN_MS);
+    };
+  }, [notice]);
+  return rowRef;
 }
 
 /** Says in the place of a row what just happened to it, with a way to undo that. */
@@ -83,7 +116,8 @@ export function showRowNotice(notice: NewRowNotice): void {
   const shown = { ...notice, endsAt };
   notices = [...notices.filter(({ item }) => item.id !== notice.item.id), shown];
   for (const listener of listeners) listener();
-  placeNotice(shown);
+  const isListed = notice.list !== undefined && notice.list.name === shownListName;
+  setTimeout(() => placeNotice(shown), isListed ? ROW_APPEARS_WITHIN_MS : 0);
   setTimeout(() => endNotice(shown), Math.max(0, endsAt - Date.now()));
 }
 
@@ -92,22 +126,19 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function showList(listName: string | undefined): void {
-  shownListName = listName;
-  for (const notice of notices) placeNotice(notice);
-}
-
 function findPlace(rows: ReadonlyArray<InboxItem>, { item, list }: RowNotice): number {
   const isInGroup = (row: InboxItem) => row.group === item.group;
+  const left = list?.rows ?? [];
+  const rowsBelow = left.slice(left.findIndex(({ id }) => id === item.id) + 1);
   const lastInGroup = rows.findLastIndex(isInGroup);
   if (lastInGroup >= 0) {
-    const older = rows.findIndex((row) => isInGroup(row) && row.arrivedAt <= item.arrivedAt);
-    return older < 0 ? lastInGroup + 1 : older;
+    const idsBelow = new Set(rowsBelow.map(({ id }) => id));
+    const next = rows.findIndex((row) => isInGroup(row) && idsBelow.has(row.id));
+    return next < 0 ? lastInGroup + 1 : next;
   }
-  const groups = list?.groups ?? [];
-  const groupsBelow = new Set(groups.slice(groups.indexOf(item.group) + 1));
-  const below = rows.findIndex((row) => groupsBelow.has(row.group));
-  return below < 0 ? rows.length : below;
+  const groupsBelow = new Set(rowsBelow.map(({ group }) => group));
+  const next = rows.findIndex((row) => groupsBelow.has(row.group));
+  return next < 0 ? rows.length : next;
 }
 
 function addLeftRows(
@@ -123,8 +154,10 @@ function addLeftRows(
 export function useRowNotices(listName: string, items: ReadonlyArray<InboxItem>) {
   const all = useSyncExternalStore(subscribe, () => notices);
   useEffect(() => {
-    showList(listName);
-    return () => showList(undefined);
+    shownListName = listName;
+    return () => {
+      shownListName = undefined;
+    };
   }, [listName]);
   const shown = useMemo(() => {
     const listed = new Set(items.map(({ id }) => id));

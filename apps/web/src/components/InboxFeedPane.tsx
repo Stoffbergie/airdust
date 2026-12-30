@@ -19,6 +19,7 @@ interface InboxFeedPaneProps {
   readonly title?: string | undefined;
   readonly lines: InboxLines;
   readonly items: ReadonlyArray<InboxItem>;
+  readonly listKey: string;
   readonly folder?: OpenMailFolder | undefined;
   readonly meetingsNow: ReactNode;
   readonly mailClosedNote: ReactNode;
@@ -43,7 +44,7 @@ interface InboxFeedPaneProps {
 /** Unified Inbox list column with shared morphing Hover Peek card and right-click triage menu. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
-  const { rows, noticeById } = useRowNotices(`${title}:${accountFilterLabel ?? ""}`, items);
+  const { rows, noticeById } = useRowNotices(props.listKey, items);
   const hoverPeek = useHoverPeek(items, props.selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;

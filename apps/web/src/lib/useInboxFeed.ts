@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { InboxItemView } from "@airdust/contracts";
 
+import { useDraftFailureEnd } from "./draftFailures.ts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
 import { noteLoadedItems } from "./inboxMarks.ts";
 import { useMailFolder } from "./useMailFolder.ts";
@@ -109,6 +110,7 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
   return { leavingIds, leaveList, leaveOpenedChat };
 }
 
+/** Names the list that is open by the account or folder it shows. */
 function describeList(ui: ReturnType<typeof useWorkspaceUiState>): string {
   const folder = ui.activeMailFolder;
   if (folder === null) return `inbox:${ui.accountFilter ?? ""}`;
@@ -169,6 +171,7 @@ export function useInboxFeed(
 ) {
   const folder = ui.activeMailFolder;
   const mailFolder = useMailFolder(folder, revision);
+  useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
   const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
   const openIds = useMemo(
@@ -197,6 +200,7 @@ export function useInboxFeed(
   return {
     mailFolder: folder === null ? undefined : mailFolder,
     visibleInboxItems,
+    inboxListKey: describeList(ui),
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
     ...openThread,
