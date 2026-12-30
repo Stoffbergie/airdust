@@ -3,6 +3,13 @@ import type { MeetingProblem } from "@airdust/contracts";
 
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
+import {
+  type DraftEdit,
+  type DraftEditOutcome,
+  editWaitingDraft,
+  readWaitingDraft,
+  type WaitingDraft,
+} from "./AgentDraftEdit.ts";
 import type { AgentText } from "./agentDraftRow.ts";
 import {
   createAgentEventChange,
@@ -74,6 +81,8 @@ interface FinishedMessage {
   readonly text: string;
   readonly accountId: string;
   readonly channelId?: string | undefined;
+  /** Whether the person left the signature out. */
+  readonly isUnsigned?: boolean | undefined;
 }
 
 /** Finds files that a connection handed over, and refuses when it did not. */
@@ -106,11 +115,17 @@ export interface ScopedMessages {
   sendReaction(reaction: NewReaction): SendReactionOutcome;
   /** Adds an event and invites its people without asking, in a calendar the connection may. */
   sendEvent(event: NewEvent): SendEventOutcome;
-  /** The words that go out. A mail gets the signature that Apple Mail has for the account. */
-  finishText(message: FinishedMessage): string;
+  /** The words that go out, and the signature that Apple Mail puts under a mail of the account. */
+  describeText(message: FinishedMessage): {
+    readonly text: string;
+    readonly signature?: string | undefined;
+  };
   /** A message this connection wrote, and what became of it. */
   read(id: string): OwnMessage | undefined;
   withdraw(id: string): WithdrawOutcome | undefined;
+  /** A draft of this connection to change, while it waits. */
+  findWaiting(id: string): WaitingDraft | "notWaiting" | undefined;
+  edit(draft: WaitingDraft, edit: DraftEdit): DraftEditOutcome;
 }
 
 interface OwnMessageRow {
@@ -247,12 +262,18 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),
     sendReaction: (reaction) => sendAgentReaction(store, { ...grant, ...reaction }),
     sendEvent: (event) => sendAgentEvent(store, { ...grant, event }),
-    finishText: ({ accountId, channelId, text }) => {
-      if (channelId !== undefined) return text;
-      const signature = grant.readSignature(accountId) ?? "";
-      return signature === "" ? text : `${text}\n\n${signature}`;
+    describeText: ({ accountId, channelId, text, isUnsigned = false }) => {
+      if (channelId !== undefined || isUnsigned) return { text };
+      return { text, signature: grant.readSignature(accountId) || undefined };
     },
     read: (id) => readOwnMessage(store, { ...grant, id }),
     withdraw: (id) => withdrawOwnMessage(store, { ...grant, id }),
+    findWaiting: (id) => {
+      const message = readOwnMessage(store, { ...grant, id });
+      if (message === undefined) return undefined;
+      if (message.state !== "waiting") return "notWaiting";
+      return readWaitingDraft(store, id) ?? "notWaiting";
+    },
+    edit: (draft, edit) => editWaitingDraft(store, draft, { edit, allowedIds: rights.draft }),
   };
 }

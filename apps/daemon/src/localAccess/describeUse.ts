@@ -4,6 +4,7 @@ import {
   type AgentUse,
   describeSending,
   READ_A_FILE,
+  CHANGED_A_DRAFT,
   WROTE_A_DRAFT,
 } from "../store/AgentActivity.ts";
 import { formatLocalIso, type ScopedItem } from "../store/ScopedItem.ts";
@@ -139,6 +140,11 @@ export function describeDraft(draft: {
     accountId: draft.accountId,
     inboxId: draft.id,
   };
+}
+
+/** Describes a draft that was changed and points to where it waits. */
+export function describeChangedDraft(draft: Parameters<typeof describeDraft>[0]): AgentUse {
+  return { ...describeDraft(draft), description: CHANGED_A_DRAFT };
 }
 
 /** What goes out by itself, and where it is shown. */

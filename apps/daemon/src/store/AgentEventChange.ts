@@ -3,6 +3,7 @@ import { insertAgentDraft } from "./agentDraftRow.ts";
 import { findWaiting } from "./AgentEventDraft.ts";
 import { type ChangeableEvent, isSameTime } from "./changeableEvent.ts";
 import type { DraftEvent } from "./draftEvent.ts";
+import type { SeenEvent } from "./meetingPayload.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** A change to an event, with everything the event has after it. */
@@ -23,7 +24,13 @@ export type EventChangeOutcome =
     }
   | { readonly ok: false; readonly problem: "notAllowedHere" | "nothingNew" };
 
-function isNew({ before, title, notes, event }: EventChange): boolean {
+/** Whether a change leaves anything different from the event it was written for. */
+export function isNew({
+  before,
+  title,
+  notes,
+  event,
+}: Omit<EventChange, "before"> & { readonly before: SeenEvent }): boolean {
   return (
     title !== before.title ||
     notes !== before.notes ||

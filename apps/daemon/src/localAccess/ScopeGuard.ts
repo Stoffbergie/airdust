@@ -11,13 +11,13 @@ import {
   refuseUnknownArguments,
 } from "./callArguments.ts";
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
+import { editDraft, OWN_OPERATIONS } from "./draftEdit.ts";
 import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
-import { showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
 import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
 import { search } from "./search.ts";
@@ -104,7 +104,7 @@ const DRAFT_PROBLEMS = {
     message: "You may only read this account. Ask for more with request_access (airdust ask)",
   },
   alreadyWaiting: invalid(
-    "Your draft for this conversation is still waiting for the person to look at it",
+    "Your draft for this conversation is still waiting for the person to look at it. Change that one with edit",
   ),
   alreadyAnswered: invalid(
     "This message has an answer already or is not the last one of its conversation, so an answer is only possible as a draft",
@@ -140,13 +140,12 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
     if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
     const { id, accountId, to, subject } = outcome;
-    const finished = scoped.messages.finishText(outcome);
     const data = {
       id,
       accountId,
       to,
       subject,
-      text: finished,
+      ...scoped.messages.describeText(outcome),
       files: nameFiles(message),
       state: GOES_OUT_SOON,
     };
@@ -169,7 +168,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
       accountId,
       to,
       subject,
-      text: scoped.messages.finishText(outcome),
+      ...scoped.messages.describeText(outcome),
       files: nameFiles(message),
       state,
     };
@@ -177,13 +176,8 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   "drafts.message": draftMessage,
   "drafts.reaction": draftReaction,
+  "drafts.edit": editDraft,
   ...EVENT_DRAFTS,
-};
-
-/** What a connection can always do with what it wrote itself, also when it may write no more. */
-const OWN_OPERATIONS: Readonly<Record<string, Operation>> = {
-  "messages.status": showOwnMessage,
-  "messages.withdraw": withdrawOwnMessage,
 };
 
 const describeConnection: Operation = (scoped) => {
@@ -215,6 +209,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.reaction": ["id", "emoji", "remove"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "drafts.eventChange": ["id", "subject", "text", "start", "end", "place"],
+  "drafts.edit": ["id", "text", "files", "subject", "start", "end", "place", "version"],
   "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text", "files"],
   "messages.send": ["to", "subject", "text", "account", "files"],

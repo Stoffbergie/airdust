@@ -11,7 +11,8 @@ export const GOES_OUT_SOON = "goes out in one minute, unless the person or you s
 const PROBLEMS = {
   notFound: "to has to be a mail address, or the id of a chat",
   whichAccount: "Say in account which mail account to write from. look accounts gives their names",
-  alreadyWaiting: "Your message there is still waiting for the person to look at it",
+  alreadyWaiting:
+    "Your message there is still waiting for the person to look at it. Change that one with edit",
   alreadySent:
     "You sent exactly this there today, or the person stopped it. Nothing was sent again",
   answerGoingOut: "Your answer there goes out within a minute. Send this after it",
@@ -57,10 +58,10 @@ export const draftMessage: Operation = (scoped, params) => {
   }
   const { id, accountId, to, subject } = outcome;
   const state = "waiting for the person to approve it";
-  const text = scoped.messages.finishText(outcome);
+  const words = scoped.messages.describeText(outcome);
   return {
     ok: true,
-    data: { id, accountId, to, subject, text, files: nameFiles(message), state },
+    data: { id, accountId, to, subject, ...words, files: nameFiles(message), state },
     use: describeDraft(outcome),
   };
 };
@@ -77,13 +78,13 @@ export const sendMessage: Operation = (scoped, params) => {
     return { ok: false, code: "forbidden", message: reason };
   }
   const { id, accountId, to, subject } = outcome;
-  const text = scoped.messages.finishText(outcome);
+  const words = scoped.messages.describeText(outcome);
   const data = {
     id,
     accountId,
     to,
     subject,
-    text,
+    ...words,
     files: nameFiles(message),
     state: GOES_OUT_SOON,
   };

@@ -133,8 +133,9 @@ function findSameQueued(
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT d.inbox_id AS id FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
-     WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
-       AND d.event_json ->> '$.startAt' = ?
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event'
+       AND coalesce(o.payload_json ->> '$.meeting.title', d.subject) = ?
+       AND coalesce(o.payload_json ->> '$.meeting.startAt', d.event_json ->> '$.startAt') = ?
        AND (o.created_at > ? OR o.state NOT IN ('confirmed', 'cancelled')
          OR o.payload_json ->> '$.heldAs' = 'uncertain'
          OR (o.state = 'cancelled' AND o.payload_json ->> '$.made' IS NOT NULL))

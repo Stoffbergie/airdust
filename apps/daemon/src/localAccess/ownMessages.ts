@@ -5,7 +5,8 @@ import { formatLocalIso } from "../store/ScopedItem.ts";
 import { ArgumentError, readText } from "./callArguments.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
-const NOT_YOURS = {
+/** What a connection hears about an id that is not of something it wrote. */
+export const NOT_YOURS = {
   ok: false,
   code: "notFound",
   message: "You wrote no message with that id. Use the id that writing it gave",
