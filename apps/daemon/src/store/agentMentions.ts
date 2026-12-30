@@ -65,7 +65,7 @@ function requirePerson({ people, outsiders }: Mentionable, given: string): ChatP
   const [person] = found;
   if (person !== undefined && found.length === 1) {
     const { name } = person;
-    const namesakes = people.filter((one) => toComparable(one.name) === toComparable(name));
+    const namesakes = people.filter((one) => one.name.normalize() === name.normalize());
     if (namesakes.length === 1) return person;
     refuse(
       `Several people here are called ${name}, and a draft cannot show which one is meant. Nothing was written. Write the name without <@ and >`,
