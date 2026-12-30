@@ -6,6 +6,9 @@ import type { Appearance } from "./workspaceTypes.ts";
 export type DesktopSystemSettingsPane =
   | "full-disk-access"
   | "accessibility"
+  | "automation"
+  | "files-and-folders"
+  | "login-items"
   | "calendars"
   | "reminders"
   | "camera"
@@ -34,6 +37,8 @@ export interface DesktopAttachmentResult {
   readonly isRefused?: boolean | undefined;
   /** Whether it was foreseen, so that the error says what to do. */
   readonly isKnown?: boolean | undefined;
+  /** The page of System Settings where it can be allowed. */
+  readonly settings?: DesktopSystemSettingsPane | undefined;
 }
 
 /** Names the file of a mail or chat message. */

@@ -1,5 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingChangeInput, MeetingPerson, NewMeetingInput } from "@airdust/contracts";
 import { replaceNotes } from "@airdust/shared/calendarLinks";
@@ -216,19 +214,21 @@ async function saveInCalendar(form: EventForm, options: SaveOptions): Promise<st
   return eventId;
 }
 
+const NOT_KEPT = "The event is saved, but what you added to it was not kept";
+
 async function keepAttached(
   eventId: string | undefined,
   items: EventForm["attached"],
 ): Promise<void> {
   if (items === undefined) return;
   if (eventId === undefined) {
-    if (items.length > 0) toast.error("The event is saved, but what you added to it was not kept");
+    if (items.length > 0) showFailure(undefined, NOT_KEPT);
     return;
   }
   try {
     await callDaemonRpc("calendar.setAttached", { eventId, items });
   } catch (err) {
-    showFailure(err, "The event is saved, but what you added to it was not kept");
+    showFailure(err, NOT_KEPT);
   }
 }
 

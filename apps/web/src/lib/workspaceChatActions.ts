@@ -11,7 +11,7 @@ import {
 } from "./chatDelivery.ts";
 import { toSentText } from "./draftText.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
-import { showFailure } from "./notices.ts";
+import { describeFailure, showFailure, showFailureNotice } from "./notices.ts";
 import type { SendReply } from "./sendReply.ts";
 import { isChatStored } from "./storedTexts.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -103,7 +103,10 @@ async function runChatSessionUnlock(
     }>(method, { accountId: options?.accountId });
     await ctx.refreshSnapshot();
     if (!res.ok) {
-      toast(res.error ?? `Could not connect ${label}`);
+      const text = `Could not connect ${label}`;
+      showFailureNotice(
+        res.error === undefined ? describeFailure(undefined, text) : { text: res.error },
+      );
       return false;
     }
     if (

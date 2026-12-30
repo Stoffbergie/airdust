@@ -6,6 +6,7 @@ import type { AttachmentView } from "@airdust/contracts";
 import { downloadInBrowser } from "./browserDownload.ts";
 import {
   type DesktopAttachmentResult,
+  type DesktopSystemSettingsPane,
   desktopFiles,
   type FileProgress,
   type FileRef,
@@ -21,6 +22,8 @@ export type FileTransfer =
       readonly action: "open" | "save";
       /** What to do about it, when Airdust foresaw it. */
       readonly reason: string | undefined;
+      /** The page of System Settings where the person can allow it. */
+      readonly settings: DesktopSystemSettingsPane | undefined;
     };
 
 /** A file that comes at once never shows as being on its way. */
@@ -94,7 +97,8 @@ function nextTransferState(
 ): FileTransfer | undefined {
   if (!result.ok) {
     if (result.isCancelled === true) return undefined;
-    return { state: "failed", action, reason: result.isKnown === true ? result.error : undefined };
+    const { isKnown, error, settings } = result;
+    return { state: "failed", action, reason: isKnown === true ? error : undefined, settings };
   }
   return action === "save" ? { state: "saved", isConfirmed } : undefined;
 }

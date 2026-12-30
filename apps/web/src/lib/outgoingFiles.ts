@@ -101,13 +101,16 @@ function withoutFolders(transfer: DataTransfer): ReadonlyArray<File> {
 }
 
 /** Event handlers that take files dropped or pasted onto an element. */
-export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) {
+export function fileDropHandlers(
+  onFiles: (files: ReadonlyArray<File>) => void,
+  folderText = "A folder cannot be attached. Compress it, or add its files",
+) {
   const takeFiles = (event: SyntheticEvent, transfer: DataTransfer): void => {
     if (transfer.files.length === 0) return;
     event.preventDefault();
     const files = withoutFolders(transfer);
     if (files.length < transfer.files.length) {
-      showFailureNotice({ text: "A folder cannot be attached. Compress it, or add its files" });
+      showFailureNotice({ text: folderText });
     }
     if (files.length > 0) onFiles(files);
   };

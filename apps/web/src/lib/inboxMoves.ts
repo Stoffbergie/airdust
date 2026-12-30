@@ -1,9 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxTriageResult } from "@airdust/contracts";
 
-import { showFailure } from "./notices.ts";
+import { showFailure, showFailureNotice } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** One way of moving an inbox item out of its list. */
@@ -67,7 +65,12 @@ export async function moveInboxItem(
   const leaving = ctx.leaveList(id);
   try {
     const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
-    if (mail === "blocked") toast("macOS is blocking changes to Apple Mail");
+    if (mail === "blocked") {
+      showFailureNotice({
+        text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
+        settings: "automation",
+      });
+    }
     await ctx.refreshSnapshot();
     leaving.finish();
     return true;

@@ -23,7 +23,10 @@ const PLACEHOLDERS: Readonly<Record<FeedbackKind, string>> = {
   problem: "What happened, and what did you expect?",
   idea: "What would make Airdust better for you?",
 };
-const DROP_HANDLERS = fileDropHandlers((files) => void addPictures(files));
+const DROP_HANDLERS = fileDropHandlers(
+  (files) => void addPictures(files),
+  "Only pictures can go with a report. Add the ones in this folder",
+);
 
 /** Where someone writes what is wrong or could be better, with pictures. */
 export function FeedbackForm() {

@@ -114,6 +114,7 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly isCancelled?: boolean | undefined;
     readonly isRefused?: boolean | undefined;
     readonly isKnown?: boolean | undefined;
+    readonly settings?: "files-and-folders" | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:save-attachment", input),
   listPrinters: (): Promise<ReadonlyArray<{ readonly id: string; readonly name: string }>> =>
     Electron.ipcRenderer.invoke("airdust:list-printers"),

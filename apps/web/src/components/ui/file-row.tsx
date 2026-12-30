@@ -2,7 +2,11 @@ import { ArrowDownToLine, ArrowUpRight, Check, X } from "lucide-react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { isDesktopHost, openExternalLink } from "../../lib/desktopHost.ts";
+import {
+  isDesktopHost,
+  openDesktopSystemSettings,
+  openExternalLink,
+} from "../../lib/desktopHost.ts";
 import { handleFileResult } from "../../lib/fileFailures.ts";
 import { formatFileProgress } from "../../lib/fileSize.ts";
 import {
@@ -21,6 +25,8 @@ const SIDE_BUTTON =
 /** Comes in from just above while the row is pointed at or has the focus. */
 const SHOWN_ON_HOVER =
   "-translate-y-[3px] opacity-0 transition-[opacity,translate] duration-[140ms] group-hover/file:translate-y-0 group-hover/file:opacity-100 group-focus-within/file:translate-y-0 group-focus-within/file:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100";
+
+const FAILURE_BUTTON = "cursor-pointer font-semibold text-ink hover:underline";
 
 type FailedTransfer = Extract<FileTransfer, { readonly state: "failed" }>;
 type RunningTransfer = Extract<FileTransfer, { readonly state: "running" }>;
@@ -173,7 +179,7 @@ function FileRowFailure(props: {
   readonly transfer: FailedTransfer;
   readonly onRetry: () => void;
 }) {
-  const { reason } = props.transfer;
+  const { reason, settings } = props.transfer;
   return (
     <span
       role="alert"
@@ -185,13 +191,18 @@ function FileRowFailure(props: {
       }`}
     >
       {reason?.replace(ENDS_WITH_RETRY, "") ?? "Couldn’t download"}.{" "}
-      <button
-        type="button"
-        onClick={props.onRetry}
-        className="cursor-pointer font-semibold text-ink hover:underline"
-      >
+      <button type="button" onClick={props.onRetry} className={FAILURE_BUTTON}>
         Try again
       </button>
+      {settings !== undefined && (
+        <button
+          type="button"
+          onClick={() => void openDesktopSystemSettings(settings)}
+          className={`ml-2.5 ${FAILURE_BUTTON}`}
+        >
+          Open System Settings
+        </button>
+      )}
     </span>
   );
 }

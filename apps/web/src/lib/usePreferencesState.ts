@@ -1,5 +1,4 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import {
@@ -19,6 +18,7 @@ import {
   saveLook,
   subscribeMacAppearance,
 } from "./look.ts";
+import { showFailureNotice } from "./notices.ts";
 import type { ActiveModal, AppIconTheme } from "./workspaceTypes.ts";
 
 function readStoredString<T extends string>(
@@ -194,8 +194,9 @@ export function usePreferencesState(
       void saveLaunchAtLogin(next).then((saved) => {
         if (saved) return;
         setLaunchState(!next);
-        toast("macOS did not change Launch at login", {
-          description: "Check Login Items in System Settings",
+        showFailureNotice({
+          text: "macOS did not change this. Turn Airdust on or off in System Settings, under Login Items",
+          settings: "login-items",
         });
       });
     },

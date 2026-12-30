@@ -12,6 +12,10 @@ const NOTIFICATION_SETTINGS =
 /** The pages of System Settings that Airdust leads to. */
 const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   "full-disk-access": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+  "files-and-folders":
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+  "login-items": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
   accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
   calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",

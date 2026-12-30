@@ -26,5 +26,6 @@ export function handleFileResult(
   toast.dismiss(noticeId);
   if (result.ok || openLinkInstead(file, result)) return;
   if (showsReason && hasFailureReason({ itemId, partId: file.id })) return;
-  showFailureNotice(describeFailure(readFailure(result, fallback), fallback), noticeId);
+  const notice = describeFailure(readFailure(result, fallback), fallback);
+  showFailureNotice({ ...notice, settings: result.settings }, noticeId);
 }
