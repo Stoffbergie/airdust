@@ -1,10 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { sqlGet } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { readDatabaseStamp } from "../unchangedSource.ts";
 
 /** Where macOS keeps the calendar, on this version and the ones before. */
@@ -27,9 +28,9 @@ const CALENDAR_CONTENTS_SQL = `
        FROM Participant) AS answers,
     (SELECT json_array(count(*), total(ROWID), total(trigger_interval), total(trigger_date))
        FROM Alarm) AS alarms,
-    (SELECT json_array(count(*), total(ROWID)) FROM Recurrence) AS repeats,
-    (SELECT json_array(count(*), total(ROWID)) FROM ExceptionDate) AS exceptions,
     (SELECT json_group_array(json_array(ROWID, title, color, store_id)) FROM Calendar) AS calendars`;
+/** These have no date of their last change, so every value in them counts. */
+const REPEAT_TABLES = ["Recurrence", "ExceptionDate"];
 const LOCK_WAIT_MS = 100;
 
 /** How long the contents are taken to be the same after a write that changed nothing. */
@@ -41,7 +42,9 @@ let restsUntilMs = 0;
 function readContents(path: string): string {
   const db = new DatabaseSync(path, { readOnly: true, timeout: LOCK_WAIT_MS });
   try {
-    return JSON.stringify(sqlGet(db, CALENDAR_CONTENTS_SQL));
+    const repeats = REPEAT_TABLES.map((table) => sqlAll(db, `SELECT ROWID, * FROM ${table}`));
+    const contents = JSON.stringify([sqlGet(db, CALENDAR_CONTENTS_SQL), repeats]);
+    return NodeCrypto.hash("sha256", contents);
   } finally {
     db.close();
   }
