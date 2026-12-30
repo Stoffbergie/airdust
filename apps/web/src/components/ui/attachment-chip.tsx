@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Chip } from "./chip.tsx";
 import { FileKindIcon } from "./file-kind-icon.tsx";
 import { FileName } from "./file-name.tsx";
@@ -5,14 +7,16 @@ import { FileName } from "./file-name.tsx";
 interface AttachmentChipProps {
   readonly name: string;
   readonly size: string;
+  /** A small picture of the file itself, instead of what kind it is. */
+  readonly picture?: ReactNode;
   readonly onRemove?: () => void;
 }
 
-export function AttachmentChip({ name, size, onRemove }: AttachmentChipProps) {
+export function AttachmentChip({ name, size, picture, onRemove }: AttachmentChipProps) {
   return (
     <Chip
       shape="thing"
-      picture={<FileKindIcon name={name} size={16} />}
+      picture={picture ?? <FileKindIcon name={name} size={16} />}
       removeLabel={`Remove ${name}`}
       onRemove={onRemove}
     >
