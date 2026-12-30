@@ -81,13 +81,14 @@ function readSeenState(
   return { readers, markable: listMarkable(messages, readers.length === 1), findSeen, hasSeen };
 }
 
-/** Whether somebody can still see the newest own message, so that its mark changes. */
+/** Whether somebody can still see the newest own message, or whether nobody could be asked yet. */
 export function canSeenChange(
   db: DatabaseSync,
   channelId: string,
   messages: ReadonlyArray<ChatMessageView>,
   clock: ChatClock,
 ): boolean {
+  if (readSeen(channelId) === undefined) return true;
   const state = readSeenState(db, channelId, messages, clock);
   const newest = state?.markable.at(-1);
   if (state === undefined || newest === undefined) return false;

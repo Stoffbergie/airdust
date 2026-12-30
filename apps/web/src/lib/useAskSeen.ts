@@ -6,6 +6,8 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import { whileWindowIsUsed } from "./whileWindowIsUsed.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
+/** Somebody who only passes through a chat asks for nothing. */
+const SETTLE_MS = 1000;
 const FIRST_PAUSE_MS = 4000;
 const LONGEST_PAUSE_MS = 60_000;
 
@@ -28,7 +30,7 @@ function keepAsking(channelId: string): () => void {
     if (isOver || !goesOn) return;
     timer = setTimeout(() => void ask(Math.min(pauseMs * 2, LONGEST_PAUSE_MS)), pauseMs);
   };
-  void ask(FIRST_PAUSE_MS);
+  timer = setTimeout(() => void ask(FIRST_PAUSE_MS), SETTLE_MS);
   return () => {
     isOver = true;
     clearTimeout(timer);

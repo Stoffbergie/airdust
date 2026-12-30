@@ -12,9 +12,6 @@ import { canSeenChange, withSeen } from "../store/chatSeen.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, optStr, str } from "./rpcHelpers.ts";
 
-/** How many of the newest messages are looked through for an own one that can still be seen. */
-const ASKED_ABOUT = 50;
-
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
 const LONGEST_FINISH_MS = 5000;
@@ -73,7 +70,7 @@ export const CHAT_READ_RPC_HANDLERS: Record<string, RpcHandler> = {
     const isTold = await refreshChatSeen(ctx.store, channelId, ctx.onMutate);
     if (!isTold) return { canChange: false };
     const clock = chatClock(ctx);
-    const messages = queryChatMessages(ctx.store.db, { channelId, limit: ASKED_ABOUT, clock });
+    const messages = queryChatMessages(ctx.store.db, { channelId, clock });
     return { canChange: canSeenChange(ctx.store.db, channelId, messages, clock) };
   },
   "chat.markRead": (ctx, p) => {

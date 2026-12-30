@@ -73,7 +73,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const { channelId, self, askedAtMs, focusedMessage } = props;
   const messages = useWithSending(props.messages, { channelId, self, askedAtMs });
   const unreadStart = useFirstUnread(props);
-  useAskSeen(channelId, messages);
+  useAskSeen(channelId, props.isCovered ? [] : messages);
   useOlderFiles(props.channelId, messages, props.revision);
   const litCount = useLitCount(focusedMessage);
   const { drawnFrom, drawAll } = useNewestFirst(messages, focusedMessage);

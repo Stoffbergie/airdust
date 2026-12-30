@@ -35,6 +35,15 @@ function describeSeen({ by, others }: ChatSeenView, sentAt: string): string {
   return `Sent ${sentAt}, no sign yet from ${others[0]?.name ?? "anyone"}`;
 }
 
+function describeReaders({ by, others }: ChatSeenView): string {
+  const seenBy = by.map(({ name, seenAt }) => (seenAt === undefined ? name : `${name} ${seenAt}`));
+  const parts = [
+    seenBy.length > 0 && `Seen by ${seenBy.join(", ")}`,
+    others.length > 0 && `No sign yet from ${others.map(({ name }) => name).join(", ")}`,
+  ];
+  return parts.filter(Boolean).join(". ");
+}
+
 function GroupReaders({ seen, icon }: { readonly seen: ChatSeenView; readonly icon: ReactNode }) {
   return (
     <HoverCard delay={220} closeDelay={120}>
@@ -64,9 +73,7 @@ export function ChatSeenMark({
   const isSeen = seen.by.length > 0;
   const isGroup = seen.by.length + seen.others.length > 1;
   const Icon = isSeen ? Eye : Check;
-  const label = isGroup
-    ? `${isSeen ? "Seen by" : "No sign yet from"} ${(isSeen ? seen.by : seen.others).map(({ name }) => name).join(", ")}`
-    : describeSeen(seen, sentAt);
+  const label = isGroup ? describeReaders(seen) : describeSeen(seen, sentAt);
   const icon = (
     <span role="img" aria-label={label} className="flex h-[22px] items-center text-ink-muted">
       <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
