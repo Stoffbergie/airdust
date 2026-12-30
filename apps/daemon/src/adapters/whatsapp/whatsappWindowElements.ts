@@ -18,6 +18,8 @@ function readElements() {
   ObjC.bindFunction("CGEventSourceSecondsSinceLastEventType", ["double", ["int", "unsigned int"]]);
   const BUNDLE_ID = "net.whatsapp.WhatsApp";
   const ANY_INPUT = 4294967295;
+  const A_KEY = 0;
+  const X_KEY = 7;
   const V_KEY = 9;
   const COMMAND = 0x100000;
   /** 100000 to the right and down, for which macOS takes the last corner of the screen. */
@@ -60,6 +62,10 @@ function readElements() {
     const event = $.CGEventCreateKeyboardEvent($(), key, isDown);
     $.CGEventSetFlags(event, modifiers);
     $.CGEventPostToPid(findApp().processIdentifier, event);
+  }
+  function pressWithCommand(key) {
+    sendKey(key, true, COMMAND);
+    sendKey(key, false, 0);
   }
   function open(...what) {
     const inBackground = ["-g", ...what];
@@ -130,10 +136,10 @@ function readElements() {
      * Presses Command V in WhatsApp only, also while it is not in front. Its Paste menu item stays
      * off then. The key has to come up without Command, or WhatsApp goes on pasting.
      */
-    paste: () => {
-      sendKey(V_KEY, true, COMMAND);
-      sendKey(V_KEY, false, 0);
-    },
+    paste: () => pressWithCommand(V_KEY),
+    /** WhatsApp only notices that a box was emptied when that was done by hand. */
+    cutAll: () => [A_KEY, X_KEY].forEach(pressWithCommand),
+    countClipboard: () => Number(pasteboard.changeCount),
     isClipboardOurs: (changeCount) => Number(pasteboard.changeCount) === changeCount,
     restoreClipboard: (kept, changeCount) => {
       if (Number(pasteboard.changeCount) !== changeCount) return;

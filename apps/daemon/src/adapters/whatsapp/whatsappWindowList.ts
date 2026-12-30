@@ -32,18 +32,18 @@ function pressRow(row) {
 function readLabels(list) {
   return ax.list(list, "AXChildren").map(labelOf).join("\n");
 }
-/** The person may have left the list further down. Going up does nothing at the top. */
-function goToTop(list) {
+/** Goes to one end of a list, as the person may have left it anywhere. Nothing moves there. */
+function goToEnd(list, scroll) {
   for (let pages = 0; pages < MAX_PAGES; pages += 1) {
     const before = readLabels(list);
-    ax.act(list, "AXScrollUpByPage");
+    ax.act(list, scroll);
     if (!until(0.3, () => readLabels(list) !== before)) return;
   }
 }
 /** Finds a conversation in the list, wherever that stands, and counts the pages from the top. */
 function findInList(window, chat) {
   const list = find(window, LIST);
-  if (listRows(window, chat).length === 0) goToTop(list);
+  if (listRows(window, chat).length === 0) goToEnd(list, "AXScrollUpByPage");
   for (let pages = 0; ; pages += 1) {
     const rows = listRows(window, chat);
     if (rows.length === 1) return { row: rows[0], pages };
@@ -86,26 +86,30 @@ function searchFor(window, words) {
 }
 /**
  * Lists the conversations a search came up with. WhatsApp can have a name of its own for someone,
- * so what it found by their number counts as well, until the messages in it tell.
+ * so the only one it found by their number counts too, once the messages in it are right.
  */
 function listFound(chat) {
   const found = findAnywhere((_, id) => id === FOUND_CHAT);
   const named = filterRows(found, chat);
-  chat.isFoundByNumber = named.length === 0 && chat.phone !== "";
-  return chat.isFoundByNumber ? found : named;
+  if (named.length > 0 || chat.phone === "") return named;
+  if (found.length === 1) chat.foundLabel = labelOf(found[0]);
+  return found;
 }
-/** Opens a conversation. WhatsApp may not hear the first press right after it woke up. */
+/** Tells whether it opened. WhatsApp may not hear the first press right after it woke up. */
 function pressUntilOpen(window, chat, listChats) {
-  until(OPEN_SECONDS, () => {
+  return until(OPEN_SECONDS, () => {
     const [row] = listChats();
-    if (row) pressRow(row);
+    if (row) ax.act(row, "AXScrollToVisible");
+    ax.wait(0.2);
+    if (row) ax.act(row, "AXPress");
     return until(1, () => isRightChat(window, chat));
   });
 }
 /** Opens a conversation from the list, or by searching for its number or name. */
 function openOutOfSight(window, chat) {
   const listInSight = () => (chat.hasNamesake ? [] : listRows(window, chat));
-  if (listInSight().length === 1) return pressUntilOpen(window, chat, listInSight);
+  if (listInSight().length === 1 && pressUntilOpen(window, chat, listInSight)) return;
+  closeSearch();
   try {
     searchFor(window, chat.phone || clean(chat.names[0]));
     ax.wait(0.5);

@@ -17,19 +17,32 @@ function pressSend(button) {
   mayBeSent = true;
   if (!ax.act(button, "AXPress")) ax.wait(0.5);
 }
+/** Tells whether the box could be emptied. WhatsApp does not hear every key while out of sight. */
+function emptyBox(composer) {
+  ax.act(composer, "AXPress");
+  ax.set(composer, "AXFocused", true);
+  until(2, () => ax.isOn(composer, "AXFocused"));
+  const kept = ax.keepClipboard();
+  const isEmpty = until(5, () => {
+    if (ax.isOn(composer, "AXFocused")) ax.cutAll();
+    return until(1, () => valueOf(composer) === "");
+  });
+  ax.restoreClipboard(kept, ax.countClipboard());
+  return isEmpty === true;
+}
 /** Takes our text out of the box again, unless the person has taken over. */
 function takeBack(window, chat, text) {
   isLeft = isInUse() || !isRightChat(window, chat);
   if (isLeft) return;
   const own = findOwnBox(window, chat, text);
-  if (own) ax.set(own, "AXValue", "");
+  if (own) isLeft = !emptyBox(own);
 }
 /** Clears the box when it still has exactly this answer, from a try the person interrupted. */
 function clearLeftAnswer(window, chat, text) {
   const own = until(3, () => find(window, COMPOSER)) && findOwnBox(window, chat, text);
   if (!own) return;
   requireFree();
-  ax.set(own, "AXValue", "");
+  if (!emptyBox(own)) return;
   const quote = findQuote(window);
   if (quote) ax.act(quote, "AXPress");
   until(2, () => !findQuote(window) && !find(window, SEND));
@@ -123,23 +136,27 @@ function sendFile(window, chat, path) {
   refuse("whatsapp_file_refused");
 }
 
-/** Finds the bubble of a message, further up when needed. */
+/** Finds the bubble of a message, from the newest one up when it is not in sight. */
 function findBubble(window, chat, messageId) {
   const table = until(3, () => find(window, MESSAGES)) || refuse("whatsapp_message_not_found");
   const wanted = chat.messages.findIndex(({ id }) => id === messageId);
   if (wanted < 0) refuse("whatsapp_message_not_found");
-  for (let pages = 0; pages < MAX_PAGES; pages += 1) {
-    const bubble = findShown(listBubbles(window).reverse(), chat.messages, wanted);
-    if (bubble) {
-      const label = labelOf(bubble);
-      ax.act(bubble, "AXScrollToVisible");
-      ax.wait(0.2);
-      return labelOf(bubble) === label ? bubble : refuse("whatsapp_message_not_found");
-    }
-    if (!ax.act(table, "AXScrollUpByPage")) break;
+  const look = () => findShown(listBubbles(window).reverse(), chat.messages, wanted);
+  let bubble = look();
+  if (!bubble) goToEnd(table, "AXScrollDownByPage");
+  for (let pages = 0; !bubble && pages < MAX_PAGES; pages += 1) {
+    bubble = look();
+    if (bubble || !ax.act(table, "AXScrollUpByPage")) break;
     ax.wait(0.35);
   }
-  return refuse("whatsapp_message_not_found");
+  if (!bubble) {
+    goToEnd(table, "AXScrollDownByPage");
+    refuse("whatsapp_message_not_found");
+  }
+  const label = labelOf(bubble);
+  ax.act(bubble, "AXScrollToVisible");
+  ax.wait(0.2);
+  return labelOf(bubble) === label ? bubble : refuse("whatsapp_message_not_found");
 }
 /**
  * The menu brings WhatsApp to the front, and can close when that is undone before something in it

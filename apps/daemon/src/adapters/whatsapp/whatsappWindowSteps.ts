@@ -194,8 +194,8 @@ function isShownIn(bubble, { words, sentAtMs }) {
 
 /**
  * Whether the conversation in a window is the one that is meant: by its name or number, and by the
- * messages in it. Where somebody else has the same name, or it was found by its number under a name
- * that is not known here, messages that no other conversation has are needed as well.
+ * messages in it. Where somebody else has the same name, messages that are not in the other
+ * conversation have to tell them apart. One found by its number has the name it was found under.
  */
 function isRightChat(window, chat) {
   const header = readHeader(window);
@@ -205,7 +205,7 @@ function isRightChat(window, chat) {
     names.includes(header) ||
     (chat.phone !== "" && header.replace(/\D/g, "") === chat.phone) ||
     (chat.isSelf && header.startsWith(names[0]));
-  if (!isNamed && !chat.isFoundByNumber) return false;
+  if (!isNamed && chat.foundLabel !== header) return false;
   if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
   const bubbles = listBubbles(window).reverse();
   const isKnown = (bubble) => chat.messages.some((message) => isShownIn(bubble, message));
@@ -213,7 +213,9 @@ function isRightChat(window, chat) {
   const telling = findAnchors(bubbles, chat.messages).filter(
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
   );
-  const isTold = (isNamed && !chat.hasNamesake) || telling.length >= NAMESAKE_MESSAGES;
+  const isTold = isNamed
+    ? !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
+    : telling.length > 0 || bubbles.every(isKnown);
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
@@ -289,6 +291,7 @@ function workInChat(window, { chat, isOutOfSight }, work) {
     const isThere = (shown) => isRightChat(shown, chat);
     const shownIn = until(8, () => [window, ...listChatWindows()].find(isThere));
     if (!shownIn) refuse("whatsapp_chat_not_found");
+    if (chat.foundLabel) chat.names = [...chat.names, chat.foundLabel];
     return work(shownIn);
   } finally {
     closeOverlays();
