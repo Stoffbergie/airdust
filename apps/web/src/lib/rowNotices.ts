@@ -40,6 +40,8 @@ interface NewRowNotice {
   readonly list: ShownList | undefined;
   /** Returns whether it went through. */
   readonly undo: () => Promise<boolean>;
+  /** Runs once it cannot be undone any more. */
+  readonly onEnd?: (() => void) | undefined;
 }
 
 /**
@@ -78,6 +80,7 @@ function endNotice(notice: RowNotice): void {
   if (!notices.includes(notice)) return;
   notices = notices.filter((entry) => entry !== notice);
   toast.dismiss(lineId(notice));
+  notice.onEnd?.();
   for (const listener of listeners) listener();
 }
 
@@ -112,9 +115,12 @@ function hasOwnRow(notice: RowNotice): boolean {
   return isListed(notice) && (isNew || hasLeft.has(notice));
 }
 
-/** Ends a notice whose row came back by itself. A list that is behind only shows it for a moment. */
+/**
+ * Ends a notice whose row came back by itself. A list that is behind only shows it for a moment.
+ * One about a message still to go out stays, as its row only comes back when the list is behind.
+ */
 function endIfBack(notice: RowNotice): void {
-  if (!hasLeft.has(notice) || !isListed(notice)) return;
+  if (notice.sendsAt !== undefined || !hasLeft.has(notice) || !isListed(notice)) return;
   setTimeout(() => {
     if (isListed(notice)) endNotice(notice);
   }, ROW_RETURNS_WITHIN_MS);

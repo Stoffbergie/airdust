@@ -6,7 +6,9 @@ import type { NetworkView } from "@airdust/contracts";
 
 import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { showFailure } from "./notices.ts";
+import { nameOutboxItem } from "./outboxLabels.ts";
 import { endReplyUndo } from "./replyUndo.ts";
+import { readShownList, showRowNotice } from "./rowNotices.ts";
 
 /** Formats a sync timestamp as `HH:MM` in 24-hour local time. */
 export function formatSyncedTime(ms: number | undefined): string | undefined {
@@ -17,8 +19,22 @@ export function formatSyncedTime(ms: number | undefined): string | undefined {
   return `${hours}:${minutes}`;
 }
 
+async function restoreOutboxItem(outboxId: string): Promise<boolean> {
+  try {
+    await callDaemonRpc("outbox.restore", { outboxId });
+    return true;
+  } catch (err) {
+    showFailure(err, "Could not bring this message back");
+    return false;
+  }
+}
+
 /** Discards an outbox item, which can be undone. What came from a draft waits as that again. */
-export async function discardOutboxWithUndo(outboxId: string): Promise<boolean> {
+export async function discardOutboxWithUndo(
+  item: { readonly id: string } & Parameters<typeof nameOutboxItem>[0],
+): Promise<boolean> {
+  const outboxId = item.id;
+  const list = readShownList(outboxId);
   try {
     const { reopenedDraftInboxId } = await callDaemonRpc<{
       readonly reopenedDraftInboxId?: string;
@@ -28,15 +44,12 @@ export async function discardOutboxWithUndo(outboxId: string): Promise<boolean> 
       toast(WAITS_AS_DRAFT);
       return true;
     }
-    toast("Discarded", {
-      action: {
-        label: "Undo",
-        onAction: () => {
-          void callDaemonRpc("outbox.restore", { outboxId }).catch((err: unknown) =>
-            showFailure(err, "Could not bring this message back"),
-          );
-        },
-      },
+    showRowNotice({
+      item: list?.rows.find(({ id }) => id === outboxId) ?? item,
+      name: nameOutboxItem(item),
+      text: "Discarded",
+      list,
+      undo: () => restoreOutboxItem(outboxId),
     });
     return true;
   } catch (err) {

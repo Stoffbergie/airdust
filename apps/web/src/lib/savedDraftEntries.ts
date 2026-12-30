@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -22,6 +21,7 @@ import {
 } from "./draftStorage.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
+import { readShownList, showRowNotice } from "./rowNotices.ts";
 import {
   EMPTY_REPLY,
   isStarted,
@@ -274,22 +274,33 @@ export function useKeepSavedFiles(isLoaded: boolean): void {
   }, [isLoaded]);
 }
 
-/** Discards one local draft and offers an Undo toast to restore it. */
+/** Discards one local draft and says so in its place, with a way to undo that. */
 export function discardLocalDraftWithUndo(draft: LocalDraftEntry): void {
+  const list = readShownList(draft.id);
+  const item = list?.rows.find(({ id }) => id === draft.id) ?? draft;
+  const notice = { item, name: draft.title, text: "Draft discarded", list };
   if (draft.email !== undefined) {
     const saved = draft.email;
     removeSavedEmail(saved.id);
     holdDiscardedDraft(saved.id, saved.attachments);
-    toast("Draft discarded", {
-      action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(saved)) },
-      onDismiss: () => forgetDiscardedDraft(saved.id),
+    showRowNotice({
+      ...notice,
+      undo: () => {
+        saveEmail(withDiscardedFiles(saved));
+        return Promise.resolve(true);
+      },
+      onEnd: () => forgetDiscardedDraft(saved.id),
     });
     return;
   }
   if (draft.inboxId !== undefined) {
     const removed = removeSavedReply(draft.inboxId, draft.draftKey);
-    toast("Draft discarded", {
-      action: { label: "Undo", onAction: () => void restoreCancelledMail(removed, draft.draftKey) },
+    showRowNotice({
+      ...notice,
+      undo: () => {
+        restoreCancelledMail(removed, draft.draftKey);
+        return Promise.resolve(true);
+      },
     });
   }
 }

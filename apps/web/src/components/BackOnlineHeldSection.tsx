@@ -167,7 +167,7 @@ function HeldReplyCard(props: {
         onEdit={() => onEditReply(reply)}
         onSend={() => void runBusy(() => sendFromOutbox(reply.id, () => onCancelOutbox(reply)))}
         onEnableSend={onEnableSend}
-        onDiscard={() => void runBusy(() => discardOutboxWithUndo(reply.id))}
+        onDiscard={() => void runBusy(() => discardOutboxWithUndo(reply))}
       />
     </section>
   );

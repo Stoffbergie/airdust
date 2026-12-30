@@ -13,6 +13,11 @@ import { showFailure, undoTime } from "./notices.ts";
 
 const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
 
+/** What an outbox item is called in a list. */
+export function nameOutboxItem(item: Partial<Pick<OutboxItemView, "title" | "subject">>): string {
+  return item.title || item.subject || "Draft";
+}
+
 /** Whether an outbox item needs the person's attention instead of sending on its own. */
 export function isOutboxProblem(item: OutboxItemView): boolean {
   return item.state === "failed" || item.state === "held" || item.state === "uncertain";

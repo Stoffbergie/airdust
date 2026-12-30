@@ -124,6 +124,7 @@ function ReplyButton(props: {
 
 function StagedReplyButtons({
   inboxId,
+  threadSubject,
   reply,
   actions,
   departure,
@@ -133,7 +134,7 @@ function StagedReplyButtons({
     if (busy) return;
     setBusy(true);
     try {
-      await discardOutboxWithUndo(reply.id);
+      await discardOutboxWithUndo({ id: reply.id, title: threadSubject });
     } finally {
       setBusy(false);
     }
