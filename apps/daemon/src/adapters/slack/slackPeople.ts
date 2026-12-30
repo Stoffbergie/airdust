@@ -163,8 +163,8 @@ export function createSlackPeopleReader(
   return {
     ...createSlackGroupReader(store, session, deps),
     fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
-    fetchMentionGroups: (workspaceTeamIds) =>
-      fetchSlackGroupsToMention(session, workspaceTeamIds, deps),
+    fetchMentionGroups: (workspaceTeamId) =>
+      fetchSlackGroupsToMention(session, workspaceTeamId, deps),
     fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
     fetchPicture: (userId, workspaceTeamId) =>
       fetchSlackPicture(session, userId, deps, workspaceTeamId),

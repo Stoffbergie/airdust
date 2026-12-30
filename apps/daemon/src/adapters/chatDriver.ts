@@ -238,9 +238,9 @@ export interface ChatDriver {
   readonly fetchMentionedGroup?: (
     question: ChatGroupQuestion,
   ) => Promise<ChatGroupFacts | undefined>;
-  /** Lists the groups a message can name. Absent when the provider has none. */
+  /** Lists the groups of a workspace a message can name. Absent when the provider has none. */
   readonly fetchMentionGroups?: (
-    workspaceTeamIds: ReadonlyArray<string>,
+    workspaceTeamId: string | undefined,
   ) => Promise<ReadonlyArray<MentionGroup>>;
   /** Reads someone's small picture, or nothing when they have none. */
   readonly fetchPicture: (

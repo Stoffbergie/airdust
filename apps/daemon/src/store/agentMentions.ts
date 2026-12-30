@@ -21,8 +21,9 @@ import type { StoreDb } from "./StoreDb.ts";
  * How a connection names a person, by name or address: `<@Ann Lee>`. In code it is only an example.
  * An at sign without the brackets may start a name too.
  */
-const MENTION_RE = /`[^`\n]+`|<@[^\S\n]*(?<given>[^<>\s][^<>\n]*)>|(?<![^\s(])(?<typed>@)(?=\S)/g;
-const NAME_GOES_ON_RE = /^[\p{L}\p{N}_-]/u;
+const MENTION_RE =
+  /`[^`\n]+`|<@[^\S\n]*(?<given>[^<>\s][^<>\n]*)>|(?<=(?:^|\s)\(?)(?<typed>@)(?=\S)/g;
+const NAME_GOES_ON_RE = /^(?:[\p{L}\p{N}_-]|\.[\p{L}\p{N}])/u;
 const MAX_NAMED = 5;
 
 function toComparable(text: string): string {
@@ -63,6 +64,9 @@ function describePeople(people: ReadonlyArray<ChatPersonToMention>): string {
 
 /** Whom a message in a chat can name. */
 interface Mentionable {
+  /** Known to be in the chat, and the groups it can name. */
+  readonly here: ReadonlyArray<ChatPersonToMention>;
+  readonly others: ReadonlyArray<ChatPersonToMention>;
   readonly people: ReadonlyArray<ChatPersonToMention>;
   /** Known in the account, but as far as Airdust knows not in the chat. */
   readonly outsiders: ReadonlyArray<ChatPersonToMention>;
@@ -112,31 +116,39 @@ function findMentions(text: string) {
 
 /**
  * Finds who is named by a whole name typed without brackets, which is what `@Ann Lee` looks like.
- * The longest name counts. One that several people have, or somebody outside the chat, stays
- * words.
+ * The longest name counts. One that several people have, or somebody who is not known to be in the
+ * chat, stays words.
  */
 function findTypedPerson(
-  { people, outsiders }: Mentionable,
+  { here, others }: Mentionable,
   words: string,
 ): { readonly person: ChatPersonToMention; readonly length: number } | undefined {
-  const typed = [...people, ...outsiders].filter(
+  const typed = [...here, ...others].filter(
     ({ name }) =>
       name !== "" &&
-      toComparable(words.slice(0, name.length)) === toComparable(name) &&
-      !NAME_GOES_ON_RE.test(words.slice(name.length)),
+      words.toLowerCase().startsWith(name.normalize().toLowerCase()) &&
+      !NAME_GOES_ON_RE.test(words.slice(name.normalize().length)),
   );
-  const length = Math.max(0, ...typed.map(({ name }) => name.length));
-  const [person, namesake] = typed.filter(({ name }) => name.length === length);
-  if (person === undefined || namesake !== undefined || !people.includes(person)) return undefined;
+  const length = Math.max(0, ...typed.map(({ name }) => name.normalize().length));
+  const [person, namesake] = typed.filter(({ name }) => name.normalize().length === length);
+  if (person === undefined || namesake !== undefined || !here.includes(person)) return undefined;
   return { person, length };
 }
 
+/** The words on the same line that stand around a span with another look. */
+interface Around {
+  readonly before: string;
+  readonly after: string;
+}
+
 /** Finds the people a span names, with where it does. */
-function findNamed(span: WrittenSpan, mentionable: Mentionable) {
+function findNamed(span: WrittenSpan, { before, after }: Around, mentionable: Mentionable) {
   return [...span.text.matchAll(MENTION_RE)].flatMap(({ 0: whole, index: start, groups }) => {
     if (groups?.["typed"] !== undefined) {
-      const named = findTypedPerson(mentionable, span.text.slice(start + 1));
-      if (named === undefined || span.href !== undefined) return [];
+      const isInWord = start === 0 && /[^\s(]$/.test(before);
+      const named = findTypedPerson(mentionable, span.text.slice(start + 1) + after);
+      if (named === undefined || isInWord || span.href !== undefined) return [];
+      if (start + 1 + named.length > span.text.length) return [];
       return [{ person: named.person, start, end: start + 1 + named.length }];
     }
     const given = groups?.["given"]?.trim();
@@ -151,10 +163,14 @@ function findNamed(span: WrittenSpan, mentionable: Mentionable) {
 }
 
 /** Splits words at the people they name. */
-function nameInSpan(span: WrittenSpan, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
+function nameInSpan(
+  span: WrittenSpan,
+  around: Around,
+  mentionable: Mentionable,
+): ReadonlyArray<WrittenSpan> {
   const spans: Array<WrittenSpan> = [];
   let cursor = 0;
-  for (const { person, start, end } of findNamed(span, mentionable)) {
+  for (const { person, start, end } of findNamed(span, around, mentionable)) {
     const { id, name } = person;
     spans.push({ ...span, text: span.text.slice(cursor, start) });
     spans.push({ ...span, text: `@${name}`, mentionId: id });
@@ -166,6 +182,15 @@ function nameInSpan(span: WrittenSpan, mentionable: Mentionable): ReadonlyArray<
 
 function joinWords({ spans }: WrittenLine): string {
   return spans.map(({ text }) => text).join("");
+}
+
+function nameInLine(line: WrittenLine, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
+  const spans = line.spans.map((span) => ({ ...span, text: span.text.normalize() }));
+  return spans.flatMap((span, index) => {
+    const before = joinWords({ ...line, spans: spans.slice(0, index) });
+    const after = joinWords({ ...line, spans: spans.slice(index + 1) });
+    return nameInSpan(span, { before, after }, mentionable);
+  });
 }
 
 function countInSpans({ spans }: WrittenLine): number {
@@ -203,8 +228,8 @@ export function refuseMentions({ text, written }: AgentText): void {
 /**
  * Has a chat message name the people a connection wrote as `<@Name>`. It is refused when that is
  * nobody or several people, so that no other person is told. A whole name behind an at sign counts
- * too, when it can only be one person. Somebody who is not known to be in the chat counts only
- * while not everyone in it is known. WhatsApp only takes the words themselves.
+ * too, when it can only be one person who is known to be in the chat. With the brackets, somebody
+ * else counts while not everyone in it is known. WhatsApp only takes the words themselves.
  */
 export function nameMentions(
   store: StoreDb,
@@ -214,17 +239,18 @@ export function nameMentions(
   if (channelId.startsWith("whatsapp:")) refuseMentions({ text, written });
   if (channelId.startsWith("whatsapp:") || !text.includes("@")) return { text, written };
   const lines = written ?? readPlainText(text);
-  const { here, groups, others, isComplete } = queryPeopleToMention(store.db, channelId);
+  const { groups, others, isComplete, ...known } = queryPeopleToMention(store.db, channelId);
+  const here = [...known.here, ...groups];
   const mentionable = isComplete
-    ? { people: [...here, ...groups], outsiders: others }
-    : { people: [...here, ...groups, ...others], outsiders: [] };
+    ? { here, others, people: here, outsiders: others }
+    : { here, others, people: [...here, ...others], outsiders: [] };
   const isCode = findCode(lines);
   if (hasSplitMentions(lines.filter((_, index) => isCode[index] !== true))) {
     refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");
   }
   const named = lines.map((line, index) => {
     if (isCode[index] === true) return line;
-    return { ...line, spans: line.spans.flatMap((span) => nameInSpan(span, mentionable)) };
+    return { ...line, spans: nameInLine(line, mentionable) };
   });
   const isNaming = named.some(({ spans }) =>
     spans.some(({ mentionId }) => mentionId !== undefined),

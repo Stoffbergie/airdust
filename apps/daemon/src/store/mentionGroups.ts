@@ -9,24 +9,33 @@ export interface MentionGroup {
   readonly teamId: string;
 }
 
-/** By account. Lives in memory only, and is read again after a start. */
-const groupsByAccount = new Map<string, ReadonlyArray<MentionGroup>>();
+/** By account, then by the workspace they were read from. Read again after a start. */
+const groupsByAccount = new Map<string, Map<string | undefined, ReadonlyArray<MentionGroup>>>();
 
 export function rememberMentionGroups(
   accountId: string,
+  workspaceTeamId: string | undefined,
   groups: ReadonlyArray<MentionGroup>,
 ): void {
-  groupsByAccount.set(accountId, groups);
+  const byWorkspace = groupsByAccount.get(accountId) ?? new Map();
+  groupsByAccount.set(accountId, byWorkspace.set(workspaceTeamId, groups));
 }
 
-/** Lists the groups a message in a channel of this workspace can name, by what Slack calls them. */
+/**
+ * Lists the groups a message in a channel of this workspace can name, by what Slack calls them. A
+ * channel whose workspace is not known has those of the only one there is.
+ */
 export function listGroupsToMention(
   accountId: string,
   workspaceTeamId: string | undefined,
 ): ReadonlyArray<ChatPersonToMention> {
+  const byWorkspace = groupsByAccount.get(accountId) ?? new Map();
+  const byId = new Map<string, MentionGroup>();
+  for (const group of [...byWorkspace.values()].flat()) byId.set(group.id, group);
+  const isOnlyWorkspace = workspaceTeamId === undefined && byWorkspace.size === 1;
   const isThere = ({ teamId }: MentionGroup) =>
-    workspaceTeamId === undefined || teamId === workspaceTeamId || teamId.startsWith("E");
-  return (groupsByAccount.get(accountId) ?? [])
+    isOnlyWorkspace || teamId === workspaceTeamId || teamId.startsWith("E");
+  return [...byId.values()]
     .filter(isThere)
     .map(({ id, handle }) => ({
       id: id.toLowerCase(),

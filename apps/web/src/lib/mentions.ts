@@ -47,7 +47,7 @@ export function findPeopleToMention(
 ): PeopleToMentionView {
   return {
     ...people,
-    here: findMentions([...people.here, ...people.groups], typed),
+    here: [...findMentions(people.here, typed), ...findMentions(people.groups, typed)],
     groups: [],
     others: findMentions(people.others, typed).slice(0, MAX_OTHERS),
   };
