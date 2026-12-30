@@ -137,6 +137,8 @@ function StatusOverview(props: {
   readonly view: OwnPresenceView;
   readonly clock: Clock;
   readonly nextMeetingMs: number | undefined;
+  readonly isShowingAccounts: boolean;
+  readonly onToggleAccounts: () => void;
   readonly onOpenOutOfOffice: () => void;
 }) {
   const { view, clock, nextMeetingMs } = props;
@@ -150,7 +152,12 @@ function StatusOverview(props: {
       {status === undefined && <ReadyStatuses clock={clock} />}
       <OutOfOfficeRow view={view} clock={clock} onOpen={props.onOpenOutOfOffice} />
       <div className="mx-2.5 my-1.5 h-px bg-hairline" />
-      <PresenceAccounts view={view} clock={clock} />
+      <PresenceAccounts
+        view={view}
+        clock={clock}
+        isOpen={props.isShowingAccounts}
+        onToggle={props.onToggleAccounts}
+      />
       {isMeetingCovered && (
         <p className="px-2.5 pt-1.5 pb-1 text-[12.5px] text-ink-muted">
           Your {describeEnd(nextMeetingMs, clock)} meeting does not change this.
@@ -170,6 +177,7 @@ export function StatusPanel(props: {
 }) {
   const { view, clock } = props;
   const [draft, setDraft] = useState<StatusDraft>();
+  const [isShowingAccounts, setIsShowingAccounts] = useState(false);
   const { status } = view;
   return (
     <>
@@ -189,7 +197,13 @@ export function StatusPanel(props: {
           onDone={() => setDraft(undefined)}
         />
       )}
-      {draft === undefined && <StatusOverview {...props} />}
+      {draft === undefined && (
+        <StatusOverview
+          {...props}
+          isShowingAccounts={isShowingAccounts}
+          onToggleAccounts={() => setIsShowingAccounts(!isShowingAccounts)}
+        />
+      )}
     </>
   );
 }

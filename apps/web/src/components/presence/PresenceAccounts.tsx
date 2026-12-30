@@ -1,3 +1,5 @@
+import { ChevronDown, ChevronRight } from "lucide-react";
+
 import type { OwnPresenceAccount, OwnPresenceView } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
@@ -46,14 +48,32 @@ function ShownAccounts(props: {
   );
 }
 
-/** What people see of the owner on each account, by app. */
-export function PresenceAccounts(props: { readonly view: OwnPresenceView; readonly clock: Clock }) {
+/** What people see of the owner on each account, by app. Folded until it is asked for. */
+export function PresenceAccounts(props: {
+  readonly view: OwnPresenceView;
+  readonly clock: Clock;
+  readonly isOpen: boolean;
+  readonly onToggle: () => void;
+}) {
+  const { view, clock, isOpen } = props;
+  const Chevron = isOpen ? ChevronDown : ChevronRight;
   return (
     <section aria-label="What people see">
-      <h3 className="px-2.5 pt-2 pb-1 text-[12.5px] text-ink-muted">What people see</h3>
-      {APPS.map((source) => (
-        <ShownAccounts key={source} source={source} {...props} />
-      ))}
+      <h3>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={props.onToggle}
+          className="flex h-[38px] w-full cursor-pointer items-center justify-between rounded-[9px] px-2.5 text-left text-[12.5px] text-ink-muted transition-colors hover:bg-surface-hover"
+        >
+          What people see
+          <Chevron size={15} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      </h3>
+      {isOpen &&
+        APPS.map((source) => (
+          <ShownAccounts key={source} source={source} view={view} clock={clock} />
+        ))}
     </section>
   );
 }
