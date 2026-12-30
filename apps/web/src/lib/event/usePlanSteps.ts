@@ -19,9 +19,6 @@ const toDraft = (form: EventForm): EventFormTarget => ({
   filled: form,
 });
 
-const readReason = (err: unknown) =>
-  err instanceof Error ? err.message : "The calendar did not answer";
-
 /** Remembers which event was just added, until the message is known to be kept with it. */
 function useAddedId(keptId: string | undefined) {
   const [addedId, setAddedId] = useState<string>();
@@ -68,7 +65,7 @@ export function usePlanSteps(options: {
       withCall: view.withCall,
       useUtc: app.context.useUtc,
       onSavedEventId: setAddedId,
-      onFailed: (reason) => fail(`Not added. ${reason}`, () => void add(form, view)),
+      onFailed: (err) => fail(err, "Not added", () => void add(form, view)),
     });
     if (isSaved) await finish(form.accountId);
     setStep(undefined);
@@ -81,7 +78,7 @@ export function usePlanSteps(options: {
       setAddedId(undefined);
       await reload();
     } catch (err) {
-      fail(`Not deleted. ${readReason(err)}`, () => void remove(latestId));
+      fail(err, "Not deleted", () => void remove(latestId));
     }
     setStep(undefined);
   };

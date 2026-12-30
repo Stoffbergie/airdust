@@ -67,17 +67,22 @@ function PlanPeek(
   );
 }
 
+const FAILURE_BUTTON =
+  "ml-2.5 cursor-pointer font-semibold text-ink underline-offset-2 hover:underline";
+
 function FailureLine({ failure }: { readonly failure: PlanFailure }) {
+  const { text, report } = failure.notice;
   return (
     <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">
-      {failure.text}{" "}
-      <button
-        type="button"
-        onClick={failure.retry}
-        className="cursor-pointer font-semibold text-ink underline-offset-2 hover:underline"
-      >
+      <span className={report === undefined ? "" : "text-danger"}>{text}</span>
+      <button type="button" onClick={failure.retry} className={FAILURE_BUTTON}>
         Try again
       </button>
+      {report !== undefined && (
+        <button type="button" onClick={report} className={FAILURE_BUTTON}>
+          Report
+        </button>
+      )}
     </p>
   );
 }

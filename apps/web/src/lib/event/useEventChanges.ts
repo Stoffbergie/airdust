@@ -13,7 +13,7 @@ import type { usePlanFailure } from "./usePlanFailure.ts";
 async function saveChange(
   eventId: string,
   change: Partial<EventForm>,
-  options: { readonly useUtc: boolean; readonly onFailed: (reason: string) => void },
+  options: { readonly useUtc: boolean; readonly onFailed: (error: unknown) => void },
 ): Promise<string> {
   const event = await callDaemonRpc<CalendarEventItem | null>("calendar.getEvent", { eventId });
   if (event === null) throw new KnownFailure("This event is no longer in your calendar");
@@ -67,12 +67,12 @@ export function useEventChanges(options: {
       const wanted = { ...refused.current, ...change };
       refused.current = undefined;
       problem.clear();
-      const onFailed = (reason: string) => {
+      const onFailed = (error: unknown) => {
         refused.current = wanted;
-        problem.fail(`Not saved. ${reason}`, () => save(askedId, {}));
+        problem.fail(error, "Not saved", () => save(askedId, {}));
       };
       const savedId = await saveChange(currentId, wanted, { useUtc, onFailed }).catch((err) => {
-        onFailed(err instanceof Error ? err.message : "The calendar did not answer");
+        onFailed(err);
         return currentId;
       });
       if (lastSave.current === current) setUnsaved(refused.current);

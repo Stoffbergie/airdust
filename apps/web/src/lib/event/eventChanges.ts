@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import type { EventSpan } from "../calendarEventTimes.ts";
+import { describeFailure, type FailureNotice, UNFORESEEN } from "../notices.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { listPieces } from "./openEvent.ts";
 
@@ -17,7 +18,7 @@ interface EventChange {
 /** A move or delete the calendar did not take, and why. */
 export interface EventRefusal {
   readonly title: "Not moved" | "Not deleted";
-  readonly reason: string;
+  readonly notice: FailureNotice;
 }
 
 let changes: ReadonlyMap<string, EventChange> = new Map();
@@ -76,19 +77,26 @@ export function showMonthReadAt(askedAtMs: number): void {
 export async function changeAtOnce(
   before: CalendarEventItem,
   times: EventSpan | undefined,
-  save: (onFailed: (reason: string) => void) => Promise<boolean>,
+  save: (onFailed: (error: unknown) => void) => Promise<boolean>,
 ): Promise<boolean> {
   const { id } = before;
   const previous = changes.get(id);
   const change = { from: [before, ...(previous?.from ?? [])], times };
-  let reason = "";
+  let failure: unknown;
   refusals.delete(id);
   replaceChange(id, change);
   const isTaken = await save((why) => {
-    reason = why;
+    failure = why;
   });
   if (changes.get(id) !== change) return isTaken;
-  if (!isTaken) refusals.set(id, { title: times ? "Not moved" : "Not deleted", reason });
+  if (!isTaken) {
+    const title = times ? "Not moved" : "Not deleted";
+    const reportText = `Airdust said “${title}” about an event.`;
+    refusals.set(id, {
+      title,
+      notice: describeFailure(failure, UNFORESEEN, reportText),
+    });
+  }
   replaceChange(id, isTaken ? { ...change, answeredAtMs: performance.now() } : previous);
   return isTaken;
 }

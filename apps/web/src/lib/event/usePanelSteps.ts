@@ -124,7 +124,7 @@ function deleteAtOnce(event: CalendarEventItem): Promise<boolean> {
       await callDaemonRpc("calendar.deleteEvent", { eventId: event.id });
       return true;
     } catch (err) {
-      onFailed(err instanceof Error ? err.message : "The calendar did not answer");
+      onFailed(err);
       return false;
     }
   });

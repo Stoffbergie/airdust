@@ -34,7 +34,7 @@ export interface SaveOptions {
   /** Called when EventKit returns a different event id after saving. */
   readonly onSavedEventId?: ((eventId: string) => void) | undefined;
   /** Called with why it was not saved, by a calendar that says so on the event itself. */
-  readonly onFailed?: ((reason: string) => void) | undefined;
+  readonly onFailed?: ((error: unknown) => void) | undefined;
   /** Queued Teams change to take back if a revert leaves no differences against the event. */
   readonly waitingChangeId?: string | undefined;
 }
@@ -244,9 +244,8 @@ export async function saveEventForm(form: EventForm, options: SaveOptions): Prom
     await keepAttached(eventId, form.attached);
     return true;
   } catch (err) {
-    const notSaved = "The event could not be saved";
-    if (options.onFailed === undefined) showFailure(err, notSaved);
-    else options.onFailed(err instanceof Error ? err.message : notSaved);
+    if (options.onFailed === undefined) showFailure(err, "The event could not be saved");
+    else options.onFailed(err);
     return false;
   }
 }
