@@ -13,6 +13,12 @@ const DAY = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/;
 const MOMENT = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})?$/;
 /** How far behind the start of a range the end is looked for, so that it can be in the next year. */
 const AFTER_START_MS = 90 * DAY_MS;
+const PART_OF_DAY = /^this (morning|afternoon|evening)$/;
+const PART_HOURS: Readonly<Record<string, readonly [number, number]>> = {
+  morning: [0, 12],
+  afternoon: [12, 18],
+  evening: [18, 24],
+};
 const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 
 /** As of when a time is read, and whether a day that is over cannot be meant. */
@@ -59,9 +65,17 @@ function readMoment(text: string, nowMs: number): TimeRange | undefined {
   return { fromMs: momentMs, toMs: momentMs + (UNIT_MS["m"] ?? 0) };
 }
 
+/** Reads a part of today, such as `this morning`. */
+function readPartOfDay(text: string, nowMs: number): TimeRange | undefined {
+  const hours = PART_HOURS[PART_OF_DAY.exec(text)?.[1] ?? ""];
+  if (hours === undefined) return undefined;
+  const [fromMs = 0, toMs = 0] = hours.map((hour) => new Date(nowMs).setHours(hour, 0, 0, 0));
+  return { fromMs, toMs };
+}
+
 function readOneTime(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const { nowMs, isOnlyComing } = clock;
-  const range = readMoment(text, nowMs) ?? readDay(text, nowMs);
+  const range = readMoment(text, nowMs) ?? readDay(text, nowMs) ?? readPartOfDay(text, nowMs);
   if (range !== undefined) return [range];
   const ranges = readTimeWords(expandWeekdays(text), { nowMs, useUtc: false }) ?? [];
   const coming = ranges.filter(({ toMs }) => toMs > nowMs);
@@ -95,7 +109,10 @@ export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRan
   return range === undefined ? [] : [range];
 }
 
-/** Finds the time that some of the words of a question name, and the words without it. */
+/**
+ * Finds the time that some of the words of a question name, and the words without it. What is
+ * `since` a time goes on until the end of today.
+ */
 export function takeTime(
   words: ReadonlyArray<string>,
   clock: TimeClock,
@@ -103,7 +120,15 @@ export function takeTime(
   for (let length = MAX_TIME_WORDS; length > 0; length -= 1) {
     for (let start = 0; start + length <= words.length; start += 1) {
       const times = readTimes(words.slice(start, start + length).join(" "), clock);
-      if (times.length > 0) return { words: words.toSpliced(start, length), times };
+      if (times.length === 0) continue;
+      if (words[start - 1]?.toLowerCase() !== "since") {
+        return { words: words.toSpliced(start, length), times };
+      }
+      const [{ fromMs } = { fromMs: 0 }] = times;
+      return {
+        words: words.toSpliced(start - 1, length + 1),
+        times: [{ fromMs, toMs: readToday(clock.nowMs).toMs }],
+      };
     }
   }
   return { words, times: [] };

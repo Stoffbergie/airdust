@@ -1,5 +1,6 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import type { ScopedSearchResult } from "../../store/scopedSearch.ts";
+import { findTopic } from "../../store/scopedSearchWords.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
@@ -230,7 +231,7 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   );
 }
 
-/** Finds a chat or a person when the question is nothing more than their name, also with a day. */
+/** Finds a chat or a person when the question is about nothing more than their name. */
 async function findByName(
   { words, allWords, times, skip }: Question,
   nowMs: number,
@@ -238,7 +239,10 @@ async function findByName(
 ): Promise<string | undefined> {
   const hasTimeLimit = times.length > 0 && words === allWords;
   if (words === "" || words.includes('"') || hasTimeLimit || skip > 0) return undefined;
-  return (await openChatCalled(allWords, reader)) ?? findPerson(allWords, reader, nowMs);
+  const name = findTopic(allWords);
+  if (name === "") return undefined;
+  const chat = (await openChatCalled(allWords, reader)) ?? (await openChatCalled(name, reader));
+  return chat ?? findPerson(name, reader, nowMs);
 }
 
 /** Says when the person is free, in all calendars that may be read. */

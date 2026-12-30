@@ -1,4 +1,5 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
+import { findTopic } from "../../store/scopedSearchWords.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
@@ -185,9 +186,11 @@ export function readQuestion(text: string, nowMs: number): Question {
   const clock = { nowMs, isOnlyComing: free !== undefined };
   const limits = readLimits(given, clock);
   const found = limits.length > 0 ? { words, times: limits } : takeTime(words, clock);
+  const isOnlyAboutTime = found.times.length > 0 && findTopic(found.words.join(" ")) === "";
+  const [searched, all] = isOnlyAboutTime ? [[], []] : [found.words, words];
   return {
-    words: found.words.join(" "),
-    allWords: words.join(" "),
+    words: searched.join(" "),
+    allWords: all.join(" "),
     ...readPeople(given),
     kind: pickKind(given),
     account: given.get("account"),

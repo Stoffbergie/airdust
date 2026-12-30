@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { formatLocalIso } from "../../store/ScopedItem.ts";
+import { asksForNews } from "../../store/scopedSearchWords.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
@@ -24,7 +25,8 @@ export const look: Operation = async (scoped, params) => {
   }
   const [first = ""] = questions;
   const next = readNextPart(first);
-  if (first === "" || next !== undefined) {
+  const isAboutAll = first === "" || (questions.length === 1 && asksForNews(first));
+  if (isAboutAll || next !== undefined) {
     const { text, amount } = await writeNeedsMeNow(scoped, next);
     return { ok: true, data: text, use: describeCatchUp(amount) };
   }

@@ -20,7 +20,12 @@ import {
   leaveOutTwinEvents,
   listEach,
 } from "./scopedSearchGroups.ts";
-import { dropQuestionWords, listShorterSearches } from "./scopedSearchWords.ts";
+import {
+  dropQuestionWords,
+  findTopic,
+  isQuestion,
+  listShorterSearches,
+} from "./scopedSearchWords.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
@@ -156,15 +161,20 @@ function hasFound({ bestMatch, channels, attachments }: GlobalSearchResponse): b
   return bestMatch !== undefined || channels.length + attachments.length > 0;
 }
 
-/** Searches for all words, then for those that are more than a question, then for one less. */
+/**
+ * Searches for all words, then for those that are more than a question, then for one less. Of a
+ * real question only what it is about counts, as any long text has its other words.
+ */
 async function findWithMostWords(
   query: string,
   find: FindByWords,
 ): Promise<{ readonly found: GlobalSearchResponse; readonly leftOut?: string | undefined }> {
-  const asTyped = await find(query);
-  if (hasFound(asTyped)) return { found: asTyped };
-  const words = dropQuestionWords(query);
-  const found = words === query ? asTyped : await find(words);
+  const topic = isQuestion(query) ? findTopic(query) : "";
+  const words = topic === "" ? dropQuestionWords(query) : topic;
+  const first = topic === "" ? query : topic;
+  const firstFound = await find(first);
+  if (hasFound(firstFound)) return { found: firstFound };
+  const found = words === first ? firstFound : await find(words);
   if (hasFound(found)) return { found };
   const shorter = await Promise.all(
     listShorterSearches(words).map(async ({ query: fewer, leftOut }) => ({
