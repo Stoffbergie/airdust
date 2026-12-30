@@ -46,8 +46,8 @@ function WindowRow() {
 }
 
 /** What messages from Airdust need to go out with WhatsApp, and what is ready on this Mac. */
-export function WhatsAppSendingRows({ revision }: { readonly revision: number }) {
-  const { view, isAdding, hasFailed } = useWhatsAppSending({ isChecking: true });
+export function WhatsAppSendingRows() {
+  const { view, look, isAdding, hasFailed } = useWhatsAppSending({ isChecking: true });
   if (view === undefined) return null;
   return (
     <>
@@ -78,9 +78,9 @@ export function WhatsAppSendingRows({ revision }: { readonly revision: number })
       <ShowAppInDockRow
         appName="WhatsApp"
         state={view.app}
-        revision={revision}
+        revision={look}
         hiddenDetail="When off, it gets your messages out of sight"
-        closedDetail="Airdust opens it again in a few minutes"
+        closedDetail="New messages come in once WhatsApp runs again"
         onToggle={showWhatsAppInDock}
       />
     </>
