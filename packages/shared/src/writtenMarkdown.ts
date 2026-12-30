@@ -5,10 +5,10 @@ type Style = Omit<WrittenSpan, "text">;
 const IN_BRACKETS = String.raw`\((?:\([^()\s]*\)|[^()\s])*\)`;
 const URL = String.raw`(?:https?:\/\/|mailto:)(?:${IN_BRACKETS}|[^()\s])+`;
 /** The label and address of a link, inside which a mark does not end what is around it. */
-const ANY_LINK = String.raw`\[[^\]\n]{1,300}\]\(${URL}\)`;
-const LINK = String.raw`\[(?<label>[^\]\n]{1,300})\]\((?<href>${URL})\)`;
+const ANY_LINK = String.raw`\[[^[\]\n]+\]\(${URL}\)`;
+const LINK = String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL})\)`;
 const BOLD = String.raw`\*\*(?=\S)(?<bold>(?:${ANY_LINK}|(?!${ANY_LINK})[^*\n])+)(?<=\S)\*\*`;
-const UNDERLINE = String.raw`<u>(?<underline>(?:(?!<\/u>)[^\n]){1,2000})<\/u>`;
+const UNDERLINE = String.raw`<u>(?<underline>(?:(?!<\/u>)[^\n]){1,10000})<\/u>`;
 const ITALIC = String.raw`(?<![^\s(])_(?<italic>(?:${ANY_LINK}|(?!${ANY_LINK})[^_\n])+)_(?=$|[\s).,!?;:])`;
 /** Code, in which a mark is only a letter. */
 const CODE = "(?<code>`[^`\\n]+`)";
@@ -38,14 +38,16 @@ function readSpans(text: string, style: Style): ReadonlyArray<WrittenSpan> {
 /**
  * Reads the marks mail was written with up to 0.2.2, and that agents write it with: `**bold**`,
  * `_italic_`, `<u>underline</u>`, `- list` or `• list`, `> quote` and `[label](https://...)`. Marks
- * inside code, between backticks or lines of three, stay as they are.
+ * inside code, between backticks or lines of three or more, stay as they are.
  */
 export function readMarkdown(text: string): WrittenText {
-  let isInCode = false;
+  let openFence = "";
   return text.split(/\r\n?|\n/).map((line) => {
-    const isFence = /^```[^`]*$/.test(line);
-    if (isFence) isInCode = !isInCode;
-    if (isFence || isInCode) return { kind: "text", spans: line === "" ? [] : [{ text: line }] };
+    const fence = /^(`{3,})[^`]*$/.exec(line)?.[1] ?? "";
+    const isFence = fence !== "" && fence.length >= openFence.length;
+    const isCode = isFence || openFence !== "";
+    if (isFence) openFence = openFence === "" ? fence : "";
+    if (isCode) return { kind: "text", spans: line === "" ? [] : [{ text: line }] };
     if (/^[-•] /.test(line)) return { kind: "item", spans: readSpans(line.slice(2), {}) };
     if (line.startsWith("> ")) return { kind: "quote", spans: readSpans(line.slice(2), {}) };
     return { kind: "text", spans: readSpans(line, {}) };
