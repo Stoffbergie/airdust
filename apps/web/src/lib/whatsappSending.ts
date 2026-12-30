@@ -85,6 +85,8 @@ export interface WhatsAppMessageParts {
   readonly hasText: boolean;
   readonly hasFiles: boolean;
   readonly isAnswer: boolean;
+  /** It quotes what it answers when this Mac can, and goes out as a plain text otherwise. */
+  readonly mayQuote?: boolean | undefined;
 }
 
 /**
@@ -93,14 +95,15 @@ export interface WhatsAppMessageParts {
  */
 export function findMissingWhatsAppSetup(
   accountId: string | undefined,
-  { hasText, hasFiles, isAnswer }: WhatsAppMessageParts,
+  { hasText, hasFiles, isAnswer, mayQuote }: WhatsAppMessageParts,
 ): "shortcut" | "window" | "look" | undefined {
   const { view } = sending;
   if (!isWhatsApp(accountId)) return undefined;
   const needsWindow = hasFiles || isAnswer;
   if (view === undefined) return needsWindow ? "look" : undefined;
   if (needsWindow && !view.mayUseWindow) return "window";
-  return hasText && !isAnswer && !view.hasShortcut ? "shortcut" : undefined;
+  const isQuoted = isAnswer || (mayQuote === true && view.mayUseWindow);
+  return hasText && !isQuoted && !view.hasShortcut ? "shortcut" : undefined;
 }
 
 /** Finds out whether a text can go out from an account whose chats were not opened yet. */

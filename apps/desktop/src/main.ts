@@ -199,7 +199,7 @@ if (!isOnlyInstance) {
     .whenReady()
     .then(async () => {
       clearAttachmentTempDir();
-      void forgetWhatsAppLink();
+      const forgetting = forgetWhatsAppLink();
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopAppearance(shellPrefs.appearance);
       applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);
@@ -215,6 +215,7 @@ if (!isOnlyInstance) {
       if (!launchedInBackground || userActivated) openOrFocusMainWindow();
       await opening;
       onServiceStopped(() => void connection.recover());
+      await forgetting;
       if (launchedInBackground && !userActivated && shellPrefs.unloadOnClose) Electron.app.quit();
     })
     .catch((error: unknown) => {

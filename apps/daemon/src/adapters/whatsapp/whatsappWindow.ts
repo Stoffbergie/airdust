@@ -38,10 +38,18 @@ async function runProgram(task: object, timeoutMs: number): Promise<Record<strin
   return asRecord(parseJsonSafe<unknown>(output, {}));
 }
 
+let hadAccess = false;
+
 /** Whether macOS lets Airdust use the windows of other apps, which it can also ask the person for. */
 export async function hasWindowAccess(isAsking = false): Promise<boolean> {
   const { isAllowed } = await runProgram({ kind: "ask", isAsking }, ASK_TIMEOUT_MS);
-  return isAllowed === true;
+  hadAccess = isAllowed === true;
+  return hadAccess;
+}
+
+/** Whether macOS allowed that when it was last looked at. */
+export function hadWindowAccess(): boolean {
+  return hadAccess;
 }
 
 type DescribeChat = () => WindowChat | undefined | Promise<WindowChat | undefined>;

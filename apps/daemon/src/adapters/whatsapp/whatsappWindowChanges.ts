@@ -36,19 +36,15 @@ function refuse(reason: string): ChatEditRefusal {
   return new ChatEditRefusal({ message: WHATSAPP_REASONS[reason] ?? "" });
 }
 
-/**
- * Whether WhatsApp has the reaction. When it was taken back, whether it has no own one at all, or
- * none like it when others are kept.
- */
-function isThere({ session, place, emoji, isOn, keepsOthers }: OwnReaction): boolean {
+/** Whether WhatsApp has the reaction, or no longer has it when it was taken back. */
+function isThere({ session, place, emoji, isOn }: OwnReaction): boolean {
   const message = readPlace(session, place).find(
     ({ externalId }) => externalId === place.reachesId,
   );
   if (message === undefined) return false;
   const own = message.reactions.filter(({ meReacted }) => meReacted);
   const isSame = own.some((reaction) => toPlainEmoji(reaction.emoji) === toPlainEmoji(emoji));
-  if (isOn) return isSame;
-  return keepsOthers ? !isSame : own.length === 0;
+  return isSame === isOn;
 }
 
 /** Whether WhatsApp has stored it by now, as far as it can be read at this moment. */

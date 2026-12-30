@@ -1,6 +1,6 @@
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { findSendShortcut, hasSendShortcut } from "./whatsappShortcut.ts";
-import { hasWindowAccess } from "./whatsappWindow.ts";
+import { hadWindowAccess, hasWindowAccess } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
 
 /** The shortcut the person added, and who it sends a text to. */
@@ -44,7 +44,7 @@ export async function findShortcut(
  * so a Mac that may have just that sends the reply without it.
  */
 export function canQuoteInWhatsApp(): boolean {
-  return !hasSendShortcut();
+  return hadWindowAccess() || !hasSendShortcut();
 }
 
 /** Picks how one part of a message goes out: a text by the shortcut, the rest in the window. */
