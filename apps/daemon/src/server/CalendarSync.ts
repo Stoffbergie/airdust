@@ -216,7 +216,7 @@ export class CalendarSync {
 
   private async readWideWindow(): Promise<EventKitReadResult | undefined> {
     const stamp = readCalendarStamp();
-    const wide = await this.readWindow(windowAroundToday(WIDE_DAYS));
+    const wide = await this.readWindow(windowAroundToday(WIDE_DAYS), { canTakeLong: true });
     if (wide === undefined || wide.refusal !== undefined) return wide;
     this.hasWideReadFailed = !wide.ok;
     this.nextWideReadAtMs = Date.now() + (wide.ok ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
@@ -314,11 +314,11 @@ export class CalendarSync {
   /** Reads and stores one stretch of time. Returns nothing when the answer came too late to use. */
   private async readWindow(
     window: CalendarWindow,
-    { isOwnChange = false } = {},
+    { isOwnChange = false, canTakeLong = false } = {},
   ): Promise<EventKitReadResult | undefined> {
     if (this.stopped) return undefined;
     const writesBefore = this.writesFinished;
-    const read = await readEventKitEventsAsync(window);
+    const read = await readEventKitEventsAsync(window, { canTakeLong });
     if (this.stopped) return undefined;
     if (writesBefore !== this.writesFinished) {
       void this.refresh();
