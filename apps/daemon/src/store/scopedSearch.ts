@@ -20,16 +20,10 @@ import {
   leaveOutTwinEvents,
   listEach,
 } from "./scopedSearchGroups.ts";
-import {
-  dropQuestionWords,
-  findTopic,
-  isQuestion,
-  listShorterSearches,
-} from "./scopedSearchWords.ts";
+import { findAsked } from "./searchAsked.ts";
 import { NAMES_SHOWN } from "./SearchEntityQueries.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import type { SearchLimits } from "./searchNarrowing.ts";
-import { foldText } from "./searchText.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -156,55 +150,6 @@ function describeFile(file: GlobalSearchResponse["attachments"][number]) {
   return { name, id: itemId, foundIn: channelId ?? itemId, from: author, at, size: sizeLabel };
 }
 
-type FindByWords = (query: string) => Promise<GlobalSearchResponse>;
-
-function hasFound({ bestMatch, channels, attachments }: GlobalSearchResponse): boolean {
-  return bestMatch !== undefined || channels.length + attachments.length > 0;
-}
-
-/** Puts what has this title before the rest of what was found, or gives nothing without one. */
-function putTitleFirst(
-  found: GlobalSearchResponse,
-  title: string,
-): GlobalSearchResponse | undefined {
-  const wanted = foldText(title);
-  const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
-  const titled = hits.find((hit) => foldText(hit.title).includes(wanted));
-  if (titled === undefined) return undefined;
-  return { ...found, bestMatch: titled, related: hits.filter((hit) => hit !== titled) };
-}
-
-/**
- * Searches for all words, then for those that are more than a question, then for one less. Of a
- * question that is no title only what it is about counts, as any long text has its other words.
- */
-async function findWithMostWords(
-  query: string,
-  find: FindByWords,
-): Promise<{ readonly found: GlobalSearchResponse; readonly leftOut?: string | undefined }> {
-  const topic = isQuestion(query) ? findTopic(query) : "";
-  const words = topic === "" ? dropQuestionWords(query) : topic;
-  if (topic !== "") {
-    const titled = putTitleFirst(await find(`"${query.replaceAll('"', "")}"`), query);
-    if (titled !== undefined) return { found: titled };
-  }
-  const first = topic === "" ? query : topic;
-  const firstFound = await find(first);
-  if (hasFound(firstFound)) return { found: firstFound };
-  const found = words === first ? firstFound : await find(words);
-  if (hasFound(found)) return { found };
-  const shorter = await Promise.all(
-    listShorterSearches(words).map(async ({ query: fewer, leftOut }) => ({
-      found: await find(fewer),
-      leftOut,
-    })),
-  );
-  const [best] = shorter
-    .filter((one) => hasFound(one.found))
-    .toSorted((a, b) => (b.found.bestMatch?.score ?? 0) - (a.found.bestMatch?.score ?? 0));
-  return best ?? { found };
-}
-
 /** Picks what to give of the names of channels and files, which only the first page has. */
 function pickNames(found: GlobalSearchResponse, { kind, page }: SearchRequest) {
   const names = page.offset === 0 ? found : { channels: [], attachments: [] };
@@ -231,7 +176,7 @@ export async function searchAccounts(
     return seq === undefined ? [] : [{ id, seq, source }];
   });
   const chatIds = limits.chatIds?.flatMap((id) => listChatCopies(store.db, id));
-  const { found, leftOut } = await findWithMostWords(query, async (words) =>
+  const { found, leftOut } = await findAsked(query, async (words) =>
     searchLane.searchForConnection({
       query: words,
       allowedAccounts,

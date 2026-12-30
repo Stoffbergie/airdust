@@ -1,6 +1,7 @@
 import { SEARCH_KINDS } from "../../store/scopedSearch.ts";
 import { findTopic, isQuestion } from "../../store/scopedSearchWords.ts";
 import { type EntryState, STATES } from "../../store/scopedStates.ts";
+import { usesAlternatives } from "../../store/searchAlternatives.ts";
 import { isMe } from "../../store/searchNarrowing.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
@@ -29,6 +30,7 @@ const NOT_HERE = new Set(
     " ",
   ),
 );
+const WITHOUT_LIMIT = new RegExp(`^-(?:${OPERATORS.join("|")}):`, "i");
 const NOT_WITH_STATE = ["with", "in", "has"] as const;
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
 const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ics|md)$/;
@@ -42,6 +44,8 @@ export interface Question {
   readonly words: string;
   /** The words with the time that was among them. */
   readonly allWords: string;
+  /** Whether `OR` or `-word` is among the words, so that they are no name. */
+  readonly hasAlternatives: boolean;
   readonly from: string | undefined;
   /** Whom it has to be from, to or with. */
   readonly person: string | undefined;
@@ -188,6 +192,15 @@ function readWords(
   return isLimited && isAboutAll ? { words: "", allWords: "" } : { words, allWords };
 }
 
+/** Whether the words use `OR` or `-word`, which goes with nothing but words. */
+function readAlternativesUse(words: ReadonlyArray<string>, given: ReadonlyMap<Operator, string>) {
+  const hasAlternatives = usesAlternatives(words.join(" "));
+  if (words.some((word) => WITHOUT_LIMIT.test(word)) || (hasAlternatives && given.has("is"))) {
+    throw new ArgumentError("OR and - only go with words, not with is: or another limit");
+  }
+  return hasAlternatives;
+}
+
 /** Takes a question apart into words and limits, such as `invoice from:ann type:mail after:mon`. */
 export function readQuestion(text: string, nowMs: number): Question {
   const given = new Map<Operator, string>();
@@ -211,6 +224,7 @@ export function readQuestion(text: string, nowMs: number): Question {
   return {
     ...readPeople(given),
     ...readWords(found.words.join(" "), words.join(" "), found.times.length + given.size > 0),
+    hasAlternatives: readAlternativesUse(words, given),
     kind: pickKind(given),
     account: given.get("account"),
     chat: given.get("in"),
