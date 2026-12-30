@@ -35,6 +35,8 @@ import type { StoreDb } from "../store/StoreDb.ts";
 /** This file next to the store names the accounts, one on each line. Without it all this is off. */
 const ACCOUNTS_FILE = "own-presence";
 const LOOK_EVERY_MS = 60_000;
+/** Right after a start Teams is not signed in yet, and until then the owner looks offline. */
+const LOOK_FOR_SIGN_IN_EVERY_MS = 3000;
 /** Teams takes someone as gone when it hears nothing for some minutes. */
 const TELL_ONLINE_EVERY_MS = 2 * 60_000;
 /** How long quitting waits to say goodbye. Teams also finds out by itself. */
@@ -77,7 +79,7 @@ export class OwnPresence {
   /** By account, when it was last told that this Mac is there. */
   private readonly onlineToldAtMs = new Map<string, number>();
   private readonly seen = new Map<string, PersonPresence>();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private isAskedAgain = false;
   private isStopped = false;
@@ -87,14 +89,16 @@ export class OwnPresence {
   }
 
   start(): void {
-    this.timer = setInterval(() => void this.follow(), LOOK_EVERY_MS).unref();
     void this.follow();
+    const isWaitingForSignIn = !isTeamsSessionUnlocked() && this.listAccounts().length > 0;
+    const waitMs = isWaitingForSignIn ? LOOK_FOR_SIGN_IN_EVERY_MS : LOOK_EVERY_MS;
+    this.timer = setTimeout(() => this.start(), waitMs).unref();
   }
 
   /** Tells the accounts that this Mac is gone, for as long as there is time to. */
   async stop(): Promise<void> {
     this.isStopped = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     const goodbyes = [...this.onlineToldAtMs.keys()].map((id) => this.tellGone(id));
     if (goodbyes.length === 0) return;
     const late = NodeTimersPromises.setTimeout(GOODBYE_MS, undefined, { ref: false });
@@ -216,7 +220,7 @@ export class OwnPresence {
     const accounts = this.listAccounts();
     const canTell =
       !this.options.isOffline() && isTeamsSessionUnlocked() && !areChatRequestsPaused("teams");
-    const isOpen = accounts.length > 0 && (await isMacOpen());
+    const isOpen = canTell && accounts.length > 0 && (await isMacOpen());
     await Promise.all(
       [...this.onlineToldAtMs.keys()]
         .filter((id) => !canTell || !isOpen || !accounts.some((account) => account.id === id))
