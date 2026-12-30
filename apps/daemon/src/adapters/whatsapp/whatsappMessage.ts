@@ -19,6 +19,7 @@ import {
   type WhatsAppQuote,
 } from "./whatsappDetails.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
+import { joinHdPhotos } from "./whatsappHdPhotos.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 import { appendWhatsAppText } from "./whatsappText.ts";
 
@@ -63,6 +64,8 @@ export interface WhatsAppMessageReader {
 interface WhatsAppMessages {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly completeFromMs: number;
+  /** Those that are shown as part of another one. */
+  readonly joinedIds: ReadonlyArray<string>;
 }
 
 /** No more than Airdust always keeps, so that nothing it removed comes back. */
@@ -219,10 +222,10 @@ export function readWhatsAppMessages(
 ): WhatsAppMessages {
   const beforeSeconds = toAppleSeconds(beforeMs);
   const page = findPageStart(reader, beforeSeconds);
-  if (page === undefined) return { messages: [], completeFromMs: 0 };
+  if (page === undefined) return { messages: [], completeFromMs: 0, joinedIds: [] };
   const oldest = Math.min(page.fromSeconds, reachesSeconds);
   const fromSeconds = Math.min(oldest, toAppleSeconds(toEpochMs(oldest)));
-  const rows = readRows(reader, fromSeconds, beforeSeconds);
+  const { rows, joinedIds } = joinHdPhotos(readRows(reader, fromSeconds, beforeSeconds));
   let sameSecond = 0;
   const messages = rows
     .map((row, index) => {
@@ -230,5 +233,5 @@ export function readWhatsAppMessages(
       return parseMessage(reader, row, toEpochMs(row.date) + sameSecond);
     })
     .filter((message) => message !== undefined);
-  return { messages, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
+  return { messages, joinedIds, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
 }
