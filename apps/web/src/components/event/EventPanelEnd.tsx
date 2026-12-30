@@ -1,3 +1,4 @@
+import type { MeetingNowView } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { findEventColor } from "../../lib/calendarColors.ts";
@@ -10,6 +11,8 @@ import { MINUTE_MS, nameDay } from "../../lib/event/formTimes.ts";
 import { describeFreeAgain, describeStart, nameOrganizer } from "../../lib/event/panelText.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import type { EventPanelView } from "../../lib/event/useEventPanel.ts";
+import { useEventCall } from "../../lib/meetingCall.ts";
+import { findMeetingPhase } from "../../lib/meetingTimes.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { EventPanelFooter, type PanelAction } from "./EventPanelFooter.tsx";
@@ -52,9 +55,13 @@ function Verdict({ event, view, context }: EndProps) {
   );
 }
 
-function readJoin(event: CalendarEventItem, nowMs: number): PanelAction | undefined {
+function readJoin(
+  event: CalendarEventItem,
+  nowMs: number,
+  call: MeetingNowView["call"],
+): PanelAction | undefined {
   const url = findVideoCallUrl(event);
-  if (url === undefined || event.endAt < nowMs) return undefined;
+  if (url === undefined || findMeetingPhase(event, nowMs, call) === "over") return undefined;
   const minutes = (event.startAt - nowMs) / MINUTE_MS;
   const isEarly = minutes > 10 && minutes <= 60;
   return {
@@ -143,6 +150,7 @@ function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
 
 /** The bottom of the panel: whether the time suits, and the one thing to do next. */
 export function EventPanelEnd(props: EndProps) {
+  const call = useEventCall(props.event);
   const { event, view, context, question, homeless, isBusy } = props;
   const refusal = useEventRefusal(event.id);
   const isAtRest = question === undefined && !view.hasChanges;
@@ -175,7 +183,7 @@ export function EventPanelEnd(props: EndProps) {
     );
   }
   const asked = describeAsked(props);
-  const join = readJoin(event, context.nowMs);
+  const join = readJoin(event, context.nowMs, call);
   if (join === undefined && asked === undefined && event.endAt < context.nowMs) return null;
   return (
     <EventPanelFooter

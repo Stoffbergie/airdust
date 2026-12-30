@@ -12,7 +12,7 @@ import {
   writeQuestion,
 } from "../lib/meetingAsk.ts";
 import { useMeetingDraft } from "../lib/meetingDraft.ts";
-import { findMeetingPhase, readStartHour } from "../lib/meetingTimes.ts";
+import { readStartHour } from "../lib/meetingTimes.ts";
 import { useNextFocus } from "../lib/useNextFocus.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { MeetingDayLine, type MeetingDayProps } from "./MeetingDayLine.tsx";
@@ -36,7 +36,6 @@ function findRequestedHour(props: MeetingDayProps): number | undefined {
 function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number | undefined) {
   const { horizon, clock, rsvpStatus } = props;
   const { suggestedSlot } = horizon;
-  const phase = findMeetingPhase(horizon, clock.nowMs);
   const nowHour = toHour(horizon, clock.nowMs, clock.useUtc);
   const isOpen = clock.nowMs < horizon.startAt && rsvpStatus !== "declined";
   const isSlotAhead = suggestedSlot !== undefined && suggestedSlot.startHour >= nowHour;
@@ -44,7 +43,6 @@ function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number
   const isOnStrip = wantedHour >= horizon.windowStartHour && wantedHour < horizon.windowEndHour;
   const startHour = isOnStrip ? wantedHour : target.startHour;
   return {
-    phase,
     nowHour,
     startHour,
     endHour: toEndHour(horizon, startHour, clock),
@@ -180,7 +178,7 @@ function describeMeetingPick(
 
 /** The day around a meeting, where it can be moved to a free time to ask the organiser for it. */
 export function MeetingDay(props: MeetingDayProps) {
-  const { horizon } = props;
+  const { horizon, phase } = props;
   const { askRoute } = horizon;
   const target = horizon.laneBlocks.find((block) => block.isTarget);
   const picked = usePickedTime(props, target?.startHour);
@@ -191,7 +189,7 @@ export function MeetingDay(props: MeetingDayProps) {
 
   if (target === undefined) return null;
   const isDeclined = props.rsvpStatus === "declined";
-  const { phase, canAsk, ...place } = placeMeeting(props, target, movedTo);
+  const { canAsk, ...place } = placeMeeting(props, target, movedTo);
   const freeHour = place.freeSlot?.startHour;
   const moveTo = (hour: number) => {
     const shown = resolveMoveHour(props, place.startHour, hour);
@@ -252,7 +250,6 @@ export function MeetingDay(props: MeetingDayProps) {
             <MeetingDayLine
               {...props}
               target={target}
-              phase={phase}
               nowHour={place.nowHour}
               movedTo={movedTo}
               freeHour={freeHour}

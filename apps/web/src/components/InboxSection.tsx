@@ -67,7 +67,7 @@ function renderMeetingsNow(ws: Workspace) {
   if (ws.activeMailFolder !== null || ws.accountFilter !== null) return null;
   return (
     <MeetingsNow
-      meetings={ws.snapshot?.meetingsNow ?? []}
+      meetings={(ws.snapshot?.meetingsNow ?? []).filter(({ call }) => call?.endedAt === undefined)}
       fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
       onOpenEvent={(eventId) => ws.navigateTo("calendar", eventId)}
     />

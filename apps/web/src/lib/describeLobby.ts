@@ -1,6 +1,6 @@
-import type { CalendarAttendeeView } from "@airdust/contracts";
+import type { CalendarAttendeeView, MeetingNowView } from "@airdust/contracts";
 
-import { describeCountdown } from "./meetingTimes.ts";
+import { describeCountdown, describeRealStart } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
 import type { MediaKind, MediaProblem } from "./useMediaInput.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
@@ -60,11 +60,16 @@ export function describeOthers(others: ReadonlyArray<CalendarAttendeeView>): str
   return `With ${firstNameOf(first)} and ${String(others.length - 1)} others`;
 }
 
-export function describeStart(event: CalendarEventItem, clock: Clock): string {
+export function describeStart(
+  event: CalendarEventItem,
+  clock: Clock,
+  call?: MeetingNowView["call"],
+): string {
   if (event.isCancelled) return "Cancelled";
-  const countdown = describeCountdown(event, clock);
+  const countdown = describeCountdown(event, clock, call);
   const start = countdown.startsWith("In ") ? `Starts in ${countdown.slice(3)}` : countdown;
-  return event.isAllDay ? start : `${start} · ${event.timeRange}`;
+  if (event.isAllDay) return start;
+  return `${start} · ${describeRealStart(event, clock, call) ?? event.timeRange}`;
 }
 
 const PROBLEM_WORDS: Readonly<Record<MediaProblem, (kind: MediaKind) => string>> = {

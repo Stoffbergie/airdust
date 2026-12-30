@@ -27,6 +27,7 @@ export interface AskActions {
 export interface MeetingDayProps {
   readonly horizon: RsvpHorizonView;
   readonly clock: Clock;
+  readonly phase: MeetingPhase;
   readonly calendars: ShownCalendars;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (status: RsvpStatus) => void;
@@ -53,7 +54,6 @@ function AskedLine(props: {
 
 interface MeetingDayLineProps extends MeetingDayProps {
   readonly target: LaneBlock;
-  readonly phase: MeetingPhase;
   readonly nowHour: number;
   /** Where the person moved the meeting to, to see how that would be. */
   readonly movedTo: number | undefined;

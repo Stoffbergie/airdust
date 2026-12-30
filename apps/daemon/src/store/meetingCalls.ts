@@ -103,6 +103,15 @@ export function listMeetingsToWatch(
   return [...new Set(links)];
 }
 
+/** A call that ended before the planned start was only a try, so the meeting can still begin. */
+function describeCall(
+  { startAt }: CalendarEventView,
+  { startedAtMs, endedAtMs }: MeetingCall,
+): MeetingNowView["call"] {
+  if (endedAtMs === undefined) return { startedAt: startedAtMs };
+  return endedAtMs > startAt ? { endedAt: endedAtMs } : {};
+}
+
 /**
  * Lists the meetings that are on, about to start or go on past their end, the ones held first.
  * Gives the same for the whole minute, unless something about a call changes.
@@ -114,7 +123,6 @@ export function queryMeetingsNow(
   const nowMs = Math.floor(context.nowMs / MINUTE_MS) * MINUTE_MS;
   return listPlannedMeetings(db, { ...context, nowMs })
     .filter(({ event, call }) => nowMs < event.endAt || isOn(call))
-    .filter(({ event, call }) => (call?.endedAtMs ?? 0) <= event.startAt)
     .toSorted(
       (a, b) => Number(isOn(b.call)) - Number(isOn(a.call)) || a.event.startAt - b.event.startAt,
     )
@@ -124,6 +132,6 @@ export function queryMeetingsNow(
       startAt: event.startAt,
       endAt: event.endAt,
       joinUrl,
-      call: call && { startedAt: isOn(call) ? call.startedAtMs : undefined },
+      call: call && describeCall(event, call),
     }));
 }

@@ -1,4 +1,9 @@
-import type { MeetingAnswer, MeetingProblem, MeetingSendView } from "@airdust/contracts";
+import type {
+  MeetingAnswer,
+  MeetingNowView,
+  MeetingProblem,
+  MeetingSendView,
+} from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { toDateKey } from "../calendarDates.ts";
@@ -120,7 +125,7 @@ function describeCancelled(event: CalendarEventItem, { nowMs, useUtc }: Clock): 
 export function describeMoment(
   event: CalendarEventItem,
   times: EventSpan | undefined,
-  clock: Clock,
+  { call, ...clock }: Clock & { readonly call?: MeetingNowView["call"] },
 ): string {
   const { nowMs, useUtc } = clock;
   if (event.isCancelled) return describeCancelled(event, clock);
@@ -130,9 +135,12 @@ export function describeMoment(
     if (isSameDay) return `Was ${time}`;
     return `Was ${formatDayLabel(event.startAt, nowMs, useUtc)}, ${time}`;
   }
+  if (call?.startedAt !== undefined) {
+    return `${describeCountdown(event, clock, call)}, started ${formatClock(call.startedAt, useUtc)}`;
+  }
   const minutes = Math.ceil((event.startAt - nowMs) / MINUTE_MS);
   const isSoon = !event.isAllDay && minutes > 0 && minutes < SOON_MINUTES;
-  return isSoon ? `Starts in ${formatLength(minutes)}` : describeCountdown(event, clock);
+  return isSoon ? `Starts in ${formatLength(minutes)}` : describeCountdown(event, clock, call);
 }
 
 /** Writes when an event is, such as `Thu 10 Dec, 11:00 to 12:00`. */

@@ -2,9 +2,8 @@ import type { MeetingNowView } from "@airdust/contracts";
 import { findCallApp } from "@airdust/shared/calendarLinks";
 import { formatClock } from "@airdust/shared/inboxTime";
 
+import { countMinutes } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
-
-const MINUTE_MS = 60_000;
 
 /** What the row of a meeting says about it. */
 interface MeetingNowWords {
@@ -14,21 +13,16 @@ interface MeetingNowWords {
   readonly isDue: boolean;
 }
 
-/** Counts minutes the way a clock does, as the time now is also a whole minute. */
-function minutesSince(fromMs: number, nowMs: number): number {
-  return Math.max(0, Math.floor(nowMs / MINUTE_MS) - Math.floor(fromMs / MINUTE_MS));
-}
-
 function describeStarted(
   endAt: number,
   startedAt: number,
   { nowMs, useUtc }: Clock,
 ): MeetingNowWords {
-  const minutesOver = minutesSince(endAt, nowMs);
+  const minutesOver = countMinutes(endAt, nowMs);
   if (minutesOver > 0) {
     return { when: `${String(minutesOver)} min over`, state: "Still going", isDue: true };
   }
-  const minutes = minutesSince(startedAt, nowMs);
+  const minutes = countMinutes(startedAt, nowMs);
   return {
     when: minutes === 0 ? "now" : `${String(minutes)} min`,
     state: `Started ${formatClock(startedAt, useUtc)}`,
@@ -40,7 +34,7 @@ function describeStarted(
 export function describeMeetingNow(meeting: MeetingNowView, clock: Clock): MeetingNowWords {
   const { startAt, endAt, call, joinUrl } = meeting;
   if (call?.startedAt !== undefined) return describeStarted(endAt, call.startedAt, clock);
-  const minutesLeft = minutesSince(clock.nowMs, startAt);
+  const minutesLeft = countMinutes(clock.nowMs, startAt);
   const isAhead = minutesLeft > 0;
   const isKnown = call !== undefined;
   const unknown =

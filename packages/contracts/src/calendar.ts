@@ -95,8 +95,13 @@ export const MeetingNowView = Schema.Struct({
   startAt: Schema.Number,
   endAt: Schema.Number,
   joinUrl: Schema.String,
-  /** When the call really started, or nothing in it while it did not. Left out when unknown. */
-  call: Schema.optional(Schema.Struct({ startedAt: Schema.optional(Schema.Number) })),
+  /** When the call started while it is on, or when it ended. Empty before, left out when unknown. */
+  call: Schema.optional(
+    Schema.Struct({
+      startedAt: Schema.optional(Schema.Number),
+      endedAt: Schema.optional(Schema.Number),
+    }),
+  ),
 });
 export type MeetingNowView = typeof MeetingNowView.Type;
 
