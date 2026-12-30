@@ -24,7 +24,7 @@ interface AwayDraft {
   readonly backDay: string;
   /** What the owner wrote. Until then the message follows the dates. */
   readonly message: string | undefined;
-  readonly accountIds: ReadonlyArray<string>;
+  readonly accountIds: ReadonlySet<string>;
 }
 
 function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): AwayDraft {
@@ -33,7 +33,7 @@ function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): A
       firstDay: toDateKey(outOfOffice.fromMs, clock.useUtc),
       backDay: toDateKey(outOfOffice.backMs, clock.useUtc),
       message: outOfOffice.message,
-      accountIds: outOfOffice.accountIds,
+      accountIds: new Set(outOfOffice.accountIds),
     };
   }
   const today = toDateKey(clock.nowMs, clock.useUtc);
@@ -42,7 +42,7 @@ function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): A
     firstDay: nextMonday,
     backDay: addDays(nextMonday, 7),
     message: undefined,
-    accountIds: accounts.map(({ accountId }) => accountId),
+    accountIds: new Set(accounts.map(({ accountId }) => accountId)),
   };
 }
 
@@ -52,16 +52,22 @@ function writeMessage(backDay: string, today: string): string {
 
 function AccountChoices(props: {
   readonly view: OwnPresenceView;
-  readonly chosenIds: ReadonlyArray<string>;
-  readonly onChange: (accountIds: ReadonlyArray<string>) => void;
+  readonly chosenIds: ReadonlySet<string>;
+  readonly onChange: (accountIds: ReadonlySet<string>) => void;
 }) {
   const { view, chosenIds, onChange } = props;
+  const choose = (accountId: string, isChosen: boolean) => {
+    const next = new Set(chosenIds);
+    if (isChosen) next.add(accountId);
+    else next.delete(accountId);
+    onChange(next);
+  };
   return (
     <section aria-label="Accounts">
       <h3 className="pb-1.5 text-[13.5px] font-semibold">Accounts</h3>
       <ul className="rounded-[11px] bg-soft px-3.5 py-1">
         {view.accounts.map(({ accountId, source, label, address }) => {
-          const isOn = chosenIds.includes(accountId);
+          const isOn = chosenIds.has(accountId);
           return (
             <li key={accountId} className="flex items-center gap-3 py-2">
               <SourceBrandIcon kind={source} size={19} />
@@ -74,11 +80,7 @@ function AccountChoices(props: {
               <ToggleSwitch
                 checked={isOn}
                 label={`Out of office on ${label}`}
-                onChange={(next) =>
-                  onChange(
-                    next ? [...chosenIds, accountId] : chosenIds.filter((id) => id !== accountId),
-                  )
-                }
+                onChange={(next) => choose(accountId, next)}
               />
             </li>
           );
@@ -130,7 +132,7 @@ export function OutOfOfficeDialog(props: {
   const today = toDateKey(clock.nowMs, clock.useUtc);
   const { firstDay, backDay, accountIds } = draft;
   const message = draft.message ?? writeMessage(backDay, today);
-  const canSave = message.trim() !== "" && accountIds.length > 0 && backDay > today;
+  const canSave = message.trim() !== "" && accountIds.size > 0 && backDay > today;
   const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
   const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
   const save = async () => {
@@ -139,7 +141,7 @@ export function OutOfOfficeDialog(props: {
       fromMs: startOf(firstDay),
       backMs: startOf(backDay),
       message: message.trim(),
-      accountIds,
+      accountIds: [...accountIds],
     });
     if (isSaved) onClose();
   };
@@ -154,7 +156,7 @@ export function OutOfOfficeDialog(props: {
       onSubmit={() => void save()}
       side={
         <OutOfOfficePreview
-          accounts={view.accounts.filter(({ accountId }) => accountIds.includes(accountId))}
+          accounts={view.accounts.filter(({ accountId }) => accountIds.has(accountId))}
           backDay={backDay}
           message={message}
           onClose={onClose}
