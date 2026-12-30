@@ -1,7 +1,7 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { COMES_TO_INBOX_SQL, comesToInbox, readDefaultNotifyRule } from "../store/chatNotify.ts";
+import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { isThreadedByQuotes } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, IS_THREAD_REPLY_SQL } from "../store/shownInChannel.ts";
@@ -66,15 +66,6 @@ function showMessageInInboxRow(store: StoreDb, containerId: string, itemId: stri
   refreshChatInboxLabels(store);
 }
 
-/** Whether a reaction of this moment may bring a conversation in, which is as a mention would. */
-export function mayBringReactionIn(store: StoreDb, containerId: string, atMs: number): boolean {
-  return comesToInbox(
-    { isMention: true, comesWithPosts: false, createdAtMs: atMs },
-    readChatContainerMeta(store, containerId).notify,
-    readDefaultNotifyRule(store.db, containerId),
-  );
-}
-
 /**
  * Takes a message that does not belong in the inbox out of it, unless the person flagged it, marked
  * it unread or had it come back later. What a group brought in while it was small stays until read.
@@ -88,22 +79,18 @@ export function removeUnwantedInboxMessage(store: StoreDb, containerId: string):
     readonly source: ChatSourceId;
     readonly unread: number;
     readonly arrived_at: number;
-    readonly is_reaction: number;
   }>(
     store.db,
-    `SELECT n.source, n.unread, n.arrived_at,
-            (i.flags_mask & ${String(OWN_FLAG)}) != 0 AS is_reaction
-     FROM inbox_items n
+    `SELECT n.source, n.unread, n.arrived_at FROM inbox_items n
      JOIN items i ON i.id = n.target_id JOIN containers c ON c.id = i.container_id
      LEFT JOIN local_triage_intent t ON t.inbox_id = n.id
      WHERE n.id = ? AND n.state = 'open' AND n.flagged = 0
        AND NOT (n.unread = 1 AND n.arrived_at <= IFNULL(c.meta_json ->> '$.smallGroupToMs', 0))
-       AND IFNULL(t.woke_at, 0) < n.arrived_at
-       AND ((i.flags_mask & ${String(OWN_FLAG)}) != 0 OR NOT ${COMES_TO_INBOX_SQL})`,
+       AND IFNULL(t.woke_at, 0) < n.arrived_at AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
+       AND NOT ${COMES_TO_INBOX_SQL}`,
     inboxId,
   );
   if (row === undefined) return false;
-  if (row.is_reaction === 1 && mayBringReactionIn(store, containerId, row.arrived_at)) return false;
   const isKeptUnread = isChatInboxKeptUnread(readChatContainerMeta(store, containerId));
   if (row.unread === 1 && isKeptUnread) return false;
   noteInboxRowLeft(store, containerId, inboxId);

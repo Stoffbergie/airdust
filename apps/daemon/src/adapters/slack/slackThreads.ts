@@ -193,7 +193,7 @@ function wasJustAnswered(root: ParsedChatMessage): boolean {
 
 /**
  * Slack does not say when somebody reacts to a reply, so a thread the person wrote in lately is
- * read again now and then.
+ * read again now and then, unless it is too long to read in one go.
  */
 function mayHaveNewReactions(
   reader: SlackChannelReader,
@@ -228,7 +228,8 @@ function findStaleThread(
   const { latestReplyMs } = root;
   const hasNewest = latestReplyMs !== undefined && stored.latestMs >= latestReplyMs;
   const hasNothingToShow = isSettled(rootId, `${stored.total} of ${describeReplies(root)}`);
-  const isDone = hasNewest && !mayHaveNewReactions(reader, root, rootId);
+  const isDone =
+    hasNewest && (longRead !== undefined || !mayHaveNewReactions(reader, root, rootId));
   return hasNothingToShow || isDone
     ? undefined
     : { root, longRead, continues: longRead !== undefined };

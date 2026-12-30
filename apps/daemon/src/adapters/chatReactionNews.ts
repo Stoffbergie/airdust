@@ -2,7 +2,7 @@
 import type { ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { IS_SILENT_POST_SQL } from "../store/chatNotify.ts";
+import { comesToInbox, IS_SILENT_POST_SQL, readDefaultNotifyRule } from "../store/chatNotify.ts";
 import { readPersonNames } from "../store/chatPeople.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { isShownFromSql, SELF_FLAG } from "../store/shownInChannel.ts";
@@ -13,7 +13,6 @@ import {
   readRowMessageMs,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
-import { mayBringReactionIn } from "./chatDeletedInboxRow.ts";
 import {
   buildChatInboxId,
   type ChatOfInboxRow,
@@ -46,9 +45,8 @@ function findAddedReaction(
   for (const reaction of reactions) {
     const nameOf = ({ key, emoji }: ChatReactionView) => key ?? emoji;
     const known = before.find((other) => nameOf(other) === nameOf(reaction));
+    if (countOthers(reaction) <= countOthers(known)) continue;
     const by = reaction.by?.findLast((person) => known?.by?.includes(person) !== true);
-    const isFromAnother = by !== undefined && known?.by?.length === countOthers(known);
-    if (countOthers(reaction) <= countOthers(known) && !isFromAnother) continue;
     return { emoji: reaction.emoji, by };
   }
   return undefined;
@@ -135,9 +133,10 @@ export function bringReactionIn(
   const { containerId, accountId } = chat;
   const meta = readChatContainerMeta(store, containerId);
   const atMs = Date.now();
-  if (!mayBringReactionIn(store, containerId, atMs) || hasUnreadMessage(store, containerId)) {
-    return false;
-  }
+  const asMention = { isMention: true, comesWithPosts: false, createdAtMs: atMs };
+  const defaultRule = readDefaultNotifyRule(store.db, containerId);
+  if (!comesToInbox(asMention, meta.notify, defaultRule)) return false;
+  if (hasUnreadMessage(store, containerId)) return false;
   const row = readChatInboxRow(store, containerId);
   const afterMs =
     row === undefined
