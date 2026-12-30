@@ -113,7 +113,7 @@ const DRAFT_PROBLEMS = {
   incomplete: invalid(
     "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft",
   ),
-  tooLong: invalid("This is too long for one message in Slack"),
+  tooLong: invalid("This is too long for one message in that chat"),
 } as const;
 
 /** What `whoami` says a connection may do besides sending. */

@@ -5,11 +5,10 @@ import { GOES_OUT_SOON, SENDING_OFF } from "./newMessage.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
 const PROBLEMS = {
-  unsupported: "Reactions work in Slack and Teams, not in WhatsApp",
   unknownEmoji:
     "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known, and in Teams one your company made has to be a reaction somewhere first",
   alreadyThere: "That reaction is there already",
-  notYours: "You have no such reaction there. You can only take back one you put there yourself",
+  notThere: "The person has no such reaction there, so there is nothing to take back",
   alreadyWaiting:
     "You asked for that already. It waits for the person, or goes out within a minute",
   wasStopped: "This was stopped before it went out, so it is not sent again. Leave it for approval",

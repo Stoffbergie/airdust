@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { ApprovableDraftRow } from "../store/draftReplyPayload.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { SENT_BY_PERSON_SQL } from "./waitReasons.ts";
 
@@ -18,9 +18,6 @@ export interface AgentReaction {
   readonly key?: string | undefined;
   readonly isOn: boolean;
 }
-
-/** What the outbox keeps of a reaction that somebody else had already put there or taken back. */
-export const ALREADY_SO = "reaction:already_so";
 
 interface WithReaction {
   readonly reaction?: AgentReaction | undefined;
@@ -63,54 +60,16 @@ export function stageReaction(
   });
 }
 
-/** Whether this connection was the last to change the reaction here, and put it there. */
-export function hasReacted(store: StoreDb, connectionId: string, reaction: AgentReaction): boolean {
-  const last = sqlGet<{ readonly agentId: string; readonly isOn: number }>(
-    store.db,
-    `SELECT d.agent_id AS agentId, o.payload_json ->> '$.reaction.isOn' AS isOn
-     FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
-     WHERE o.state = 'confirmed' AND o.payload_json ->> '$.reaction.itemId' = ?
-       AND o.payload_json ->> '$.reaction.emoji' = ?
-       AND NOT (o.payload_json ->> '$.reaction.isOn' = 1 AND o.provider_ref IS ?)
-     ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1`,
-    reaction.itemId,
-    reaction.emoji,
-    ALREADY_SO,
-  );
-  return last?.agentId === connectionId && last.isOn === 1;
-}
-
-/** Whether the connection that asked for a draft put this reaction there. */
-export function isReactionOfDraft(
-  store: StoreDb,
-  draftId: string,
-  reaction: AgentReaction,
-): boolean {
-  const draft = sqlGet<{ readonly agentId: string }>(
-    store.db,
-    `SELECT agent_id AS agentId FROM drafts WHERE id = ?`,
-    draftId,
-  );
-  return draft !== undefined && hasReacted(store, draft.agentId, reaction);
-}
-
-/** Makes a reaction the person's own from now on, because they changed it themselves. */
-export function claimReaction(store: StoreDb, itemId: string, emoji: string): void {
-  store.db
-    .prepare(
-      `UPDATE outbox SET provider_ref = ?
-       WHERE kind = 'agent_draft_approve' AND state = 'confirmed'
-         AND payload_json ->> '$.reaction.itemId' = ? AND payload_json ->> '$.reaction.emoji' = ?`,
-    )
-    .run(ALREADY_SO, itemId, emoji);
-}
-
-/** Drops what connections have queued for a reaction, so it cannot undo what the person does now. */
+/**
+ * Drops what connections have queued for a reaction, so it cannot undo what the person does now. A
+ * WhatsApp message has one reaction of the person, so there any other one would undo it too.
+ */
 export function cancelQueuedReactions(store: StoreDb, itemId: string, emoji: string): void {
   const queued = sqlAll<{ readonly id: string }>(
     store.db,
     `SELECT id FROM outbox WHERE kind = 'agent_draft_approve' AND state = 'pending_undo'
-       AND payload_json ->> '$.reaction.itemId' = ? AND payload_json ->> '$.reaction.emoji' = ?`,
+       AND payload_json ->> '$.reaction.itemId' = ?
+       AND (payload_json ->> '$.reaction.emoji' = ? OR account_id LIKE 'whatsapp:%')`,
     itemId,
     emoji,
   );

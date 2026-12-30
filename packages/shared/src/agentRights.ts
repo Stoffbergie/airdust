@@ -20,7 +20,7 @@ export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [] };
 
 /**
  * Whether a connection can write in an account: answer what people write there, or add events to a
- * calendar that takes changes. Airdust only reads WhatsApp.
+ * calendar that takes changes.
  */
 export function canWriteIn(account: {
   readonly source?: SourceKind | undefined;
@@ -28,7 +28,7 @@ export function canWriteIn(account: {
 }): boolean {
   const { source, readOnly } = account;
   if (source === "calendar") return readOnly !== true;
-  return source === "mail" || (isChatSource(source) && source !== "whatsapp");
+  return source === "mail" || isChatSource(source);
 }
 
 /** Whether an account is a calendar, also when it is not set up any more. */

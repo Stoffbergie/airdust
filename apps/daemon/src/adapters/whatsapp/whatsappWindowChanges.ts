@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
+import { toPlainEmoji } from "../emojiLook.ts";
 import { isWhatsAppOpen, openWhatsAppHidden } from "./whatsappApp.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
@@ -16,8 +17,6 @@ import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappW
 
 const LOOK_INTERVAL_MS = 400;
 const LOOK_FOR_MS = 8000;
-/** The sign that asks for the coloured look of an emoji. */
-const EMOJI_LOOK = "\u{fe0f}";
 
 /** A message whose reaction changes, and the person's own reaction to it from then on. */
 interface OwnReaction {
@@ -37,13 +36,12 @@ function refuse(reason: string): ChatEditRefusal {
 
 /** Whether WhatsApp has the reaction, or no own one at all when it was taken back. */
 function isThere({ session, place, emoji, isOn }: OwnReaction): boolean {
-  const toPlain = (value: string) => value.replaceAll(EMOJI_LOOK, "");
   const message = readPlace(session, place).find(
     ({ externalId }) => externalId === place.reachesId,
   );
   const own = message?.reactions.filter(({ meReacted }) => meReacted) ?? [];
   if (!isOn) return own.length === 0;
-  return own.some((reaction) => toPlain(reaction.emoji) === toPlain(emoji));
+  return own.some((reaction) => toPlainEmoji(reaction.emoji) === toPlainEmoji(emoji));
 }
 
 /** Whether WhatsApp has stored it by now, as far as it can be read at this moment. */

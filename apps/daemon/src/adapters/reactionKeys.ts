@@ -1,6 +1,7 @@
 import { findUsedReaction, type ReactionName, readChatReactions } from "../store/chatReactions.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { toShownEmoji } from "./emojiLook.ts";
 import { slackEmojiToShortcode, slackShortcodeToEmoji } from "./slack/slackEmoji.ts";
 import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teams/teamsReactions.ts";
 
@@ -17,6 +18,7 @@ function toShownSign(accountId: string, sign: string): string | undefined {
     const key = teamsEmojiToReactionKey(sign);
     return key === undefined ? undefined : teamsReactionKeyToEmoji(key);
   }
+  if (accountId.startsWith("whatsapp:")) return toShownEmoji(sign);
   const shortcode = slackEmojiToShortcode(sign);
   return shortcode === undefined ? undefined : slackShortcodeToEmoji(shortcode);
 }

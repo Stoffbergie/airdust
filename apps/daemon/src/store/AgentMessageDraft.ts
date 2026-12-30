@@ -182,7 +182,7 @@ function createChatMessageDraft(
   if (given.subject !== "") return { ok: false, problem: "subjectInChat" };
   const request = { ...given, ...nameMentions(store, channelId, given) };
   const { connectionId, text } = request;
-  if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
+  if (isTooLong(accountId, request)) return { ok: false, problem: "tooLong" };
   validateChatFiles(source, request.files ?? []);
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });

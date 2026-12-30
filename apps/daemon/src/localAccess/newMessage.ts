@@ -17,7 +17,7 @@ const PROBLEMS = {
   answerGoingOut: "Your answer there goes out within a minute. Send this after it",
   noSubject: "Give the subject of the mail",
   subjectInChat: "A chat message has no subject. Leave subject out",
-  tooLong: "This is too long for one message in Slack",
+  tooLong: "This is too long for one message in that chat",
 } as const;
 
 /** Reads which account to write from, by its id or by its name, which several can have. */

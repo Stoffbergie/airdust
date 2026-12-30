@@ -6,7 +6,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 
 const openNothing = () => undefined;
 
-/** Asks whether an agent may react to the message above it, or take its reaction back. */
+/** Asks whether an agent may react to the message above it, or take a reaction back. */
 export function AgentReactionBody(props: {
   readonly revision: number;
   readonly draft: AgentDraftDetailView;

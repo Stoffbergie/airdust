@@ -29,6 +29,5 @@ export async function setSlackReaction(
   } catch (err) {
     const wasDoneAlready = reaction.isOn ? "already_reacted" : "no_reaction";
     if (!isSlackApiError(err) || err.code !== wasDoneAlready) throw err;
-    reaction.onAlreadySo?.();
   }
 }

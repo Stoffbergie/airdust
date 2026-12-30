@@ -1,10 +1,10 @@
 // @effect-diagnostics globalDate:off
-import type { ChatSourceId, WrittenText } from "@airdust/contracts";
+import type { WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
-import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
+import { requireChatLength } from "../outbox/chatLength.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
@@ -37,10 +37,9 @@ export function describeAnswered({
 }
 
 /** Whether a chat takes no message as long as this. */
-export function isTooLong(source: ChatSourceId, { text, written }: AgentText): boolean {
-  if (source !== "slack") return false;
+export function isTooLong(accountId: string, { text, written }: AgentText): boolean {
   try {
-    requireSlackLength(written ?? readPlainText(text));
+    requireChatLength(accountId, { body: text, written: written ?? readPlainText(text) });
     return false;
   } catch {
     return true;
@@ -56,7 +55,7 @@ export function createAgentChatDraft(
   const { accountId, channelId, parentId, answered, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   const { text, written } = nameMentions(store, channelId, request);
-  if (isTooLong(chat.source, { text, written })) return { ok: false, problem: "tooLong" };
+  if (isTooLong(accountId, { text, written })) return { ok: false, problem: "tooLong" };
   validateChatFiles(chat.source, request.files ?? []);
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });

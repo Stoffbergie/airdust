@@ -1,5 +1,5 @@
 import { findReactionEmoji } from "../adapters/reactionKeys.ts";
-import { type AgentReaction, hasReacted } from "../outbox/agentReaction.ts";
+import type { AgentReaction } from "../outbox/agentReaction.ts";
 import { describeAnswered } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { readChatReactions } from "./chatReactions.ts";
@@ -23,11 +23,10 @@ export interface ReactionRequest {
 
 type ReactionProblem =
   | "notFound"
-  | "unsupported"
   | "notAllowedHere"
   | "unknownEmoji"
   | "alreadyThere"
-  | "notYours"
+  | "notThere"
   | "alreadyWaiting"
   | "wasStopped";
 
@@ -81,7 +80,7 @@ function findObstacle(
     (shown) => shown.emoji === emoji && shown.meReacted,
   );
   if (isOn && isThere) return "alreadyThere";
-  if (!isOn && !(isThere && hasReacted(store, request.connectionId, reaction))) return "notYours";
+  if (!isOn && !isThere) return "notThere";
   return findEarlier(store, request, reaction);
 }
 
@@ -95,7 +94,6 @@ export function createAgentReactionDraft(
   if (found === undefined) return { ok: false, problem: "notFound" };
   const { chat, message } = found;
   const { id: channelId, accountId, accountAddress, name, source } = chat;
-  if (source === "whatsapp") return { ok: false, problem: "unsupported" };
   if (!allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   const named = findReactionEmoji(store, { accountId, itemId }, request.emoji);
   if (named === undefined) return { ok: false, problem: "unknownEmoji" };
