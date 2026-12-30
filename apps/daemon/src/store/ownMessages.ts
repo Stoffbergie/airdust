@@ -67,6 +67,8 @@ export interface OwnMessage {
   readonly sentAtMs?: number | undefined;
   /** Why the invite of an event does not go out. */
   readonly problem?: MeetingProblem | undefined;
+  /** Whether it went to a WhatsApp chat that did not show up, as with a number that has none. */
+  readonly isOutOfSight: boolean;
   /** Whether the event is in the calendar already, whatever became of its invite. */
   readonly isInCalendar: boolean;
 }
@@ -142,6 +144,7 @@ interface OwnMessageRow {
   readonly outboxReason: string | null;
   readonly isMade: number;
   readonly heldAs: string | null;
+  readonly isOutOfSight: number | null;
 }
 
 const OUTBOX_STATES: Readonly<Record<string, OwnMessageState>> = {
@@ -188,7 +191,9 @@ function readOwnMessage(
             o.payload_json ->> '$.sentByAgent' AS sentByAgent, d.kind,
             o.kind AS outboxKind, o.provider_ref AS outboxReason,
             o.payload_json ->> '$.made' IS NOT NULL AS isMade,
-            o.payload_json ->> '$.heldAs' AS heldAs
+            o.payload_json ->> '$.heldAs' AS heldAs,
+            o.state = 'uncertain' AND o.payload_json ->> '$.handedOver.isOutOfSight' = 1
+              AS isOutOfSight
      FROM drafts d LEFT JOIN inbox_items n ON n.id = d.inbox_id
      LEFT JOIN outbox o ON o.payload_json ->> '$.inboxId' = d.inbox_id 
        AND (o.state != 'cancelled' OR o.payload_json ->> '$.heldAs' = 'uncertain'
@@ -207,6 +212,7 @@ function readOwnMessage(
     state,
     isSentByAgent: row.sentByAgent === 1,
     isInCalendar: row.isMade === 1,
+    isOutOfSight: row.isOutOfSight === 1,
     problem: readProblem(row),
     goesOutAtMs:
       state === "goingOut" && row.outboxId !== null ? readSendsAt(store, row.outboxId) : undefined,

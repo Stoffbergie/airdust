@@ -37,7 +37,10 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
     "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",
 };
 
-function describeProblem({ state, problem }: OwnMessage): string | undefined {
+function describeProblem({ state, problem, isOutOfSight }: OwnMessage): string | undefined {
+  if (isOutOfSight) {
+    return "The chat did not show up in WhatsApp, so this number may not be on WhatsApp. Do not send it again before the person looked there";
+  }
   if (problem === undefined) return undefined;
   if (problem === "offline" && state === "held") {
     return "There was no connection in time. The person can still send it in Airdust";

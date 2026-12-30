@@ -6,6 +6,7 @@ import { CHAT_SOURCES_SQL } from "../store/chatSourcesSql.ts";
 import { toPersonKey } from "../store/personPictures.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { describePhone } from "./whatsapp/whatsappIds.ts";
 
 const PERSON_KEY_BY_SOURCE: Record<ChatSourceId, RegExp> = {
   teams: /^8:/,
@@ -172,7 +173,7 @@ function resolvePersonName(store: StoreDb, accountId: string, key: string): stri
     key,
     key,
   )?.sender_name;
-  return isUsableName(sender) ? sender : key;
+  return isUsableName(sender) ? sender : (describePhone(key) ?? key);
 }
 
 export function describePeople(

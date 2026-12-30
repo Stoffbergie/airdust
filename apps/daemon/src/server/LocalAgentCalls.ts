@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { openChatWithNumber } from "../adapters/whatsapp/chatWithNumber.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
@@ -57,6 +58,8 @@ function resolveScopedDb(
     searchLane: host.searchLane,
     lastReadAtMs: (account: GrantableAccount) => host.lastReadAtMs(account),
     readFile: async (file: AttachmentPlace) => readAgentFile(host, file),
+    openChatWithNumber: (accountId: string, digits: string) =>
+      openChatWithNumber(store, accountId, digits),
   };
   return createScopedDb(scopedHost, {
     connectionId: row.id,

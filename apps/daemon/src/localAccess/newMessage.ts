@@ -1,3 +1,5 @@
+import type { AgentLevel } from "@airdust/contracts";
+
 import type { ScopedDb } from "../store/ScopedDb.ts";
 import { ArgumentError, readChoice, readExactText, readText } from "./callArguments.ts";
 import { describeDraft, describeSentMessage } from "./describeUse.ts";
@@ -9,7 +11,10 @@ import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 export const GOES_OUT_SOON = "goes out in one minute, unless the person or you stop it";
 
 const PROBLEMS = {
-  notFound: "to has to be a mail address, or the id of a chat",
+  notFound:
+    "to has to be a mail address, the id of a chat, or for WhatsApp a phone number with its country code, like +27821234567",
+  noWhatsApp: "Only WhatsApp takes a phone number. look accounts says whether you may use it",
+  whichWhatsApp: "Say in account which WhatsApp account to write from",
   whichAccount: "Say in account which mail account to write from. look accounts gives their names",
   alreadyWaiting:
     "Your message there is still waiting for the person to look at it. Change that one with edit",
@@ -38,6 +43,26 @@ export const SENDING_OFF = {
     "Sending is turned off in Airdust, so nothing was sent. Leave a draft, or ask the person to turn sending on in Settings",
 } as const;
 
+const NOT_DRAFTED_THERE = {
+  ok: false,
+  code: "forbidden",
+  message: "This connection may not write drafts there. look accounts says where it may",
+} as const;
+
+const NOT_SENT_THERE = {
+  ok: false,
+  code: "forbidden",
+  message: "You may not send from there. Leave a draft. look accounts says where you may",
+} as const;
+
+const PHONE_NUMBER_RE = /^(?:\+|00)([1-9]\d{6,14})$/;
+
+/** Reads the digits of a full phone number, however it is written. */
+function readPhoneDigits(to: string): string | undefined {
+  const dialled = to.replace("(0)", "").replaceAll(/[\s().-]/g, "");
+  return PHONE_NUMBER_RE.exec(dialled)?.[1];
+}
+
 function readMessage(scoped: ScopedDb, params: Record<string, unknown>) {
   const message = readWrittenMessage(scoped, params);
   const to = readText(params, "to");
@@ -46,15 +71,38 @@ function readMessage(scoped: ScopedDb, params: Record<string, unknown>) {
   return { ...message, to, subject, accountId: readAccount(scoped, params) };
 }
 
+type NewMessage = ReturnType<typeof readMessage>;
+
+/**
+ * Has a message to a phone number go to the WhatsApp chat with it, which is opened when there is
+ * none. Nothing where the connection may not write, so that it opens no chats there.
+ */
+async function findReceiver(
+  scoped: ScopedDb,
+  message: NewMessage,
+  levels: ReadonlyArray<AgentLevel>,
+): Promise<NewMessage | undefined> {
+  const digits = readPhoneDigits(message.to);
+  if (digits === undefined) return message;
+  const [account, ...others] = scoped.accounts.filter(
+    ({ id, source }) => source === "whatsapp" && id === (message.accountId ?? id),
+  );
+  if (account === undefined) throw new ArgumentError(PROBLEMS.noWhatsApp);
+  if (others.length > 0) throw new ArgumentError(PROBLEMS.whichWhatsApp);
+  if (!levels.includes(scoped.levelIn(account.id))) return undefined;
+  if (message.subject !== "") throw new ArgumentError(PROBLEMS.subjectInChat);
+  return { ...message, to: await scoped.openChatWithNumber(account.id, digits) };
+}
+
 /** Leaves a new mail or chat message waiting for the person, who sends it or not. */
-export const draftMessage: Operation = (scoped, params) => {
-  const message = readMessage(scoped, params);
+export const draftMessage: Operation = async (scoped, params) => {
+  const message = await findReceiver(scoped, readMessage(scoped, params), ["draft", "write"]);
+  if (message === undefined) return NOT_DRAFTED_THERE;
   const outcome = scoped.messages.draftMessage(message);
   if (!outcome.ok) {
     const { problem } = outcome;
     if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
-    const reason = "This connection may not write drafts there. look accounts says where it may";
-    return { ok: false, code: "forbidden", message: reason };
+    return NOT_DRAFTED_THERE;
   }
   const { id, accountId, to, subject } = outcome;
   const state = "waiting for the person to approve it";
@@ -67,15 +115,17 @@ export const draftMessage: Operation = (scoped, params) => {
 };
 
 /** Sends a new mail or chat message without asking, after the time to stop it. */
-export const sendMessage: Operation = (scoped, params) => {
-  const message = readMessage(scoped, params);
+export const sendMessage: Operation = async (scoped, params) => {
+  const written = readMessage(scoped, params);
+  if (!scoped.canSend) return SENDING_OFF;
+  const message = await findReceiver(scoped, written, ["write"]);
+  if (message === undefined) return NOT_SENT_THERE;
   const outcome = scoped.messages.sendMessage(message);
   if (!outcome.ok) {
     const { problem } = outcome;
     if (problem === "sendingOff") return SENDING_OFF;
     if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
-    const reason = "You may not send from there. Leave a draft. look accounts says where you may";
-    return { ok: false, code: "forbidden", message: reason };
+    return NOT_SENT_THERE;
   }
   const { id, accountId, to, subject } = outcome;
   const words = scoped.messages.describeText(outcome);

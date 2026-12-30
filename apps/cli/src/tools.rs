@@ -52,7 +52,7 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses. For event and send_event: mail addresses to invite, if any. For change_event: the event, of which only what you give changes. For edit: your draft, the same way, with the whole new text"),
+            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat, mail addresses, or for WhatsApp a phone number like +27821234567. For event and send_event: mail addresses to invite, if any. For change_event: the event, of which only what you give changes. For edit: your draft, the same way, with the whole new text"),
             "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - or 1. (lists) or > (quote) go out formatted. <@Ann Lee> mentions somebody in the Teams or Slack chat. For events: plain notes, which take the place of the old ones"),
             "files": {
                 "type": "array",

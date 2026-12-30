@@ -73,7 +73,7 @@ export const LOOK_IN_WHATSAPP = "look_in_whatsapp";
 export const CANNOT_LOOK = "cannot_look";
 
 const UNCERTAIN_REASONS: Record<string, string> = {
-  [LOOK_IN_WHATSAPP]: "Look in WhatsApp first.",
+  [LOOK_IN_WHATSAPP]: "Look in WhatsApp first. This number may not be on it.",
   [CANNOT_LOOK]: "WhatsApp cannot be read right now.",
 };
 
