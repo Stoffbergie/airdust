@@ -1,18 +1,20 @@
 import type {
   ChatPersonToMention,
   ChatSourceId,
+  WrittenLine,
   WrittenSpan,
   WrittenText,
 } from "@airdust/contracts";
 import { refuse } from "@airdust/shared/knownFailure";
+import { findCodeLines } from "@airdust/shared/writtenMarkdown";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import type { AgentText } from "./agentDraftRow.ts";
 import { queryPeopleToMention } from "./NewChatQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-/** How a connection names a person, by name or address: `<@Ann Lee>`. */
-const MENTION_RE = /<@([^<>\n]*[^<>\s][^<>\n]*)>/g;
+/** How a connection names a person, by name or address: `<@Ann Lee>`. In code it is only an example. */
+const MENTION_RE = /`[^`\n]+`|<@[^\S\n]*(?<given>[^<>\s][^<>\n]*)>/g;
 const MAX_NAMED = 5;
 
 function toComparable(text: string): string {
@@ -82,38 +84,59 @@ function requirePerson({ people, outsiders }: Mentionable, given: string): ChatP
   );
 }
 
+/** Finds where words name somebody. */
+function findMentions(text: string) {
+  return [...text.matchAll(MENTION_RE)].flatMap(({ 0: whole, index, groups }) => {
+    const given = groups?.["given"]?.trim();
+    return given === undefined ? [] : [{ given, start: index, end: index + whole.length }];
+  });
+}
+
 /** Splits words at the people they name. */
 function nameInSpan(span: WrittenSpan, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
-  return span.text
-    .split(MENTION_RE)
-    .map((text, index) => {
-      if (index % 2 === 0) return { ...span, text };
-      const { id, name } = requirePerson(mentionable, text.trim());
-      return { ...span, href: undefined, text: `@${name}`, mentionId: id };
-    })
-    .filter(({ text }) => text.length > 0);
+  const spans: Array<WrittenSpan> = [];
+  let cursor = 0;
+  for (const { given, start, end } of findMentions(span.text)) {
+    if (span.href !== undefined) {
+      refuse(
+        "<@Name> cannot be part of a link. Nothing was written. Put it before or after the link",
+      );
+    }
+    const { id, name } = requirePerson(mentionable, given);
+    spans.push({ ...span, text: span.text.slice(cursor, start) });
+    spans.push({ ...span, text: `@${name}`, mentionId: id });
+    cursor = end;
+  }
+  spans.push({ ...span, text: span.text.slice(cursor) });
+  return spans.filter(({ text }) => text.length > 0);
 }
 
-function hasMentions({ text, written }: AgentText): boolean {
-  const words = written === undefined ? text : toPlainText(written);
-  return words.search(MENTION_RE) !== -1;
+function joinWords({ spans }: WrittenLine): string {
+  return spans.map(({ text }) => text).join("");
 }
 
-function countMentions(text: string): number {
-  return [...text.matchAll(MENTION_RE)].length;
+function hasMentions(lines: WrittenText): boolean {
+  return lines.some((line) => findMentions(joinWords(line)).length > 0);
 }
 
 /** Whether a bold or other mark stands inside `<@Name>`, which splits it. */
 function hasSplitMentions(lines: WrittenText): boolean {
-  return lines.some(({ spans }) => {
-    const whole = countMentions(spans.map(({ text }) => text).join(""));
-    return whole !== spans.reduce((total, { text }) => total + countMentions(text), 0);
+  return lines.some((line) => {
+    const inSpans = line.spans.flatMap(({ text }) => findMentions(text));
+    return findMentions(joinWords(line)).length !== inSpans.length;
   });
 }
 
+/** Tells of each line whether it is code, in which nobody is named. */
+function findCode(lines: WrittenText): ReadonlyArray<boolean> {
+  return findCodeLines(lines.map((line) => (line.kind === "text" ? joinWords(line) : "")));
+}
+
 /** Refuses a mail that names people the way a chat message does. */
-export function refuseMentions(message: AgentText): void {
-  if (hasMentions(message)) {
+export function refuseMentions({ text, written }: AgentText): void {
+  const lines = written ?? readPlainText(text);
+  const isCode = findCode(lines);
+  if (hasMentions(lines.filter((_, index) => isCode[index] !== true))) {
     refuse("Only Teams and Slack messages can name people. Write the name without <@ and >");
   }
 }
@@ -128,20 +151,21 @@ export function nameMentions(
   chat: { readonly channelId: string; readonly source: ChatSourceId },
   { text, written }: AgentText,
 ): AgentText {
-  const given = { text, written };
-  if (!hasMentions(given)) return given;
-  if (chat.source === "whatsapp") refuseMentions(given);
+  const lines = written ?? readPlainText(text);
+  const isCode = findCode(lines);
+  const prose = lines.filter((_, index) => isCode[index] !== true);
+  if (!hasMentions(prose)) return { text, written };
+  if (chat.source === "whatsapp") refuseMentions({ text, written });
   const { here, others, isComplete } = queryPeopleToMention(store.db, chat.channelId);
   const mentionable = isComplete
     ? { people: here, outsiders: others }
     : { people: [...here, ...others], outsiders: [] };
-  const lines = written ?? readPlainText(text);
-  if (hasSplitMentions(lines)) {
+  if (hasSplitMentions(prose)) {
     refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");
   }
-  const named = lines.map((line) => ({
-    ...line,
-    spans: line.spans.flatMap((span) => nameInSpan(span, mentionable)),
-  }));
+  const named = lines.map((line, index) => {
+    if (isCode[index] === true) return line;
+    return { ...line, spans: line.spans.flatMap((span) => nameInSpan(span, mentionable)) };
+  });
   return { text: toPlainText(named, { withAddresses: true }), written: named };
 }

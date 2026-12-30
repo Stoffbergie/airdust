@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import * as NodeUtil from "node:util";
+
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { isTooLong } from "./AgentChatDraft.ts";
@@ -82,8 +84,9 @@ function listWaitingMessages(
 
 /** Whether a message that waits says the same as a new one, to the same people. */
 function saysTheSame(waiting: WaitingMessage, { text, written }: AgentText): boolean {
-  const writtenJson = written === undefined ? null : JSON.stringify(written);
-  return waiting.text === text && waiting.writtenJson === writtenJson;
+  const waitingWritten = parseJsonSafe<unknown>(waiting.writtenJson, null);
+  const newWritten = parseJsonSafe<unknown>(JSON.stringify(written ?? null), null);
+  return waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
 }
 
 /** Names who a mail goes to, the same for another order or another spelling of an address. */
