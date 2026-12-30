@@ -20,7 +20,7 @@ export function InboxNoticeRow(props: { readonly notice: RowNotice; readonly lin
     <ActionButton
       tone="soft"
       size="sm"
-      data-row-undo
+      data-notice-action
       aria-label={`Undo for ${name}`}
       className={lines === "one" ? "h-[24px]" : ""}
       onClick={() => void undoRowNotice(notice)}

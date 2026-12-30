@@ -2,9 +2,12 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
+import { orderForDisplay } from "./inboxItems.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
 const UNDO_MS = 8_000;
+/** How much of a row has to show for its Undo to be of use. */
+const SEEN_PART = 0.9;
 /** How long the row of a notice gets to come into view before a line takes its place. */
 const ROW_APPEARS_WITHIN_MS = 150;
 
@@ -95,11 +98,15 @@ export function useNoticeInView(notice: RowNotice) {
   useEffect(() => {
     const row = rowRef.current;
     if (row === null) return undefined;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.at(-1)?.isIntersecting === true) inView.add(notice);
-      else inView.delete(notice);
-      placeNotice(notice);
-    });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const shownPart = entries.at(-1)?.intersectionRatio ?? 0;
+        if (shownPart >= SEEN_PART) inView.add(notice);
+        else inView.delete(notice);
+        placeNotice(notice);
+      },
+      { threshold: SEEN_PART },
+    );
     observer.observe(row);
     return () => {
       observer.disconnect();
@@ -165,7 +172,7 @@ export function useRowNotices(listName: string, items: ReadonlyArray<InboxItem>)
       (notice) => notice.list?.name === listName && !listed.has(notice.item.id),
     );
     return {
-      rows: addLeftRows(items, left),
+      rows: orderForDisplay(addLeftRows(items, left)),
       noticeById: new Map(left.map((notice) => [notice.item.id, notice])),
     };
   }, [all, items, listName]);

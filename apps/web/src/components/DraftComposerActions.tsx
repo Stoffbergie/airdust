@@ -22,7 +22,7 @@ export function DraftComposerActions(props: {
         </span>
       )}
       {isFault ? (
-        <ActionButton tone="soft" onClick={failure.report}>
+        <ActionButton tone="soft" data-notice-action onClick={failure.report}>
           Report
         </ActionButton>
       ) : (
