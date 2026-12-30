@@ -150,9 +150,9 @@ export function isSameStart(
 }
 
 /**
- * Finds the Teams copy of an event by the id it was found with before, else by the id of the
- * invite. Only where one of them has no id that the other knows do its call, or title, organiser
- * and start together, count. Two that fit equally well count as none.
+ * Finds the Teams copy of an event by the id it was found with before, else by the id of the invite
+ * or the one it was made with. Only where one of them has no id that the other knows do its call,
+ * or title, organiser and start together, count. Two that fit equally well count as none.
  */
 function matchTeamsEvent(
   events: ReadonlyArray<TeamsCalendarEvent>,
@@ -170,6 +170,9 @@ function matchTeamsEvent(
   const hasNoOtherId = (event: TeamsCalendarEvent) => isUnknownToTeams || event.uids.length === 0;
   const attempts: ReadonlyArray<(event: TeamsCalendarEvent) => boolean> = [
     (event) => event.uids.includes(uid),
+    (event) =>
+      target.madeId !== undefined &&
+      target.madeId === (target.isRecurring ? event.seriesId : event.objectId),
     (event) =>
       hasNoOtherId(event) && callKey !== undefined && readCallKey(event.joinUrl) === callKey,
     (event) =>
