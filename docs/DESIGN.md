@@ -56,6 +56,7 @@ There is no list of all chats. The inbox has every chat that something came in f
 
 - **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
 - **A channel brings only mentions** unless the user chose Everything in Details, or "All new messages" for it in Teams. A choice in Airdust goes before the one in Teams.
+- **A group of up to five people**, the user included, brings in everything, as a chat with one person does. A larger group brings only mentions, and so does one that is muted in its own app. Everything or Mentions in Details goes before this.
 - **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
 - **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
 - **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.

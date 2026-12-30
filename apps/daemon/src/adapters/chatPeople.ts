@@ -1,11 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { isBotPersonKey, isSlackAppId } from "../store/chatAuthorId.ts";
-import {
-  listChatMemberKeys,
-  listPeopleReadSince,
-  saveChatMembers,
-  saveChatPeople,
-} from "../store/chatPeople.ts";
+import { listChatMemberKeys, listPeopleReadSince, saveChatPeople } from "../store/chatPeople.ts";
 import {
   describePersonPresence,
   readPresenceObservation,
@@ -16,14 +11,14 @@ import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readBusyDays, readBusyDaysOfBusy } from "./chatBusyTimes.ts";
-import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
 import type { ChatDriver, ChatPersonFacts, PresenceQuestion } from "./chatDriver.ts";
+import { readChatMembers } from "./chatMembers.ts";
 import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import { refreshPersonPicture } from "./chatPeoplePictures.ts";
 import { askPeoplePresence } from "./chatPeoplePresence.ts";
 import { noteChatProblem } from "./chatReach.ts";
-import { findUsableConversation, toConversationRef } from "./chatReading.ts";
+import { findUsableConversation } from "./chatReading.ts";
 
 const MEMBERS_READ_AGAIN_AFTER_MS = 10 * 60_000;
 /** How long an answer about a person is good for, in a list of members and on a card of their own. */
@@ -145,26 +140,6 @@ export async function readPeople(
   }
 }
 
-async function readMembers(
-  store: StoreDb,
-  containerId: string,
-  { driver, listed }: ReachableChatConversation,
-): Promise<boolean> {
-  const { membersReadAtMs = 0 } = readChatContainerMeta(store, containerId);
-  if (Date.now() - membersReadAtMs < MEMBERS_READ_AGAIN_AFTER_MS) return false;
-  const { personIds, isComplete } = await driver.fetchMemberIds(toConversationRef(listed));
-  const hasMoved = saveWhileActive(store, driver.accountId, containerId, () => {
-    updateChatContainerMeta(store, containerId, {
-      membersReadAtMs: Date.now(),
-      hasAllMembers: isComplete,
-    });
-    const isFirstRead = membersReadAtMs === 0;
-    return saveChatMembers(store.db, containerId, { personIds, isComplete }) || isFirstRead;
-  });
-  if (hasMoved) store.bumpRevision();
-  return hasMoved;
-}
-
 /** Runs a read, or waits for the same one that is already running. */
 function shareRunning<T>(key: string, read: () => Promise<T>): Promise<T> {
   const running = runningReads.get(key) as Promise<T> | undefined;
@@ -201,7 +176,7 @@ async function readConversationPeople(
   if (conversation === undefined) return;
   const { driver } = conversation;
   try {
-    if (await readMembers(store, containerId, conversation)) onChanged();
+    if (await readChatMembers(store, conversation, MEMBERS_READ_AGAIN_AFTER_MS)) onChanged();
     if (!isChatContainerActive(store, driver.accountId, containerId)) return;
     const personIds = listChatMemberKeys(store.db, containerId);
     await readPeople(store, conversation, { containerId, personIds, shownIn: "list", onChanged });

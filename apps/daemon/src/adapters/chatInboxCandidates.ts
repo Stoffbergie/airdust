@@ -46,10 +46,37 @@ export const IS_NOT_DONE_SQL = `IIF(${IS_THREAD_REPLY_SQL}, ${IS_UNREAD_REPLY_SQ
 const IS_NEW_IN_DIRECT_CHAT_SQL = `IIF(${IS_THREAD_REPLY_SQL}, ${IS_UNREAD_REPLY_SQL},
   i.created_at > IFNULL(c.meta_json ->> '$.inboxDoneMs', 0))`;
 
+/** Says which of these messages are still to come in, by a condition on each. */
+function listMatching(
+  store: StoreDb,
+  candidates: ReadonlyArray<ChatInboxCandidate>,
+  conditionSql: string,
+): ReadonlySet<string> {
+  if (candidates.length === 0) return new Set();
+  const rows = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${conditionSql}`,
+    JSON.stringify(candidates.map(({ itemId }) => itemId)),
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** The moment after which a conversation goes like a chat with one person. */
+function readDirectFromMs(
+  store: StoreDb,
+  containerId: string,
+  { providerMuted, smallGroupFromMs = Infinity }: ChatContainerMeta,
+): number {
+  if (!isGroupChat(store.db, containerId)) return -Infinity;
+  return providerMuted === true ? Infinity : smallGroupFromMs;
+}
+
 /**
- * Leaves out what may not come into the inbox any more. In a group or channel something that was
- * read only takes the place of an open row that was read too, or that the person marked unread,
- * because that mark moves on with it. A chat with one person always shows its newest message.
+ * Leaves out what may not come into the inbox any more. In a large group or channel something that
+ * was read only takes the place of an open row that was read too, or that the person marked unread,
+ * because that mark moves on with it. A chat with one person or a few always shows its newest
+ * message.
  */
 export function dropDoneMessages(
   store: StoreDb,
@@ -61,21 +88,18 @@ export function dropDoneMessages(
   { row, meta }: { readonly row: ChatInboxRow | undefined; readonly meta: ChatContainerMeta },
 ): ReadonlyArray<ChatInboxCandidate> {
   const { containerId, containerKind, candidates } = conversation;
-  const isDirectChat = containerKind === "dm" && !isGroupChat(store.db, containerId);
-  if (isDirectChat && row !== undefined) return candidates;
-  const kept = sqlAll<{ readonly id: string }>(
-    store.db,
-    `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE i.id IN (SELECT value FROM json_each(?))
-       AND ${isDirectChat ? IS_NEW_IN_DIRECT_CHAT_SQL : IS_NOT_DONE_SQL}`,
-    JSON.stringify(candidates.map(({ itemId }) => itemId)),
-  );
-  const keptIds = new Set(kept.map(({ id }) => id));
-  if (isDirectChat) return candidates.filter(({ itemId }) => keptIds.has(itemId));
+  const directFromMs =
+    containerKind === "dm" ? readDirectFromMs(store, containerId, meta) : Infinity;
+  const direct = candidates.filter(({ createdAtMs }) => createdAtMs > directFromMs);
+  const shared = candidates.filter(({ createdAtMs }) => createdAtMs <= directFromMs);
+  const newIds = listMatching(store, row === undefined ? direct : [], IS_NEW_IN_DIRECT_CHAT_SQL);
+  const keptDirect = direct.filter(({ itemId }) => row !== undefined || newIds.has(itemId));
+  const notDoneIds = listMatching(store, shared, IS_NOT_DONE_SQL);
   const takesRead = row?.state === "open" && (row.unread === 0 || isChatInboxKeptUnread(meta));
-  return candidates
-    .map((cand) => ({ ...cand, isUnread: cand.isUnread && keptIds.has(cand.itemId) }))
+  const keptShared = shared
+    .map((cand) => ({ ...cand, isUnread: cand.isUnread && notDoneIds.has(cand.itemId) }))
     .filter(({ isUnread }) => isUnread || takesRead);
+  return [...keptDirect, ...keptShared];
 }
 
 /** Picks the latest message the person wants to see in the inbox. */
