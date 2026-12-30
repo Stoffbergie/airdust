@@ -71,14 +71,16 @@ interface PlannedMeeting {
 
 /** Finds the call of this time of a meeting, as one that repeats has the same link each time. */
 function findCallOf(
-  { startAt }: Pick<CalendarEventView, "startAt">,
+  { startAt, endAt }: Pick<CalendarEventView, "startAt" | "endAt">,
   chatLink = "",
 ): KnownCall | undefined {
   const call = knownCalls.get(chatLink);
   if (call === undefined) return undefined;
   const lastAtMs = call.endedAtMs ?? call.startedAtMs ?? 0;
   const { seenIn, seenAtMs } = call;
-  return lastAtMs <= startAt - EARLY_MS ? { seenIn, seenAtMs } : call;
+  const isEarlier = lastAtMs <= startAt - EARLY_MS;
+  const isLater = (call.startedAtMs ?? 0) >= endAt;
+  return isEarlier || isLater ? { seenIn, seenAtMs } : call;
 }
 
 function isOn(call: MeetingCall | undefined): boolean {

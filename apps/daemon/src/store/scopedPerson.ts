@@ -172,7 +172,7 @@ function readMeetingsWith(
   );
   return {
     next: next.map(({ meeting }) => meeting),
-    last: last.toReversed().map(({ meeting }) => meeting),
+    last: last.toSorted((a, b) => b.endMs - a.endMs).map(({ meeting }) => meeting),
   };
 }
 

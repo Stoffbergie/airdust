@@ -295,7 +295,11 @@ export function listScopedMeetingsWith(
     readonly nowMs: number;
     readonly isThem: (one: MeetingGuest) => boolean;
   },
-): ReadonlyArray<{ readonly isOver: boolean; readonly meeting: Record<string, unknown> }> {
+): ReadonlyArray<{
+  readonly isOver: boolean;
+  readonly endMs: number;
+  readonly meeting: Record<string, unknown>;
+}> {
   const { range, nowMs, isThem } = request;
   const rows = readEvents(db, accountIds, range).filter(
     (row) => row.is_cancelled !== 1 && row.rsvp_status !== "declined" && isWith(row, isThem),
@@ -304,7 +308,8 @@ export function listScopedMeetingsWith(
     const call = describeCallOf(row, accountIds);
     const isOver =
       call?.endedAt !== undefined || (call?.onSince === undefined && row.end_at <= nowMs);
-    return { isOver, meeting: describeMeeting(mapEvent(row, accountIds)) };
+    const endMs = call?.endedAt === undefined ? row.end_at : Date.parse(call.endedAt);
+    return { isOver, endMs, meeting: describeMeeting(mapEvent(row, accountIds)) };
   });
 }
 
