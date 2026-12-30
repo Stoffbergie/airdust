@@ -78,7 +78,7 @@ const SENDING_CALLS: ReadonlySet<string> = new Set([
 
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {
-  readonly accessRequests = new AccessRequests();
+  readonly accessRequests: AccessRequests;
   private readonly host: AgentHost;
   private readonly uploads: AgentUploads;
   private readonly outbox: { scheduleOutboxSweep(): void };
@@ -87,6 +87,7 @@ export class LocalAgentCalls {
 
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
+    this.accessRequests = new AccessRequests(host.store);
     this.uploads = new AgentUploads(host.dataDir);
     this.outbox = outbox;
     this.onUsed = onUsed;

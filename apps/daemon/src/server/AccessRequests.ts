@@ -16,8 +16,10 @@ import {
 import { isIconTaken } from "../store/AgentIcons.ts";
 import { limitNewRights } from "../store/AgentSourceMutations.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import { loadSigned, saveSigned } from "../store/SignedState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
+const KEPT_ID = "access_requests";
 const DAY_MS = 24 * 60 * 60_000;
 /** How long a request is kept after it was asked, for an assistant that looks at the outcome. */
 const KEPT_MS = 2 * DAY_MS;
@@ -65,6 +67,12 @@ export interface AccessRequest extends AskedAccess {
   readonly isReduced: boolean;
 }
 
+/** A request the owner agreed to, and whether only to a part of it. */
+interface ApprovedRequest {
+  readonly request: AccessRequest;
+  readonly isReduced: boolean;
+}
+
 function isSameAsker(one: AskerId, other: AskerId): boolean {
   if ("agentId" in one) return "agentId" in other && one.agentId === other.agentId;
   return "tokenHash" in other && one.tokenHash === other.tokenHash;
@@ -92,29 +100,47 @@ function findRefusal(asker: AccessAsker, recent: ReadonlyArray<AccessRequest>): 
 }
 
 /**
- * What assistants asked the owner for. It is only kept in memory, so that nothing outside Airdust
- * can change a request between the asking and the answer. A request never changes once it is made.
+ * What assistants asked the owner for, kept across restarts. It is signed, so that nothing outside
+ * Airdust can change a request between the asking and the answer. What is asked never changes.
  */
 export class AccessRequests {
-  private requests: ReadonlyArray<AccessRequest> = [];
+  private readonly store: StoreDb;
+  private requests: ReadonlyArray<AccessRequest> | undefined;
+
+  constructor(store: StoreDb) {
+    this.store = store;
+  }
+
+  /** Waits with reading until the key is there, because nothing can be checked without it. */
+  private readKept(): ReadonlyArray<AccessRequest> {
+    if (this.requests === undefined && this.store.macKeyProblem === undefined) {
+      this.requests = loadSigned<ReadonlyArray<AccessRequest>>(this.store, KEPT_ID, []);
+    }
+    return this.requests ?? [];
+  }
+
+  private keep(requests: ReadonlyArray<AccessRequest>): void {
+    saveSigned(this.store, KEPT_ID, requests);
+    this.requests = requests;
+  }
 
   /** Every request that is kept, the newest last. */
   private readRecent(): ReadonlyArray<AccessRequest> {
     const nowMs = Date.now();
-    this.requests = this.requests
+    return this.readKept()
       .filter(({ askedAtMs }) => nowMs - askedAtMs < KEPT_MS)
       .map((request) =>
         request.state === "waiting" && nowMs - request.askedAtMs >= DAY_MS
-          ? { ...request, state: "expired" }
+          ? { ...request, state: "expired" as const }
           : request,
       );
-    return this.requests;
   }
 
   /** Keeps what is asked in one go for the owner, or says why that cannot be asked now. */
   add(...asked: readonly [AskedAccess, ...ReadonlyArray<AskedAccess>]): string | undefined {
     const nowMs = Date.now();
-    const today = this.readRecent().filter(({ askedAtMs }) => nowMs - askedAtMs < DAY_MS);
+    const recent = this.readRecent();
+    const today = recent.filter(({ askedAtMs }) => nowMs - askedAtMs < DAY_MS);
     const refusal = findRefusal(asked[0].asker, today);
     if (refusal !== undefined) return refusal;
     const groupId = NodeCrypto.randomUUID();
@@ -126,7 +152,7 @@ export class AccessRequests {
       state: "waiting",
       isReduced: false,
     }));
-    this.requests = [...this.requests, ...added];
+    this.keep([...recent, ...added]);
     return undefined;
   }
 
@@ -149,16 +175,37 @@ export class AccessRequests {
 
   /** Declines what still waits of what was asked in one go. */
   declineGroup(groupId: string): void {
-    for (const request of this.listWaiting()) {
-      if (request.groupId === groupId) this.settle(request.id, "declined");
-    }
+    this.keep(this.settleGroups(new Set([groupId]), new Map()));
   }
 
-  settle(requestId: string, state: "approved" | "declined", isReduced = false): void {
-    const { id } = this.requireWaiting(requestId);
-    this.requests = this.requests.map((request) =>
-      request.id === id ? { ...request, state, isReduced } : request,
-    );
+  /**
+   * Approves these requests together with what they give, all of it or nothing, and declines what
+   * was asked with them and has no answer.
+   */
+  approve<Given>(answers: ReadonlyArray<ApprovedRequest>, give: () => Given): Given {
+    const groupIds = new Set(answers.map(({ request }) => request.groupId));
+    const approved = new Map(answers.map(({ request, isReduced }) => [request.id, isReduced]));
+    const settled = this.settleGroups(groupIds, approved);
+    const given = this.store.transaction(() => {
+      const result = give();
+      saveSigned(this.store, KEPT_ID, settled);
+      return result;
+    });
+    this.requests = settled;
+    return given;
+  }
+
+  /** Answers what still waits in these groups. What is not approved is declined. */
+  private settleGroups(
+    groupIds: ReadonlySet<string>,
+    isReducedById: ReadonlyMap<string, boolean>,
+  ): ReadonlyArray<AccessRequest> {
+    return this.readRecent().map((request): AccessRequest => {
+      if (request.state !== "waiting" || !groupIds.has(request.groupId)) return request;
+      const isReduced = isReducedById.get(request.id);
+      if (isReduced === undefined) return { ...request, state: "declined" };
+      return { ...request, state: "approved", isReduced };
+    });
   }
 }
 
