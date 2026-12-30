@@ -11,6 +11,7 @@ import {
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { type AddedNames, forgetAddedNames, readAddedNames } from "./addedNames.ts";
+import { keepWhatsAppOpen } from "./whatsappApp.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
@@ -192,6 +193,9 @@ function saveAddressBook(store: StoreDb, { account, driver }: ChatAccountJob): b
 export async function syncLiveWhatsApp(store: StoreDb, onChanged?: () => void): Promise<void> {
   if (!isWanted) return;
   const found = listWhatsAppJobs(store);
+  if (found.jobs.some(({ account }) => isChatAccountOn(store, account.id))) {
+    void keepWhatsAppOpen();
+  }
   await syncChatSource(store, found, onChanged);
   if (!found.jobs.some((job) => saveAddressBook(store, job))) return;
   store.bumpRevision();

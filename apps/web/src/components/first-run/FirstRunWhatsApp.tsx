@@ -47,7 +47,7 @@ export function FirstRunWhatsApp({ ws, onContinue }: FirstRunWhatsAppProps) {
       ) : (
         <FirstRunCopy
           title="WhatsApp, from here."
-          subtitle="Link it once, and messages, reactions and files go out without WhatsApp opening."
+          subtitle="Link it once, and messages, reactions and files go out without WhatsApp showing up."
           steps={WHATSAPP_LINK_STEPS}
         >
           <FirstRunButton isQuiet onClick={onContinue}>
