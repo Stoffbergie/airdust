@@ -50,12 +50,19 @@ export class WhatsAppPageHands {
     return this.read<boolean>(`Boolean(${element})`);
   }
 
-  /** The middle of an element once it stands still, as what just opened may still be moving. */
+  /**
+   * The middle of an element once it stands still with nothing over it, as what just opened may
+   * still be moving, and a menu that closes takes every press on the page until it is gone.
+   */
   private async findStill(element: string): Promise<Place | undefined> {
     const place = await this.read<Place | null>(`(async () => {
       const middle = () => {
-        const box = (${element})?.getBoundingClientRect();
-        return box?.width ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+        const target = ${element};
+        const box = target?.getBoundingClientRect();
+        if (!box?.width) return null;
+        const place = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const top = document.elementFromPoint(place.x, place.y);
+        return target.contains(top) || top?.contains(target) ? place : null;
       };
       const before = middle();
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -66,16 +73,24 @@ export class WhatsAppPageHands {
     return place === null ? undefined : { x: Math.round(place.x), y: Math.round(place.y) };
   }
 
-  async pointAt(element: string, reason: string, forMs?: number): Promise<Place> {
+  /** Points at an element once it can be pressed. Returns where, or nothing when it cannot be. */
+  async reach(element: string, forMs?: number): Promise<Place | undefined> {
     const place = await lookUntil(() => this.findStill(element), forMs);
-    if (place === undefined) return refusePage(reason);
+    if (place === undefined) return undefined;
     this.contents.sendInputEvent({ type: "mouseMove", x: place.x - 2, y: place.y });
     this.contents.sendInputEvent({ type: "mouseMove", ...place });
     return place;
   }
 
+  async pointAt(element: string, reason: string, forMs?: number): Promise<Place> {
+    return (await this.reach(element, forMs)) ?? refusePage(reason);
+  }
+
   async press(element: string, reason: string, forMs?: number): Promise<void> {
-    const place = await this.pointAt(element, reason, forMs);
+    this.click(await this.pointAt(element, reason, forMs));
+  }
+
+  click(place: Place): void {
     this.contents.sendInputEvent({ type: "mouseDown", ...place, button: "left", clickCount: 1 });
     this.contents.sendInputEvent({ type: "mouseUp", ...place, button: "left", clickCount: 1 });
   }

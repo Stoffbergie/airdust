@@ -108,7 +108,9 @@ class PageTaskRun {
       ROW_LOOK_MS,
     );
     for (let index = 0; index < (count ?? 0); index += 1) {
-      await this.page.press(`${rows}[${String(index)}]`, "whatsapp_chat_not_found");
+      const row = `${rows}[${String(index)}]`;
+      await this.page.read(`${row}?.scrollIntoView({ block: "center" })`);
+      await this.page.press(row, "whatsapp_chat_not_found");
       const isRight = await lookUntil(async () => (await this.isOpen()) || undefined, CHAT_LOOK_MS);
       if (isRight === true) return true;
     }
@@ -194,9 +196,10 @@ class PageTaskRun {
     if (await this.page.has(`${BOX}.innerText.trim() !== ""`)) refusePage("whatsapp_draft");
   }
 
-  /** Takes back what was prepared, unless it may be on its way. */
+  /** Takes back what was prepared, as WhatsApp keeps it and the next message would find it there. */
   private async clearBox(): Promise<void> {
-    await this.page.read(`${BOX}?.focus()`);
+    if (!(await this.page.has(BOX))) return;
+    await this.page.read(`${BOX}.focus()`);
     this.page.contents.selectAll();
     this.page.contents.delete();
   }
@@ -221,15 +224,18 @@ class PageTaskRun {
     const written = await this.page.read<string>(`${BOX}.innerText`);
     const isWritten =
       letters(written) === letters(text) && (await this.page.has(QUOTE)) === isAnswer;
-    const isReady = isWritten && (await lookUntil(() => this.page.has(SEND))) === true;
-    if (!isReady) {
+    const send = isWritten ? await this.page.reach(SEND) : undefined;
+    if (send === undefined) {
       await this.clearBox();
-      refusePage("whatsapp_not_typed");
+      return refusePage("whatsapp_not_typed");
     }
-    await this.page.pointAt(SEND, "whatsapp_not_typed");
     this.mayBeSent = true;
-    await this.page.press(SEND, "whatsapp_not_typed");
-    await this.page.waitFor(`${BOX}?.innerText.trim() === ""`, "whatsapp_not_taken");
+    this.page.click(send);
+    const isTaken = await lookUntil(() => this.page.has(`${BOX}?.innerText.trim() === ""`));
+    if (isTaken !== true) {
+      await this.clearBox();
+      refusePage("whatsapp_not_taken");
+    }
   }
 
   /** Looks at the chat only now that it is certainly the right one, until it counts as read. */
@@ -286,9 +292,9 @@ class PageTaskRun {
   async sendFile(path: string, isMedia: boolean): Promise<void> {
     await this.requireEmptyBox();
     if (!isMedia || !(await this.prepareMedia(path))) await this.prepareDocument(path);
-    await this.page.pointAt(SEND_FILE, "whatsapp_file_refused", PREVIEW_LOOK_MS);
+    const send = await this.page.pointAt(SEND_FILE, "whatsapp_file_refused", PREVIEW_LOOK_MS);
     this.mayBeSent = true;
-    await this.page.press(SEND_FILE, "whatsapp_file_refused");
+    this.page.click(send);
     await this.page.waitFor(`!(${SEND_FILE})`, "whatsapp_file_refused", PREVIEW_LOOK_MS);
   }
 }
