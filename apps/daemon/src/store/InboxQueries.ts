@@ -10,7 +10,7 @@ import type {
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
-import { COMES_WITHOUT_MENTION_SQL } from "./chatNotify.ts";
+import { INBOX_ROW_REACH_SQL } from "./chatNotify.ts";
 import { SHOWN_SELECT, STORED_SELECT } from "./inboxSelect.ts";
 import { readPersonPresenceForRow } from "./peoplePresence.ts";
 import {
@@ -150,7 +150,7 @@ const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') O
 
 const IS_EVERYTHING_CHANNEL_SQL = `EXISTS (
   SELECT 1 FROM containers c WHERE c.id = i.channel_id AND c.kind = 'channel'
-    AND ${COMES_WITHOUT_MENTION_SQL}
+    AND ${INBOX_ROW_REACH_SQL} = 'everything'
 )`;
 
 const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_CHATS_SQL})

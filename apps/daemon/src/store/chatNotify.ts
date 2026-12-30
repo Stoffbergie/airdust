@@ -92,42 +92,37 @@ export function comesToInbox(
   return reach === "everything" || message.isMention;
 }
 
-/** Where a query has the moment a message was written, and whether it mentions the person. */
-interface MessageSql {
-  readonly writtenAt: string;
-  readonly isMention: string;
-}
+type ChoicePath = "$.notify" | "$.notify.before";
 
-function buildReachSql(choice: "$.notify" | "$.notify.before", message: MessageSql): string {
-  const { writtenAt, isMention } = message;
+/** What a choice brings in from conversation `c` for a message of the moment `writtenAt`. */
+function buildReachSql(choice: ChoicePath, writtenAt: string): string {
   const defaultReach = `IIF(${writtenAt} > ${EVERYTHING_FROM_SQL}, 'everything', 'mentions')`;
   const isOldDefault = `c.meta_json ->> '${choice}.reach' = 'everything'
     AND c.meta_json ->> '${choice}.quietFor' IS NOT NULL
     AND c.meta_json ->> '${choice}.before' IS NULL`;
   const isDefault = `(${isOldDefault} OR c.meta_json ->> '${choice}.isReachChosen' IS 0)`;
-  return `(${writtenAt} > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE IIF(${isDefault}, ${defaultReach},
-                 IFNULL(c.meta_json ->> '${choice}.reach', ${defaultReach}))
-          WHEN 'everything' THEN 1 WHEN 'mentions' THEN ${isMention} ELSE 0 END)`;
+  return `IIF(${isDefault}, ${defaultReach},
+    IFNULL(c.meta_json ->> '${choice}.reach', ${defaultReach}))`;
 }
 
-/** A message from before the last choice goes by what counted until then. */
-function buildComesInSql(message: MessageSql): string {
-  return `IIF(${message.writtenAt} <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
-    ${buildReachSql("$.notify.before", message)}, ${buildReachSql("$.notify", message)})`;
+function buildComesInSql(choice: ChoicePath): string {
+  return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
+    AND CASE ${buildReachSql(choice, "i.created_at")}
+          WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0 ELSE 0 END)`;
 }
 
-/** SQL that is true for a stored message `i` in conversation `c` that comes into the inbox. */
-export const COMES_TO_INBOX_SQL = buildComesInSql({
-  writtenAt: "i.created_at",
-  isMention: "(i.flags_mask & 16) != 0",
-});
+/**
+ * SQL that is true for a stored message `i` in conversation `c` that comes into the inbox. One from
+ * before the last choice goes by what counted until then.
+ */
+export const COMES_TO_INBOX_SQL = `IIF(
+  i.created_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+  ${buildComesInSql("$.notify.before")}, ${buildComesInSql("$.notify")})`;
 
-/** SQL that is true for an inbox row `i` of conversation `c` that is there without a mention. */
-export const COMES_WITHOUT_MENTION_SQL = buildComesInSql({
-  writtenAt: "i.arrived_at",
-  isMention: "0",
-});
+/** SQL for what conversation `c` brought in when the message of its inbox row `i` arrived. */
+export const INBOX_ROW_REACH_SQL = `IIF(
+  i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+  ${buildReachSql("$.notify.before", "i.arrived_at")}, ${buildReachSql("$.notify", "i.arrived_at")})`;
 
 /** Says what the person sees of a conversation in the inbox at this moment. */
 export function describeNotify(
