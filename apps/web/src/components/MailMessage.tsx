@@ -11,13 +11,18 @@ import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { MailLoadFailure } from "./MailLoadFailure.tsx";
 import { MailMessageDetails } from "./MailMessageDetails.tsx";
 import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
+import { MailOwnParagraphs } from "./MailOwnParagraphs.tsx";
 import { MailParagraphs } from "./MailParagraphs.tsx";
 
-function MessageText({ message }: { readonly message: MailThreadMessage }) {
+function MessageText(props: {
+  readonly message: MailThreadMessage;
+  readonly foldsHistory: boolean;
+}) {
+  const { message, foldsHistory } = props;
   if (message.bodyHtml !== undefined) {
     return (
       <>
-        <MailHtmlFrame html={message.bodyHtml} />
+        <MailHtmlFrame html={message.bodyHtml} foldsHistory={foldsHistory} />
         {message.isPartial && (
           <div className="mt-2.5">
             <MailNotDownloadedNote />
@@ -27,12 +32,14 @@ function MessageText({ message }: { readonly message: MailThreadMessage }) {
     );
   }
   const isWaiting = message.isDeferred === true;
+  const isPreview = isWaiting || message.isPartial;
+  const Paragraphs = foldsHistory && !isPreview ? MailOwnParagraphs : MailParagraphs;
   return (
     <div className="space-y-2.5 text-[15px] leading-6 tracking-[-0.003em] text-pretty text-ink">
-      <MailParagraphs
+      <Paragraphs
         messageId={message.id}
         paragraphs={isWaiting ? [message.snippet] : message.bodyParagraphs}
-        isPreview={isWaiting || message.isPartial}
+        isPreview={isPreview}
       />
       {message.isPartial && <MailNotDownloadedNote />}
     </div>
@@ -44,6 +51,8 @@ export function MailMessage(props: {
   readonly inboxId: string;
   readonly message: MailThreadMessage;
   readonly accountAddress: string;
+  /** Whether there are earlier mails above it, which it can repeat. */
+  readonly isFollowUp: boolean;
   readonly viewportRef: RefObject<HTMLElement | null>;
 }) {
   const entryRef = useRef<HTMLElement>(null);
@@ -69,7 +78,14 @@ export function MailMessage(props: {
         />
       }
     >
-      {hasFailed ? <MailLoadFailure onRetry={retry} /> : <MessageText message={message} />}
+      {hasFailed ? (
+        <MailLoadFailure onRetry={retry} />
+      ) : (
+        <MessageText
+          message={message}
+          foldsHistory={props.isFollowUp && message.isForward !== true}
+        />
+      )}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
     </MailEntry>
   );

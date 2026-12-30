@@ -1,6 +1,6 @@
+import { withoutHistory } from "@airdust/shared/mailHistory";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
-import { withoutHistory } from "../../store/mailHistory.ts";
 import { withoutPadding } from "../../store/scopedPages.ts";
 import {
   type Entry,

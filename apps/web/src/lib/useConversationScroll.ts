@@ -6,6 +6,13 @@ const CLOSE_TO_END = 4;
 /** Marks an entry of a conversation, so that it can be brought into view by its id. */
 export const CONVERSATION_ENTRY = "data-conversation-entry";
 
+const READER_ACTED = "airdust:reader-acted";
+
+/** Tells the conversation that the reader opened or closed something in it, so it stays there. */
+export function stayInPlace(element: Element): void {
+  element.dispatchEvent(new Event(READER_ACTED, { bubbles: true }));
+}
+
 /** Something the reader wrote, which can be taken back while it is leaving. */
 interface OwnEntry {
   readonly id: string;
@@ -81,6 +88,12 @@ function findOpenOwnId(
   );
 }
 
+/** Leaves the scrolling to the reader from now on. */
+function letGo(viewport: HTMLElement, shown: RefObject<Shown>): void {
+  shown.current = { ...shown.current, keptId: undefined };
+  viewport.style.overflowAnchor = "";
+}
+
 function useResizePlace(
   viewportRef: RefObject<HTMLDivElement | null>,
   contentRef: RefObject<HTMLDivElement | null>,
@@ -112,9 +125,10 @@ interface ConversationScrollResult {
 
 /**
  * Opens a conversation at its newest entry, or at the one that was picked, and keeps it there while
- * mail above and below is still taking its height. The reader's own scrolling ends that. An entry
- * that is added later only comes into view for who was at the end, or when it is one of
- * `ownEntries` that was just written or sent. Nothing takes the place of an entry that was picked.
+ * mail above and below is still taking its height. The reader's own scrolling ends that, and so
+ * does {@link stayInPlace}. An entry that is added later only comes into view for who was at the
+ * end, or when it is one of `ownEntries` that was just written or sent. Nothing takes the place of
+ * an entry that was picked.
  */
 export function useConversationScroll(
   options: ConversationScrollOptions,
@@ -169,8 +183,15 @@ export function useConversationScroll(
     if (viewport === null || viewport.clientHeight === 0) return;
     isAtEnd.current = isScrolledToEnd(viewport);
     if (Math.abs(viewport.scrollTop - placedAt.current) < 2) return;
-    shown.current = { ...shown.current, keptId: undefined };
-    viewport.style.overflowAnchor = "";
+    letGo(viewport, shown);
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport === null) return;
+    const onReaderActed = () => letGo(viewport, shown);
+    viewport.addEventListener(READER_ACTED, onReaderActed);
+    return () => viewport.removeEventListener(READER_ACTED, onReaderActed);
   }, []);
 
   return { viewportRef, contentRef, onScroll };

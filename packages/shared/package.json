@@ -22,6 +22,7 @@
     "./itemLink": "./src/itemLink.ts",
     "./knownFailure": "./src/knownFailure.ts",
     "./mailAddresses": "./src/mailAddresses.ts",
+    "./mailHistory": "./src/mailHistory.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",
     "./notifyingApps": "./src/notifyingApps.ts",

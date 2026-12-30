@@ -5,9 +5,11 @@ import {
   WIDEST,
   WRAPS,
 } from "./mailFrameDocument.ts";
+import { foldHistory, type HistoryFold } from "./mailHistoryFold.ts";
 import { readMailLayout } from "./mailMedia.ts";
 import { showMailPicture } from "./mailPictures.ts";
 import { type HostLook, setMailInTheme } from "./mailTheme.ts";
+import { stayInPlace } from "./useConversationScroll.ts";
 
 const SMALLEST = 0.7;
 const SETTLE_MS = 150;
@@ -90,6 +92,8 @@ export function showMailInFrame(
   callbacks: {
     readonly onHeight: (height: number) => void;
     readonly onOutdated: () => void;
+    /** Folds the earlier mails that it repeats, when given. */
+    readonly history?: HistoryFold | undefined;
   },
 ): () => void {
   const doc = iframe.contentDocument;
@@ -102,6 +106,16 @@ export function showMailInFrame(
   for (const image of doc.images) if (image.complete) showMailPicture(image, madeFor.get(image));
 
   const measure = () => callbacks.onHeight(measureContentHeight(iframe, doc));
+  const { history } = callbacks;
+  if (history !== undefined) {
+    const onChange = (isFolded: boolean) => {
+      stayInPlace(iframe);
+      history.onChange(isFolded);
+      fitWidth(doc);
+      measure();
+    };
+    foldHistory(doc, look, { ...history, onChange });
+  }
   fitWidth(doc);
   measure();
   const settleCap = window.setTimeout(measure, 100);
