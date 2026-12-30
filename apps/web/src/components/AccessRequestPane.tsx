@@ -18,6 +18,7 @@ import { RequestIcon } from "./RequestIcon.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AgentMark } from "./ui/agent-mark.tsx";
 import { AgentTile } from "./ui/agent-tile.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 
 type Answer = "approve" | "decline";
 
@@ -145,6 +146,7 @@ export function AccessRequestPane(props: {
         <h2 className="min-w-0 truncate text-[16px] font-[650] tracking-[-0.01em] text-ink">
           {agent === undefined ? "Request to connect" : "Request for more access"}
         </h2>
+        <HeaderWords page={request.id} />
         <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">
           {formatPastTime(request.askedAt)}
         </span>

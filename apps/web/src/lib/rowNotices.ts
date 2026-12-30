@@ -1,16 +1,12 @@
 // @effect-diagnostics globalDate:off globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
+import { endTold, tell } from "./headerNotices.ts";
 import { orderForDisplay } from "./inboxItems.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
 const UNDO_MS = 8_000;
-/** How much of a row has to show for its Undo to be of use. */
-const SEEN_PART = 0.9;
-/** How long the row of a notice gets to come into view before a line takes its place. */
-const ROW_APPEARS_WITHIN_MS = 150;
-/** How long the row itself may stay in the list before a line says what happened to it. */
+/** How long the row itself may stay in the list before the header says what happened to it. */
 const ROW_LEAVES_WITHIN_MS = 1_000;
 /** How long the list gets to show a row again whose notice was undone. */
 const ROW_RETURNS_WITHIN_MS = 1_000;
@@ -38,7 +34,7 @@ interface NewRowNotice {
   readonly sendsAt?: number | undefined;
   /** The queued message it is about, if any. */
   readonly outboxId?: string | undefined;
-  /** The list it left. In any other place it is a line along the bottom of the window. */
+  /** The list it left. Without one the header of the page on screen says it. */
   readonly list: ShownList | undefined;
   /** Returns whether it went through. */
   readonly undo: () => Promise<boolean>;
@@ -67,21 +63,19 @@ let shownListName: string | undefined;
 let shownItems: ReadonlyArray<ListedRow> = [];
 /** The rows that are really in that list, so not the ones that only stay for their notice. */
 let listedIds: ReadonlySet<string> = new Set();
-/** The notices that need no line, as their row is on screen. */
-const inView = new Set<RowNotice>();
 const undoing = new WeakSet<RowNotice>();
 /** The notices whose row was seen to leave the list. */
 const hasLeft = new WeakSet<RowNotice>();
 const listeners = new Set<() => void>();
 
-function lineId(notice: RowNotice): string {
+function wordsId(notice: RowNotice): string {
   return `row-${notice.item.id}`;
 }
 
 function endNotice(notice: RowNotice): void {
   if (!notices.includes(notice)) return;
   notices = notices.filter((entry) => entry !== notice);
-  toast.dismiss(lineId(notice));
+  endTold(wordsId(notice));
   notice.onEnd?.();
   for (const listener of listeners) listener();
 }
@@ -99,7 +93,7 @@ export async function undoRowNotice(notice: RowNotice): Promise<void> {
   const isUndone = await notice.undo();
   if (!notices.includes(notice)) return;
   if (isUndone) {
-    toast.dismiss(lineId(notice));
+    endTold(wordsId(notice));
     setTimeout(() => endNotice(notice), ROW_RETURNS_WITHIN_MS);
     return;
   }
@@ -107,17 +101,11 @@ export async function undoRowNotice(notice: RowNotice): Promise<void> {
   placeNotice(notice);
 }
 
-/** Places notices once their rows had the time to come into view. */
-function placeSoon(moved: ReadonlyArray<RowNotice>): void {
-  if (moved.length === 0) return;
-  setTimeout(() => moved.forEach(placeNotice), ROW_APPEARS_WITHIN_MS);
-}
-
 function isListed({ item, list }: RowNotice): boolean {
   return list !== undefined && list.name === shownListName && listedIds.has(item.id);
 }
 
-/** Whether the row itself is still there or there again, so that a line would contradict it. */
+/** Whether the row itself is still there or there again, so that other words would contradict it. */
 function hasOwnRow(notice: RowNotice): boolean {
   const isNew = Date.now() - notice.startedAt < ROW_LEAVES_WITHIN_MS;
   return isListed(notice) && (isNew || hasLeft.has(notice));
@@ -125,7 +113,7 @@ function hasOwnRow(notice: RowNotice): boolean {
 
 /**
  * Ends a notice whose row came back by itself. A list that is behind only shows it for a moment.
- * One about a message still to go out becomes a line, as that can still be undone.
+ * The header says one about a message still to go out, as that can still be undone.
  */
 function settleIfBack(notice: RowNotice): void {
   if (!hasLeft.has(notice) || !isListed(notice)) return;
@@ -140,19 +128,18 @@ function settleIfBack(notice: RowNotice): void {
   }, ROW_RETURNS_WITHIN_MS);
 }
 
-/**
- * Shows a notice as a line along the bottom of the window for as long as its row is not in view. It
- * waits with that for a moment while the list on screen still has the row itself.
- */
+/** Has the header say a notice that has no place in the list it is about. */
 function placeNotice(notice: RowNotice): void {
   if (!notices.includes(notice) || undoing.has(notice)) return;
-  if (inView.has(notice) || hasOwnRow(notice)) {
-    toast.dismiss(lineId(notice));
+  const hasPlaceInList = notice.list !== undefined && !isListed(notice);
+  if (hasPlaceInList || hasOwnRow(notice)) {
+    endTold(wordsId(notice));
     return;
   }
-  toast(`${notice.name}: ${notice.text}`, {
-    id: lineId(notice),
+  tell(`${notice.name}: ${notice.text}`, {
+    id: wordsId(notice),
     duration: Math.max(1, notice.endsAt - Date.now()),
+    isUntilSent: notice.sendsAt !== undefined,
     action: { label: "Undo", onAction: () => undoRowNotice(notice) },
   });
 }
@@ -168,31 +155,6 @@ export function readShownList(itemId: string): ShownList | undefined {
   return { name: shownListName, rows: shownItems };
 }
 
-/** Follows whether the row of a notice can be seen, for the element that is the row. */
-export function useNoticeInView(notice: RowNotice) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = rowRef.current;
-    if (row === null) return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const shownPart = entries.at(-1)?.intersectionRatio ?? 0;
-        if (shownPart >= SEEN_PART) inView.add(notice);
-        else inView.delete(notice);
-        placeNotice(notice);
-      },
-      { threshold: SEEN_PART },
-    );
-    observer.observe(row);
-    return () => {
-      observer.disconnect();
-      inView.delete(notice);
-      placeSoon([notice]);
-    };
-  }, [notice]);
-  return rowRef;
-}
-
 /** Says in the place of a row what just happened to it, with a way to undo that. */
 export function showRowNotice(notice: NewRowNotice): void {
   const startedAt = Date.now();
@@ -200,9 +162,8 @@ export function showRowNotice(notice: NewRowNotice): void {
   const shown = { ...notice, startedAt, endsAt };
   notices = [...notices.filter(({ item }) => item.id !== notice.item.id), shown];
   for (const listener of listeners) listener();
-  const isListed = notice.list !== undefined && notice.list.name === shownListName;
-  setTimeout(() => placeNotice(shown), isListed ? ROW_APPEARS_WITHIN_MS : 0);
-  setTimeout(() => placeNotice(shown), ROW_LEAVES_WITHIN_MS);
+  placeNotice(shown);
+  if (shown.list !== undefined) setTimeout(() => placeNotice(shown), ROW_LEAVES_WITHIN_MS);
   setTimeout(() => endNotice(shown), Math.max(0, endsAt - startedAt));
 }
 
@@ -259,6 +220,11 @@ function addLeftRows<Row extends ListedRow>(
   }, items);
 }
 
+/** Whether a row that just left this list can still be brought back there. */
+export function useHasLeftRows(listName: string): boolean {
+  return useSyncExternalStore(subscribe, () => notices.some(({ list }) => list?.name === listName));
+}
+
 /** The rows of a list with the ones that just left it still in their place, and what they say. */
 export function useRowNotices<Row extends ListedRow>(listName: string, items: ReadonlyArray<Row>) {
   const all = useSyncExternalStore(subscribe, () => notices);
@@ -266,7 +232,6 @@ export function useRowNotices<Row extends ListedRow>(listName: string, items: Re
     shownListName = listName;
     return () => {
       shownListName = undefined;
-      placeSoon(notices.filter(({ list }) => list?.name === listName));
     };
   }, [listName]);
   const shown = useMemo(() => {
@@ -284,9 +249,11 @@ export function useRowNotices<Row extends ListedRow>(listName: string, items: Re
     shownItems = shown.rows;
     listedIds = shown.listed;
     const left = [...shown.noticeById.values()];
-    for (const notice of left) hasLeft.add(notice);
+    for (const notice of left) {
+      hasLeft.add(notice);
+      placeNotice(notice);
+    }
     notices.forEach(settleIfBack);
-    placeSoon(left);
   }, [shown]);
   return shown;
 }

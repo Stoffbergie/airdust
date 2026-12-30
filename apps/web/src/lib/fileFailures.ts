@@ -1,10 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import type { AttachmentView } from "@airdust/contracts";
 import { readFailure } from "@airdust/shared/knownFailure";
 
 import type { DesktopAttachmentResult } from "./desktopHost.ts";
 import { hasFailureReason, openLinkInstead } from "./fileTransfers.ts";
+import { endTold } from "./headerNotices.ts";
 import { describeFailure, showFailureNotice } from "./notices.ts";
 
 /**
@@ -23,7 +22,7 @@ export function handleFileResult(
   const { itemId, file, showsReason = false } = shown;
   const noticeId = `file-${itemId}-${file.id}`;
   if (!result.ok && result.isCancelled === true) return;
-  toast.dismiss(noticeId);
+  endTold(noticeId);
   if (result.ok || openLinkInstead(file, result)) return;
   if (showsReason && hasFailureReason({ itemId, partId: file.id })) return;
   const notice = describeFailure(readFailure(result, fallback), fallback);

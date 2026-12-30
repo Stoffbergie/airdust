@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext } from "react";
 
 import { CloseButton } from "./close-button.tsx";
+import { HeaderWords } from "./header-words.tsx";
 
 export const SettingsCloseContext = createContext<(() => void) | undefined>(undefined);
 
@@ -18,9 +19,10 @@ export function SettingsPageFrame(props: {
     <section aria-label={props.title} className="flex min-h-0 min-w-0 flex-col">
       <header className="flex shrink-0 items-center gap-2.5 pt-5 pr-[22px] pb-3.5 pl-7">
         {props.lead}
-        <h2 className="min-w-0 flex-1 truncate text-[20px] leading-7 font-[650] tracking-[-0.018em] text-ink">
+        <h2 className="min-w-0 flex-auto truncate text-[20px] leading-7 font-[650] tracking-[-0.018em] text-ink">
           {props.title}
         </h2>
+        <HeaderWords level="window" page={props.title} />
         {props.action}
         {onClose !== undefined && <CloseButton label="Close settings" onClick={onClose} />}
       </header>

@@ -5,6 +5,7 @@ import type { useCalendarList } from "../lib/calendarVisibility.ts";
 import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CalendarListButton } from "./CalendarListButton.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
@@ -37,7 +38,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
   return (
     <header className="airdust-drag-region @container shrink-0 border-b border-hairline">
       <div className="flex h-[53px] items-center justify-between gap-2 px-[26px] @max-[520px]:px-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-[140px] items-center gap-2.5">
           {!props.list.isOpen && <CalendarListButton list={props.list} />}
           <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink @max-[520px]:hidden">
             {heading}
@@ -69,6 +70,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
           </div>
         </div>
 
+        <HeaderWords page="calendar" />
         <div className="inline-flex shrink-0 items-center gap-2">
           <SegmentedTabs
             value={props.viewMode}

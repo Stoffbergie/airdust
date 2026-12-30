@@ -1,5 +1,4 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -8,6 +7,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
+import { tell } from "../headerNotices.ts";
 import { showFailure, showFailureNotice } from "../notices.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
@@ -146,14 +146,14 @@ function takeAway(
   const sent = view.meeting?.lastSend;
   if (event.isUnsent === true && sent !== undefined) {
     if (sent.state === "uncertain") {
-      toast("Airdust cannot tell whether this was sent yet. Check Teams or try again.");
+      tell("Airdust cannot tell whether this was sent yet. Check Teams or try again.");
       return Promise.resolve(false);
     }
     return takeBackSend(sent.outboxId);
   }
   if (view.isMeeting && !event.isCancelled) {
     if (sent?.kind === "cancel" && sent.state === "uncertain") {
-      toast("Airdust cannot tell whether this was cancelled yet. Check again first.");
+      tell("Airdust cannot tell whether this was cancelled yet. Check again first.");
       return Promise.resolve(false);
     }
     return cancelMeeting(event.id);

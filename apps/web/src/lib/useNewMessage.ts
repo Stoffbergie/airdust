@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -16,6 +15,7 @@ import {
   withDiscardedFiles,
 } from "./draftActivity.ts";
 import { hasWords, readDraftText, toSentText } from "./draftText.ts";
+import { tell } from "./headerNotices.ts";
 import { chooseSignature, isSignatureKnown } from "./mailSignature.ts";
 import { listChosen, moveToConversation } from "./newMessageHints.ts";
 import { showFailure } from "./notices.ts";
@@ -164,17 +164,17 @@ async function openGoingConversation(
     const item = await callDaemonRpc<InboxItemView | null>("inbox.getItem", { id: going.inboxId });
     if (!isComposeStillOnStarted(state)) return;
     if (item === null) {
-      toast("That conversation is no longer in Inbox");
+      tell("That conversation is no longer in Inbox");
       return;
     }
     const liveGoing = await resolveLiveGoing(going, item, draftRef.current, started.accountId);
     if (!isComposeStillOnStarted(state)) return;
     if (liveGoing === undefined) {
-      toast("That conversation changed");
+      tell("That conversation changed");
       return;
     }
     if (!moveToConversation(draftRef.current, liveGoing)) {
-      toast("Your new message is kept in Unsent");
+      tell("Your new message is kept in Unsent");
     }
     state.onOpenMailRef.current(liveGoing.inboxId);
   } catch (error) {
@@ -201,7 +201,7 @@ function discardEmailDraft(draft: SavedEmail, onClose: () => void): void {
   onClose();
   if (isEmptyEmail(draft)) return;
   holdDiscardedDraft(draft.id, draft.attachments);
-  toast("Draft discarded", {
+  tell("Draft discarded", {
     action: { label: "Undo", onAction: () => saveEmail(withDiscardedFiles(draft)) },
     onDismiss: () => forgetDiscardedDraft(draft.id),
   });

@@ -57,6 +57,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
       <ListHeaderBar
         title={title}
+        page={props.listKey}
         subtitle={accountFilterLabel}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}

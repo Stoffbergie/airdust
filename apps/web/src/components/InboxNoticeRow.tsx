@@ -1,5 +1,5 @@
 import type { InboxLines } from "../lib/look.ts";
-import { type RowNotice, useNoticeInView } from "../lib/rowNotices.ts";
+import type { RowNotice } from "../lib/rowNotices.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
@@ -18,16 +18,12 @@ export function InboxNoticeRow(props: {
 }) {
   const { item, notice, lines } = props;
   const { name } = notice;
-  const rowRef = useNoticeInView(notice);
   const secondsLeft = useSecondsLeft(notice.sendsAt);
   const text = secondsLeft === undefined ? notice.text : describeCountdown(secondsLeft);
   const undo = <RowNoticeUndo notice={notice} className={lines === "one" ? "h-[24px]" : ""} />;
   if (lines === "one") {
     return (
-      <div
-        ref={rowRef}
-        className="flex h-[30px] w-full items-center gap-2 px-2 text-[13px] leading-[18px]"
-      >
+      <div className="flex h-[30px] w-full items-center gap-2 px-2 text-[13px] leading-[18px]">
         <span className="flex w-7 shrink-0 [zoom:0.72] justify-center opacity-50">
           <InboxRowPicture item={item} />
         </span>
@@ -40,7 +36,7 @@ export function InboxNoticeRow(props: {
     );
   }
   return (
-    <div ref={rowRef} className="flex h-[52px] w-full items-center gap-2.5 px-2.5">
+    <div className="flex h-[52px] w-full items-center gap-2.5 px-2.5">
       <span className="opacity-50">
         <InboxRowPicture item={item} />
       </span>

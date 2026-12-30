@@ -1,9 +1,8 @@
 // @effect-diagnostics globalDate:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import type { QueuedMail } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
 import { describeFailure, type FailureNotice, showFailure, undoTime } from "./notices.ts";
@@ -87,7 +86,7 @@ async function showApprovedInConversation(
       undo: () => void helpers.cancelQueued(mail),
     });
   } else {
-    toast(text, {
+    tell(text, {
       ...undoTime(res.sendsAt),
       action: { label: "Undo", onAction: () => void helpers.cancelQueued(mail) },
     });

@@ -17,6 +17,7 @@ import { OutboxDraftPane } from "./OutboxDraftPane.tsx";
 import { OutboxDraftRows } from "./OutboxDraftRows.tsx";
 import { OutboxNoticeRow } from "./OutboxNoticeRow.tsx";
 import { RowNoticeNews } from "./RowNoticeNews.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
@@ -181,6 +182,7 @@ function OutboxHeader({ subtitle }: { readonly subtitle: string }) {
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-3 border-b border-hairline px-5 lg:px-8">
       <h2 className="shrink-0 text-[16px] font-semibold tracking-[-0.015em] text-ink">Outbox</h2>
       <p className="min-w-0 truncate text-[14px] text-ink-muted">{subtitle}</p>
+      <HeaderWords page="outbox" />
     </header>
   );
 }

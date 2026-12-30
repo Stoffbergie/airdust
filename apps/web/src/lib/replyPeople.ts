@@ -1,5 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import type { MailReplyTargets } from "@airdust/contracts";
 import { nameMailbox } from "@airdust/shared/automaticMail";
 import {
@@ -9,6 +7,7 @@ import {
 } from "@airdust/shared/mailAddresses";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { tell } from "./headerNotices.ts";
 import type { MentionPerson } from "./mentions.ts";
 import type { MailPeople, SavedReply } from "./savedDrafts.ts";
 import type { ContactSuggestionView } from "./workspaceTypes.ts";
@@ -45,7 +44,7 @@ export function warnMissingRecipient(people: MailPeople): void {
   const invalid = [people.to, people.cc, people.bcc]
     .flatMap(readTypedRecipients)
     .find(({ person }) => person === undefined);
-  toast(
+  tell(
     invalid === undefined
       ? "Add at least one recipient"
       : `"${invalid.raw}" is not an email address`,

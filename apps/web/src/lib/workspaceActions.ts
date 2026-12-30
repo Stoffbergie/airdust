@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import type { Dispatch, SetStateAction } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -15,6 +14,7 @@ import type {
 import type { ForwardedOriginal } from "./composeHelpers.ts";
 import { createDraftActions } from "./draftActions.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
+import { tell } from "./headerNotices.ts";
 import {
   type CancelledSend,
   createHeldMailActions,
@@ -39,7 +39,7 @@ import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
-  runRpcWithToast,
+  runRpcAndTell,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
@@ -150,10 +150,10 @@ function resolveCancelDraftKey(
   return isInView && inboxId !== undefined ? `mail:${inboxId}` : resolveMailDraftKey(outboxId);
 }
 
-function toastCancelOutcome(res: CancelledSend, isInView: boolean, isKeptUnsent: boolean): void {
+function tellCancelOutcome(res: CancelledSend, isInView: boolean, isKeptUnsent: boolean): void {
   if (isKeptUnsent) return;
   const outcome = describeCancel(res, isInView);
-  if (outcome !== undefined) toast(outcome);
+  if (outcome !== undefined) tell(outcome);
 }
 
 async function cancelStagedReply(
@@ -180,7 +180,7 @@ async function cancelStagedReply(
     if (res.reopenedDraftInboxId !== undefined) {
       if (!hasMovedOn()) ctx.openMail(res.reopenedDraftInboxId);
     } else if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
-    toastCancelOutcome(res, isInView, placed?.kind === "email" && movedBeforeOpen);
+    tellCancelOutcome(res, isInView, placed?.kind === "email" && movedBeforeOpen);
     return restored && !alreadyOpened && !hasMovedOn();
   } catch (err) {
     showFailure(err, "The message could not be taken back");
@@ -198,7 +198,7 @@ async function runStageMailReply(
     const res = await callDaemonRpc<StagedMail>("mail.stageReply", { ...input });
     rememberMailDraftKey(res.outboxId, input.inboxId, draftKey, res.state);
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    if (res.state !== "pending_undo") toast(describeNotQueued(res.state));
+    if (res.state !== "pending_undo") tell(describeNotQueued(res.state));
     else {
       const mail = { outboxId: res.outboxId, inboxId: input.inboxId, isInView: false };
       keepReplyUndo(res.outboxId, {
@@ -221,7 +221,7 @@ async function runStageNewMail(
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
     void ctx.refreshSnapshot();
-    toast(describeStagedMail(res), {
+    tell(describeStagedMail(res), {
       ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
@@ -240,7 +240,7 @@ async function runStageNewMail(
 async function toggleFlag(ctx: WorkspaceActionContext, id: string): Promise<void> {
   const item = ctx.findItem(id);
   const store = () =>
-    runRpcWithToast(ctx, {
+    runRpcAndTell(ctx, {
       method: "inbox.flag",
       failure: "The flag could not be changed",
       params: { id },
@@ -260,7 +260,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     restoreToInbox: (id: string) =>
       void (ctx.isListed(id)
         ? restoreInboxItem(ctx, id)
-        : runRpcWithToast(ctx, {
+        : runRpcAndTell(ctx, {
             method: "inbox.undo",
             failure: "That could not be undone",
             params: { id },

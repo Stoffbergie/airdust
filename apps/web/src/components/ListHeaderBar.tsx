@@ -2,10 +2,13 @@ import { useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Search, SquarePen } from "lucide-react";
 
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface ListHeaderBarProps {
   readonly title: string;
+  /** Tells lists with the same title apart. */
+  readonly page?: string | undefined;
   readonly subtitle?: string | null | undefined;
   readonly showCompose?: boolean | undefined;
   readonly composeLabel?: string | undefined;
@@ -15,6 +18,7 @@ interface ListHeaderBarProps {
 
 export function ListHeaderBar({
   title,
+  page = title,
   subtitle = null,
   showCompose = true,
   composeLabel = "New message",
@@ -26,7 +30,7 @@ export function ListHeaderBar({
 
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-[18px]">
-      <h1 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[18px] font-[650] tracking-[-0.02em] text-ink">
+      <h1 className="flex min-w-0 flex-auto items-baseline gap-1.5 text-[18px] font-[650] tracking-[-0.02em] text-ink">
         <span title={title} className="min-w-0 truncate">
           {title}
         </span>
@@ -39,6 +43,7 @@ export function ListHeaderBar({
           </span>
         )}
       </h1>
+      <HeaderWords level="list" page={page} />
       <Toolbar
         aria-label={`${title} actions`}
         className="inline-flex shrink-0 items-center gap-0.5"

@@ -1,6 +1,4 @@
 // @effect-diagnostics globalDate:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
@@ -9,6 +7,7 @@ import {
   openDesktopSystemSettings,
 } from "./desktopHost.ts";
 import { writeFeedback } from "./feedback/feedbackActions.ts";
+import { tell } from "./headerNotices.ts";
 
 /** What is said beside a title that already tells what did not happen. */
 export const UNFORESEEN = "Airdust did not expect this";
@@ -35,26 +34,35 @@ export function describeFailure(
   return { text: fallback, report: () => void writeFeedback(reportText) };
 }
 
-/**
- * Shows what went wrong along the bottom of the window, until the person closes it. An earlier line
- * with the same id goes first, as its button would stay otherwise.
- */
-export function showFailureNotice({ text, report, settings }: FailureNotice, id = text): void {
-  const options = { id, duration: Infinity };
-  toast.dismiss(id);
-  if (settings !== undefined && isDesktopHost()) {
-    const onAction = () => void openDesktopSystemSettings(settings);
-    toast.warning(text, { ...options, action: { label: "Open System Settings", onAction } });
-  } else if (report === undefined) toast.warning(text, options);
-  else toast.error(text, { ...options, action: { label: "Report", onAction: report } });
+interface FailureOptions {
+  /** About something from before, so closing the window that is open now keeps it. */
+  readonly outlivesWindow?: boolean;
 }
 
-/** Says along the bottom of the window what went wrong, when it has no place of its own. */
+/** Says what went wrong in the header of the page on screen, until the person closes it. */
+export function showFailureNotice(
+  { text, report, settings }: FailureNotice,
+  id = text,
+  { outlivesWindow = false }: FailureOptions = {},
+): void {
+  const options = { id, duration: Infinity, outlivesWindow };
+  if (settings !== undefined && isDesktopHost()) {
+    const onAction = () => void openDesktopSystemSettings(settings);
+    tell(text, { ...options, action: { label: "Open System Settings", onAction } });
+  } else if (report === undefined) tell(text, options);
+  else tell(text, { ...options, isError: true, action: { label: "Report", onAction: report } });
+}
+
+/** Says in the header what went wrong, when it has no place of its own. */
 export function showFailure(error: unknown, fallback: string): void {
   showFailureNotice(describeFailure(error, fallback));
 }
 
 /** Keeps the undo of a queued message on screen until the message goes out. */
-export function undoTime(sendsAt: number | undefined): { readonly duration?: number } {
-  return sendsAt === undefined ? {} : { duration: Math.max(1, sendsAt - Date.now()) };
+export function undoTime(sendsAt: number | undefined): {
+  readonly duration?: number;
+  readonly isUntilSent?: boolean;
+} {
+  if (sendsAt === undefined) return {};
+  return { duration: Math.max(1, sendsAt - Date.now()), isUntilSent: true };
 }

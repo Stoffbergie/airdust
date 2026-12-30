@@ -9,6 +9,7 @@ import { openExternalLink } from "../lib/desktopHost.ts";
 import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
 import { useOwnBackdrop } from "../lib/overlayScrim.ts";
 import { FileName } from "./ui/file-name.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 
 const PILL_BUTTON =
@@ -158,10 +159,13 @@ export function MailImageLightbox(props: {
                 src={src}
                 alt={props.att.name}
                 onError={() => setFailedSrcs((failed) => new Set(failed).add(src))}
-                className="max-h-[82vh] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
+                className="max-h-[min(82vh,calc(100vh-180px))] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
               />
             </button>
           )}
+          <div className="flex max-w-[88vw] rounded-[18px] bg-neutral-800/90 [--danger:#ffa3ae] [--ink-muted:white] [--ink:white] [--toolbar-icon:white] has-[[data-said]]:py-1 has-[[data-said]]:pr-1.5">
+            <HeaderWords level="window" page={`${props.itemId}/${props.att.id}`} />
+          </div>
           <div className="flex items-center gap-2 rounded-full bg-neutral-800/90 px-3.5 py-1.5 text-[12px] text-white shadow-[var(--shadow-modal)] backdrop-blur-md [--focus-ring:white]">
             {!PASTED_PICTURE_NAME.test(props.att.name) && (
               <FileName name={props.att.name} className="max-w-[280px] font-medium" />

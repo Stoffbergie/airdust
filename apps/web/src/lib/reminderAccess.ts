@@ -1,10 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 
-const ACCESS_TOAST_ID = "reminder-access-prompt";
+const ACCESS_NOTICE_ID = "reminder-access-prompt";
 
 interface ReminderAccessRequest {
   /** Whether the person allowed changes in Airdust, so that only macOS still has to ask. */
@@ -84,8 +83,8 @@ export function offerReminderAccess(question: string, access: ReminderAccessRequ
       showNextDeferred();
     }
   };
-  toast(question, {
-    id: ACCESS_TOAST_ID,
+  tell(question, {
+    id: ACCESS_NOTICE_ID,
     action: { label: "Allow", onAction: () => void allow() },
     onDismiss: () => {
       if (isAllowingAccess || promptVersion !== version) return;

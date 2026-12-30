@@ -1,7 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useRef, useState } from "react";
 
 import { getDesktopShellPrefs, isDesktopHost, setDesktopLaunchAtLogin } from "./desktopHost.ts";
+import { endTold } from "./headerNotices.ts";
 import { showFailureNotice } from "./notices.ts";
 import { readStoredBool, writeStored } from "./storedChoices.ts";
 
@@ -24,7 +24,7 @@ export function useLaunchAtLogin() {
       if (prefs === null || choicesRef.current !== choicesBefore) return;
       setLaunchState(prefs.launchAtLogin);
       writeStored(STORED, String(prefs.launchAtLogin));
-      if (prefs.launchAtLogin === refusedRef.current) toast.dismiss(NOTICE_ID);
+      if (prefs.launchAtLogin === refusedRef.current) endTold(NOTICE_ID);
     };
     const onFocus = () => void look();
     onFocus();
@@ -38,7 +38,7 @@ export function useLaunchAtLogin() {
     choicesRef.current += 1;
     if (isSaved) {
       writeStored(STORED, String(next));
-      toast.dismiss(NOTICE_ID);
+      endTold(NOTICE_ID);
       return;
     }
     refusedRef.current = next;

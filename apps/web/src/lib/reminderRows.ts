@@ -28,6 +28,11 @@ export function splitReminders(
 }
 
 /** The names of the lists that the reminders are in. */
+/** Names a list of reminders on screen, for what is said about its rows. */
+export function readRemindersKey(listName: string): string {
+  return `reminders ${listName}`;
+}
+
 export function readListNames(reminders: Reminders): ReadonlyArray<string> {
   const names = new Set(reminders.map(({ listName }) => listName));
   return [...names].toSorted((a, b) => a.localeCompare(b));

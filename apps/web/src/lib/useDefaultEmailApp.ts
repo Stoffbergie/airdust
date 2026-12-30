@@ -1,7 +1,7 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState } from "react";
 
 import { isDefaultEmailApp, makeDefaultEmailApp } from "./desktopHost.ts";
+import { endTold } from "./headerNotices.ts";
 import { showFailureNotice } from "./notices.ts";
 
 const NOTICE_ID = "default-email-app";
@@ -16,7 +16,7 @@ export function useDefaultEmailApp() {
     const look = async () => {
       const isChosen = await isDefaultEmailApp().catch(() => undefined);
       if (isChosen === undefined) return;
-      if (isChosen) toast.dismiss(NOTICE_ID);
+      if (isChosen) endTold(NOTICE_ID);
       setIsDefault(isChosen);
     };
     const onFocus = () => void look();

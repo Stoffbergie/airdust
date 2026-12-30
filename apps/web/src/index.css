@@ -465,7 +465,6 @@
     background: var(--sidebar-bg);
     grid-template-columns: var(--sidebar-width) var(--list-width) 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
-    padding-bottom: var(--notices-height, 0px);
   }
 
   @media (max-width: 1120px) {
@@ -542,18 +541,8 @@
     border-radius: 14px;
   }
 
-  .airdust-toasts {
-    inset: auto 0 0;
-    width: 100%;
-    max-width: none;
-  }
-
-  .airdust-toasts::backdrop {
-    display: none;
-  }
-
   .airdust-dialog {
-    max-height: calc(100vh - var(--notices-height, 0px) - 48px);
+    max-height: calc(100vh - 48px);
   }
 
   .airdust-sidebar {
@@ -817,8 +806,31 @@
   animation: airdust-fade-in 140ms ease-out both;
 }
 
-.airdust-notice-enter[data-ending-style] {
-  animation: airdust-fade-out 120ms ease-out both;
+/* The words in a header get their room from its title, and in the narrowest from
+   the buttons too until they are dismissed. */
+:is(header, header > div):has(> [data-header-words]) {
+  container: airdust-header / inline-size;
+}
+
+:is(header, header > div):has(> [data-said]) > :is(h1, h2, .truncate) {
+  flex-shrink: 1000;
+}
+
+@container airdust-header (max-width: 580px) {
+  :is(header, header > div) > [data-said] {
+    padding-left: 0;
+  }
+
+  :is(header, header > div):has(> [data-said]) > :is(h1, h2, .truncate) {
+    display: none;
+  }
+}
+
+@container airdust-header (max-width: 440px) {
+  :is(header, header > div):has(> [data-said]:not([data-level="window"]))
+    > :not([data-said], :focus-within) {
+    display: none;
+  }
 }
 
 .airdust-backdrop-enter {
@@ -846,7 +858,7 @@
 .airdust-setup-dialog {
   --setup-top: max(24px, calc(50vh - 330px));
   top: var(--setup-top);
-  max-height: calc(100vh - 24px - var(--setup-top) - var(--notices-height, 0px));
+  max-height: calc(100vh - 24px - var(--setup-top));
 }
 
 .airdust-dialog-center-enter {
@@ -986,7 +998,6 @@
 
 .airdust-no-drag,
 .airdust-pop,
-.airdust-toasts,
 .airdust-scrim[data-shown="true"],
 [role="dialog"],
 [data-slot$="-backdrop"],

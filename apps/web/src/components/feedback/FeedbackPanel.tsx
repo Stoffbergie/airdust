@@ -6,7 +6,7 @@ import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { CloseButton } from "../ui/close-button.tsx";
 
 const CORNER_CLASS =
-  "airdust-raised fixed bottom-[calc(var(--notices-height,0px)+12px)] left-[calc(var(--sidebar-width)+8px)] z-[46] max-h-[calc(100vh-var(--notices-height,0px)-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] rounded-[16px] shadow-[var(--shadow-modal)] [--sidebar-width:inherit]";
+  "airdust-raised fixed bottom-3 left-[calc(var(--sidebar-width)+8px)] z-[46] max-h-[calc(100vh-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] rounded-[16px] shadow-[var(--shadow-modal)] [--sidebar-width:inherit]";
 
 /**
  * The corner beside the Feedback button. The app behind it stays usable, shortcuts included, so

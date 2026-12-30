@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
-
+import { endTold, tell } from "./headerNotices.ts";
 import { undoTime } from "./notices.ts";
 import { endQueuedNotice } from "./rowNotices.ts";
 
@@ -33,7 +32,7 @@ function clearPendingAppear(outboxId: string): void {
 function dismissMessage(outboxId: string): void {
   const message = messages.get(outboxId);
   messages.delete(outboxId);
-  if (message !== undefined) toast.dismiss(message);
+  if (message !== undefined) endTold(message);
 }
 
 /** Ends that for a reply that was taken back or is sent at once. */
@@ -62,7 +61,7 @@ export function offerReplyUndo(outboxId: string): void {
     if (onScreen.has(outboxId) || messages.has(outboxId)) return;
     const action = { label: "Undo", onAction: reply.undo };
     let id = "";
-    id = toast(reply.text, {
+    id = tell(reply.text, {
       ...undoTime(reply.sendsAt),
       action,
       onDismiss: () => {
@@ -76,7 +75,10 @@ export function offerReplyUndo(outboxId: string): void {
   pendingAppears.set(outboxId, timer);
 }
 
-/** Keeps the undo of a queued reply at hand, wherever its writer goes until it is sent. */
+/**
+ * Keeps the undo of a queued reply until it is sent. It stands on the reply itself, and the header
+ * only offers it when the reply did not come on screen.
+ */
 export function keepReplyUndo(outboxId: string, reply: QueuedReply): void {
   endReplyUndo(outboxId);
   const undoUntil = reply.sendsAt ?? Date.now() + UNDO_MS;
@@ -97,6 +99,5 @@ export function markReplyOnScreen(outboxId: string): () => void {
   dismissMessage(outboxId);
   return () => {
     onScreen.delete(outboxId);
-    if (queued.has(outboxId)) offerReplyUndo(outboxId);
   };
 }

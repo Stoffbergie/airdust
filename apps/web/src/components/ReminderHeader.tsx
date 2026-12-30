@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { ReminderTick } from "./ReminderTick.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 const HEADER_BUTTON =
@@ -55,6 +56,7 @@ export function ReminderHeader(props: {
       >
         {title}
       </h2>
+      <HeaderWords page={props.reminder.id} />
       <div className="ml-auto flex shrink-0 items-center gap-3">
         {props.triage}
         <Toolbar aria-label="Reminder actions" className="inline-flex shrink-0 items-center gap-2">

@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState
 
 import { describeReminder, type ShownClock } from "../lib/reminderLabels.ts";
 import { focusRow, readRowFocus, type RowFocus, showRow } from "../lib/reminderRowFocus.ts";
+import { readRemindersKey } from "../lib/reminderRows.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
 import { showPicked, useKeptScroll } from "../lib/useKeptScroll.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
@@ -118,7 +119,7 @@ function useReminderNotices({ toDo, done, isDoneShown, pickedList }: ReminderLis
     ],
     [toDo, done, isDoneShown],
   );
-  const { rows, noticeById } = useRowNotices(`reminders ${pickedList}`, listed);
+  const { rows, noticeById } = useRowNotices(readRemindersKey(pickedList), listed);
   return useMemo(
     () => ({
       toDo: rows.filter(({ group }) => group === "to do"),
@@ -170,6 +171,7 @@ export function ReminderListPane(props: ReminderListPaneProps) {
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
       <ListHeaderBar
         title="Reminders"
+        page={readRemindersKey(props.pickedList)}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />

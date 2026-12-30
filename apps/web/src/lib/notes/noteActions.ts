@@ -1,9 +1,8 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument } from "@airdust/contracts";
 
+import { tell } from "../headerNotices.ts";
 import { showFailure } from "../notices.ts";
 import { readShownList, showRowNotice } from "../rowNotices.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
@@ -53,10 +52,10 @@ export async function editCopy(noteId: string, onOpenNote: (noteId: string) => v
     const { id, missingFiles } = await callDaemonRpc<NoteCopy>("notes.copy", { id: noteId });
     onOpenNote(id);
     if (missingFiles.length === 0) {
-      toast("This copy is in Airdust. The one in Apple Notes stays as it is.");
+      tell("This copy is in Airdust. The one in Apple Notes stays as it is.");
       return;
     }
-    toast("Some files are not on this Mac and so not in the copy", {
+    tell("Some files are not on this Mac and so not in the copy", {
       description: missingFiles.join(", "),
     });
   } catch (error) {
@@ -78,7 +77,7 @@ export async function readNote(
   try {
     const note = await callDaemonRpc<NoteDocument | null>("notes.get", { id: noteId });
     if (note !== null && (note.isMissing !== true || note.blocks.length > 0)) return note;
-    if (options?.silent !== true) toast("The text of this note is not on this Mac yet.");
+    if (options?.silent !== true) tell("The text of this note is not on this Mac yet.");
   } catch (error) {
     if (options?.silent !== true) showFailure(error, "This note could not be read.");
   }
@@ -122,7 +121,7 @@ export async function deleteNote(
   const noteId = note.id;
   const list = readShownList(noteId);
   if (!(await save())) {
-    toast("Not deleted, because the latest text is not saved yet.");
+    tell("Not deleted, because the latest text is not saved yet.");
     return false;
   }
   return runWhileHeld(noteId, async () => {

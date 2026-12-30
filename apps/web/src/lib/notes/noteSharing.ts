@@ -1,6 +1,4 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
-
 import type { AccountSummary, WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import { blocksToText } from "@airdust/shared/noteText";
@@ -9,6 +7,7 @@ import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 import { listReplacedAccountIds } from "../chatAccounts.ts";
 import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
 import { readDiscardedAttachments, trackAttachmentWork } from "../draftActivity.ts";
+import { tell } from "../headerNotices.ts";
 import { describeFailure, showFailureNotice } from "../notices.ts";
 import { attachFiles } from "../outgoingFiles.ts";
 import {
@@ -107,7 +106,7 @@ async function attachNoteFiles(
   const missing = fetched.filter((item) => item.status === "missing").map(({ name }) => name);
   const failed = fetched.filter((item) => item.status === "failed");
   if (missing.length > 0) {
-    toast(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
+    tell(`Not attached, as it is not on this Mac: ${missing.join(", ")}`);
   }
   const worst = failed.find(({ error }) => !(error instanceof KnownFailure)) ?? failed[0];
   if (worst !== undefined) {

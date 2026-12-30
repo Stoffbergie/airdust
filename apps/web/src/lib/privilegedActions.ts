@@ -1,5 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
 import type { AgentConnectResult } from "@airdust/contracts";
 import { readFailure } from "@airdust/shared/knownFailure";
@@ -7,6 +5,7 @@ import { readFailure } from "@airdust/shared/knownFailure";
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
@@ -37,7 +36,7 @@ export async function runPrivilegedAction(
     readonly method: string;
     readonly params: Record<string, unknown>;
     readonly requiresConfirmation: boolean;
-    readonly toastText?: string | undefined;
+    readonly toldText?: string | undefined;
   },
 ): Promise<boolean> {
   const res = await runPossiblyConfirmed(
@@ -47,8 +46,8 @@ export async function runPrivilegedAction(
   );
   if (res === undefined) return false;
   await ctx.refreshSnapshot();
-  if (options.toastText !== undefined) {
-    toast(options.toastText);
+  if (options.toldText !== undefined) {
+    tell(options.toldText);
   }
   return true;
 }

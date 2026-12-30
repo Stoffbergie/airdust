@@ -2,6 +2,7 @@ import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/reac
 import type { ReactNode } from "react";
 
 import { useDimmedApp } from "../../lib/overlayScrim.ts";
+import { HeaderWords } from "./header-words.tsx";
 
 interface OverlayShellProps {
   readonly children: ReactNode;
@@ -32,8 +33,8 @@ export function OverlayShell({
   const isTop = align === "top";
   const enterClass = isTop ? "airdust-dialog-top-enter" : "airdust-dialog-center-enter";
   const positionClass = isTop
-    ? "inset-x-0 top-[min(112px,14vh)] bottom-auto mx-auto max-h-[calc(100vh-min(112px,14vh)-var(--notices-height,0px)-16px)]"
-    : "inset-x-0 top-0 bottom-[var(--notices-height,0px)] m-auto";
+    ? "inset-x-0 top-[min(112px,14vh)] bottom-auto mx-auto max-h-[calc(100vh-min(112px,14vh)-16px)]"
+    : "inset-x-0 top-0 bottom-0 m-auto";
 
   return (
     <Dialog
@@ -56,6 +57,9 @@ export function OverlayShell({
         className={`airdust-dialog airdust-raised fixed z-50 flex max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[18px] p-0 shadow-[var(--shadow-modal)] outline-none ${appearsAtOnce ? "" : enterClass} ${positionClass} ${widthClass} ${heightClass}`}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
+        <div className="flex shrink-0 px-5 has-[[data-said]]:pt-3">
+          <HeaderWords level="window" page={title} />
+        </div>
         {children}
       </DialogContent>
     </Dialog>

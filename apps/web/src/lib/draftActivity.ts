@@ -157,7 +157,7 @@ export function holdDiscardedDraft(
   }
 }
 
-/** Drops the Undo slot once its toast closes, so late downloads stop uploading. */
+/** Drops the Undo slot once its words are gone, so late downloads stop uploading. */
 export function forgetDiscardedDraft(id: string): void {
   discardedFiles.delete(id);
 }

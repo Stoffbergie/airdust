@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { callDaemonRpc, callDaemonRpcAtRevision } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView, ChatMessageView } from "@airdust/contracts";
 
+import { tell } from "./headerNotices.ts";
 import { keepUnchanged } from "./keepUnchanged.ts";
 import { noteShownRevision } from "./messageEdits.ts";
 import { showFailure } from "./notices.ts";
@@ -252,7 +252,7 @@ function useUnreachedMessageNotice(
   const absentMessage = isAbsent ? openedMessage : null;
   useEffect(() => {
     if (absentMessage === null) return;
-    toast(
+    tell(
       isUnreached
         ? "This message is further back. Show earlier messages to reach it."
         : "This message is no longer available.",

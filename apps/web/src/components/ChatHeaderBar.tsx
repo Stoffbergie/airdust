@@ -6,6 +6,7 @@ import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import type { ChatHeading } from "../lib/chatHeading.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { describeActivity, presenceLabel } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -71,6 +72,8 @@ function PartnerState(props: {
  */
 export function ChatHeaderBar(props: {
   readonly heading: ChatHeading | undefined;
+  /** The id of the conversation. */
+  readonly page: string;
   /** The other person of a one-to-one chat, once they are known. */
   readonly partner: ChatPersonView | null;
   /** While nothing of it comes into the inbox. */
@@ -98,6 +101,7 @@ export function ChatHeaderBar(props: {
           )}
         </>
       )}
+      <HeaderWords page={props.page} />
       <div className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2">{props.children}</div>
     </header>
   );

@@ -1,9 +1,8 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { OutboxItemView, WrittenText } from "@airdust/contracts";
 
 import { nameEventProblem } from "./event/panelText.ts";
+import { tell } from "./headerNotices.ts";
 import {
   describeHeldMail,
   LOOKING_FOR_ANSWERS,
@@ -267,7 +266,7 @@ export async function saveOutboxEdit(
   }
 }
 
-/** Sends or retries an item from the Outbox page, showing a Cancel toast during undo grace. */
+/** Sends or retries an item from the Outbox page, with a way to cancel it until it goes out. */
 export async function sendFromOutbox(
   { id: outboxId, kind, people }: Pick<OutboxItemView, "id" | "kind" | "people">,
   onCancel?: () => void,
@@ -280,10 +279,10 @@ export async function sendFromOutbox(
     endReplyUndo(outboxId);
     if (res.state === "confirmed") {
       const isOnlyAdded = kind === "event" && people.length === 0;
-      toast(isOnlyAdded ? "This is in your calendar" : "This was already sent");
+      tell(isOnlyAdded ? "This is in your calendar" : "This was already sent");
     } else if (res.state === "pending_undo" && onCancel !== undefined) {
       const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
-      toast(text, {
+      tell(text, {
         ...undoTime(res.sendsAt),
         action: { label: "Cancel", onAction: onCancel },
       });

@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { closeCallLobby, isCallLobbyOpen } from "./callLobby.ts";
 import { dismissOpenMenus } from "./dismissMenus.ts";
 import { markComposeEmailOpen } from "./draftActivity.ts";
+import { tell } from "./headerNotices.ts";
 import { isEmptyEmail, newDraftId, type SavedEmail } from "./savedDrafts.ts";
 import { isInboxListShown } from "./workspaceSlices.ts";
 import type { ActiveModal, NavSection, NewChatPersonRef, SettingsPage } from "./workspaceTypes.ts";
@@ -129,7 +129,7 @@ function openComposeWithContext(
   const hasActiveEvent = context.hasNewEventDraft || current.activeModal === "calendar-event";
   if (options?.keepActiveEvent === true && hasActiveEvent) {
     const isBlank = email === undefined || isEmptyEmail(email);
-    toast(isBlank ? "Finish or close your new event first" : "Draft kept in Unsent");
+    tell(isBlank ? "Finish or close your new event first" : "Draft kept in Unsent");
     return;
   }
   const shownAccountId = isInboxListShown(context.section) ? context.shownInboxAccountId : null;
@@ -152,7 +152,7 @@ function openComposeUnlessBusyWithContext(
   email: SavedEmail,
 ): void {
   if (context.section !== "inbox") {
-    toast("Forward saved in Unsent");
+    tell("Forward saved in Unsent");
     return;
   }
   if (current.activeModal !== null || current.newMessage !== undefined || isCallLobbyOpen()) return;

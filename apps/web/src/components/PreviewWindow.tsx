@@ -8,6 +8,7 @@ import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { FileName } from "./ui/file-name.tsx";
+import { HeaderWords } from "./ui/header-words.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
@@ -56,6 +57,7 @@ export function PreviewWindow(props: {
           className="min-w-0 text-[16px] leading-[22px] font-[650] tracking-[-0.012em]"
         />
         <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{props.note}</span>
+        <HeaderWords level="window" page={`${itemId}/${file.id}`} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton
             label={isDesktop ? "Open in its app" : "Open in new tab"}

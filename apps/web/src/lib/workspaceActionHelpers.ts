@@ -1,5 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AgentChange,
@@ -15,6 +13,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import { askForCalendarAccess, recheckPermissions } from "./permissionActions.ts";
 import {
@@ -25,20 +24,20 @@ import {
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
 
-export async function runRpcWithToast(
+export async function runRpcAndTell(
   ctx: WorkspaceActionContext,
   options: {
     readonly method: string;
     readonly params: Record<string, unknown>;
     /** What to say when it fails for a reason nobody foresaw. */
     readonly failure: string;
-    readonly toastText?: string | undefined;
+    readonly toldText?: string | undefined;
   },
 ): Promise<boolean> {
   try {
     await callDaemonRpc(options.method, options.params);
     await ctx.refreshSnapshot();
-    if (options.toastText !== undefined) toast(options.toastText);
+    if (options.toldText !== undefined) tell(options.toldText);
     return true;
   } catch (err) {
     showFailure(err, options.failure);
@@ -90,11 +89,11 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
     setInviteRsvp: (inviteId: string, status: RsvpStatus) => {
       void (async () => {
-        const isSaved = await runRpcWithToast(ctx, {
+        const isSaved = await runRpcAndTell(ctx, {
           method: "calendar.setRsvp",
           failure: "Your answer was not sent",
           params: { inviteId, status },
-          toastText: `RSVP "${status}" staged locally (no-send)`,
+          toldText: `RSVP "${status}" staged locally (no-send)`,
         });
         if (!isSaved) return;
         await reloadHorizon(ctx, inviteId).catch((err: unknown) =>
@@ -123,25 +122,25 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
       }
     },
     saveCalendarEvent: (input: CalendarEventMutationInput): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "calendar.upsertEvent",
         failure: "The event was not saved",
         params: { ...input },
-        toastText: input.id !== undefined ? "Event updated" : "Event created",
+        toldText: input.id !== undefined ? "Event updated" : "Event created",
       }),
     deleteCalendarEvent: (eventId: string): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "calendar.deleteEvent",
         failure: "The event was not deleted",
         params: { eventId },
-        toastText: "Event deleted",
+        toldText: "Event deleted",
       }),
     discardKeptEdit: (eventId: string): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "calendar.discardKeptEdit",
         failure: "The change was not discarded",
         params: { eventId },
-        toastText: "Change discarded",
+        toldText: "Change discarded",
       }),
   };
 }
@@ -149,17 +148,17 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
 function createAppleMailActions(ctx: WorkspaceActionContext) {
   return {
     showAppleMail: (isShown: boolean): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "mail.setAppShown",
         failure: "Apple Mail could not be shown or hidden",
         params: { isShown },
       }),
     restartAppleMail: (): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "mail.restartApp",
         failure: "Apple Mail could not be restarted",
         params: {},
-        toastText: "Apple Mail restarted",
+        toldText: "Apple Mail restarted",
       }),
   };
 }
@@ -177,7 +176,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       sourceId: K,
       patch: SourceConfigPatch<K>,
     ): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "sources.saveConfig",
         failure: "This setting was not saved",
         params: { sourceId, patch },
@@ -198,7 +197,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
     askForCalendarAccess: (options?: { readonly enableOnGrant?: boolean | undefined }) =>
       askForCalendarAccess(ctx, options),
     completeOnboarding: (): Promise<boolean> =>
-      runRpcWithToast(ctx, {
+      runRpcAndTell(ctx, {
         method: "system.completeOnboarding",
         failure: "The setup could not be finished",
         params: {},
@@ -287,7 +286,7 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         method: "system.setSafetyMode",
         params: { ...patch },
         requiresConfirmation: Object.values(patch).includes(true),
-        toastText: "Updated safety settings",
+        toldText: "Updated safety settings",
       }),
     ...createSystemAndAccountActions(ctx),
   };

@@ -22,7 +22,7 @@
   --hint-shadow: 0 calc(40 * var(--u)) calc(90 * var(--u)) calc(-10 * var(--u)) #000000;
   --glide: cubic-bezier(0.16, 1, 0.3, 1);
   position: fixed;
-  inset: 0 0 var(--notices-height, 0px);
+  inset: 0;
   z-index: 50;
   overflow: hidden;
   outline: none;
@@ -647,6 +647,19 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+.first-run-words {
+  --danger: var(--first-run-attention);
+  --toolbar-icon: var(--first-run-muted);
+  --ink: var(--first-run-ink);
+  --ink-muted: var(--first-run-muted);
+  position: absolute;
+  top: 12px;
+  right: 24px;
+  z-index: 10;
+  display: flex;
+  max-width: 60%;
 }
 
 .first-run-top {

@@ -6,6 +6,7 @@ import { readScene, STEP_COUNT } from "../../lib/firstRunScenes.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
 import { useNotifications } from "../../lib/useNotifications.ts";
+import { HeaderWords } from "../ui/header-words.tsx";
 import { FirstRunDust } from "./FirstRunDust.tsx";
 import { FirstRunStepView } from "./FirstRunStepView.tsx";
 
@@ -66,6 +67,9 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
           go={go}
           onDone={onDone}
         />
+        <div className="first-run-words airdust-no-drag">
+          <HeaderWords level="window" page="welcome" />
+        </div>
         {goBack !== undefined && (
           <button
             type="button"
