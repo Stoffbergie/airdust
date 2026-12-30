@@ -84,7 +84,8 @@ function readBody(row: OutboxItemRow, text: ReadText): string {
   if (row.kind !== "agent_draft_approve") return text("body");
   const paragraphs = parseJsonSafe<Array<string>>(text("bodyParagraphsJson") || "[]", []);
   const body = [...paragraphs, text("closingText")].filter((part) => part.length > 0).join("\n\n");
-  return row.reacted_text === null ? body : `${body} · “${row.reacted_text}”`;
+  const reactedText = row.reacted_text ?? "";
+  return reactedText.trim() === "" ? body : `${body} · “${reactedText}”`;
 }
 
 function readDraftFileNames(text: ReadText): Array<string> {

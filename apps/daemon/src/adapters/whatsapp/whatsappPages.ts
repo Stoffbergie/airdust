@@ -8,7 +8,7 @@ import type { ChatConversationRef, ChatMessagePage } from "../chatDriver.ts";
 import { findMissingChatMessages } from "../chatMessageStore.ts";
 import { readAddedNames } from "./addedNames.ts";
 import { findOldestChange, readWatchedMessages, type WatchedMessages } from "./whatsappChanges.ts";
-import { hasNewAddedName, hasNewSession } from "./whatsappChats.ts";
+import { hasNewAddedName, hasNewReading, hasNewSession } from "./whatsappChats.ts";
 import { toAppleSeconds } from "./whatsappDatabase.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import { findWhatsAppChat } from "./whatsappListing.ts";
@@ -60,13 +60,14 @@ function hasMoreSessions(store: StoreDb, { containerId, activityKey }: ListedAct
 /**
  * Finds the oldest message in Airdust that changed since it was stored. After a start that is not
  * known, so it is the oldest one that is watched when anything in the chat changed. With another
- * name for the person it is the oldest one there is, because all of them show it.
+ * name for the person, or another way to read messages, it is the oldest one there is.
  */
 function findChange(store: StoreDb, now: WatchedMessages, chat: ListedActivity): number {
   const { completeFromMs, activityKey } = readChatContainerMeta(store, chat.containerId);
   if (completeFromMs === undefined) return Number.POSITIVE_INFINITY;
   const fromSeconds = toAppleSeconds(completeFromMs);
-  if (hasNewAddedName(activityKey ?? "", chat.activityKey ?? "")) return fromSeconds;
+  const keys = [activityKey ?? "", chat.activityKey ?? ""] as const;
+  if (hasNewAddedName(...keys) || hasNewReading(...keys)) return fromSeconds;
   const isSame = activityKey === chat.activityKey;
   const before = storedMessages.get(chat.containerId) ?? (isSame ? now : undefined);
   return findOldestChange(before, now, fromSeconds);

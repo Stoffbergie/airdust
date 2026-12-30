@@ -5,22 +5,36 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { writeFeedback } from "./feedback/feedbackActions.ts";
 
+/** What to say about a failure, with a way to report it when Airdust did not foresee it. */
+export interface FailureNotice {
+  readonly text: string;
+  readonly report?: (() => void) | undefined;
+}
+
 /**
- * Says what went wrong, until the person closes it. A failure that was foreseen says itself what to
- * do. Any other is a fault of Airdust, told in the words of `fallback` and with a way to report it.
- * `fallback` ends up in the report, so it never holds names or what somebody wrote.
+ * Puts a failure in words. One that was foreseen says itself what to do. Any other is a fault of
+ * Airdust, told in the words of `fallback`. The report starts with `reportText`, or else with what
+ * Airdust said, so neither ever holds names or what somebody wrote.
  */
+export function describeFailure(
+  error: unknown,
+  fallback: string,
+  reportText = `Airdust said “${fallback}”.`,
+): FailureNotice {
+  if (error instanceof KnownFailure) return { text: error.message };
+  return { text: fallback, report: () => void writeFeedback(reportText) };
+}
+
+/** Shows what went wrong along the bottom of the window, until the person closes it. */
+export function showFailureNotice({ text, report }: FailureNotice, id = text): void {
+  const options = { id, duration: Infinity };
+  if (report === undefined) toast.warning(text, options);
+  else toast.error(text, { ...options, action: { label: "Report", onAction: report } });
+}
+
+/** Says along the bottom of the window what went wrong, when it has no place of its own. */
 export function showFailure(error: unknown, fallback: string): void {
-  if (error instanceof KnownFailure) {
-    toast.warning(error.message, { id: error.message, duration: Infinity });
-    return;
-  }
-  const report = () => void writeFeedback(`Airdust said “${fallback}”.`);
-  toast.error(fallback, {
-    id: fallback,
-    duration: Infinity,
-    action: { label: "Report", onAction: report },
-  });
+  showFailureNotice(describeFailure(error, fallback));
 }
 
 /** Keeps the undo of a queued message on screen until the message goes out. */

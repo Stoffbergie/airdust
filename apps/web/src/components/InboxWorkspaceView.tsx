@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
-import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
+import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import type { InboxLines } from "../lib/look.ts";
@@ -46,6 +46,7 @@ interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
   readonly calendars: ShownCalendars;
   readonly items: ReadonlyArray<InboxItem>;
+  readonly listKey: string;
   readonly selectedItem: InboxItem | null;
   readonly openedMention: OpenedMention;
   readonly renderReminder: (opened: OpenedReminder) => ReactNode;
@@ -81,7 +82,7 @@ interface InboxWorkspaceViewProps {
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onDiscardDraft: (id: string) => void;
-  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<boolean>;
+  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
@@ -268,6 +269,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         title={props.folderLabel ?? "Inbox"}
         lines={props.lines}
         items={props.items}
+        listKey={props.listKey}
         folder={props.mailFolder}
         meetingsNow={props.meetingsNow}
         mailClosedNote={props.mailClosedNote}

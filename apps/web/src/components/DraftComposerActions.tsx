@@ -1,0 +1,49 @@
+import type { FailureNotice } from "../lib/notices.ts";
+import { ActionButton } from "./ui/action-button.tsx";
+
+/** Discards or approves a draft. Says beside that why it was not approved just now. */
+export function DraftComposerActions(props: {
+  readonly isRevoked: boolean;
+  readonly canApprove: boolean;
+  readonly failure: FailureNotice | undefined;
+  readonly onDiscard: () => void;
+  readonly onApprove: () => void;
+}) {
+  const { failure } = props;
+  const isFault = failure?.report !== undefined;
+  return (
+    <div className="ml-2 inline-flex min-w-0 items-center gap-1.5">
+      {failure !== undefined && (
+        <span
+          role="alert"
+          className={`mr-1.5 min-w-0 text-[13px] leading-[17px] ${isFault ? "text-danger" : "text-ink-muted"}`}
+        >
+          {failure.text}
+        </span>
+      )}
+      {isFault ? (
+        <ActionButton tone="soft" data-notice-action onClick={failure.report}>
+          Report
+        </ActionButton>
+      ) : (
+        <button
+          type="button"
+          onClick={props.onDiscard}
+          className="airdust-press h-[34px] shrink-0 cursor-pointer rounded-[9px] px-3.5 text-[14px] font-medium text-ink-secondary hover:bg-surface-selected hover:text-ink"
+        >
+          Discard
+        </button>
+      )}
+      {!props.isRevoked && (
+        <button
+          type="button"
+          disabled={!props.canApprove}
+          onClick={props.onApprove}
+          className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-medium text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-45"
+        >
+          {isFault ? "Try again" : "Approve and send"}
+        </button>
+      )}
+    </div>
+  );
+}

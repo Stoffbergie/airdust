@@ -2,6 +2,7 @@
 import { type RefObject, useEffect, useState } from "react";
 
 import { type FileStart, readFileStart, type StartedFile } from "./fileText.ts";
+import { watchNearView } from "./nearView.ts";
 import { findStartKind } from "./shownFiles.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
@@ -10,11 +11,8 @@ const MAX_KEPT = 200;
 const KEPT_FOR_MS = 10 * 60_000;
 /** How long a file that could not be read, or has nothing to show, is left alone. */
 const FAILED_FOR_MS = 60_000;
-/** Scrolling past a file does not read it. */
-const REST_MS = 100;
 /** How long the small window waits for the files in it. */
 const QUICK_MS = 150;
-const NEAR_VIEW = { scrollMargin: "600px 0px" };
 
 /** What was read of a file, with no start when it has nothing to show. */
 interface ReadStart {
@@ -60,19 +58,6 @@ function readOnce(key: string, file: StartedFile): Promise<ReadStart | undefined
     .finally(() => runningReads.delete(key));
   runningReads.set(key, read);
   return read;
-}
-
-/** Calls `onRest` when an element stays near what is on screen for a moment, after `waitMs`. */
-function watchNearView(element: Element, onRest: () => void, waitMs: number): () => void {
-  let timer = window.setTimeout(() => observer.observe(element), waitMs);
-  const observer = new IntersectionObserver((entries) => {
-    window.clearTimeout(timer);
-    if (entries.at(-1)?.isIntersecting === true) timer = window.setTimeout(onRest, REST_MS);
-  }, NEAR_VIEW);
-  return () => {
-    observer.disconnect();
-    window.clearTimeout(timer);
-  };
 }
 
 /**
