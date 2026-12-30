@@ -130,7 +130,9 @@ function nameFile({ name }: FileKind, mimeType: string): string {
 /** What a document is called. WhatsApp can leave out the ending, which its own copy still has. */
 function nameDocument({ text, title, path }: WhatsAppMediaRow, { name }: FileKind): string {
   const given = text || title || name;
-  return NAME_ENDING_RE.test(given) ? given : `${given}${NodePath.extname(path)}`;
+  const ending = NodePath.extname(path);
+  const isWhole = NAME_ENDING_RE.test(given) || given.toLowerCase().endsWith(ending.toLowerCase());
+  return isWhole ? given : `${given}${ending}`;
 }
 
 /** Reads the file of a message. It has no address while WhatsApp did not download it. */
