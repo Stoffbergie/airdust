@@ -11,7 +11,7 @@ import { MINUTE_MS, nameDay } from "../../lib/event/formTimes.ts";
 import { describeFreeAgain, describeStart, nameOrganizer } from "../../lib/event/panelText.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import type { EventPanelView } from "../../lib/event/useEventPanel.ts";
-import { useMeetingCall } from "../../lib/meetingCall.ts";
+import { useEventCall } from "../../lib/meetingCall.ts";
 import { findMeetingPhase } from "../../lib/meetingTimes.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
@@ -150,7 +150,7 @@ function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
 
 /** The bottom of the panel: whether the time suits, and the one thing to do next. */
 export function EventPanelEnd(props: EndProps) {
-  const call = useMeetingCall(props.event);
+  const call = useEventCall(props.event);
   const { event, view, context, question, homeless, isBusy } = props;
   const refusal = useEventRefusal(event.id);
   const isAtRest = question === undefined && !view.hasChanges;

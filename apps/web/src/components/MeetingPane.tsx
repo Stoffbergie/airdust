@@ -1,10 +1,16 @@
 import { useState } from "react";
 
+import type { MeetingNowView } from "@airdust/contracts";
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { useMeetingCall } from "../lib/meetingCall.ts";
-import { describeCountdown, describeRealStart, findMeetingPhase } from "../lib/meetingTimes.ts";
+import {
+  describeCountdown,
+  describeRealStart,
+  findMeetingPhase,
+  type MeetingPhase,
+} from "../lib/meetingTimes.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import { useMeetingAnswer } from "../lib/useMeetingAnswer.ts";
 import type { InboxItem, JumpTo, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
@@ -72,11 +78,17 @@ function UnreadMeeting(props: {
   );
 }
 
-function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock: Clock }) {
-  const { horizon, clock, isLive } = props;
+interface ReadMeetingProps extends MeetingBodyProps {
+  readonly horizon: RsvpHorizonView;
+  readonly clock: Clock;
+  readonly call: MeetingNowView["call"];
+  readonly phase: MeetingPhase;
+}
+
+function MeetingBody(props: ReadMeetingProps) {
+  const { horizon, clock, call, phase, isLive } = props;
   const { nowMs, useUtc } = clock;
-  const call = useMeetingCall(horizon);
-  const realStart = describeRealStart(call, clock);
+  const realStart = describeRealStart(horizon, clock, call);
   const currentRsvp = isLive ? horizon.rsvpStatus : props.rsvpStatus;
   const switchesKey = `${props.allowSend}:${props.allowCalendarChanges}`;
   const answerControl = useMeetingAnswer(horizon.eventId, props.revision, isLive, switchesKey);
@@ -88,7 +100,7 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
             {describeCountdown(horizon, clock, call)}
           </h1>
           <p className="mt-1.5 text-[15px] leading-[22px] text-ink-muted">
-            {realStart ?? `${formatDayLabel(horizon.startAt, nowMs, useUtc)},`} {horizon.timeRange}
+            {realStart ?? `${formatDayLabel(horizon.startAt, nowMs, useUtc)}, ${horizon.timeRange}`}
           </p>
         </div>
         <MeetingAnswers
@@ -109,6 +121,7 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
       <MeetingDay
         horizon={horizon}
         clock={clock}
+        phase={phase}
         calendars={props.calendars}
         rsvpStatus={currentRsvp}
         onChangeRsvp={props.onChangeRsvp}
@@ -121,7 +134,7 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
               {horizon.description}
             </p>
           )}
-          {findMeetingPhase(horizon, clock.nowMs) !== "over" && (
+          {phase !== "over" && (
             <MeetingRelated
               inviteId={horizon.inviteId}
               revision={props.revision}
@@ -140,12 +153,13 @@ export function MeetingPane(props: MeetingPaneProps) {
   const { item, horizon } = props;
   const clock = useClock(props.fixedNowMs);
   const call = useMeetingCall(horizon);
+  const phase = horizon === null ? "ahead" : findMeetingPhase(horizon, clock.nowMs, call);
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MeetingHeader
         item={item}
         horizon={horizon}
-        phase={horizon === null ? "ahead" : findMeetingPhase(horizon, clock.nowMs, call)}
+        phase={phase}
         triage={{
           onSettle: props.onSettle,
           onRestoreToInbox: props.onRestoreToInbox,
@@ -157,7 +171,14 @@ export function MeetingPane(props: MeetingPaneProps) {
       {horizon === null ? (
         <UnreadMeeting key={item.id} item={item} onRetry={props.onRetry} />
       ) : (
-        <MeetingBody key={item.id} {...props} horizon={horizon} clock={clock} />
+        <MeetingBody
+          key={item.id}
+          {...props}
+          horizon={horizon}
+          clock={clock}
+          call={call}
+          phase={phase}
+        />
       )}
     </main>
   );

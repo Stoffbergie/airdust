@@ -7,7 +7,7 @@ import { useCloseOnEmptySpace } from "../../lib/event/useCloseOnEmptySpace.ts";
 import type { EventFormContext } from "../../lib/event/useEventForm.ts";
 import { type EventPanelView, useEventPanel } from "../../lib/event/useEventPanel.ts";
 import { keepWithEvent, usePanelSteps } from "../../lib/event/usePanelSteps.ts";
-import { useMeetingCall } from "../../lib/meetingCall.ts";
+import { useEventCall } from "../../lib/meetingCall.ts";
 import type { Clock } from "../../lib/useClock.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { AllowCalendarChanges } from "../AllowCalendarChanges.tsx";
@@ -79,7 +79,7 @@ function EventMoment(props: {
   readonly clock: Clock;
 }) {
   const { event, view, clock } = props;
-  const call = useMeetingCall(event);
+  const call = useEventCall(event);
   const times = view.isMoved ? view.form.times : undefined;
   return (
     <p className="mt-[3px] text-[14px] leading-5 text-ink-muted">

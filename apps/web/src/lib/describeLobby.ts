@@ -1,6 +1,6 @@
 import type { CalendarAttendeeView, MeetingNowView } from "@airdust/contracts";
 
-import { describeCountdown } from "./meetingTimes.ts";
+import { describeCountdown, describeRealStart } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
 import type { MediaKind, MediaProblem } from "./useMediaInput.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
@@ -68,7 +68,8 @@ export function describeStart(
   if (event.isCancelled) return "Cancelled";
   const countdown = describeCountdown(event, clock, call);
   const start = countdown.startsWith("In ") ? `Starts in ${countdown.slice(3)}` : countdown;
-  return event.isAllDay ? start : `${start} · ${event.timeRange}`;
+  if (event.isAllDay) return start;
+  return `${start} · ${describeRealStart(event, clock, call) ?? event.timeRange}`;
 }
 
 const PROBLEM_WORDS: Readonly<Record<MediaProblem, (kind: MediaKind) => string>> = {

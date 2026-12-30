@@ -1,5 +1,5 @@
 import type { MeetingNowView } from "@airdust/contracts";
-import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
+import { formatClock, formatDayLabel, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
@@ -12,14 +12,14 @@ export type MeetingPhase = "ahead" | "soon" | "running" | "over";
 
 type MeetingSpan = Pick<RsvpHorizonView, "startAt" | "endAt">;
 
-/** Where a meeting is by its planned times. One whose call is on runs, also past its end. */
+/** Where a meeting is by its planned times, or by its call once that began or ended. */
 export function findMeetingPhase(
   { startAt, endAt }: MeetingSpan,
   nowMs: number,
   call?: MeetingNowView["call"],
 ): MeetingPhase {
   if (call?.startedAt !== undefined) return "running";
-  if (nowMs >= endAt) return "over";
+  if (call?.endedAt !== undefined || nowMs >= endAt) return "over";
   if (nowMs >= startAt) return "running";
   return startAt - nowMs <= SOON_MS ? "soon" : "ahead";
 }
@@ -51,13 +51,17 @@ export function countMinutes(fromMs: number, toMs: number): number {
   return Math.max(0, Math.floor(toMs / MINUTE_MS) - Math.floor(fromMs / MINUTE_MS));
 }
 
-/** Says when the call of a meeting began next to when it was planned. */
+/** Says when the call of a meeting began next to when it was planned, with the day if not today. */
 export function describeRealStart(
+  { startAt, timeRange }: Pick<RsvpHorizonView, "startAt" | "timeRange">,
+  { nowMs, useUtc }: Clock,
   call: MeetingNowView["call"],
-  { useUtc }: Clock,
 ): string | undefined {
   if (call?.startedAt === undefined) return undefined;
-  return `Started ${formatClock(call.startedAt, useUtc)}, planned`;
+  const day = formatDayLabel(startAt, nowMs, useUtc);
+  const planned =
+    day === "Today" ? timeRange : `${day.replace("Yesterday", "yesterday")}, ${timeRange}`;
+  return `Started ${formatClock(call.startedAt, useUtc)}, planned ${planned}`;
 }
 
 /**
@@ -69,7 +73,7 @@ export function describeCountdown(
   clock: Clock,
   call?: MeetingNowView["call"],
 ): string {
-  const phase = findMeetingPhase(meeting, clock.nowMs);
+  const phase = findMeetingPhase(meeting, clock.nowMs, call);
   if (call?.startedAt !== undefined) {
     const minutesOn = countMinutes(call.startedAt, clock.nowMs);
     return minutesOn === 0 ? "Just started" : `On for ${spellMinutes(minutesOn)}`;
