@@ -1,7 +1,14 @@
-import { type AgentReaction, ALREADY_SO, readQueuedReaction } from "../outbox/agentReaction.ts";
+import {
+  type AgentReaction,
+  ALREADY_SO,
+  claimReaction,
+  isReactionOfDraft,
+  readQueuedReaction,
+} from "../outbox/agentReaction.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../outbox/sendPermission.ts";
 import {
+  type ReactionName,
   readChatReactions,
   setOwnChatReaction,
   whileReactionWaits,
@@ -14,12 +21,15 @@ import {
   toChatChangeError,
   toNotAllowedError,
 } from "./chatChange.ts";
+import { classifyChatProblem } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
 import {
   classifyChatSendError,
   classifyUnsentError,
   isChatUnsentError,
 } from "./chatSendFailure.ts";
+
+const NOT_ITS_OWN = "This reaction was not put there by the same connection.";
 
 const WORDS: ChatChangeWords = {
   sendingIsOff: "Turn on sending to react to messages.",
@@ -130,12 +140,16 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
  * once, and once everything is answered it shows what the chat app took. Returns whether there was
  * anything to change.
  */
-export async function setProviderReaction(
+async function setProviderReaction(
   store: StoreDb,
-  target: { readonly itemId: string; readonly emoji: string; readonly isOn?: boolean },
+  target: ReactionName & {
+    readonly itemId: string;
+    readonly isOn?: boolean;
+    readonly beforeAttempt?: () => void;
+  },
   onShown: () => void,
 ): Promise<boolean> {
-  const { itemId } = target;
+  const { itemId, beforeAttempt } = target;
   const { driver } = findChatChangeTarget(store, itemId, WORDS);
   const knownKey = driver.reactionKeyOf(target.emoji);
   const reactions = readChatReactions(store, itemId);
@@ -143,14 +157,24 @@ export async function setProviderReaction(
     reactions.find((reaction) => reaction.emoji === target.emoji) ??
     reactions.find((reaction) => reaction.key !== undefined && reaction.key === knownKey);
   const emoji = existing?.emoji ?? target.emoji;
-  const key = existing?.key ?? knownKey;
+  const key = existing?.key ?? target.key ?? knownKey;
   if (key === undefined) throw toNotAllowedError(WORDS);
   const isThere = existing?.meReacted === true;
   const isOn = target.isOn ?? !isThere;
   if (isOn === isThere) return false;
+  let isChanged = true;
+  const onAlreadySo = () => {
+    isChanged = false;
+  };
   const send = async (isWanted?: () => boolean) => {
     const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
-    await current.setReaction(toConversationRef(listed), externalId, { key, isOn, isWanted });
+    await current.setReaction(toConversationRef(listed), externalId, {
+      key,
+      isOn,
+      isWanted,
+      beforeAttempt,
+      onAlreadySo,
+    });
   };
   const show = (isShown: boolean) => {
     setOwnChatReaction(store, itemId, { emoji, key, isOn: isShown });
@@ -160,13 +184,27 @@ export async function setProviderReaction(
     if (driver.takesOneReaction === true) {
       const wanted = isOn ? { emoji, key } : undefined;
       await pickOnlyReaction(store, { itemId, wanted, send, onShown });
-      return true;
+      return isChanged;
     }
     show(isOn);
     await sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show });
-    return true;
+    return isChanged;
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
+  }
+}
+
+/** Does the opposite of the person's reaction that is there, which is theirs from then on. */
+export async function toggleOwnReaction(
+  store: StoreDb,
+  target: { readonly itemId: string; readonly emoji: string },
+  onShown: () => void,
+): Promise<void> {
+  try {
+    await setProviderReaction(store, target, onShown);
+    claimReaction(store, target.itemId, target.emoji);
+  } finally {
+    forgetEmojiCount(store.db, target.itemId);
   }
 }
 
@@ -174,34 +212,51 @@ export async function setProviderReaction(
 function describeUnsentReaction(err: unknown): OutboxDeliveryOutcome {
   const reason = err instanceof Error ? err.message : WORDS.notDone;
   const cause = err instanceof Error ? err.cause : undefined;
+  if (classifyChatProblem(cause) === "signed_out") {
+    return { status: "failed", reason: "error:signed_out" };
+  }
   const outcome = isChatUnsentError(cause)
     ? classifyUnsentError(cause.cause)
     : classifyChatSendError(cause);
   return outcome.status === "failed" ? outcome : { status: "failed", reason };
 }
 
+/**
+ * Adds or takes back the reaction in the outbox. Signing in can take a while, so whether it may go
+ * out is asked again right before it does.
+ */
 async function sendAgentReaction(
   store: StoreDb,
-  reaction: AgentReaction,
+  { reaction, draftId }: { readonly reaction: AgentReaction; readonly draftId: unknown },
   findRefusal: SendCheck,
 ): Promise<OutboxDeliveryOutcome> {
-  const refusal = findRefusal();
-  if (refusal !== undefined) return { status: "failed", reason: refusal };
+  let refusal: string | undefined;
+  const beforeAttempt = () => {
+    const isOthers = !reaction.isOn && !isReactionOfDraft(store, String(draftId), reaction);
+    refusal = findRefusal() ?? (isOthers ? NOT_ITS_OWN : undefined);
+    if (refusal !== undefined) throw new Error(refusal);
+  };
   try {
-    const isChanged = await setProviderReaction(store, reaction, () => store.bumpRevision());
+    beforeAttempt();
+    const change = { ...reaction, beforeAttempt };
+    const isChanged = await setProviderReaction(store, change, () => store.bumpRevision());
     forgetEmojiCount(store.db, reaction.itemId);
     return { status: "confirmed", providerRef: isChanged ? "reaction:changed" : ALREADY_SO };
   } catch (err) {
-    return describeUnsentReaction(err);
+    return refusal === undefined
+      ? describeUnsentReaction(err)
+      : { status: "failed", reason: refusal };
   }
 }
 
-/** Adds or takes back the reaction in the outbox. Nothing when a message goes out instead. */
+/** Sends the reaction in the outbox. Nothing when a message goes out instead. */
 export function sendQueuedReaction(
   store: StoreDb,
   { payload }: ClaimedOutboxRow,
   findRefusal: SendCheck,
 ): Promise<OutboxDeliveryOutcome> | undefined {
   const reaction = readQueuedReaction(payload);
-  return reaction && sendAgentReaction(store, reaction, findRefusal);
+  return (
+    reaction && sendAgentReaction(store, { reaction, draftId: payload["draftId"] }, findRefusal)
+  );
 }

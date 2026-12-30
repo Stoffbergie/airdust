@@ -60,6 +60,30 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+/** An emoji as messages show it, and what the chat app calls it when that is known. */
+export interface ReactionName {
+  readonly emoji: string;
+  readonly key?: string | undefined;
+}
+
+/** Finds the last time an emoji was a reaction in an account. */
+export function findUsedReaction(
+  store: StoreDb,
+  accountId: string,
+  emoji: string,
+): ReactionName | undefined {
+  return sqlGet<ReactionName>(
+    store.db,
+    `SELECT r.value ->> '$.emoji' AS emoji, r.value ->> '$.key' AS key
+     FROM items i, json_each(i.reactions_json) r
+     WHERE i.account_id = ?1 AND instr(i.reactions_json, ?2) > 0
+       AND r.value ->> '$.emoji' = ?2 AND r.value ->> '$.key' IS NOT NULL
+     ORDER BY i.created_at DESC LIMIT 1`,
+    accountId,
+    emoji,
+  );
+}
+
 const showAgainByItem = new Map<string, () => void>();
 
 /** Keeps a change of the person's own reaction shown while it is on its way, also after a sync. */

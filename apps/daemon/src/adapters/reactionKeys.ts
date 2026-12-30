@@ -1,4 +1,4 @@
-import { readChatReactions } from "../store/chatReactions.ts";
+import { findUsedReaction, type ReactionName, readChatReactions } from "../store/chatReactions.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { slackEmojiToShortcode, slackShortcodeToEmoji } from "./slack/slackEmoji.ts";
@@ -23,22 +23,24 @@ function toShownSign(accountId: string, sign: string): string | undefined {
 
 /**
  * Finds the emoji that is meant by a sign or by a name, with or without colons, the way messages
- * show it. Nothing when it cannot be a reaction to this message.
+ * show it. Nothing when it cannot be a reaction to this message. Teams only tells what it calls an
+ * emoji of a company where one was used, so that name comes along.
  */
 export function findReactionEmoji(
   store: StoreDb,
   message: { readonly accountId: string; readonly itemId: string },
   given: string,
-): string | undefined {
+): ReactionName | undefined {
   const { accountId, itemId } = message;
   const name = given.replace(/^:|:$/g, "");
   const named = slackShortcodeToEmoji(name);
   const shown = readChatReactions(store, itemId).find(
     ({ emoji }) => emoji === given || emoji === named,
   );
-  if (shown !== undefined) return shown.emoji;
+  if (shown !== undefined) return { emoji: shown.emoji, key: shown.key };
   const isStandard = !named.startsWith(":");
-  if (isStandard) return toShownSign(accountId, named);
-  if (listOwnEmoji(store.db, accountId).names.includes(name)) return named;
-  return toShownSign(accountId, name);
+  const sign = toShownSign(accountId, isStandard ? named : name);
+  if (sign !== undefined) return { emoji: sign };
+  if (listOwnEmoji(store.db, accountId).names.includes(name)) return { emoji: named };
+  return findUsedReaction(store, accountId, named);
 }

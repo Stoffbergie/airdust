@@ -229,6 +229,7 @@ function ActiveInboxDetailPane(
     const draft = props.drafts.find((waiting) => waiting.inboxId === selectedItem.id);
     return (
       <AgentDraftPane
+        revision={props.revision}
         key={`${selectedItem.id}:${draft === undefined ? "approved" : "waiting"}`}
         item={selectedItem}
         draft={draft}

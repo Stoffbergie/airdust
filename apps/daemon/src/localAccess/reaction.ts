@@ -7,7 +7,7 @@ import type { Operation } from "./ScopeGuard.ts";
 const PROBLEMS = {
   unsupported: "Reactions work in Slack and Teams, not in WhatsApp",
   unknownEmoji:
-    "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known",
+    "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known, and in Teams one your company made has to be a reaction somewhere first",
   alreadyThere: "That reaction is there already",
   notYours: "You have no such reaction there. You can only take back one you put there yourself",
   alreadyWaiting:

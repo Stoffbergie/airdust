@@ -26,6 +26,7 @@ function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
 }
 
 interface AgentDraftPaneProps {
+  readonly revision: number;
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
   readonly allowSend: boolean;
@@ -172,6 +173,7 @@ function DraftPaneHeader(props: {
 
 /** Shows an agent draft reply inline over the message it answers, ready to edit, discard or send. */
 export function AgentDraftPane({
+  revision,
   item,
   draft,
   allowSend,
@@ -217,6 +219,7 @@ export function AgentDraftPane({
 
       {draft?.reaction !== undefined && (
         <AgentReactionBody
+          revision={revision}
           draft={draft}
           reaction={draft.reaction}
           allowSend={allowSend}

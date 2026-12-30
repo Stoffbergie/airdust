@@ -7,7 +7,7 @@ import {
   editOwnChatMessage,
   readOwnChatMessage,
 } from "../adapters/chatOwnMessages.ts";
-import { setProviderReaction } from "../adapters/chatReactions.ts";
+import { toggleOwnReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
   loadOlderChatMessages,
@@ -137,9 +137,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const itemId = str(p, "itemId");
     const emoji = str(p, "emoji", "👍");
     if (ctx.mode === "live") {
-      await setProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate).finally(() =>
-        forgetEmojiCount(ctx.store.db, itemId),
-      );
+      await toggleOwnReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
       return { ok: true };
     }
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);

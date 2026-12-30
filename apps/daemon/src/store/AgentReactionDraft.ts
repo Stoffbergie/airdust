@@ -1,5 +1,5 @@
 import { findReactionEmoji } from "../adapters/reactionKeys.ts";
-import { type AgentReaction, ALREADY_SO } from "../outbox/agentReaction.ts";
+import { type AgentReaction, hasReacted } from "../outbox/agentReaction.ts";
 import { describeAnswered } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { readChatReactions } from "./chatReactions.ts";
@@ -43,23 +43,6 @@ export type DraftReactionOutcome =
       readonly emoji: string;
     }
   | { readonly ok: false; readonly problem: ReactionProblem };
-
-/** Whether this connection was the last to change the reaction here, and put it there. */
-function hasReacted(store: StoreDb, connectionId: string, reaction: AgentReaction): boolean {
-  const last = sqlGet<{ readonly agentId: string; readonly isOn: number }>(
-    store.db,
-    `SELECT d.agent_id AS agentId, o.payload_json ->> '$.reaction.isOn' AS isOn
-     FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
-     WHERE o.state = 'confirmed' AND o.payload_json ->> '$.reaction.itemId' = ?
-       AND o.payload_json ->> '$.reaction.emoji' = ?
-       AND NOT (o.payload_json ->> '$.reaction.isOn' = 1 AND o.provider_ref IS ?)
-     ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1`,
-    reaction.itemId,
-    reaction.emoji,
-    ALREADY_SO,
-  );
-  return last?.agentId === connectionId && last.isOn === 1;
-}
 
 /** Says why the same change of this connection may not be asked for again, or nothing. */
 function findEarlier(
@@ -114,9 +97,10 @@ export function createAgentReactionDraft(
   const { id: channelId, accountId, accountAddress, name, source } = chat;
   if (source === "whatsapp") return { ok: false, problem: "unsupported" };
   if (!allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  const emoji = findReactionEmoji(store, { accountId, itemId }, request.emoji);
-  if (emoji === undefined) return { ok: false, problem: "unknownEmoji" };
-  const reaction = { itemId, channelId, emoji, isOn };
+  const named = findReactionEmoji(store, { accountId, itemId }, request.emoji);
+  if (named === undefined) return { ok: false, problem: "unknownEmoji" };
+  const { emoji } = named;
+  const reaction = { itemId, channelId, isOn, ...named };
   const problem = findObstacle(store, request, reaction);
   if (problem !== undefined) return { ok: false, problem };
   const subject = `Reaction in ${name}`;

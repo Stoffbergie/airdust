@@ -7,6 +7,7 @@ const openNothing = () => undefined;
 
 /** Asks whether an agent may react to the message above it, or take its reaction back. */
 export function AgentReactionBody(props: {
+  readonly revision: number;
   readonly draft: AgentDraftDetailView;
   readonly reaction: NonNullable<AgentDraftDetailView["reaction"]>;
   readonly allowSend: boolean;
@@ -22,7 +23,7 @@ export function AgentReactionBody(props: {
       value={{
         channelId: draft.channelId ?? "",
         accountId: draft.accountId,
-        revision: 0,
+        revision: props.revision,
         onOpenChat: openNothing,
       }}
     >

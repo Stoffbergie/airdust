@@ -100,7 +100,7 @@ export async function markTeamsConversationRead(
 export async function setTeamsReaction(
   session: TeamsAuthSession,
   message: { readonly conversationId: string; readonly externalId: string },
-  { key, isOn }: ChatReactionChange,
+  { key, isOn, beforeAttempt }: ChatReactionChange,
   deps?: TeamsApiDeps,
 ): Promise<void> {
   const conversation = encodeURIComponent(message.conversationId);
@@ -111,6 +111,7 @@ export async function setTeamsReaction(
       method: isOn ? "PUT" : "DELETE",
       url: `${session.chatService}/v1/users/ME/conversations/${conversation}/messages/${encodeURIComponent(message.externalId)}/properties?name=emotions`,
       body: { emotions: isOn ? { key, value: Date.now() } : { key } },
+      beforeAttempt,
     },
     deps,
   );
