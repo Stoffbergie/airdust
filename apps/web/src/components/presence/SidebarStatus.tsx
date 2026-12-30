@@ -103,6 +103,7 @@ export function SidebarStatus(props: {
   const clock = useClock(props.fixedNowMs);
   const [isOpen, setIsOpen] = useState(false);
   const [isPlanningAway, setIsPlanningAway] = useState(false);
+  if (props.isOffline && isOpen) setIsOpen(false);
   return (
     <>
       {!props.isOffline && (

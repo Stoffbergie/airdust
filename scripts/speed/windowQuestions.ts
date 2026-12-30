@@ -6,6 +6,7 @@ import {
   type DaemonRpcContext,
   dispatchDaemonRpc,
 } from "../../apps/daemon/src/server/DaemonRpcHandlers.ts";
+import { OwnPresence } from "../../apps/daemon/src/server/OwnPresence.ts";
 import { SearchLane } from "../../apps/daemon/src/store/SearchLane.ts";
 import { SnapshotParts } from "../../apps/daemon/src/store/SnapshotParts.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
@@ -27,14 +28,7 @@ export class WindowQuestions {
       daemonVersion: "0",
       mode: "live",
       nowMs: Date.now,
-      connectivity: new Connectivity({
-        store,
-        mode: "live",
-        nowMs: Date.now,
-        isWindowOpen: () => false,
-        onChanged: () => undefined,
-        onBack: () => undefined,
-      }),
+      connectivity: this.buildConnectivity(store),
       feedback: new FeedbackDesk({
         dataDir,
         isLive: false,
@@ -43,6 +37,20 @@ export class WindowQuestions {
       }),
       onMutate: () => undefined,
     };
+  }
+
+  /** Asks no network, and shows nothing of the owner, as for everyone who did not turn that on. */
+  private buildConnectivity(store: StoreDb): Connectivity {
+    const options = {
+      store,
+      nowMs: () => 0,
+      isWindowOpen: () => false,
+      onChanged: () => undefined,
+      onBack: () => undefined,
+    };
+    const connectivity = new Connectivity({ ...options, mode: "local-fixtures" });
+    const ownPresence = new OwnPresence({ ...options, mode: "live", isOffline: () => true });
+    return Object.assign(connectivity, { ownPresence });
   }
 
   /** Counts reading something, and how much the window is sent. */

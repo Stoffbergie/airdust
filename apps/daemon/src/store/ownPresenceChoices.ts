@@ -40,6 +40,14 @@ function forgetTold(
   return Object.fromEntries(Object.entries(told).filter(([, choiceTold]) => choiceTold !== known));
 }
 
+function readWantedIds(dataDir: string): ReadonlyArray<string> {
+  try {
+    return NodeFS.readFileSync(NodePath.join(dataDir, ACCOUNTS_FILE), "utf8").split("\n");
+  } catch {
+    return [];
+  }
+}
+
 /** What the owner chose to show, on which accounts, and what each of those was told. */
 export class OwnPresenceChoices {
   private readonly options: ChoicesOptions;
@@ -57,9 +65,7 @@ export class OwnPresenceChoices {
        ORDER BY label`,
     );
     if (mode === "local-fixtures") return accounts;
-    const listPath = NodePath.join(NodePath.dirname(store.dbPath), ACCOUNTS_FILE);
-    if (!NodeFS.existsSync(listPath)) return [];
-    const wanted = NodeFS.readFileSync(listPath, "utf8").split("\n");
+    const wanted = readWantedIds(NodePath.dirname(store.dbPath));
     return accounts.filter(({ id }) => wanted.includes(id));
   }
 

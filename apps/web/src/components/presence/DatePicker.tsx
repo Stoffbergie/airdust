@@ -22,6 +22,8 @@ export function DatePicker(props: {
   const { label, dateKey, earliest } = props;
   const [isOpen, setIsOpen] = useState(false);
   const [shown, setShown] = useState(dateKey);
+  /** The day the arrow keys are on, which is not chosen yet. */
+  const [reached, setReached] = useState<string>();
   const { monthName, year } = parseDateKey(shown);
   return (
     <div>
@@ -32,6 +34,7 @@ export function DatePicker(props: {
         isOpen={isOpen}
         onOpenChange={(next) => {
           setShown(dateKey);
+          setReached(undefined);
           setIsOpen(next);
         }}
         trigger={
@@ -68,12 +71,12 @@ export function DatePicker(props: {
         </div>
         <MonthGrid
           shownDateKey={shown}
-          selectedDateKey={dateKey}
+          selectedDateKey={reached ?? dateKey}
           todayDateKey={props.today}
           earliestDateKey={earliest}
           eventCounts={NO_EVENTS}
           onMove={(next) => {
-            props.onChange(next);
+            setReached(next);
             setShown(next);
           }}
           onSelect={(next) => {
