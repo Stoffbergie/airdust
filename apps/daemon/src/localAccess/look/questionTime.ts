@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { DAY_MS } from "../../store/queryRows.ts";
 import { MAX_TIME_WORDS, readTimeWords, type TimeRange } from "../../store/searchTimeWords.ts";
+import { MAX_DATE_WORDS, readSpokenDate } from "./spokenDate.ts";
 
 const UNIT_MS: Readonly<Record<string, number>> = {
   m: 60_000,
@@ -34,16 +35,26 @@ function startOfDate(year: number, month: number, day: number): number | undefin
   return date.getMonth() === month - 1 ? date.getTime() : undefined;
 }
 
-/** Reads a day like `2026-12-20`, or like `12-20` for the one that is nearest. */
-function readDay(text: string, nowMs: number): TimeRange | undefined {
-  const [, givenYear, month, day] = DAY.exec(text) ?? [];
+function readNumericDate(text: string) {
+  const [, year, month, day] = DAY.exec(text) ?? [];
   if (month === undefined || day === undefined) return undefined;
+  return { year, month: Number(month), day: Number(day), weekday: undefined };
+}
+
+/**
+ * Reads a day like `2026-12-20`, or like `12-20` or `20 Dec` for the one that is nearest. A weekday
+ * tells which year is meant, as answers leave the year out when it is this one.
+ */
+function readDay(text: string, nowMs: number): TimeRange | undefined {
+  const date = readNumericDate(text) ?? readSpokenDate(text);
+  if (date === undefined) return undefined;
   const thisYear = new Date(nowMs).getFullYear();
   const years =
-    givenYear === undefined ? [-1, 0, 1].map((step) => thisYear + step) : [Number(givenYear)];
-  const [fromMs] = years
-    .flatMap((year) => startOfDate(year, Number(month), Number(day)) ?? [])
+    date.year === undefined ? [-1, 0, 1].map((step) => thisYear + step) : [Number(date.year)];
+  const starts = years
+    .flatMap((year) => startOfDate(year, date.month, date.day) ?? [])
     .toSorted((a, b) => Math.abs(a - nowMs) - Math.abs(b - nowMs));
+  const fromMs = starts.find((ms) => new Date(ms).getDay() === date.weekday) ?? starts[0];
   if (fromMs === undefined) return undefined;
   return { fromMs, toMs: new Date(fromMs).setHours(24, 0, 0, 0) };
 }
@@ -90,8 +101,8 @@ function readToday(nowMs: number): TimeRange {
 }
 
 /**
- * Reads a time such as `today`, `last week`, `mon`, `2h`, `12-20` or `12-20..12-24`. Of a day that
- * can be the last or the next one it gives both.
+ * Reads a time such as `today`, `last week`, `mon`, `2h`, `12-20`, `20 Dec` or `12-20..12-24`. Of a
+ * day that can be the last or the next one it gives both.
  */
 export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const [first = "", last, ...rest] = text
@@ -123,12 +134,14 @@ export function takeTime(
   words: ReadonlyArray<string>,
   clock: TimeClock,
 ): { readonly words: ReadonlyArray<string>; readonly times: ReadonlyArray<TimeRange> } {
-  for (let length = MAX_TIME_WORDS; length > 0; length -= 1) {
+  for (let length = Math.max(MAX_TIME_WORDS, MAX_DATE_WORDS); length > 0; length -= 1) {
     for (let start = 0; start + length <= words.length; start += 1) {
       const times = readTimes(words.slice(start, start + length).join(" "), clock);
       if (times.length === 0) continue;
-      if (words[start - 1]?.toLowerCase() !== "since") {
-        return { words: words.toSpliced(start, length), times };
+      const before = words[start - 1]?.toLowerCase();
+      if (before !== "since") {
+        const isOnDay = start === 1 && before === "on";
+        return { words: isOnDay ? words.slice(length + 1) : words.toSpliced(start, length), times };
       }
       const { toMs } = readToday(clock.nowMs);
       const begun = times.filter(({ fromMs }) => fromMs < toMs).slice(0, 1);

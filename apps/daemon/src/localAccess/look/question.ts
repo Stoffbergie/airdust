@@ -93,8 +93,8 @@ function readPeople(given: ReadonlyMap<Operator, string>): Pick<Question, "from"
   const [from, to, person] = [given.get("from"), given.get("to"), given.get("with")];
   if (isMe(person ?? "")) throw new ArgumentError("Leave out with:me, or use from:me");
   if (to === undefined) return { from, person };
-  if ((person ?? from) !== undefined)
-    throw new ArgumentError("to: does not go with from: or with:");
+  if (person !== undefined || !isMe(from ?? "me"))
+    throw new ArgumentError("to: does not go with with:, or with from: another person");
   if (isMe(to)) throw new ArgumentError("to: is for what you wrote to someone. Leave out to:me");
   return { from: "me", person: to };
 }
