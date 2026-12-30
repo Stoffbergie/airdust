@@ -1,4 +1,4 @@
-const ALSO_IN_CHANNEL_FLAG = 128;
+export const ALSO_IN_CHANNEL_FLAG = 128;
 /** Set on a chat message when its conversation inbox item is flagged, so trimming keeps it. */
 export const FLAGGED_CHAT_FLAG = 4;
 /** Set on a message for the person that was read in its thread, in the channel or in the inbox. */
@@ -9,6 +9,8 @@ export const MENTION_FLAG = 16;
 export const UNNAMED_FLAG = 256;
 /** Set on what the person wrote themselves. */
 export const SELF_FLAG = 8;
+/** Set on a reply that came into a thread the person started or had written in by then. */
+export const OWN_THREAD_FLAG = 8192;
 /** Set on what stays in the place of a deleted message. */
 export const DELETED_FLAG = 4096;
 

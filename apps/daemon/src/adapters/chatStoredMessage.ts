@@ -59,7 +59,8 @@ export function settleReplyRead(
   message: ParsedChatMessage,
   stored: StoredMessage,
 ): void {
-  const mayBeForPerson = message.isMention || message.unnamedSource !== undefined;
+  const mayBeForPerson =
+    message.isMention || message.isInOwnThread === true || message.unnamedSource !== undefined;
   if (stored.isOthersReply === 0 || !mayBeForPerson) return;
   const isEdited = isEditedSince(message, stored);
   if (!isEdited && (stored.flagsMask & UNNAMED_FLAG) !== 0) return;
