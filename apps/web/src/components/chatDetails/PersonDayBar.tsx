@@ -1,9 +1,45 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+
 import type { ChatPersonView } from "@airdust/contracts";
 
-import { describePersonDay } from "../../lib/personDay.ts";
+import { describePersonDay, type PersonDay } from "../../lib/personDay.ts";
 import type { Clock } from "../../lib/useClock.ts";
 
 const toPercent = (part: number) => `${String(part * 100)}%`;
+
+/**
+ * A part of the day that is taken. Pointing at it or going there with the keyboard lists what is in
+ * it.
+ */
+function TakenPart(props: { readonly part: PersonDay["taken"][number] }) {
+  const { from, until, events } = props.part;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={events.map(({ times, title }) => `${times}, ${title}`).join("; ")}
+            className="absolute inset-y-0 cursor-default rounded-[7px] bg-ink/22 transition-colors hover:bg-ink/32 focus-visible:bg-ink/32 focus-visible:-outline-offset-2"
+            style={{ left: toPercent(from), width: toPercent(until - from) }}
+          />
+        }
+      />
+      <TooltipContent
+        side="bottom"
+        sideOffset={6}
+        className="airdust-popover-enter airdust-raised z-50 flex max-w-[280px] flex-col gap-2 rounded-[10px] px-3 py-2.5 text-[13px] leading-[18px]"
+      >
+        {events.map(({ times, title }) => (
+          <span key={`${times} ${title}`} className="flex flex-col">
+            <span className="font-semibold wrap-anywhere text-ink">{title}</span>
+            <span className="text-ink-secondary tabular-nums">{times}</span>
+          </span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** The day of someone: when they are busy, where it is now, and when they are free. */
 export function PersonDayBar(props: {
@@ -14,20 +50,16 @@ export function PersonDayBar(props: {
   return (
     <div className="flex flex-col gap-1.5">
       <div
-        role="img"
+        role="group"
         aria-label={spoken}
         className="relative h-[30px] overflow-hidden rounded-[9px] bg-soft"
       >
-        {taken.map(({ from, until }) => (
-          <span
-            key={from}
-            className="absolute inset-y-0 rounded-[7px] bg-ink/22"
-            style={{ left: toPercent(from), width: toPercent(until - from) }}
-          />
+        {taken.map((part) => (
+          <TakenPart key={part.from} part={part} />
         ))}
         {now !== undefined && (
           <span
-            className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-danger"
+            className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-danger"
             style={{ left: toPercent(now) }}
           />
         )}

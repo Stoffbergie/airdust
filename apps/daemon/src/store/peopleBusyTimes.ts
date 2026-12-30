@@ -1,16 +1,14 @@
 // @effect-diagnostics globalDate:off
-import type { BusyTimesView } from "@airdust/contracts";
+import type { BusyEvent, BusyStretch } from "@airdust/contracts";
 import { timeOnDay } from "@airdust/shared/inboxTime";
 
 import { toPersonKey } from "./personPictures.ts";
-
-type BusyStretch = BusyTimesView["busy"][number];
 
 interface AskedDay {
   readonly dayMs: number;
   readonly atMs: number;
   /** Absent when they do not share when they are busy. */
-  readonly busy: ReadonlyArray<BusyStretch> | undefined;
+  readonly busy: ReadonlyArray<BusyEvent> | undefined;
 }
 
 const ASK_AGAIN_AFTER_MS = 10 * 60_000;
@@ -29,13 +27,21 @@ function readToday(accountId: string, personId: string): AskedDay | undefined {
   return day?.dayMs === timeOnDay(Date.now(), {}) ? day : undefined;
 }
 
-/** Makes one stretch of those that follow each other without a break. */
-function joinStretches(busy: ReadonlyArray<BusyStretch>): ReadonlyArray<BusyStretch> {
+/** Makes one stretch of the events that follow each other without a break. */
+function joinStretches(busy: ReadonlyArray<BusyEvent>): ReadonlyArray<BusyStretch> {
   const joined: Array<BusyStretch> = [];
-  for (const stretch of busy.toSorted((a, b) => a.startAt - b.startAt)) {
+  for (const event of busy.toSorted((a, b) => a.startAt - b.startAt)) {
+    const { startAt, endAt } = event;
     const last = joined.at(-1);
-    if (last === undefined || stretch.startAt > last.endAt) joined.push(stretch);
-    else joined[joined.length - 1] = { ...last, endAt: Math.max(last.endAt, stretch.endAt) };
+    if (last === undefined || startAt > last.endAt) {
+      joined.push({ startAt, endAt, events: [event] });
+    } else {
+      joined[joined.length - 1] = {
+        startAt: last.startAt,
+        endAt: Math.max(last.endAt, endAt),
+        events: [...last.events, event],
+      };
+    }
   }
   return joined;
 }
@@ -89,7 +95,7 @@ export function findBusyUntil(
 export function listBusyToday(
   accountId: string,
   personId: string,
-): ReadonlyArray<{ readonly startAt: number; readonly endAt: number }> | undefined {
+): ReadonlyArray<BusyStretch> | undefined {
   const taken = readToday(accountId, personId)?.busy;
-  return taken && joinStretches(taken).map(({ startAt, endAt }) => ({ startAt, endAt }));
+  return taken && joinStretches(taken);
 }
