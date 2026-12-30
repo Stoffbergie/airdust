@@ -22,6 +22,7 @@ import {
   tellTeamsOnline,
 } from "../adapters/teams/teamsOwnPresence.ts";
 import { isTeamsSessionUnlocked } from "../adapters/teams/tokenStore.ts";
+import { readOwnFace } from "../store/ownFace.ts";
 import {
   findMeetingEndMs,
   type OwnPresenceState,
@@ -117,7 +118,9 @@ export class OwnPresence {
     const accounts = this.listAccounts();
     if (accounts.length === 0) return undefined;
     const state = this.readState();
+    const accountIds = accounts.map(({ id }) => id);
     return {
+      face: readOwnFace(this.options.store.db, accountIds),
       status: state.status,
       outOfOffice: state.outOfOffice,
       accounts: accounts.map((account) => this.describe(account, state)),

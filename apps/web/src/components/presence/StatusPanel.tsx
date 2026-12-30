@@ -1,4 +1,4 @@
-import { CalendarOff, ChevronRight } from "lucide-react";
+import { CalendarOff, ChevronRight, ClockPlus, type LucideIcon, Pencil, X } from "lucide-react";
 import { useState } from "react";
 
 import type { OwnPresenceView, OwnStatus } from "@airdust/contracts";
@@ -13,7 +13,6 @@ import {
   setOwnStatus,
 } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
-import { ActionButton } from "../ui/action-button.tsx";
 import { PresenceAccounts } from "./PresenceAccounts.tsx";
 import { StatusField } from "./StatusField.tsx";
 import { type StatusDraft, StatusForm } from "./StatusForm.tsx";
@@ -23,13 +22,37 @@ const EMPTY_DRAFT: StatusDraft = { emoji: "🙂", text: "" };
 const ROW_CLASS =
   "flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover";
 
+function StatusAction(props: {
+  readonly icon: LucideIcon;
+  readonly name: string;
+  /** What it leads to. */
+  readonly result: string;
+  readonly onChoose: () => void;
+}) {
+  const Icon = props.icon;
+  return (
+    <button type="button" onClick={props.onChoose} className={ROW_CLASS}>
+      <Icon
+        size={17}
+        strokeWidth={1.7}
+        aria-hidden="true"
+        className="w-5 text-[var(--toolbar-icon)]"
+      />
+      <span className="flex-1">{props.name}</span>
+      <span className="font-normal text-ink-muted tabular-nums">{props.result}</span>
+    </button>
+  );
+}
+
 function CurrentStatus(props: {
   readonly status: OwnStatus;
+  readonly isAway: boolean;
   readonly clock: Clock;
   readonly onEdit: () => void;
 }) {
   const { status, clock } = props;
   const { untilMs } = status;
+  const laterMs = untilMs === undefined ? undefined : untilMs + HALF_HOUR_MS;
   return (
     <>
       <div className="flex h-11 items-center gap-3 rounded-[11px] bg-soft px-3">
@@ -43,21 +66,27 @@ function CurrentStatus(props: {
           </span>
         )}
       </div>
-      <div className="flex gap-1.5 pt-2 pb-2.5">
-        {untilMs !== undefined && (
-          <ActionButton
-            tone="soft"
-            onClick={() => void setOwnStatus({ ...status, untilMs: untilMs + HALF_HOUR_MS })}
-          >
-            30 min more
-          </ActionButton>
+      <div className="pt-2">
+        {laterMs !== undefined && (
+          <StatusAction
+            icon={ClockPlus}
+            name="30 minutes longer"
+            result={`until ${describeEnd(laterMs, clock)}`}
+            onChoose={() => void setOwnStatus({ ...status, untilMs: laterMs })}
+          />
         )}
-        <ActionButton tone="soft" onClick={props.onEdit}>
-          Change
-        </ActionButton>
-        <ActionButton tone="soft" onClick={() => void clearOwnStatus()}>
-          Clear
-        </ActionButton>
+        <StatusAction
+          icon={Pencil}
+          name="Change status"
+          result="Words, emoji or time"
+          onChoose={props.onEdit}
+        />
+        <StatusAction
+          icon={X}
+          name="Clear status"
+          result={props.isAway ? "Out of office again" : "Online again"}
+          onChoose={() => void clearOwnStatus()}
+        />
       </div>
     </>
   );
@@ -134,7 +163,12 @@ export function StatusPanel(props: {
           <ReadyStatuses clock={clock} />
         </>
       ) : (
-        <CurrentStatus status={status} clock={clock} onEdit={() => setDraft(status)} />
+        <CurrentStatus
+          status={status}
+          isAway={(view.outOfOffice?.fromMs ?? Infinity) <= clock.nowMs}
+          clock={clock}
+          onEdit={() => setDraft(status)}
+        />
       )}
       <OutOfOfficeRow view={view} clock={clock} onOpen={props.onOpenOutOfOffice} />
       <div className="mx-2.5 my-1.5 h-px bg-hairline" />

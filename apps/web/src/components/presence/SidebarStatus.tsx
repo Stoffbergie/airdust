@@ -7,7 +7,7 @@ import { type Clock, useClock } from "../../lib/useClock.ts";
 import { IconTooltip } from "../ui/icon-tooltip.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
 import { OutOfOfficeDialog } from "./OutOfOfficeDialog.tsx";
-import { PresenceDot } from "./PresenceDot.tsx";
+import { PresenceFace } from "./PresenceFace.tsx";
 import { StatusPanel } from "./StatusPanel.tsx";
 
 interface ShortStatus {
@@ -35,22 +35,18 @@ function summarize({ status, accounts }: OwnPresenceView, clock: Clock): ShortSt
 }
 
 function StatusButton({
+  face,
   short,
   isFolded,
   isOpen,
   ...button
 }: Omit<ComponentProps<"button">, "aria-label" | "className"> & {
+  readonly face: OwnPresenceView["face"];
   readonly short: ShortStatus;
   readonly isFolded: boolean;
   readonly isOpen: boolean;
 }) {
   const { emoji, dot, label, note } = short;
-  const sign =
-    emoji === undefined ? (
-      <PresenceDot shows={dot} />
-    ) : (
-      <span className="text-[14px]">{emoji}</span>
-    );
   const row = (
     <button
       type="button"
@@ -61,9 +57,15 @@ function StatusButton({
         isFolded
           ? "h-8 w-8 justify-center"
           : "h-[31px] w-full gap-2.5 px-2.5 text-[13.5px] font-medium tracking-[-0.01em]"
-      } ${isOpen ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]" : "text-[var(--sidebar-ink)]"}`}
+      } ${
+        isOpen
+          ? "airdust-sidebar-active text-[var(--sidebar-ink-active)] [--face-ground:var(--sidebar-active)]"
+          : "text-[var(--sidebar-ink)] [--face-ground:var(--sidebar-bg)] hover:[--face-ground:var(--sidebar-hover)]"
+      }`}
     >
-      <span className="flex w-[15.5px] shrink-0 items-center justify-center">{sign}</span>
+      <span className="flex w-[15.5px] shrink-0 items-center justify-center">
+        <PresenceFace face={face} emoji={emoji} shows={dot} />
+      </span>
       {!isFolded && (
         <>
           <span className="airdust-fold-in min-w-0 flex-1 truncate text-left">{label}</span>
@@ -106,7 +108,12 @@ export function SidebarStatus(props: {
         onOpenChange={setIsOpen}
         returnsFocus={!isPlanningAway}
         trigger={
-          <StatusButton short={summarize(view, clock)} isFolded={isFolded} isOpen={isOpen} />
+          <StatusButton
+            face={view.face}
+            short={summarize(view, clock)}
+            isFolded={isFolded}
+            isOpen={isOpen}
+          />
         }
       >
         <StatusPanel

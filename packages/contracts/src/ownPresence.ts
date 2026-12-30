@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { AvatarTint } from "./inbox.ts";
+
 /** What the owner is up to, shown to others on every account until the time is up. */
 export const OwnStatus = Schema.Struct({
   emoji: Schema.String,
@@ -34,6 +36,12 @@ export const OwnPresenceAccount = Schema.Struct({
 export type OwnPresenceAccount = typeof OwnPresenceAccount.Type;
 
 export const OwnPresenceView = Schema.Struct({
+  /** How the owner themself looks. The initials are empty when there is no name. */
+  face: Schema.Struct({
+    initials: Schema.String,
+    tint: AvatarTint,
+    avatarUrl: Schema.optional(Schema.String),
+  }),
   status: Schema.optional(OwnStatus),
   outOfOffice: Schema.optional(OutOfOffice),
   accounts: Schema.Array(OwnPresenceAccount),
