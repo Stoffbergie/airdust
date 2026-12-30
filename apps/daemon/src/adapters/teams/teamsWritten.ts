@@ -29,7 +29,7 @@ export function toTeamsContent(
   readonly mentions: ReadonlyArray<TeamsMention>;
 } {
   const mentions: Array<TeamsMention> = [];
-  const emojiSize = chooseEmojiSize(written);
+  const emojiSize = chooseEmojiSize(written, { hasPictures: pictureHtml.size > 0 });
   const flavor: HtmlFlavor = {
     textTag: "p",
     quoteTag: "blockquote",

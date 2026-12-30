@@ -4,20 +4,29 @@ import { findTeamsDrawing } from "./teamsReactions.ts";
 
 const DRAWINGS =
   "https://statics.teams.cdn.office.net/evergreen-assets/personal-expressions/v2/assets/emoticons";
-const EMOJI = /\p{RGI_Emoji}/gv;
+/**
+ * An emoji by itself, or the two fists Teams draws as one. One that asks to be shown as text, and
+ * one with a skin tone behind it that does not belong to it, stay as they are.
+ */
+const EMOJI = /🤜🤛|(?!\p{Emoji_Modifier})\p{RGI_Emoji}(?![\p{Emoji_Modifier}\uFE0E])/gv;
 /** Teams shows up to this many emoji large when a message has nothing else. */
 const MOST_LARGE = 3;
-/** Each one adds a few hundred characters, and Teams refuses a message that gets too long. */
-const MOST_DRAWN = 50;
+/** Teams refuses a message that gets too long, and every drawing adds a few hundred characters. */
+const MOST_CHARACTERS = 24_000;
+const CHARACTERS_PER_DRAWING = 400;
 
 type EmojiSize = 20 | 50;
 
 /** How large Teams draws the emoji of a message. Nothing when they stay the signs they are. */
-export function chooseEmojiSize(written: WrittenText): EmojiSize | undefined {
+export function chooseEmojiSize(
+  written: WrittenText,
+  { hasPictures }: { readonly hasPictures: boolean },
+): EmojiSize | undefined {
   const text = written.map(({ spans }) => spans.map((span) => span.text).join("")).join("\n");
   const count = [...text.matchAll(EMOJI)].length;
-  if (count > MOST_DRAWN) return undefined;
-  const isOnlyEmoji = text.replaceAll(EMOJI, "").trim() === "";
+  if (text.length + count * CHARACTERS_PER_DRAWING > MOST_CHARACTERS) return undefined;
+  const isPlain = !hasPictures && written.every(({ kind }) => kind === "text");
+  const isOnlyEmoji = isPlain && text.replaceAll(EMOJI, "").trim() === "";
   return isOnlyEmoji && count <= MOST_LARGE ? 50 : 20;
 }
 

@@ -96,6 +96,11 @@ const DRAWINGS = new Map([
   ["🧎", "person_kneeling"],
   ["🧑‍🦼", "personinmotorizedwheelchair"],
   ["🧑‍🦽", "personinmanualwheelchair"],
+  ["🥴", "1f974_woozyface"],
+  ["😣", "1f623_perseveringface"],
+  ["🧷", "1f9f7_safetypin"],
+  ["🏩", "1f3e9_lovehotel"],
+  ["☺", "263a_smilingface"],
 ]);
 
 /** Finds the drawing Teams has of an emoji, and its skin tone, to write it in a message. */
