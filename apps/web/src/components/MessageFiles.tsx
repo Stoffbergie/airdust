@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
@@ -10,6 +10,7 @@ import { PhotoGrid } from "./PhotoGrid.tsx";
 import { FileRow } from "./ui/file-row.tsx";
 import { VideoTile } from "./VideoTile.tsx";
 import { VoiceMessage } from "./VoiceMessage.tsx";
+import { VoiceText } from "./VoiceText.tsx";
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -94,19 +95,24 @@ export function MessageFiles(props: {
         <VideoTile key={video.id} itemId={itemId} video={video} onNotShown={onNotShown} />
       ))}
       {groups.sound.map((sound) => (
-        <VoiceMessage key={sound.id} itemId={itemId} sound={sound} onNotShown={onNotShown} />
+        <div key={sound.id} className="flex w-full min-w-0 flex-col gap-1.5 not-last:pb-1.5">
+          <VoiceMessage itemId={itemId} sound={sound} onNotShown={onNotShown} />
+          <VoiceText itemId={itemId} sound={sound} />
+        </div>
       ))}
       {groups.file.length > 0 && (
         <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-start gap-0.5">
           {groups.file.map((file) => (
-            <FileEntry
-              key={file.id}
-              itemId={itemId}
-              file={file}
-              retryUndownloaded={props.retryUndownloaded}
-              hasStart={hasStarts}
-              onView={() => setViewedId(file.id)}
-            />
+            <Fragment key={file.id}>
+              <FileEntry
+                itemId={itemId}
+                file={file}
+                retryUndownloaded={props.retryUndownloaded}
+                hasStart={hasStarts}
+                onView={() => setViewedId(file.id)}
+              />
+              <VoiceText itemId={itemId} sound={file} />
+            </Fragment>
           ))}
         </div>
       )}

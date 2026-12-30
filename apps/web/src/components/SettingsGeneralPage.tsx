@@ -13,6 +13,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
+import { VoiceTextSetting } from "./VoiceTextSetting.tsx";
 
 const CHECK_LABELS = {
   idle: "Check now",
@@ -160,6 +161,7 @@ export function SettingsGeneralPage({
             label="Free up memory when the window is closed"
           />
         </SettingRow>
+        <VoiceTextSetting />
       </SettingGroup>
       {ws.snapshot !== null && <MacAccessSettings ws={ws} />}
       <SettingGroup heading="Version">

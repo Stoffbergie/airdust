@@ -71,7 +71,9 @@ export function joinDraftRows(
     joined.add(place);
     const { group, time } = item;
     const unread = chat.unread || draft.unread;
-    return [{ ...chat, group, time, unread, draftId: draft.id, draftText: draft.snippet }];
+    return [
+      { ...chat, group, time, unread, draftId: draft.id, draftText: draft.snippet, isVoice: false },
+    ];
   });
 }
 

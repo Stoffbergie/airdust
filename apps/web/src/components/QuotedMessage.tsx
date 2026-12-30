@@ -4,8 +4,6 @@ import {
   type ReactNode,
   type SyntheticEvent,
   useEffect,
-  useLayoutEffect,
-  useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
@@ -13,23 +11,8 @@ import { flushSync } from "react-dom";
 import type { QuotedMessageView } from "@airdust/contracts";
 
 import { pointAtMessage, stopPointingAt } from "../lib/pointedMessage.ts";
+import { useIsCutOff } from "../lib/useIsCutOff.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-
-/** Tells whether words that are cut off have more to show, also after their width changed. */
-function useHasMore(isOpen: boolean) {
-  const wordsRef = useRef<HTMLDivElement>(null);
-  const [hasMore, setHasMore] = useState(false);
-  useLayoutEffect(() => {
-    const words = wordsRef.current;
-    if (words === null || isOpen) return;
-    const measure = () => setHasMore(words.scrollHeight > words.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(words);
-    return () => observer.disconnect();
-  }, [isOpen]);
-  return { wordsRef, hasMore };
-}
 
 function QuotedHeading({
   quoted,
@@ -77,7 +60,7 @@ export function QuotedMessage(props: {
   const { messageId } = quoted;
   const [isLooking, setIsLooking] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const { wordsRef, hasMore } = useHasMore(isOpen);
+  const { textRef, isCutOff: hasMore } = useIsCutOff<HTMLDivElement>(isOpen);
   useEffect(() => () => stopPointingAt(messageId), [messageId]);
   const open = (isClick: boolean) => {
     if (isLooking) return;
@@ -139,7 +122,7 @@ export function QuotedMessage(props: {
       >
         <QuotedHeading quoted={quoted} isSmall={isSmall} />
         <div
-          ref={wordsRef}
+          ref={textRef}
           onFocus={showFocused}
           className={`text-ink ${isSmall ? "mt-0.5 text-[13px] leading-[18px]" : "mt-1.5 text-[14px] leading-5"} ${isOpen ? "" : foldedLook}`}
         >
