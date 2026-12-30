@@ -45,6 +45,26 @@ function forgetTold(
   return Object.fromEntries(Object.entries(told).filter(([, choiceTold]) => choiceTold !== known));
 }
 
+/**
+ * A large company has one Slack for all of it and workspaces inside that. The owner is the same
+ * person in each, with one status, so they count as one account.
+ */
+function joinSlackLayers(accounts: ReadonlyArray<ShownAccount>): ReadonlyArray<ShownAccount> {
+  const byPerson = new Map<string, ShownAccount>();
+  for (const account of accounts) {
+    const [, teamId = "", userId = ""] = account.id.split(":");
+    const person = account.source === "slack" ? userId : account.id;
+    const known = byPerson.get(person);
+    if (known === undefined) {
+      byPerson.set(person, account);
+      continue;
+    }
+    const kept = teamId.startsWith("E") ? known : account;
+    byPerson.set(person, { ...kept, label: kept.label.replace(/ \([^()]*\)$/, "") });
+  }
+  return [...byPerson.values()];
+}
+
 /** What the owner chose to show, on which accounts, and what each of those was told. */
 export class OwnPresenceChoices {
   private readonly options: ChoicesOptions;
@@ -66,9 +86,11 @@ export class OwnPresenceChoices {
     if (!NodeFS.existsSync(listPath)) return [];
     const wanted = NodeFS.readFileSync(listPath, "utf8").split("\n");
     const { addresses = {} } = readOwnPresenceState(store.db);
-    return accounts
-      .filter(({ id }) => wanted.includes(id))
-      .map((account) => ({ ...account, address: addresses[account.id] ?? account.address }));
+    const chosen = accounts.filter(({ id }) => wanted.includes(id));
+    return joinSlackLayers(chosen).map((account) => ({
+      ...account,
+      address: addresses[account.id] ?? account.address,
+    }));
   }
 
   /** Accounts that are not shown any more and still have something to take back. */
