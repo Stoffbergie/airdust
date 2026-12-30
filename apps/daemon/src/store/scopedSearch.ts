@@ -130,7 +130,7 @@ function isVisible(
 }
 
 /** Whether an account can have a kind of thing. Any can have events, as Teams has meetings. */
-function canHave(source: SourceKind | undefined, kind: SearchRequest["kind"]): boolean {
+export function canHaveKind(source: SourceKind | undefined, kind: SearchRequest["kind"]): boolean {
   if (kind === undefined || kind === "event") return true;
   if (kind === "chat") return isChatSource(source);
   if (kind === "file") return source === "mail" || isChatSource(source);
@@ -224,7 +224,7 @@ export async function searchAccounts(
 ): Promise<ScopedSearchResult> {
   const searched = accounts
     .filter(({ id }) => onlyIn?.includes(id) ?? true)
-    .filter(({ source }) => canHave(source, kind));
+    .filter(({ source }) => canHaveKind(source, kind));
   const accountIds = searched.map(({ id }) => id);
   const allowedAccounts = searched.flatMap(({ id, source }) => {
     const seq = store.getAccountSeq(id);
