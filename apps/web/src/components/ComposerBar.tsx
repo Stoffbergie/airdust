@@ -1,5 +1,5 @@
 import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { memo, type ReactNode, type RefObject } from "react";
 
 import { canUnderline } from "../lib/draftText.ts";
 import { useIsOffline } from "../lib/networkContext.ts";
@@ -77,7 +77,7 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
 }
 
 /** The formatting. While hidden it still follows the text, and opens the link that is clicked. */
-function FormatTools({
+const FormatTools = memo(function FormatTools({
   boxRef,
   accountId,
   isShown,
@@ -110,7 +110,7 @@ function FormatTools({
       <ComposerLinkTool boxRef={boxRef} />
     </span>
   );
-}
+});
 
 /**
  * The bar under every message: files, emoji, people, formatting, links and send. Its box is a size
