@@ -79,7 +79,7 @@ function readCalendar(scoped: ScopedDb, params: Record<string, unknown>): Calend
 }
 
 /** Reads when an event is. Two days without a time make it last from the first through the last. */
-function readTimes(params: Record<string, unknown>) {
+export function readTimes(params: Record<string, unknown>) {
   const [start, end] = [readText(params, "start"), readText(params, "end")];
   const isAllDay = DAY_RE.test(start);
   const startAt = readDate(params, "start");
@@ -112,7 +112,11 @@ function readEvent(params: Record<string, unknown>, calendarId: string) {
   };
 }
 
-function describeEvent(calendar: Calendar, { event }: ReturnType<typeof readEvent>) {
+/** Says when and where an event is, for the connection that wrote it. */
+export function describeEvent(
+  calendar: Pick<Calendar, "name">,
+  { event }: Pick<ReturnType<typeof readEvent>, "event">,
+) {
   const { startAt, endAt, isAllDay, locationName, withCall } = event;
   const write = (timestampMs: number) =>
     isAllDay ? formatLocalIso(timestampMs).slice(0, 10) : formatLocalIso(timestampMs);

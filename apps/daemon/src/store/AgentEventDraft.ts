@@ -20,7 +20,7 @@ export interface EventRequest {
   readonly notes: string;
   /** The mail addresses of who is invited. */
   readonly people: string;
-  readonly event: Omit<DraftEvent, "senderId">;
+  readonly event: Omit<DraftEvent, "senderId" | "changes">;
   /** Whether it goes out without being looked at. */
   readonly isSentUnseen?: boolean | undefined;
 }
@@ -83,9 +83,9 @@ function readAddress(store: StoreDb, accountId: string | undefined): string {
 }
 
 /** Finds the same event of a connection that still waits, for one that lost the answer. */
-function findWaiting(
+export function findWaiting(
   store: StoreDb,
-  request: EventRequest,
+  request: Pick<EventRequest, "connectionId" | "calendarId" | "title" | "notes">,
   { toJson, eventJson }: { readonly toJson: string; readonly eventJson: string },
 ): string | undefined {
   return sqlGet<{ readonly id: string }>(

@@ -11,9 +11,9 @@ import {
   refuseUnknownArguments,
 } from "./callArguments.ts";
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
+import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftEvent, sendEvent } from "./newEvent.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -154,7 +154,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   "messages.send": sendMessage,
   "reactions.send": sendReaction,
-  "events.send": sendEvent,
+  ...EVENT_SENDS,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -177,7 +177,7 @@ const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   "drafts.message": draftMessage,
   "drafts.reaction": draftReaction,
-  "drafts.event": draftEvent,
+  ...EVENT_DRAFTS,
 };
 
 /** What a connection can always do with what it wrote itself, also when it may write no more. */
@@ -214,6 +214,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.message": ["to", "subject", "text", "account", "files"],
   "drafts.reaction": ["id", "emoji", "remove"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
+  "drafts.eventChange": ["id", "subject", "text", "start", "end", "place"],
   "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text", "files"],
   "messages.send": ["to", "subject", "text", "account", "files"],
