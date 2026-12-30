@@ -130,9 +130,10 @@ export function OutOfOfficeDialog(props: {
   const { view, clock, onClose } = props;
   const [draft, setDraft] = useState(() => startDraft(view, clock));
   const today = toDateKey(clock.nowMs, clock.useUtc);
-  const { firstDay, backDay, accountIds } = draft;
+  const { firstDay, backDay } = draft;
+  const chosen = view.accounts.filter(({ accountId }) => draft.accountIds.has(accountId));
   const message = draft.message ?? writeMessage(backDay, today);
-  const canSave = message.trim() !== "" && accountIds.size > 0 && backDay > today;
+  const canSave = message.trim() !== "" && chosen.length > 0 && backDay > today;
   const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
   const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
   const save = async () => {
@@ -141,7 +142,7 @@ export function OutOfOfficeDialog(props: {
       fromMs: startOf(firstDay),
       backMs: startOf(backDay),
       message: message.trim(),
-      accountIds: [...accountIds],
+      accountIds: chosen.map(({ accountId }) => accountId),
     });
     if (isSaved) onClose();
   };
@@ -156,7 +157,7 @@ export function OutOfOfficeDialog(props: {
       onSubmit={() => void save()}
       side={
         <OutOfOfficePreview
-          accounts={view.accounts.filter(({ accountId }) => accountIds.has(accountId))}
+          accounts={chosen}
           backDay={backDay}
           message={message}
           onClose={onClose}
@@ -204,7 +205,7 @@ export function OutOfOfficeDialog(props: {
       </label>
       <AccountChoices
         view={view}
-        chosenIds={accountIds}
+        chosenIds={draft.accountIds}
         onChange={(next) => change({ accountIds: next })}
       />
     </PaneDialog>

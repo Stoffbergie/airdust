@@ -60,13 +60,14 @@ function renderNetworkSign(ws: Workspace) {
 }
 
 function renderStatus({ snapshot, sidebarOpen }: Workspace) {
-  if (snapshot?.ownPresence === undefined || snapshot.network?.state === "offline") return null;
+  if (snapshot?.ownPresence === undefined) return null;
   return (
     <SidebarStatus
       view={snapshot.ownPresence}
       fixedNowMs={snapshot.mode === "local-fixtures" ? snapshot.nowMs : undefined}
       nextMeetingMs={snapshot.nextUpcomingEvent?.startAt}
       isFolded={!sidebarOpen}
+      isOffline={snapshot.network?.state === "offline"}
     />
   );
 }

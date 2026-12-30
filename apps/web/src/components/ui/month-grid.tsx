@@ -35,6 +35,8 @@ interface MonthGridProps {
   readonly earliestDateKey?: string;
   readonly eventCounts: ReadonlyMap<string, number>;
   readonly onSelect: (dateKey: string) => void;
+  /** For the arrow keys, when choosing a day also closes the month. */
+  readonly onMove?: (dateKey: string) => void;
 }
 
 /** The weeks of a month. The last one is left out when it is all of the next month. */
@@ -100,7 +102,7 @@ export function MonthGrid(props: MonthGridProps) {
     );
     if (next < earliestDateKey || next === selectedDateKey) return;
     movedByKey.current = true;
-    onSelect(next);
+    (props.onMove ?? onSelect)(next);
   }
 
   return (

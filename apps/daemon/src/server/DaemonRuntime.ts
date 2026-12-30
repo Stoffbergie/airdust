@@ -141,6 +141,11 @@ export class DaemonRuntime {
     this.connectivity.ownPresence.start();
   }
 
+  /** Tells others that the owner is gone, which needs the accounts to be signed in. */
+  async sayGoodbye(): Promise<void> {
+    await this.connectivity.ownPresence.stop();
+  }
+
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
   stopLiveSync(): void {
     this.liveSync?.stop();
@@ -148,7 +153,7 @@ export class DaemonRuntime {
 
   /** Resolves once what was read is told, so that a shutdown does not lose it. */
   async finishReading(): Promise<void> {
-    await Promise.all([finishRunningReads(), this.connectivity.ownPresence.stop()]);
+    await finishRunningReads();
   }
 
   nowMs(): number {

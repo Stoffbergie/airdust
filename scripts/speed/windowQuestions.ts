@@ -29,8 +29,8 @@ export class WindowQuestions {
       nowMs: Date.now,
       connectivity: new Connectivity({
         store,
-        mode: "local-fixtures",
-        nowMs: () => 0,
+        mode: "live",
+        nowMs: Date.now,
         isWindowOpen: () => false,
         onChanged: () => undefined,
         onBack: () => undefined,

@@ -7,7 +7,7 @@ import { EmojiPicker } from "../EmojiPicker.tsx";
 export function StatusField(props: {
   readonly emoji: string;
   readonly text: string;
-  /** Goes on with the typing that began in another field. */
+  /** For changing a status that is on. */
   readonly takesFocus?: boolean;
   readonly onChange: (next: { readonly emoji: string; readonly text: string }) => void;
 }) {

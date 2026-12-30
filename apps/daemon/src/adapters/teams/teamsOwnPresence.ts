@@ -2,7 +2,7 @@
 import type { OutOfOffice, OwnStatus } from "@airdust/contracts";
 
 import type { PersonPresence } from "../../store/peoplePresence.ts";
-import { asRecord } from "../jsonValue.ts";
+import { asRecord, asString } from "../jsonValue.ts";
 import { ensureTeamsSession, requestTeams, type TeamsAuthSession } from "./teamsApi.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
@@ -89,22 +89,29 @@ export async function setTeamsStatus(
   });
 }
 
-/** The replies as Teams should have them. Turned off, they keep the words that were there. */
-async function readReplies(
-  session: TeamsAuthSession,
-  away: OutOfOffice | undefined,
-): Promise<Record<string, unknown>> {
-  if (away === undefined) {
-    const response = await requestTeams(session, {
-      operation: "out of office",
-      url: `${session.middleTier}/beta/users/automaticRepliesSetting`,
-      signIn: "people",
-    });
-    return { ...asRecord(await response.json()), status: "disabled" };
-  }
+async function readReplies(session: TeamsAuthSession): Promise<Record<string, unknown>> {
+  const response = await requestTeams(session, {
+    operation: "out of office",
+    url: `${session.middleTier}/beta/users/automaticRepliesSetting`,
+    signIn: "people",
+  });
+  return asRecord(await response.json());
+}
+
+/** Whether these replies are for that time away, and not what the owner made of them in Outlook. */
+function isForTimeAway(replies: Record<string, unknown>, { fromMs, backMs }: OutOfOffice): boolean {
+  return (
+    replies["status"] === "scheduled" &&
+    Date.parse(asString(replies["scheduledStartDateTime"])) === fromMs &&
+    Date.parse(asString(replies["scheduledEndDateTime"])) === backMs
+  );
+}
+
+/** The replies for a time away. Who outside the company gets one stays as it was. */
+function writeReplies(replies: Record<string, unknown>, away: OutOfOffice) {
   return {
+    ...replies,
     status: "scheduled",
-    externalAudience: "all",
     internalReplyMessage: away.message,
     externalReplyMessage: away.message,
     scheduledStartDateTime: new Date(away.fromMs).toISOString(),
@@ -112,17 +119,23 @@ async function readReplies(
   };
 }
 
-/** Turns on the replies of Teams and Outlook for a time away, or turns them off. */
+/**
+ * Turns on the replies of Teams and Outlook for a time away, or turns them off. Replies that no
+ * longer are for the time away `before` were changed in Outlook, and are not turned off.
+ */
 export async function setTeamsOutOfOffice(
   accountId: string,
   away: OutOfOffice | undefined,
+  before: OutOfOffice | undefined,
 ): Promise<void> {
   const session = await openSession(accountId);
+  const replies = await readReplies(session);
+  if (away === undefined && before !== undefined && !isForTimeAway(replies, before)) return;
   await requestTeams(session, {
     operation: "out of office",
     url: `${session.middleTier}/beta/users/updateAutomaticRepliesSetting`,
     method: "POST",
-    body: await readReplies(session, away),
+    body: away === undefined ? { ...replies, status: "disabled" } : writeReplies(replies, away),
     signIn: "people",
   });
 }

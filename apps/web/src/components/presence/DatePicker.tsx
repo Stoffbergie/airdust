@@ -72,6 +72,10 @@ export function DatePicker(props: {
           todayDateKey={props.today}
           earliestDateKey={earliest}
           eventCounts={NO_EVENTS}
+          onMove={(next) => {
+            props.onChange(next);
+            setShown(next);
+          }}
           onSelect={(next) => {
             props.onChange(next);
             setIsOpen(false);

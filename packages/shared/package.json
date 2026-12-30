@@ -13,6 +13,7 @@
     "./chatPlace": "./src/chatPlace.ts",
     "./dataDir": "./src/dataDir.ts",
     "./countryFlag": "./src/countryFlag.ts",
+    "./desktopPid": "./src/desktopPid.ts",
     "./emojiNames": "./src/emojiNames.ts",
     "./eventCopies": "./src/eventCopies.ts",
     "./eventNotes": "./src/eventNotes.ts",

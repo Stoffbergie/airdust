@@ -299,6 +299,7 @@ export class DaemonServer {
 
   async stop(): Promise<void> {
     await callHost.stop();
+    await this.runtime.sayGoodbye();
     this.runtime.stopLiveSync();
     this.windowEvents.stop();
     endChatFiles();

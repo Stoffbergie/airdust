@@ -25,13 +25,14 @@ function summarize({ status, accounts }: OwnPresenceView, clock: Clock): ShortSt
   }
   const count = (shows: OwnPresenceAccount["shows"]) =>
     accounts.filter((account) => account.shows === shows).length;
-  if (count("outOfOffice") === accounts.length) {
-    return { dot: "outOfOffice", label: "Out of office" };
-  }
-  if (count("offline") === accounts.length) return { dot: "offline", label: "Offline" };
   const busy = count("busy");
-  if (busy === accounts.length) return { dot: "busy", label: "Busy" };
-  return { dot: "online", label: "Online", note: busy === 0 ? undefined : `${String(busy)} busy` };
+  if (count("online") > 0) {
+    const note = busy === 0 ? undefined : `${String(busy)} busy`;
+    return { dot: "online", label: "Online", note };
+  }
+  if (busy > 0) return { dot: "busy", label: "Busy" };
+  if (count("outOfOffice") > 0) return { dot: "outOfOffice", label: "Out of office" };
+  return { dot: "offline", label: "Offline" };
 }
 
 function StatusButton({
@@ -86,13 +87,17 @@ function StatusButton({
   );
 }
 
-/** How the owner looks to others, at the bottom of the sidebar. A click changes it. */
+/**
+ * How the owner looks to others, at the bottom of the sidebar. A click changes it. Offline only a
+ * time away that is being planned stays open.
+ */
 export function SidebarStatus(props: {
   readonly view: OwnPresenceView;
   /** Sample data stands still at this time. */
   readonly fixedNowMs: number | undefined;
   readonly nextMeetingMs: number | undefined;
   readonly isFolded: boolean;
+  readonly isOffline: boolean;
 }) {
   const { view, isFolded } = props;
   const clock = useClock(props.fixedNowMs);
@@ -100,32 +105,34 @@ export function SidebarStatus(props: {
   const [isPlanningAway, setIsPlanningAway] = useState(false);
   return (
     <>
-      <PopPanel
-        label="Your status"
-        side="top"
-        className="w-[380px] max-w-[calc(100vw-16px)] p-3"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        returnsFocus={!isPlanningAway}
-        trigger={
-          <StatusButton
-            face={view.face}
-            short={summarize(view, clock)}
-            isFolded={isFolded}
-            isOpen={isOpen}
+      {!props.isOffline && (
+        <PopPanel
+          label="Your status"
+          side="top"
+          className="w-[380px] max-w-[calc(100vw-16px)] p-3"
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+          returnsFocus={!isPlanningAway}
+          trigger={
+            <StatusButton
+              face={view.face}
+              short={summarize(view, clock)}
+              isFolded={isFolded}
+              isOpen={isOpen}
+            />
+          }
+        >
+          <StatusPanel
+            view={view}
+            clock={clock}
+            nextMeetingMs={props.nextMeetingMs}
+            onOpenOutOfOffice={() => {
+              setIsPlanningAway(true);
+              setIsOpen(false);
+            }}
           />
-        }
-      >
-        <StatusPanel
-          view={view}
-          clock={clock}
-          nextMeetingMs={props.nextMeetingMs}
-          onOpenOutOfOffice={() => {
-            setIsPlanningAway(true);
-            setIsOpen(false);
-          }}
-        />
-      </PopPanel>
+        </PopPanel>
+      )}
       {isPlanningAway && (
         <OutOfOfficeDialog view={view} clock={clock} onClose={() => setIsPlanningAway(false)} />
       )}

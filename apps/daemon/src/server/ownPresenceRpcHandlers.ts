@@ -19,6 +19,11 @@ export const OWN_PRESENCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.connectivity.ownPresence.setStatus(undefined);
     return { ok: true };
   },
+  /** The app calls this when the Mac goes to sleep. */
+  "ownPresence.leave": async (ctx) => {
+    await ctx.connectivity.ownPresence.leave();
+    return { ok: true };
+  },
   "ownPresence.setOutOfOffice": (ctx, p) => {
     ctx.connectivity.ownPresence.setOutOfOffice(decodeOutOfOffice(p));
     return { ok: true };

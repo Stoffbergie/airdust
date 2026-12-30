@@ -14,11 +14,9 @@ import {
 } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
 import { PresenceAccounts } from "./PresenceAccounts.tsx";
-import { StatusField } from "./StatusField.tsx";
-import { type StatusDraft, StatusForm } from "./StatusForm.tsx";
+import { draftFrom, type StatusDraft, StatusForm } from "./StatusForm.tsx";
 
 const HALF_HOUR_MS = 30 * 60_000;
-const EMPTY_DRAFT: StatusDraft = { emoji: "🙂", text: "" };
 const ROW_CLASS =
   "flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover";
 
@@ -134,42 +132,22 @@ function OutOfOfficeRow(props: {
   );
 }
 
-/** Sets what the owner is up to, and shows what people see on each account. */
-export function StatusPanel(props: {
+/** What there is to do and see while nothing is being written. */
+function StatusOverview(props: {
   readonly view: OwnPresenceView;
   readonly clock: Clock;
-  /** When the next meeting starts, if there is one today. */
   readonly nextMeetingMs: number | undefined;
   readonly onOpenOutOfOffice: () => void;
 }) {
   const { view, clock, nextMeetingMs } = props;
-  const [draft, setDraft] = useState<StatusDraft>();
   const { status } = view;
-  if (draft !== undefined) {
-    const close = () => setDraft(undefined);
-    return (
-      <StatusForm draft={draft} clock={clock} onChange={setDraft} onDone={close} onCancel={close} />
-    );
-  }
   const isMeetingCovered =
     status !== undefined &&
     nextMeetingMs !== undefined &&
     nextMeetingMs < (status.untilMs ?? Infinity);
   return (
     <>
-      {status === undefined ? (
-        <>
-          <StatusField {...EMPTY_DRAFT} onChange={setDraft} />
-          <ReadyStatuses clock={clock} />
-        </>
-      ) : (
-        <CurrentStatus
-          status={status}
-          isAway={(view.outOfOffice?.fromMs ?? Infinity) <= clock.nowMs}
-          clock={clock}
-          onEdit={() => setDraft(status)}
-        />
-      )}
+      {status === undefined && <ReadyStatuses clock={clock} />}
       <OutOfOfficeRow view={view} clock={clock} onOpen={props.onOpenOutOfOffice} />
       <div className="mx-2.5 my-1.5 h-px bg-hairline" />
       <PresenceAccounts view={view} clock={clock} />
@@ -178,6 +156,40 @@ export function StatusPanel(props: {
           Your {describeEnd(nextMeetingMs, clock)} meeting does not change this.
         </p>
       )}
+    </>
+  );
+}
+
+/** Sets what the owner is up to, and shows what people see on each account. */
+export function StatusPanel(props: {
+  readonly view: OwnPresenceView;
+  readonly clock: Clock;
+  /** When the next meeting starts, if there is one today. */
+  readonly nextMeetingMs: number | undefined;
+  readonly onOpenOutOfOffice: () => void;
+}) {
+  const { view, clock } = props;
+  const [draft, setDraft] = useState<StatusDraft>();
+  const { status } = view;
+  return (
+    <>
+      {status !== undefined && draft === undefined ? (
+        <CurrentStatus
+          status={status}
+          isAway={(view.outOfOffice?.fromMs ?? Infinity) <= clock.nowMs}
+          clock={clock}
+          onEdit={() => setDraft(draftFrom(status))}
+        />
+      ) : (
+        <StatusForm
+          draft={draft}
+          takesFocus={status !== undefined}
+          clock={clock}
+          onChange={setDraft}
+          onDone={() => setDraft(undefined)}
+        />
+      )}
+      {draft === undefined && <StatusOverview {...props} />}
     </>
   );
 }
