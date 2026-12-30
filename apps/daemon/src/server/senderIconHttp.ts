@@ -16,6 +16,7 @@ import {
   fetchPinnedIconCandidate,
   type IconAnswer,
   isIcon,
+  leadsTo,
 } from "./senderIconFetch.ts";
 
 const PUBLIC_PROVIDERS = new Set([
@@ -46,6 +47,20 @@ const PUBLIC_PROVIDERS = new Set([
   "yahoo.com",
   "yandex.com",
   "ymail.com",
+]);
+
+/** Sites with pages of many people and companies, whose icon says nothing about one of them. */
+const PROFILE_SITES = new Set([
+  "facebook.com",
+  "github.com",
+  "gitlab.com",
+  "instagram.com",
+  "linkedin.com",
+  "linktr.ee",
+  "medium.com",
+  "twitter.com",
+  "x.com",
+  "youtube.com",
 ]);
 
 const SHARED_ENDINGS = new Set(["ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"]);
@@ -99,9 +114,16 @@ function settleMiss(earlier: "none" | "unanswered", answer: IconAnswer): IconAns
   return answer === "none" ? earlier : answer;
 }
 
+/** Whether a domain only passes visitors on to somebody's page on another site. */
+function isProfileLink(domain: string): Promise<boolean> {
+  if (PROFILE_SITES.has(toCompanyDomain(domain))) return Promise.resolve(false);
+  return leadsTo(domain, (host) => PROFILE_SITES.has(toCompanyDomain(host)));
+}
+
 async function fetchDomainIcon(domain: string): Promise<IconAnswer> {
   const direct = await fetchPinnedIconCandidate(`https://${domain}/apple-touch-icon.png`);
   if (isIcon(direct)) return direct;
+  if (await isProfileLink(domain)) return "none";
   const fallback = await fetchPinnedIconCandidate(
     `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
     true,
@@ -152,7 +174,7 @@ async function fetchAndKeepIcon(place: KeptFilePlace, domain: string): Promise<I
 
 /** Finds the icon kept on this Mac, and looks for a newer one behind it when it is old. */
 async function findDomainIcon(source: KeptFilesSource, domain: string): Promise<IconAnswer> {
-  const place = { source, owner: EVERYBODY, name: `icon ${domain}` };
+  const place = { source, owner: EVERYBODY, name: `logo ${domain}` };
   const kept = await readKeptIcon(place);
   if (kept === undefined) return fetchAndKeepIcon(place, domain);
   const readAgainAtMs = kept.keptAtMs + READ_AGAIN_AFTER_MS;

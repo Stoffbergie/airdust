@@ -120,6 +120,27 @@ function fetchPinnedHttps(parsed: URL, pinned: PinnedAddress): Promise<FetchStep
   });
 }
 
+/** Follows a site for a few steps, and tells whether it ends at another host for which this holds. */
+export async function leadsTo(
+  domain: string,
+  isDestination: (host: string) => boolean,
+): Promise<boolean> {
+  try {
+    let url = new URL(`https://${domain}/`);
+    for (let hop = 0; hop < 3 && url.protocol === "https:"; hop += 1) {
+      const pinned = await resolvePublicAddress(url.hostname);
+      if (pinned === null) return false;
+      const step = await fetchPinnedHttps(url, pinned);
+      if (typeof step === "string" || !("location" in step)) return false;
+      url = new URL(step.location, url);
+      if (isDestination(url.hostname)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** Fetches a verified raster icon over DNS-pinned HTTPS with strict private-IP blocking. */
 export async function fetchPinnedIconCandidate(
   url: string,

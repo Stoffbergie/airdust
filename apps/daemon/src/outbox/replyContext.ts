@@ -19,6 +19,7 @@ import {
 } from "../store/MailDetailQuery.ts";
 import type { AuthoredMailMessage } from "../store/MailThreadMessages.ts";
 import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
+import { readOwnPictureUrl } from "../store/personPictures.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findAskedFor, type MailParties, namesAddress, readMailParties } from "./mailParties.ts";
@@ -136,12 +137,19 @@ export function queryReplyTargets(
   };
 }
 
+/** Shows the person themselves on their own mail, and not the icon of its domain. */
+function findFace(store: StoreDb, message: AuthoredMailMessage): string | undefined {
+  if (!message.isOwn) return message.avatarUrl;
+  return message.avatarUrl ?? readOwnPictureUrl(store.db, message.senderEmail);
+}
+
 function withReplyTargets(
   store: StoreDb,
   message: AuthoredMailMessage,
   fallbackSubject = "",
 ): MailThreadMessage {
-  const { author: _author, ...shown } = message;
+  const { author: _author, ...known } = message;
+  const shown = { ...known, avatarUrl: findFace(store, message) };
   if (message.isDeferred === true) return shown;
   return { ...shown, replyTargets: queryReplyTargets(store, message, fallbackSubject) };
 }
