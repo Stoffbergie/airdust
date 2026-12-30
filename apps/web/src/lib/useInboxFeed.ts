@@ -163,20 +163,29 @@ function useVisibleItems(
   options: {
     readonly slices: ReturnType<typeof deriveSnapshotSlices>;
     readonly leavingIds: ReadonlySet<string>;
+    readonly selectedId: string | null;
   },
 ) {
-  const { slices, leavingIds } = options;
+  const { slices, leavingIds, selectedId } = options;
+  const [openDraftId, setOpenDraftId] = useState<string | null>(null);
   const openIds = useMemo(
     () => new Set(slices.inboxItems.map((item) => item.id)),
     [slices.inboxItems],
   );
-  return useMemo(() => {
+  const items = useMemo(() => {
     const hasComeBack = (item: InboxItem) => isPutAway(item) && openIds.has(item.id);
     const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
     return orderForDisplay(
-      joinDraftRows(staying.map((item) => placeDraftRow(item, slices.drafts))),
+      joinDraftRows(
+        staying.map((item) => placeDraftRow(item, slices.drafts)),
+        openDraftId,
+      ),
     );
-  }, [listed, leavingIds, openIds, slices.drafts]);
+  }, [listed, leavingIds, openIds, slices.drafts, openDraftId]);
+  const isOpenDraft = items.some(({ id, kind }) => id === selectedId && kind === "agent");
+  const nextDraftId = isOpenDraft ? selectedId : null;
+  if (nextDraftId !== openDraftId) setOpenDraftId(nextDraftId);
+  return items;
 }
 
 /**
@@ -193,7 +202,11 @@ export function useInboxFeed(
   useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
   const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
-  const visibleInboxItems = useVisibleItems(listed, { slices, leavingIds });
+  const visibleInboxItems = useVisibleItems(listed, {
+    slices,
+    leavingIds,
+    selectedId: ui.selectedInboxId,
+  });
   const { selectedInboxItem, selectedKnowledgeItem } = useOpenItem(ui, {
     slices,
     items: visibleInboxItems,

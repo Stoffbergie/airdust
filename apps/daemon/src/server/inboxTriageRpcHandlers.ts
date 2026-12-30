@@ -9,7 +9,6 @@ import {
 } from "../adapters/chatOwedReads.ts";
 import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
-import { findDraftOfChatRow } from "../store/draftPlace.ts";
 import {
   setInboxItemState,
   setInboxItemUnread,
@@ -105,12 +104,11 @@ function moveToFolder(
 }
 
 /**
- * Marks the draft read that the row of a chat stands for. That row gets a new version too, so the
- * window stops holding on to its own mark.
+ * Marks the draft read that the row of a chat stands for in the window. That row gets a new version
+ * too, so the window stops holding on to its own mark.
  */
-function readDraftOfChat({ store }: DaemonRpcContext, chatInboxId: string): boolean {
-  const draftId = findDraftOfChatRow(store.db, chatInboxId);
-  if (draftId === undefined || !setInboxItemUnread(store, draftId, false)) return false;
+function readDraftOfChat({ store }: DaemonRpcContext, chatInboxId: string, draftId: string) {
+  if (!setInboxItemUnread(store, draftId, false)) return false;
   store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(chatInboxId);
   return true;
 }
@@ -119,14 +117,17 @@ export function markInboxItem(
   ctx: DaemonRpcContext,
   {
     unread,
-    withDraft = false,
+    draftId,
     ...item
-  }: SeenItem & { readonly unread: boolean; readonly withDraft?: boolean },
+  }: SeenItem & {
+    readonly unread: boolean;
+    readonly draftId?: string | undefined;
+  },
 ): { readonly ok: true } {
   const { id } = item;
   const changed = ctx.store.transaction(() => {
     if (hasMovedOn(ctx, item)) return false;
-    const hasReadDraft = withDraft && readDraftOfChat(ctx, id);
+    const hasReadDraft = draftId !== undefined && readDraftOfChat(ctx, id, draftId);
     if (!setInboxItemUnread(ctx.store, id, unread)) return hasReadDraft;
     noteChatInboxMark(ctx.store, id, unread);
     if (unread) forgetOwedReadOfRow(ctx.store, id);
@@ -175,7 +176,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       id: str(p, "id"),
       targetId: optStr(p, "targetId"),
       unread: false,
-      withDraft: true,
+      draftId: optStr(p, "draftId"),
     }),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, { id: str(p, "id"), unread: true }),
   "inbox.flag": (ctx, p) => {

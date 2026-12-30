@@ -8,6 +8,7 @@ import { isFolderRow, readMessageArrival } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import { showFailure } from "./notices.ts";
 import type { OpenConversation } from "./useOpenChat.ts";
+import type { InboxItem } from "./workspaceTypes.ts";
 
 const DWELL_MS = 2_000;
 
@@ -40,7 +41,7 @@ interface OpenedChat {
   /** How often a chat was opened from the search or a link, or `null` while none is on screen. */
   readonly openCount: number | null;
   /** Finds a row in the list on screen, such as the snoozed ones, or else in the inbox. */
-  readonly findItem: (id: string) => InboxItemView | null | undefined;
+  readonly findItem: (id: string) => InboxItem | null | undefined;
 }
 
 function hasNewsSince(held: HeldChat, row: InboxItemView | null | undefined): boolean {
@@ -114,10 +115,10 @@ export function useReadAfterDwell(
  * was just marked unread on purpose.
  */
 function useItemReading(
-  item: InboxItemView | null,
+  item: InboxItem | null,
   options: {
     readonly isPaused: boolean;
-    readonly findItem: (id: string) => InboxItemView | null | undefined;
+    readonly findItem: (id: string) => InboxItem | null | undefined;
   },
 ) {
   const { isPaused, findItem } = options;
@@ -135,7 +136,8 @@ function useItemReading(
 
   const storeUnread = async (id: string, unread: boolean): Promise<boolean> => {
     try {
-      await callDaemonRpc(unread ? "inbox.markUnread" : "inbox.markRead", { id });
+      if (unread) await callDaemonRpc("inbox.markUnread", { id });
+      else await callDaemonRpc("inbox.markRead", { id, draftId: findItem(id)?.draftId });
       return true;
     } catch (err) {
       showFailure(err, "That could not be changed");
@@ -155,7 +157,7 @@ function useItemReading(
 
 /** Marks what is open read, and keeps unread what the person marked so while it stays open. */
 export function useReadState(
-  item: InboxItemView | null,
+  item: InboxItem | null,
   options: OpenedChat & { readonly isPaused: boolean },
 ) {
   const { setUnread } = useItemReading(item, options);
