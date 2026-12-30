@@ -65,23 +65,26 @@ export function useOpenedThread(
   return answer?.status ?? "loading";
 }
 
-/** Marks a conversation, or one thread in it, read once its newest message is on screen. */
+/**
+ * Marks a conversation, or one thread in it, read once its newest message is on screen, and again
+ * with every change of `newsKey`, which is empty while there is nothing to read.
+ */
 export function useConversationReading(options: {
   readonly channelId: string;
   readonly threadParentId?: string | undefined;
-  readonly newestMessageId: string;
+  readonly newsKey: string;
   /** When the oldest message was written that is shown. */
   readonly shownFromMs: number | undefined;
   readonly isNewestVisible: boolean;
 }): void {
-  const { channelId, threadParentId, newestMessageId, shownFromMs, isNewestVisible } = options;
+  const { channelId, threadParentId, newsKey, shownFromMs, isNewestVisible } = options;
   const isFocused = useWindowFocus();
   useEffect(() => {
-    if (!isFocused || !isNewestVisible || newestMessageId.length === 0) return;
+    if (!isFocused || !isNewestVisible || newsKey.length === 0) return;
     const marked =
       threadParentId === undefined
         ? callDaemonRpc("chat.markRead", { channelId, shownFromMs })
         : callDaemonRpc("chat.markThreadRead", { channelId, parentId: threadParentId });
     void marked.catch(() => undefined);
-  }, [channelId, threadParentId, newestMessageId, shownFromMs, isNewestVisible, isFocused]);
+  }, [channelId, threadParentId, newsKey, shownFromMs, isNewestVisible, isFocused]);
 }

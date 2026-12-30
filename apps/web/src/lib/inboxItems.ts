@@ -41,6 +41,11 @@ export function formatMonthLabel(eventStartAt: number | undefined): string | und
   return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
 }
 
+/** When the message was written that a chat row leads to. A reaction comes later than that. */
+export function readLinkedMessageAt(item: InboxItem): number {
+  return item.reactedMessageAt ?? item.arrivedAt;
+}
+
 /** When the message came that a row is for, also while the row shows an answer to it. */
 export function readMessageArrival(item: InboxItem): number {
   return item.answeredArrivedAt ?? item.arrivedAt;

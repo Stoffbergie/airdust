@@ -191,7 +191,7 @@ function resolveActiveChatId(
 function isChatMentionReady(
   item: InboxItemView | null,
   conversation: OpenConversation,
-  openedMention: { readonly hasNewer: boolean; readonly isNewerElsewhere: boolean },
+  openedMention: ReturnType<typeof useInboxFeed>["openedMention"],
 ): boolean {
   if (item?.kind !== "channel") return true;
   if (openedMention.isNewerElsewhere) return false;
@@ -201,7 +201,7 @@ function isChatMentionReady(
     return false;
   }
   const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
-  return shown.some((message) => message.createdAt >= item.arrivedAt);
+  return shown.some((message) => message.createdAt >= openedMention.newestAt);
 }
 /** The open item of the inbox, unless something newer in it is not on screen yet. */
 function findReadyItem(

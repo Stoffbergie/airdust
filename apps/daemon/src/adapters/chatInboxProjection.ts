@@ -18,6 +18,7 @@ import {
   type ChatInboxRow,
   dropDoneMessages,
   pickInboxMessage,
+  type ShownInChatRow,
 } from "./chatInboxCandidates.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
@@ -114,7 +115,7 @@ function insertChatInboxRow(
     readonly snippet: string;
     readonly timeLabel: string;
     readonly groupLabel: string;
-    readonly latest: ChatInboxCandidate;
+    readonly latest: ShownInChatRow;
   },
 ): void {
   store.db
@@ -153,7 +154,7 @@ function updateChatInboxRow(
     readonly snippet: string;
     readonly timeLabel: string;
     readonly groupLabel: string;
-    readonly latest: ChatInboxCandidate;
+    readonly latest: ShownInChatRow;
   },
 ): void {
   store.db
@@ -295,7 +296,7 @@ export function readChatInboxRow(store: StoreDb, containerId: string): ChatInbox
 export function showInChatInboxRow(
   store: StoreDb,
   chat: ChatOfInboxRow,
-  latest: ChatInboxCandidate,
+  latest: ShownInChatRow,
 ): void {
   const inboxId = buildChatInboxId(chat.containerId);
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());

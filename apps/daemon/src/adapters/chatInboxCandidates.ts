@@ -12,8 +12,8 @@ import { IS_THREAD_REPLY_SQL, IS_UNREAD_REPLY_SQL, READ_FLAG } from "../store/sh
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type ChatContainerMeta, isChatInboxKeptUnread } from "./chatContainerMeta.ts";
 
-/** A message that may come into the inbox. */
-export interface ChatInboxCandidate {
+/** What the inbox row of a conversation shows. */
+export interface ShownInChatRow {
   readonly itemId: string;
   readonly threadId: string;
   readonly senderName: string;
@@ -21,10 +21,14 @@ export interface ChatInboxCandidate {
   readonly senderTint: AvatarTint;
   readonly createdAtMs: number;
   readonly bodyText: string;
+  readonly isUnread: boolean;
+}
+
+/** A message that may come into the inbox. */
+export interface ChatInboxCandidate extends ShownInChatRow {
   readonly isMention: boolean;
   readonly comesWithPosts: boolean;
   readonly isSelf: boolean;
-  readonly isUnread: boolean;
 }
 
 /** The inbox row of a conversation, before a sync moves it on. */

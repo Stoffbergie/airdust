@@ -11,7 +11,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { IS_MORE_THAN_MENTIONS_WANTED_SQL } from "./chatNotify.ts";
-import { SHOWN_SELECT, STORED_SELECT } from "./inboxSelect.ts";
+import { type InboxRowSql, SHOWN_SELECT, STORED_SELECT } from "./inboxSelect.ts";
 import { readPersonPresenceForRow } from "./peoplePresence.ts";
 import {
   findPicturesFor,
@@ -22,45 +22,6 @@ import {
 import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { QUIET_CHAT_SOURCES_SQL, SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
-
-interface InboxRowSql {
-  readonly id: string;
-  readonly account_id: string;
-  readonly account_label: string;
-  readonly source: string;
-  readonly kind: string;
-  readonly target_id: string;
-  readonly thread_id: string;
-  readonly channel_id: string | null;
-  readonly calendar_day: string | null;
-  readonly calendar_day_num: number | null;
-  readonly draft_ref: string | null;
-  readonly agent_client: string | null;
-  readonly sender: string;
-  readonly sender_email: string | null;
-  readonly title: string;
-  readonly snippet: string;
-  readonly time_label: string;
-  readonly group_label: string;
-  readonly arrived_at: number;
-  readonly answered_arrived_at: number | null;
-  readonly event_start_at: number | null;
-  readonly initials: string | null;
-  readonly tint: string | null;
-  readonly sender_avatar_url: string | null;
-  readonly sender_subject_id: string;
-  readonly peer_value: string | null;
-  readonly peer_is_bot: number;
-  readonly is_self: number;
-  readonly is_voice: number;
-  readonly unread: number;
-  readonly flagged: number;
-  readonly overlap_cue: string | null;
-  readonly rev: number;
-  readonly state: InboxTriageState;
-  readonly snoozed_until: number | null;
-  readonly woke_at: number | null;
-}
 
 interface ListedRowSql extends InboxRowSql {
   readonly came_at: number;
@@ -102,6 +63,14 @@ function readThreadParentId(row: InboxRowSql): string | undefined {
   return row.thread_id;
 }
 
+function readMoments(row: InboxRowSql) {
+  return {
+    arrivedAt: row.arrived_at,
+    answeredArrivedAt: row.answered_arrived_at ?? undefined,
+    reactedMessageAt: row.reacted_message_at ?? undefined,
+  };
+}
+
 function trueOrAbsent(flag: number): true | undefined {
   return flag === 1 ? true : undefined;
 }
@@ -124,8 +93,7 @@ function mapInboxRow(
     title: row.title,
     snippet: row.snippet,
     time: shown.time,
-    arrivedAt: row.arrived_at,
-    answeredArrivedAt: row.answered_arrived_at ?? undefined,
+    ...readMoments(row),
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,

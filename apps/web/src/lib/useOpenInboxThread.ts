@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 
+import { readLinkedMessageAt } from "./inboxItems.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
 /** Which message of a chat row was opened, and whether the row has moved on to one not seen yet. */
 export interface OpenedMention {
   readonly at: number | undefined;
+  /** When the message was written that the row leads to now. */
+  readonly newestAt: number;
   readonly hasNewer: boolean;
   readonly isNewerElsewhere: boolean;
 }
@@ -64,14 +67,15 @@ function describeOpenedMention(
   },
 ): OpenedMention {
   const { at, isInOtherThread, seenUpTo, shownThreadId } = opened;
-  if (selected === null) return { at, hasNewer: false, isNewerElsewhere: false };
-  const { kind, unread, arrivedAt, threadParentId } = selected;
-  const isNewerHere = kind === "channel" && unread && arrivedAt > seenUpTo;
+  if (selected === null) return { at, newestAt: 0, hasNewer: false, isNewerElsewhere: false };
+  const { kind, unread, threadParentId } = selected;
+  const linkedAt = readLinkedMessageAt(selected);
+  const isNewerHere = kind === "channel" && unread && linkedAt > seenUpTo;
   const isThreadClosed = threadParentId !== undefined && threadParentId !== shownThreadId;
   const isNewerInOther =
-    isInOtherThread && at !== arrivedAt && (unread || arrivedAt > (at ?? Infinity));
+    isInOtherThread && at !== linkedAt && (unread || linkedAt > (at ?? Infinity));
   const isNewerElsewhere = isNewerInOther || (isNewerHere && isThreadClosed);
-  return { at, hasNewer: isNewerElsewhere || isNewerHere, isNewerElsewhere };
+  return { at, newestAt: linkedAt, hasNewer: isNewerElsewhere || isNewerHere, isNewerElsewhere };
 }
 
 /**
@@ -91,10 +95,13 @@ export function useOpenInboxThread(selected: InboxItem | null, openedAs: string)
     setReadAt(0);
     noteGoneTo(null);
   }
-  if (selected !== null && !selected.unread && selected.arrivedAt !== readAt) {
-    setReadAt(selected.arrivedAt);
+  const linkedAt = selected === null ? undefined : readLinkedMessageAt(selected);
+  if (selected?.unread === false && linkedAt !== undefined && linkedAt !== readAt) {
+    setReadAt(linkedAt);
   }
-  const { threadParentId, arrivedAt: at } = (isStillOpen ? opened : selected) ?? {};
+  const shown = isStillOpen ? opened : selected;
+  const at = shown === null ? undefined : readLinkedMessageAt(shown);
+  const threadParentId = shown?.threadParentId;
   const isInOtherThread = threadParentId !== selected?.threadParentId;
   const openItem = useMemo(
     () => (selected !== null && isInOtherThread ? { ...selected, threadParentId } : selected),

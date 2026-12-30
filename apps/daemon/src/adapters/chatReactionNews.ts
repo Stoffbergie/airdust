@@ -7,6 +7,7 @@ import { readPersonNames } from "../store/chatPeople.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findUnreadForPerson } from "../store/unreadForPerson.ts";
 import {
   readChatContainerMeta,
   readRowMessageMs,
@@ -52,7 +53,7 @@ function findAddedReaction(
 /**
  * Finds the reaction these downloaded messages bring that is not stored yet, on the newest message
  * that has one. Of a message that is not stored itself, only when it is newer than what is, as an
- * older one may have had it for long.
+ * older one may have had it for long. A thread does not tell how far it is stored.
  */
 export function findNewReaction(
   store: StoreDb,
@@ -75,7 +76,8 @@ export function findNewReaction(
   for (const message of own.toSorted((a, b) => b.createdAtMs - a.createdAtMs)) {
     const itemId = idOf(message);
     const stored = storedById.get(itemId);
-    if (stored === undefined && message.createdAtMs <= completeToMs) continue;
+    const isNew = message.parentExternalId === undefined && message.createdAtMs > completeToMs;
+    if (stored === undefined && !isNew) continue;
     const before = parseJsonSafe<ReadonlyArray<ChatReactionView>>(stored, []);
     const added = findAddedReaction(message.reactions, before);
     if (added !== undefined) return { ...added, itemId, text: chatMessagePreview(message) };
@@ -83,17 +85,17 @@ export function findNewReaction(
   return undefined;
 }
 
-/** Whether the inbox row waits with a message for the person, which a reaction may not hide. */
+/** Whether a message for the person waits in the inbox, which a reaction may not hide. */
 function hasUnreadMessage(store: StoreDb, containerId: string): boolean {
   const row = sqlGet(
     store.db,
     `SELECT 1 FROM inbox_items i JOIN containers c ON c.id = i.channel_id
      JOIN items it ON it.id = i.target_id
-     WHERE i.id = ? AND i.state = 'open' AND i.unread = 1 AND (it.flags_mask & ${String(SELF_FLAG)}) = 0
+     WHERE i.id = ? AND i.state IN ('open', 'snoozed') AND i.unread = 1 AND (it.flags_mask & ${String(SELF_FLAG)}) = 0
        AND NOT ${IS_SILENT_POST_SQL}`,
     buildChatInboxId(containerId),
   );
-  return row !== undefined;
+  return row !== undefined || findUnreadForPerson(store.db, containerId) !== undefined;
 }
 
 function readThreadId(store: StoreDb, itemId: string): string | undefined {
@@ -150,9 +152,6 @@ export function bringReactionIn(
     senderTint: visual.tint,
     createdAtMs: atMs,
     bodyText: `Reacted ${emoji} to “${text}”`,
-    isMention: false,
-    comesWithPosts: false,
-    isSelf: false,
     isUnread: true,
   });
   updateChatContainerMeta(store, containerId, { reaction: { atMs, afterMs, by } });
