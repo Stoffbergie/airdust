@@ -12,12 +12,17 @@ import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { queryRecentFiles } from "./chatFiles.ts";
 import { describeNotify, readDefaultNotifyReach } from "./chatNotify.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
+import { readShownPresence } from "./peoplePresence.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
 
 /** Lists who wrote in a conversation, latest first, with the direct message to each if known. */
-function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelMemberView> {
+function queryRecentWriters(
+  db: DatabaseSync,
+  channelId: string,
+  clock: ChatClock,
+): Array<ChannelMemberView> {
   interface WriterRow extends ChatSenderRow {
     readonly sender_name: string;
     readonly sender_initials: string;
@@ -52,14 +57,18 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     const id = readAuthorId(writer) ?? `${writer.sender_subject_id}:${writer.sender_name}`;
     if (seen.has(id)) continue;
     seen.add(id);
+    const isSelf = writer.is_self === 1;
+    const shown = isSelf ? undefined : readShownPresence(writer.account_id, id, clock);
     writers.push({
       id,
       name: writer.sender_name,
       initials: writer.sender_initials,
       tint: writer.sender_tint as AvatarTint,
       avatarUrl: readSenderAvatarUrl(db, writer),
-      isSelf: writer.is_self === 1,
-      presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
+      isSelf,
+      presence:
+        shown?.presence ?? ((writer.presence ?? "unknown") as ChannelMemberView["presence"]),
+      awaySince: shown?.awaySince,
       dmId: writer.dm_id ?? undefined,
     });
     if (writers.length === RECENT_WRITERS_LIMIT) break;
@@ -103,7 +112,7 @@ export function queryChannelDetails(
     notify: describeNotify(meta.notify, readDefaultNotifyReach(db, channelId), clock.nowMs),
     sharedPhotos: queryRecentFiles(db, channelId, "photos"),
     sharedFiles: queryRecentFiles(db, channelId, "files"),
-    recentWriters: queryRecentWriters(db, channelId),
+    recentWriters: queryRecentWriters(db, channelId, clock),
     readUpToMs: chatReadUpToMs(meta),
     lastLooked: lookedAtMs === undefined ? undefined : formatChatMoment(lookedAtMs, clock),
     hasOlderMessages: (meta.completeFromMs ?? 0) > 0,

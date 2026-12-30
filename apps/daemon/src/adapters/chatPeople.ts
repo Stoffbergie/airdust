@@ -23,8 +23,9 @@ const MEMBERS_READ_AGAIN_AFTER_MS = 10 * 60_000;
 /** How long an answer about a person is good for, in a list of members and on a card of their own. */
 const PERSON_READ_AGAIN_AFTER_MS = { list: DAY_MS, card: 60 * 60_000 };
 const ASK_AGAIN_AFTER_MS = 10 * 60_000;
-/** Only for a card. A long list would use up the questions the one-to-one chats need. */
-const CARD_PRESENCE_ASK_AGAIN_AFTER_MS = 30_000;
+const PRESENCE_ASK_AGAIN_AFTER_MS = 30_000;
+/** Slack answers for one person at a time. Short enough that no state runs out in between. */
+const SLACK_LIST_ASK_AGAIN_AFTER_MS = 150_000;
 /** Few enough that a person whose card opens next still gets a turn within the same minute. */
 const MAX_PRESENCE_READS = { teams: 200, slack: 15, whatsapp: 0 };
 
@@ -33,6 +34,9 @@ const MAX_PRESENCE_READS = { teams: 200, slack: 15, whatsapp: 0 };
  * apart for lists, because in a long one not everybody gets asked about.
  */
 const askedAtMs = new Map<string, number>();
+
+/** When people were last asked whether they are there, also those who gave no answer. */
+const presenceAskedAtMs = new Map<string, number>();
 
 const runningReads = new Map<string, Promise<unknown>>();
 
@@ -55,6 +59,7 @@ function listKnownBotKeys(store: StoreDb, accountId: string): ReadonlySet<string
   return new Set(rows.map((row) => row.person_key));
 }
 
+/** Asks whether people are there, those not asked for longest first. Tells whether any answered. */
 async function readPresence(
   store: StoreDb,
   driver: ChatDriver,
@@ -64,14 +69,19 @@ async function readPresence(
   const { personIds, shownIn } = question;
   const { accountId, isSelf, source } = driver;
   const botKeys = listKnownBotKeys(store, accountId);
-  const isDue = (id: string) => {
-    const seen = readPresenceObservation(accountId, id);
-    if (seen === undefined) return true;
-    return shownIn === "card" && Date.now() - seen.atMs >= CARD_PRESENCE_ASK_AGAIN_AFTER_MS;
-  };
+  const isSlackList = source === "slack" && shownIn === "list";
+  const againAfterMs = isSlackList ? SLACK_LIST_ASK_AGAIN_AFTER_MS : PRESENCE_ASK_AGAIN_AFTER_MS;
+  const askKeyOf = (id: string) => `${accountId} ${toPersonKey(id)}`;
+  const readAskedMs = (id: string) =>
+    Math.max(
+      presenceAskedAtMs.get(askKeyOf(id)) ?? 0,
+      readPresenceObservation(accountId, id)?.atMs ?? 0,
+    );
+  const isDue = (id: string) => Date.now() - readAskedMs(id) >= againAfterMs;
   const isBot = (id: string) => isBotPersonKey(id) || botKeys.has(toPersonKey(id));
   const wanted = personIds
     .filter((id) => !isSelf(id) && !isBot(id) && isDue(id))
+    .toSorted((a, b) => readAskedMs(a) - readAskedMs(b))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
   const isWanted = () => isChatContainerActive(store, accountId, containerId);
@@ -80,7 +90,8 @@ async function readPresence(
     rememberPersonPresence(accountId, person, presence, lastActiveMs);
     hasAnswer = true;
   };
-  await askPeoplePresence(driver, wanted, { isWanted, onSeen });
+  const asked = await askPeoplePresence(driver, wanted, { isWanted, onSeen });
+  for (const id of asked) presenceAskedAtMs.set(askKeyOf(id), Date.now());
   return hasAnswer;
 }
 

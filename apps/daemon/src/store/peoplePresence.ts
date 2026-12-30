@@ -2,6 +2,7 @@
 import type { DirectMessageView } from "@airdust/contracts";
 
 import { isBotPersonKey } from "./chatAuthorId.ts";
+import { type ChatClock, formatChatSince } from "./chatTimeLabels.ts";
 import { toPersonKey } from "./personPictures.ts";
 
 /** Whether the person on the other side of a one-to-one chat is there. */
@@ -27,7 +28,7 @@ function isTooOld(seen: SeenPresence): boolean {
 }
 
 function isAway(presence: PersonPresence): boolean {
-  return presence === "idle" || presence === "offline";
+  return presence === "backSoon" || presence === "idle" || presence === "offline";
 }
 
 /** Goes by when they were seen leaving. Someone who was away already may have left at any time. */
@@ -73,6 +74,21 @@ export function readPresenceObservation(
 ): SeenPresence | undefined {
   const seen = seenByPerson.get(toSeenKey(accountId, personId ?? ""));
   return seen === undefined || isTooOld(seen) ? undefined : seen;
+}
+
+/** Reads what to show about how someone was seen a moment ago, or nothing. */
+export function readShownPresence(
+  accountId: string,
+  personId: string,
+  clock: ChatClock,
+): { readonly presence: PersonPresence; readonly awaySince: string | undefined } | undefined {
+  const seen = readPresenceObservation(accountId, personId);
+  if (seen === undefined) return undefined;
+  const { presence, awaySinceMs } = seen;
+  return {
+    presence,
+    awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
+  };
 }
 
 /** Reads how someone was seen a moment ago, or nothing. */

@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -11,38 +12,47 @@ interface ReadMembers {
   readonly view: ChatMembersView | null;
 }
 
+const ASK_AGAIN_EVERY_MS = 60_000;
+
 /**
- * Reads who is in a conversation, and asks Teams or Slack for it once a visit. Until they answered
- * for the first time `isAwaited` is true and nobody is listed.
+ * Reads who is in a conversation, and asks Teams or Slack for it when it opens and then every
+ * minute while it is in sight, because what people are doing changes. Until they answered for the
+ * first time `isAwaited` is true and nobody is listed.
  */
 export function useChatMembers(channelId: string, revision: number) {
   const [read, setRead] = useState<ReadMembers | null>(null);
-  const [answeredId, setAnsweredId] = useState("");
+  const [answered, setAnswered] = useState({ channelId: "", count: 0 });
 
   useEffect(() => {
     let active = true;
-    void callDaemonRpc("chat.openMembers", { channelId })
-      .catch(() => undefined)
-      .then(() => {
-        if (active) setAnsweredId(channelId);
-      });
+    const ask = () =>
+      callDaemonRpc("chat.openMembers", { channelId })
+        .catch(() => undefined)
+        .then(() => {
+          if (active) setAnswered(({ count }) => ({ channelId, count: count + 1 }));
+        });
+    void ask();
+    const timer = setInterval(() => {
+      if (!document.hidden) void ask();
+    }, ASK_AGAIN_EVERY_MS);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [channelId]);
 
-  const hasAnswer = answeredId === channelId;
+  const answerCount = answered.channelId === channelId ? answered.count : 0;
   useEffect(() => {
     let active = true;
     void callDaemonRpc<ChatMembersView | null>("chat.getMembers", { channelId })
       .then((view) => {
-        if (active) setRead({ channelId, revision, hasAnswer, view });
+        if (active) setRead({ channelId, revision, hasAnswer: answerCount > 0, view });
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [channelId, revision, hasAnswer]);
+  }, [channelId, revision, answerCount]);
 
   const current = read?.channelId === channelId ? read : null;
   const view = current?.view;

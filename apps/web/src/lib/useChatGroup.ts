@@ -18,7 +18,7 @@ interface GroupRead {
   readonly answer: Promise<ChatGroupView | null>;
 }
 
-const READ_AGAIN_AFTER_MS = 10 * 60_000;
+const READ_AGAIN_AFTER_MS = 60_000;
 
 const groupReads = new Map<string, GroupRead>();
 
