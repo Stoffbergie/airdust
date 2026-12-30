@@ -29,6 +29,8 @@ export interface ApproveDraftInput {
   readonly shouldOpen?: boolean | undefined;
   /** The list on screen when Approve was pressed. */
   readonly list: ShownList | undefined;
+  /** Whether it then shows as a message in the chat where it was approved. */
+  readonly showsAsMessage?: boolean | undefined;
 }
 
 interface ApproveDraftResult {
@@ -46,7 +48,7 @@ export type DraftApproval =
 const NOT_SENT = "This may not have been sent and we don’t know why. Trying again is safe.";
 const NOT_SENT_REPORT = "I approved a draft and could not see whether it was sent.";
 
-interface ApprovedDraft extends Pick<ApproveDraftInput, "inboxId" | "list"> {
+interface ApprovedDraft extends Pick<ApproveDraftInput, "inboxId" | "list" | "showsAsMessage"> {
   readonly shouldOpen: boolean;
 }
 
@@ -96,11 +98,13 @@ function describeRowApproval({ state, sendsAt }: ApproveDraftResult): string {
 async function finishStandaloneApproval(
   ctx: WorkspaceActionContext,
   res: ApproveDraftResult,
-  { inboxId, list }: { readonly inboxId: string; readonly list: ShownList | undefined },
+  { inboxId, list, shouldOpen, showsAsMessage }: ApprovedDraft,
 ): Promise<void> {
   const item = ctx.findItem(inboxId);
   const leaving = ctx.leaveList(inboxId);
-  if (item !== undefined && item !== null) {
+  const isUndoneInChat =
+    list === undefined && shouldOpen && showsAsMessage === true && res.state === "pending_undo";
+  if (item !== undefined && item !== null && !isUndoneInChat) {
     showRowNotice({
       item,
       name: readRowName(item),
@@ -115,11 +119,14 @@ async function finishStandaloneApproval(
   leaving.finish();
 }
 
-async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
+/** Discards a draft. Returns whether its own row did not say so, so that its chat has to. */
+async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<boolean> {
   const item = ctx.findItem(inboxId);
   const list = readShownList(inboxId);
   const isDiscarded = await moveInboxItem(ctx, inboxId, { method: "inbox.delete" });
-  if (!isDiscarded || item === undefined || item === null) return;
+  if (!isDiscarded) return false;
+  if (item === undefined || item === null) return true;
+  if (list === undefined && item.channelId !== undefined) return true;
   showRowNotice({
     item,
     name: readRowName(item),
@@ -127,20 +134,22 @@ async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promi
     list,
     undo: () => undoInboxMove(ctx, { id: inboxId }),
   });
+  return false;
 }
 
 async function showApproval(
   ctx: WorkspaceActionContext,
   res: ApproveDraftResult,
-  { inboxId, list, shouldOpen }: ApprovedDraft,
+  approved: ApprovedDraft,
   helpers: DraftApprovalHelpers,
 ): Promise<void> {
   const { mailInboxId, outboxId } = res;
   if (mailInboxId === undefined || outboxId === undefined) {
-    await finishStandaloneApproval(ctx, res, { inboxId, list });
+    await finishStandaloneApproval(ctx, res, approved);
     return;
   }
-  await showApprovedInConversation(ctx, { ...res, outboxId, mailInboxId }, helpers, shouldOpen);
+  const queued = { ...res, outboxId, mailInboxId };
+  await showApprovedInConversation(ctx, queued, helpers, approved.shouldOpen);
 }
 
 async function approveDraft(
@@ -148,7 +157,7 @@ async function approveDraft(
   input: ApproveDraftInput,
   helpers: DraftApprovalHelpers,
 ): Promise<DraftApproval> {
-  const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true, list } = input;
+  const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true } = input;
   const hasMovedOn = ctx.watchOpenings();
   const refresh = () => ctx.refreshSnapshot().catch(() => undefined);
   let res: ApproveDraftResult | null;
@@ -171,7 +180,7 @@ async function approveDraft(
     await refresh();
     return { state: "changed" };
   }
-  const approved = { inboxId, list, shouldOpen: shouldOpen && !hasMovedOn() };
+  const approved = { ...input, shouldOpen: shouldOpen && !hasMovedOn() };
   await showApproval(ctx, res, approved, helpers).catch((err: unknown) =>
     showFailure(err, "The draft was approved, but this window could not show it"),
   );
@@ -181,7 +190,8 @@ async function approveDraft(
 /** Creates update, approval and discard actions for pending agent drafts. */
 export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftApprovalHelpers) {
   return {
-    discardDraft: (inboxId: string) => void discardDraft(ctx, inboxId),
+    discardDraft: (inboxId: string) => discardDraft(ctx, inboxId),
+    restoreDraft: (inboxId: string) => undoInboxMove(ctx, { id: inboxId }),
     /**
      * Changes a draft. Returns whether it is as asked, which it also is when an address to add is
      * refused: there is nothing left to save then.

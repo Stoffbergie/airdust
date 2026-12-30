@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import type { InboxItemView } from "@airdust/contracts";
+import type { InboxItem } from "./workspaceTypes.ts";
 
 /** Which message of a chat row was opened, and whether the row has moved on to one not seen yet. */
 export interface OpenedMention {
@@ -19,7 +19,7 @@ function describeRow(id = "", threadParentId = ""): string {
 }
 
 /** The thread beside the conversation: the one the row is for, until another is picked or none. */
-function useRowThread(item: InboxItemView | null) {
+function useRowThread(item: InboxItem | null) {
   const [picked, setPicked] = useState<PickedThread | null>(null);
   const rowKey = describeRow(item?.id, item?.threadParentId);
   const isRowThreadPicked = picked?.rowKey === rowKey;
@@ -39,8 +39,8 @@ function useRowThread(item: InboxItemView | null) {
  * thread, which is opened then.
  */
 function isSameOpening(
-  opened: InboxItemView | null,
-  selected: InboxItemView | null,
+  opened: InboxItem | null,
+  selected: InboxItem | null,
   goneToId: string | null,
 ): boolean {
   const isInQuotedThread =
@@ -55,7 +55,7 @@ function isSameOpening(
  * newer without a row, or in one that shows what the person wrote.
  */
 function describeOpenedMention(
-  selected: InboxItemView | null,
+  selected: InboxItem | null,
   opened: {
     readonly at: number | undefined;
     readonly isInOtherThread: boolean;
@@ -79,8 +79,8 @@ function describeOpenedMention(
  * newer mention, which would otherwise swap the messages and the reply target under someone
  * typing.
  */
-export function useOpenInboxThread(selected: InboxItemView | null) {
-  const [opened, setOpened] = useState<InboxItemView | null>(selected);
+export function useOpenInboxThread(selected: InboxItem | null) {
+  const [opened, setOpened] = useState<InboxItem | null>(selected);
   const [readAt, setReadAt] = useState(0);
   const [goneToId, noteGoneTo] = useState<string | null>(null);
   const isStillOpen = isSameOpening(opened, selected, goneToId);

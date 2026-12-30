@@ -65,12 +65,14 @@ function describeOpenedChat(ws: Workspace) {
 }
 
 function describeDrafts(ws: Workspace) {
+  const opened = ws.section === "inbox" ? ws.selectedInboxItem : undefined;
   return {
     drafts: ws.drafts,
-    openedId: ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined,
+    openedId: opened?.draftId ?? opened?.id,
     isChatRead: ws.conversation.isOpened,
     onUpdateDraft: ws.updateDraft,
     onDiscardDraft: ws.discardDraft,
+    onRestoreDraft: ws.restoreDraft,
     onApproveDraft: ws.approveDraft,
     onNavigateCitation: ws.navigateTo,
   };
@@ -140,7 +142,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onRestoreToInbox={ws.restoreToInbox}
         onArchive={ws.archiveItem}
         onDelete={ws.deleteItem}
-        onDiscardDraft={ws.discardDraft}
+        onDiscardDraft={(id) => void ws.discardDraft(id)}
         onApproveDraft={ws.approveDraft}
         onUpdateDraft={ws.updateDraft}
         onToggleFlag={ws.toggleFlag}

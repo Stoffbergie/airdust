@@ -23,3 +23,20 @@ export function findDraftInBox(
     threadParentId ?? null,
   )?.id;
 }
+
+/** Finds the draft that the row of a chat stands for: the oldest one waiting in the same place. */
+export function findDraftOfChatRow(db: DatabaseSync, chatInboxId: string): string | undefined {
+  const row = sqlGet<{ readonly id: string }>(
+    db,
+    `SELECT i.id FROM inbox_items chat
+     JOIN inbox_items i ON i.channel_id = chat.channel_id AND i.kind = 'agent' AND i.state = 'open'
+     JOIN drafts d ON d.inbox_id = i.id AND d.state = 'pending_review'
+     WHERE chat.id = ? AND chat.kind = 'channel'
+       AND ${DRAFT_THREAD_SQL} IS CASE
+         WHEN chat.id LIKE 'chat-inbox:%' AND chat.thread_id IS NOT chat.channel_id THEN chat.thread_id
+       END
+     ORDER BY i.arrived_at LIMIT 1`,
+    chatInboxId,
+  );
+  return row?.id;
+}

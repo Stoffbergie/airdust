@@ -9,6 +9,7 @@ import {
 } from "../adapters/chatOwedReads.ts";
 import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
+import { findDraftOfChatRow } from "../store/draftPlace.ts";
 import {
   setInboxItemState,
   setInboxItemUnread,
@@ -103,14 +104,30 @@ function moveToFolder(
   return { ok: true, mail };
 }
 
+/**
+ * Marks the draft read that the row of a chat stands for. That row gets a new version too, so the
+ * window stops holding on to its own mark.
+ */
+function readDraftOfChat({ store }: DaemonRpcContext, chatInboxId: string): boolean {
+  const draftId = findDraftOfChatRow(store.db, chatInboxId);
+  if (draftId === undefined || !setInboxItemUnread(store, draftId, false)) return false;
+  store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(chatInboxId);
+  return true;
+}
+
 export function markInboxItem(
   ctx: DaemonRpcContext,
-  { unread, ...item }: SeenItem & { readonly unread: boolean },
+  {
+    unread,
+    withDraft = false,
+    ...item
+  }: SeenItem & { readonly unread: boolean; readonly withDraft?: boolean },
 ): { readonly ok: true } {
   const { id } = item;
   const changed = ctx.store.transaction(() => {
     if (hasMovedOn(ctx, item)) return false;
-    if (!setInboxItemUnread(ctx.store, id, unread)) return false;
+    const hasReadDraft = withDraft && readDraftOfChat(ctx, id);
+    if (!setInboxItemUnread(ctx.store, id, unread)) return hasReadDraft;
     noteChatInboxMark(ctx.store, id, unread);
     if (unread) forgetOwedReadOfRow(ctx.store, id);
     ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
@@ -154,7 +171,12 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
   "inbox.takeMailAccess": (ctx) => ctx.mailTriage?.takeAccessNews() ?? null,
   "inbox.markRead": (ctx, p) =>
-    markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false }),
+    markInboxItem(ctx, {
+      id: str(p, "id"),
+      targetId: optStr(p, "targetId"),
+      unread: false,
+      withDraft: true,
+    }),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, { id: str(p, "id"), unread: true }),
   "inbox.flag": (ctx, p) => {
     const id = str(p, "id");

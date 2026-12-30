@@ -11,7 +11,7 @@ export function InboxRowTime({ item }: { readonly item: InboxItem }) {
       {item.flagged && (
         <Flag size={10} strokeWidth={2.2} aria-hidden="true" className="fill-flag text-flag" />
       )}
-      {item.kind === "agent" && (
+      {(item.kind === "agent" || item.draftId !== undefined) && (
         <Pencil size={10} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />
       )}
       <span role="status">{copyNote?.label ?? item.time}</span>

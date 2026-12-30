@@ -1,6 +1,5 @@
 import type {
   AgentActivityView,
-  InboxItemView,
   NoteSummaryView,
   ReminderSummaryView,
   SystemPermissionsState,
@@ -11,6 +10,7 @@ import { MAILBOX_ROLES } from "./mailboxRoles.ts";
 import type { OpenedItem } from "./useOpenedItemLoader.ts";
 import type {
   AccountSummary,
+  InboxItem,
   MailFolderSelection,
   MailFolderSummary,
   NavSection,
@@ -134,7 +134,7 @@ export function resolveOpenedSelection(
   openedId: string,
   opened: OpenedItem | null,
 ): {
-  readonly selectedInboxItem: InboxItemView | null;
+  readonly selectedInboxItem: InboxItem | null;
   readonly selectedKnowledgeItem: SelectedKnowledgeItem;
 } {
   const knowledge = findKnowledgeHit(snapshot, openedId);
