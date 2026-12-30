@@ -1,5 +1,5 @@
 import type { WhatsAppSession } from "./whatsappFolder.ts";
-import { isPageLinked } from "./whatsappPage.ts";
+import { hasPageJustFailed, isPageLinked } from "./whatsappPage.ts";
 import { findSendShortcut, hasSendShortcut } from "./whatsappShortcut.ts";
 import { mayUseWindows } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
@@ -52,7 +52,8 @@ export function canQuoteInWhatsApp(): boolean {
 
 /**
  * Picks how one part of a message goes out. A text goes by the shortcut when there is no linked
- * page, or when the chat has no messages yet, by which the page would know it.
+ * page or it just did not load, or when the chat has no messages yet, by which the page would know
+ * it.
  */
 export function pickWay(
   { session, to }: { readonly session: WhatsAppSession; readonly to: string },
@@ -60,7 +61,7 @@ export function pickWay(
   shortcutId: string | undefined,
 ): SendWay {
   const shortcut = shortcutId === undefined ? undefined : { shortcutId, to };
-  const isForPage = isPageLinked() && place.known !== undefined;
+  const isForPage = isPageLinked() && !hasPageJustFailed() && place.known !== undefined;
   if (shortcut !== undefined && !isForPage) return shortcut;
   return { describeChat: () => describeWindowChat(session, place), otherwise: shortcut };
 }

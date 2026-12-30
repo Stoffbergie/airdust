@@ -251,6 +251,9 @@ async function sendByShortcut(
   return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
 }
 
+/** Nobody can write in the chat, so no other way helps. */
+const READ_ONLY = "error:whatsapp_read_only";
+
 /** Sends a text by the shortcut after all, when WhatsApp certainly did not get it the other way. */
 async function sendInWindow(
   message: OutgoingMessage,
@@ -260,7 +263,8 @@ async function sendInWindow(
   const { isStopped, ...answer } = await withNamedFile(message.file, (path) =>
     runWhenFree(message, path, { describeChat, ...steps }),
   );
-  const hasFailed = answer.reason !== undefined && !answer.mayBeSent && isStopped !== true;
+  const isFinal = isStopped === true || answer.reason === READ_ONLY;
+  const hasFailed = answer.reason !== undefined && !answer.mayBeSent && !isFinal;
   if (!hasFailed || otherwise === undefined) return answer;
   const stop = findStop(message, await lookInChat(message), steps);
   if (stop !== undefined) return { reason: stop, mayBeSent: false };
