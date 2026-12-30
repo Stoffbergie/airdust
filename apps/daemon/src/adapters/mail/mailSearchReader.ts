@@ -17,6 +17,7 @@ import {
   readMailboxCatalog,
   subjectPrefixOf,
 } from "./envelopeReader.ts";
+import { isWantedFile, toFileParams } from "./mailFileSearch.ts";
 import { identityOfCurrent } from "./mailIdentity.ts";
 import { withMailWordIndex } from "./mailWordIndex.ts";
 
@@ -57,8 +58,6 @@ function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
   return isPhrase ? `${foldText(text)} ` : foldText(text);
 }
 
-/** What Apple Mail lists as files that nobody sent as one. */
-const UNCOUNTED_FILES = ["png", "gif", "jpg", "jpeg", "heic", "webp", "p7s"];
 const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_received * 1000)`;
 
 /** SQL that is true for a message `m` from the person a search is limited to. */
@@ -98,16 +97,11 @@ function buildPeopleCondition(db: DatabaseSync, { people, mine }: SearchNarrowin
     OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
 }
 
-/**
- * SQL that is true for a message `m` with a file, of the type asked for if any. Pictures and
- * signatures do not count by themselves, as Apple Mail lists those of each mail too.
- */
+/** SQL that is true for a message `m` with a file, of the type asked for if any. */
 function buildFileCondition(db: DatabaseSync, { hasFile, fileType }: SearchNarrowing): string {
   if (hasFile !== true) return "TRUE";
   if (!hasTable(db, "attachments")) return "FALSE";
-  const isUncounted = UNCOUNTED_FILES.map((type) => `name LIKE '%.${type}'`);
-  const isWanted = fileType === undefined ? `NOT (${isUncounted.join(" OR ")})` : "name LIKE :file";
-  return `m.ROWID IN (SELECT message FROM attachments WHERE ${isWanted})`;
+  return `m.ROWID IN (SELECT message FROM attachments WHERE ${isWantedFile(fileType)})`;
 }
 
 /** SQL that is true for a message `m` from the time and with the people a search is limited to. */
@@ -126,7 +120,7 @@ function listMailboxes(db: DatabaseSync, query: MailSearchQuery) {
 }
 
 /** SQL for the rows with a term, by where in mail it is. */
-function listPlaces(index: number) {
+function listPlaces(index: number, fileType: string | undefined) {
   const rowsIn = (table: string): string =>
     `(SELECT rowid FROM ${table} WHERE ${table} MATCH :words${String(index)})`;
   return {
@@ -136,11 +130,18 @@ function listPlaces(index: number) {
     prefixes: `(SELECT text FROM prefixes
       WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
     files: `(SELECT message FROM attachments
-      WHERE instr(' ' || fold(name) || ' ', :start${String(index)}))`,
+      WHERE ${isWantedFile(fileType)} AND instr(' ' || fold(name) || ' ', :start${String(index)}))`,
   };
 }
 
 type MailPlace = keyof ReturnType<typeof listPlaces>;
+
+/** A term by its number, with the places to look for it and the type of file its name may be of. */
+interface SearchedTerm {
+  readonly index: number;
+  readonly places: ReadonlySet<string>;
+  readonly fileType: string | undefined;
+}
 
 /**
  * Finds out where any mail has a term, which spares a look there at each message when none has. One
@@ -149,13 +150,18 @@ type MailPlace = keyof ReturnType<typeof listPlaces>;
 function findPlaces(
   db: DatabaseSync,
   start: string,
-  { hasFile = false }: Pick<SearchNarrowing, "hasFile">,
+  { hasFile = false, fileType }: Pick<SearchNarrowing, "hasFile" | "fileType">,
 ): ReadonlySet<string> {
   const hasNames = hasFile && hasTable(db, "attachments");
-  const places = Object.entries(listPlaces(0)).filter(([place]) => hasNames || place !== "files");
+  const places = Object.entries(listPlaces(0, fileType)).filter(
+    ([place]) => hasNames || place !== "files",
+  );
   if (start.length === 1) return new Set(places.map(([place]) => place));
   const isAnywhere = places.map(([place, rows]) => `EXISTS ${rows} AS ${place}`);
-  const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get(toTermParams([start]));
+  const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get({
+    ...toTermParams([start]),
+    ...(hasNames && toFileParams(fileType)),
+  });
   return new Set(Object.entries(row ?? {}).flatMap(([place, isThere]) => (isThere ? place : [])));
 }
 
@@ -167,9 +173,9 @@ function findPlaces(
 function hasTerm(
   db: DatabaseSync,
   isSent: string,
-  { index, places }: { readonly index: number; readonly places: ReadonlySet<string> },
+  { index, places, fileType }: SearchedTerm,
 ): string {
-  const rows = listPlaces(index);
+  const rows = listPlaces(index, fileType);
   const isToFoundPerson = `(m.ROWID IN (
       SELECT message FROM recipients WHERE address IN ${rows.addresses}) AND ${isSent})`;
   const isFound: Record<MailPlace, ReadonlyArray<string>> = {
@@ -213,12 +219,12 @@ function matchOutsideText(
   starts: ReadonlyArray<string>,
 ): TermMatch | undefined {
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
-  const terms: Array<{ readonly index: number; readonly places: ReadonlySet<string> }> = [];
+  const terms: Array<SearchedTerm> = [];
   for (const [index, start] of starts.entries()) {
     const found = findPlaces(db, start, query.narrowing ?? {});
     const places = isTitleOnly ? found.intersection(TITLE_PLACES) : found;
     if (places.size === 0) return undefined;
-    terms.push({ index, places });
+    terms.push({ index, places, fileType: query.narrowing?.fileType });
   }
   const sentMailboxes = listMailboxes(db, query).filter(({ role }) => role === "sent");
   const ownIds = sqlAll<{ readonly id: number }>(
@@ -285,7 +291,7 @@ function* findMatchingRowIds(
   const rows = statement.iterate({
     ...match.params,
     ...Object.fromEntries(senderParams),
-    ...(fileType !== undefined && { file: `%.${fileType}%` }),
+    ...toFileParams(fileType),
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
     ...(people !== undefined && {
       people: JSON.stringify(people.addresses),

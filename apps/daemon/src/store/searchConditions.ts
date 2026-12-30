@@ -133,13 +133,13 @@ function limitToLinks(hasLink: boolean | undefined): ItemLimit {
 }
 
 /** Leaves out what has no file, or none of the type asked for. A picture in the text is none. */
-function limitToFiles({ hasFile, fileType = "" }: SearchNarrowing): ItemLimit {
+function limitToFiles({ hasFile, fileType }: SearchNarrowing): ItemLimit {
   if (hasFile !== true) return NO_LIMIT;
   return {
     sql: `AND EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = i.id
       AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
-      AND a.filename LIKE '%.' || ? || '%')`,
-    params: [fileType],
+      ${fileType === undefined ? "" : "AND a.filename LIKE '%.' || ? || '%'"})`,
+    params: fileType === undefined ? [] : [fileType],
   };
 }
 

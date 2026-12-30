@@ -140,22 +140,14 @@ export async function search(asked: SearchedQuestion, reader: Reader): Promise<s
  * asked for comes before what does not, and a chat has no mail.
  */
 async function searchFiles(asked: SearchedQuestion, reader: Reader): Promise<string> {
-  const { words, chat, skip } = asked.question;
-  const inMail = { ...asked.question, kind: "mail", hasFile: true } as const;
-  const heading = `${words === "" ? "" : "No stored file has such a name. "}Mail with files:\n`;
-  const places = [
-    { question: asked.question, heading: "" },
-    ...(chat === undefined ? [{ question: inMail, heading }] : []),
-  ];
-  const attempts = [true, false].flatMap((isExact) =>
-    places.map((place) => ({ ...place, isExact })),
-  );
-  for (const { question, heading: above, isExact } of attempts) {
-    const attempt = { ...asked, question, isExact };
-    const first = await search({ ...attempt, question: { ...question, skip: 0 } }, reader);
-    if (first === "") continue;
-    const answer = skip === 0 ? first : await search(attempt, reader);
-    return answer && `${above}${answer}`;
+  const { question } = asked;
+  const inMail = { ...question, kind: "mail", hasFile: true } as const;
+  for (const isExact of [true, false]) {
+    const files = await search({ ...asked, isExact }, reader);
+    if (files !== "") return files;
+    if (question.chat !== undefined) continue;
+    const mails = await search({ ...asked, question: inMail, isExact }, reader);
+    if (mails !== "") return `Mail with files:\n${mails}`;
   }
   return "";
 }

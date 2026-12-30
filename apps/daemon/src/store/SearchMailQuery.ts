@@ -71,8 +71,7 @@ function toMailHit(
 function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): boolean {
   const isAboutPeople = (narrowing?.mine ?? narrowing?.people) !== undefined;
   const hasWriter = isAboutPeople || (narrowing?.sender ?? []).length > 0;
-  const isWhole = !hasWriter && narrowing?.hasFile !== true;
-  return isConnectionSearch && terms.length === 0 && isWhole;
+  return isConnectionSearch && terms.length === 0 && !hasWriter;
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */
@@ -185,7 +184,8 @@ export function findUnstoredMail(
     const isStored = ctx.narrowing?.people === undefined ? readStoredCheck(ctx.db) : () => false;
     const isDeleted = readDeletedCheck(ctx);
     const isOnePerConversation = isOneOfEach(ctx);
-    const hasNewerStored = isOnePerConversation ? readNewerStoredCheck(ctx) : () => false;
+    const canBeOlder = !isOnePerConversation || ctx.narrowing?.hasFile === true;
+    const hasNewerStored = canBeOlder ? () => false : readNewerStoredCheck(ctx);
     return searchAppleMail({
       terms: ctx.terms,
       accountIds,
