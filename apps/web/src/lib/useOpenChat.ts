@@ -8,7 +8,7 @@ import { opensChat } from "./chatDrafts.ts";
 import { subscribe } from "./draftStorage.ts";
 import { moveEdits } from "./messageEdits.ts";
 import { useQuotedMessage } from "./quotedMessage.ts";
-import { isStarted, useSavedReply } from "./savedDrafts.ts";
+import { isStarted, readReply } from "./savedDrafts.ts";
 import { hasTextsInPlace } from "./sendReply.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
@@ -193,7 +193,7 @@ function useMovedThread(
 ): void {
   const olderParentId = threadMessages.find(({ id }) => id === threadParentId)?.parentId;
   const boxKey = chatDraftKey(channelId, threadParentId ?? undefined);
-  const isWriting = isStarted(useSavedReply(boxKey));
+  const isWriting = useSyncExternalStore(subscribe, () => isStarted(readReply(boxKey)));
   const isSending = useSyncExternalStore(subscribe, () => hasTextsInPlace(boxKey));
   useEffect(() => {
     if (olderParentId === undefined || isWriting || isSending) return;

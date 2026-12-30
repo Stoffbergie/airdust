@@ -1,5 +1,5 @@
 import { SmilePlus } from "lucide-react";
-import { type RefObject, useState } from "react";
+import { memo, type RefObject, useState } from "react";
 
 import { toEmojiSpan } from "../lib/emojiChoices.ts";
 import { useKeptSelection } from "../lib/useKeptSelection.ts";
@@ -7,7 +7,7 @@ import { ComposerTool } from "./ComposerTool.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 
 /** Writes an emoji where the cursor is. */
-export function ComposerEmojiTool(props: {
+export const ComposerEmojiTool = memo(function ComposerEmojiTool(props: {
   readonly boxRef: RefObject<HTMLElement | null>;
   readonly accountId: string | undefined;
 }) {
@@ -27,4 +27,4 @@ export function ComposerEmojiTool(props: {
       returnTo={returnToText}
     />
   );
-}
+});
