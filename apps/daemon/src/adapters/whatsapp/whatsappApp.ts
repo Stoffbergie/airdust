@@ -19,6 +19,8 @@ const SHOW_WAIT_MS = 5000;
 const SETTLE_MS = 3000;
 /** Just under the five minutes between two passes while nobody looks, so that none is missed. */
 const LOOK_AGAIN_AFTER_MS = 4 * 60_000;
+/** A WhatsApp that restarts by itself is closed for a moment too. */
+const REOPEN_AFTER_MS = 5000;
 /** WhatsApp may still be passing on what it was handed last. */
 const REST_MS = 30_000;
 /** The same rest before a restart nobody asked for, which has no hurry. */
@@ -33,6 +35,7 @@ let paced: { readonly pid: number; readonly isQuiet: boolean } | undefined;
 let lastChange: Promise<unknown> = Promise.resolve();
 let stopWatching: (() => void) | undefined;
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
+let reopenTimer: ReturnType<typeof setTimeout> | undefined;
 
 const readWhatsApp = () => readAppProcess(BUNDLE_ID);
 
@@ -55,10 +58,25 @@ async function followPace(): Promise<void> {
   await setBackgroundPace(pid, isQuiet);
 }
 
+function reopenSoon(): void {
+  clearTimeout(reopenTimer);
+  reopenTimer = setTimeout(() => {
+    lookAgainAtMs = 0;
+    void keepWhatsAppOpen();
+  }, REOPEN_AFTER_MS);
+  reopenTimer.unref();
+}
+
+/** Starts WhatsApp again once somebody quit it, and sets the pace of one that runs. */
+async function followChange(): Promise<void> {
+  if (await isWhatsAppOpen()) await followPace();
+  else reopenSoon();
+}
+
 function followWhatsApp(): void {
   if (stopWatching !== undefined) return;
   const app = { bundleId: BUNDLE_ID, name: "WhatsApp", getPid: () => paced?.pid };
-  stopWatching = watchApp(app, () => void followPace());
+  stopWatching = watchApp(app, () => void followChange());
   process.once("exit", stopWatching);
   void followPace();
 }
@@ -66,6 +84,7 @@ function followWhatsApp(): void {
 /** Leaves WhatsApp to the person, on all cores, once Airdust no longer reads it. */
 export function stopFollowingWhatsApp(): void {
   clearTimeout(hideTimer);
+  clearTimeout(reopenTimer);
   if (stopWatching === undefined) return;
   stopWatching();
   process.off("exit", stopWatching);
@@ -102,7 +121,7 @@ export async function openWhatsAppHidden(): Promise<boolean> {
 
 /**
  * Starts WhatsApp out of sight when it was closed, as nothing new gets in its database otherwise.
- * Looks every four minutes at most, and leaves it closed while offline.
+ * Looks every four minutes at most, or soon after it was quit, and leaves it closed while offline.
  */
 export async function keepWhatsAppOpen(): Promise<void> {
   followWhatsApp();
