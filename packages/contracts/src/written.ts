@@ -18,7 +18,9 @@ export type WrittenSpan = typeof WrittenSpan.Type;
 
 /** One line of a message, or one entry of a list. */
 export const WrittenLine = Schema.Struct({
-  kind: Schema.Literals(["text", "item", "quote"]),
+  kind: Schema.Literals(["text", "item", "number", "quote"]),
+  /** What an entry of a numbered list counts as. */
+  number: Schema.optional(Schema.Number),
   spans: Schema.Array(WrittenSpan),
 });
 export type WrittenLine = typeof WrittenLine.Type;

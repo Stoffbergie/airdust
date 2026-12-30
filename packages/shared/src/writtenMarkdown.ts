@@ -1,5 +1,7 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 
+const NUMBER = /^(?<number>\d{1,3})\. /;
+
 type Style = Omit<WrittenSpan, "text">;
 
 const IN_BRACKETS = String.raw`\((?:\([^()\s]*\)|[^()\s])*\)`;
@@ -68,8 +70,9 @@ function readCode(line: string, kind: "text" | "quote"): WrittenText[number] {
 
 /**
  * Reads the marks mail was written with up to 0.2.2, and that agents write it with: `**bold**`,
- * `_italic_`, `<u>underline</u>`, `- list` or `• list`, `> quote` and `[label](https://...)`. Marks
- * inside code, between backticks or lines of three or more, stay as they are.
+ * `_italic_`, `<u>underline</u>`, `- list` or `• list`, `1. list`, `> quote` and
+ * `[label](https://...)`. Marks inside code, between backticks or lines of three or more, stay as
+ * they are.
  */
 export function readMarkdown(text: string): WrittenText {
   const lines = text.split(/\r\n?|\n/);
@@ -79,6 +82,9 @@ export function readMarkdown(text: string): WrittenText {
     if (codeKind !== undefined) return readCode(line, codeKind);
     if (/^[-•] /.test(line)) return { kind: "item", spans: readSpans(line.slice(2), {}) };
     if (line.startsWith("> ")) return { kind: "quote", spans: readSpans(line.slice(2), {}) };
-    return { kind: "text", spans: readSpans(line, {}) };
+    const { 0: marker = "", groups } = NUMBER.exec(line) ?? {};
+    const spans = readSpans(line.slice(marker.length), {});
+    if (groups === undefined) return { kind: "text", spans };
+    return { kind: "number", spans, number: Number(groups["number"]) };
   });
 }

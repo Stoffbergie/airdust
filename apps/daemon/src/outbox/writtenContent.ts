@@ -29,7 +29,7 @@ export function readMessageText(params: Record<string, unknown>): MessageText {
     ...line,
     spans: line.spans.map(({ href, ...span }) => {
       const text =
-        line.kind === "item"
+        line.kind === "item" || line.kind === "number"
           ? span.text.replaceAll(/\r\n?/g, "\n")
           : span.text.replaceAll(/[\r\n]+/g, " ");
       return href !== undefined && LINK_RE.test(href) ? { ...span, text, href } : { ...span, text };

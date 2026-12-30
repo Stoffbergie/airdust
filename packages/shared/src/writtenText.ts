@@ -4,12 +4,22 @@ import { splitWebLinks } from "./webLinks.ts";
 
 type LineKind = WrittenText[number]["kind"];
 
-const MARKERS: Record<LineKind, string> = { text: "", item: "- ", quote: "> " };
+const MARKERS = { text: "", item: "- ", quote: "> " } as const;
 
-/** Consecutive lines of the same kind: some prose, one list or one quote. */
+/** Consecutive lines of the same kind: some prose, one list or one quote. A list counts on. */
 export interface WrittenRun {
   readonly kind: LineKind;
   readonly lines: ReadonlyArray<ReadonlyArray<WrittenSpan>>;
+  /** What the first entry of a numbered list counts as. */
+  readonly start?: number | undefined;
+}
+
+/** What stands in front of a line in plain text, with the signs an app has for other lines. */
+export function markLine(
+  { kind, number = 1 }: WrittenText[number],
+  signs: Record<Exclude<LineKind, "number">, string>,
+): string {
+  return kind === "number" ? `${String(number)}. ` : signs[kind];
 }
 
 /** Reads text as it is, so that a typed `*` or `-` stays one. */
@@ -56,12 +66,13 @@ export function toPlainText(
   options: { readonly withAddresses?: boolean } = {},
 ): string {
   return written
-    .map(({ kind, spans }) => {
+    .map((line) => {
+      const { spans } = line;
       const words =
         options.withAddresses === true
           ? toWordsWithAddresses(spans)
           : spans.map(({ text }) => text).join("");
-      return `${MARKERS[kind]}${words}`;
+      return `${markLine(line, MARKERS)}${words}`;
     })
     .join("\n");
 }
@@ -92,11 +103,11 @@ export function listPictureIds(written: WrittenText): ReadonlyArray<string> {
 export function splitAtPictures(written: WrittenText): ReadonlyArray<WrittenPart> {
   let last = { written: [] as Array<WrittenText[number]>, fileIds: [] as Array<string> };
   const parts = [last];
-  for (const { kind, spans } of written) {
+  for (const { spans, ...place } of written) {
     const groups = groupNeighbours(spans, ({ fileId }) => fileId !== undefined);
     for (const group of groups.length === 0 ? [spans] : groups) {
       const fileIds = group.flatMap(({ fileId }) => fileId ?? []);
-      const line = { kind, spans: group };
+      const line = { ...place, spans: group };
       if (fileIds.length > 0) {
         last.fileIds.push(...fileIds);
       } else if (last.fileIds.length > 0 && !isBlankLine(line)) {
@@ -118,11 +129,17 @@ export function joinWritten(parts: ReadonlyArray<WrittenText>): WrittenText {
 }
 
 export function groupWritten(written: WrittenText): ReadonlyArray<WrittenRun> {
-  const runs: Array<{ kind: LineKind; lines: Array<ReadonlyArray<WrittenSpan>> }> = [];
-  for (const { kind, spans } of written) {
+  const runs: Array<{
+    kind: LineKind;
+    lines: Array<ReadonlyArray<WrittenSpan>>;
+    start?: number | undefined;
+  }> = [];
+  for (const { kind, spans, number } of written) {
     const last = runs.at(-1);
-    if (last?.kind === kind) last.lines.push(spans);
-    else runs.push({ kind, lines: [spans] });
+    const isNext =
+      number === undefined || number === (last?.start ?? 1) + (last?.lines.length ?? 0);
+    if (last?.kind === kind && isNext) last.lines.push(spans);
+    else runs.push({ kind, lines: [spans], start: number });
   }
   return runs;
 }
@@ -190,10 +207,11 @@ function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTex
 
 function toTextBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {
   const blocks: Array<{ kind: "text" | "quote"; spans: Array<ChatTextSpan> }> = [];
-  for (const { kind, spans } of linkAddresses(joinMentions(written))) {
+  for (const line of linkAddresses(joinMentions(written))) {
+    const { kind, spans } = line;
     const blockKind = kind === "quote" ? "quote" : "text";
-    const marker = kind === "item" ? [{ text: "• " }] : [];
-    const own = [...marker, ...spans.map(toChatSpan)];
+    const marker = markLine(line, { text: "", item: "• ", quote: "" });
+    const own = [...(marker === "" ? [] : [{ text: marker }]), ...spans.map(toChatSpan)];
     const last = blocks.at(-1);
     if (last?.kind === blockKind) last.spans.push({ text: "\n" }, ...own);
     else blocks.push({ kind: blockKind, spans: own });

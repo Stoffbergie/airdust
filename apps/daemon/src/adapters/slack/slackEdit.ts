@@ -2,7 +2,7 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 
 import type { ChatConversationRef, ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
-import { toEditableText } from "../chatEditableText.ts";
+import { listEditableTexts } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
 import { asExactString } from "../jsonValue.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
@@ -98,9 +98,11 @@ export async function openSlackMessage(
   const body = { keepsEmptyLines: true };
   const { attachments, ...own } = raw;
   const parsed = await parseSlackMessage({ session, raw: own, workspaceTeamId, deps, body });
-  const written = nameOwnEmoji(toEditableText(parsed?.blocks ?? []), listOwnEmoji(raw));
-  const hasNoOwnWords = written.length === 0 && asRecords(attachments).length > 0;
-  if (hasNoOwnWords || !isSameMessage(raw, toSlackContent(written))) throw refuseLossyEdit("Slack");
+  const written = listEditableTexts(parsed?.blocks ?? [])
+    .map((text) => nameOwnEmoji(text, listOwnEmoji(raw)))
+    .find((text) => isSameMessage(raw, toSlackContent(text)));
+  const hasNoOwnWords = written?.length === 0 && asRecords(attachments).length > 0;
+  if (written === undefined || hasNoOwnWords) throw refuseLossyEdit("Slack");
   const fileIds = readSlackFiles(raw).map(({ externalId }) => externalId);
   const send = async (edited: WrittenText) => {
     const { text, blocks } = toSlackContent(edited);

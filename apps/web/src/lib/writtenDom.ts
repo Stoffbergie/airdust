@@ -4,13 +4,15 @@ import { groupWritten, readPlainText, trimWritten } from "@airdust/shared/writte
 import { toUnsentFileUrl } from "./messageFiles.ts";
 import { ownEmojiUrl } from "./ownEmoji.ts";
 import { isKnownFile } from "./placedPictures.ts";
+import { LINK_RE, readStyle, type WrittenStyle } from "./writtenStyle.ts";
 
-type Style = Omit<WrittenSpan, "text">;
 type LineKind = WrittenLine["kind"];
 
 interface Place {
   readonly kind: LineKind;
-  readonly style: Style;
+  /** What an entry of a numbered list counts as. */
+  readonly number?: number | undefined;
+  readonly style: WrittenStyle;
   /** Whether spaces and line ends count in copied text, as in code. */
   readonly keepsSpace: boolean;
 }
@@ -21,49 +23,26 @@ interface ReadOptions {
   readonly accountId?: string | undefined;
 }
 
-const LINK_RE = /^(?:https?|mailto):/i;
 const SKIPPED = new Set(["SCRIPT", "STYLE", "TITLE", "META", "LINK", "TEMPLATE", "HEAD"]);
 const BLOCKS = new Set(
   "ADDRESS ARTICLE ASIDE BLOCKQUOTE DD DIV DL DT FIGURE FOOTER H1 H2 H3 H4 H5 H6 HEADER LI MAIN NAV OL P PRE SECTION TABLE TBODY TR UL".split(
     " ",
   ),
 );
-const BOLD_TAGS = new Set("B STRONG H1 H2 H3 H4 H5 H6 TH".split(" "));
-const ITALIC_TAGS = new Set(["I", "EM"]);
-
-function readBold({ tagName, style }: HTMLElement, outer: Style): boolean {
-  const { fontWeight } = style;
-  if (fontWeight === "") return BOLD_TAGS.has(tagName) || outer.bold === true;
-  return ["bold", "bolder"].includes(fontWeight) || Number(fontWeight) >= 600;
+/** The kind of line an element holds. Pasted numbers stay text, as an entry can have more lines. */
+function readKind(
+  element: HTMLElement,
+  { kind, number }: Place,
+  isPasted: boolean,
+): Pick<Place, "kind" | "number"> {
+  if (element.tagName === "BLOCKQUOTE") return { kind: "quote" };
+  if (element.tagName !== "LI") return { kind, number };
+  if (element.closest("ol, ul")?.tagName !== "OL") return { kind: "item" };
+  return isPasted ? { kind: "text" } : { kind: "number", number: readNumber(element) };
 }
 
-function readItalic({ tagName, style }: HTMLElement, outer: Style): boolean {
-  if (style.fontStyle === "") return ITALIC_TAGS.has(tagName) || outer.italic === true;
-  return style.fontStyle === "italic";
-}
-
-function readUnderline({ tagName, style }: HTMLElement, outer: Style): boolean {
-  const isUnderlined = tagName === "U" || style.textDecorationLine.includes("underline");
-  return isUnderlined || outer.underline === true;
-}
-
-/** Reads what an element does to its text. Its own style counts for more than its tag. */
-function readStyle(element: HTMLElement, outer: Style): Style {
-  const target = element.getAttribute("href")?.trim() ?? "";
-  const href = LINK_RE.test(target) ? target : outer.href;
-  return {
-    ...(readBold(element, outer) && { bold: true }),
-    ...(readItalic(element, outer) && { italic: true }),
-    ...(readUnderline(element, outer) && { underline: true }),
-    ...(href !== undefined && { href }),
-  };
-}
-
-/** The kind of line an element holds. Numbered lists stay text with their numbers in front. */
-function readKind(element: HTMLElement, outer: LineKind): LineKind {
-  if (element.tagName === "BLOCKQUOTE") return "quote";
-  if (element.tagName !== "LI") return outer;
-  return element.closest("ol, ul")?.tagName === "OL" ? "text" : "item";
+function isEntry(kind: LineKind): boolean {
+  return kind === "item" || kind === "number";
 }
 
 function readKeepsSpace({ tagName, style }: HTMLElement, outer: boolean): boolean {
@@ -72,7 +51,7 @@ function readKeepsSpace({ tagName, style }: HTMLElement, outer: boolean): boolea
   return /pre|break-spaces/.test(space);
 }
 
-function isSameStyle(a: Style, b: Style): boolean {
+function isSameStyle(a: WrittenStyle, b: WrittenStyle): boolean {
   return (["bold", "italic", "underline", "href", "mentionId", "emoji", "fileId"] as const).every(
     (key) => a[key] === b[key],
   );
@@ -80,7 +59,7 @@ function isSameStyle(a: Style, b: Style): boolean {
 
 /** Collects the lines of a text box or of pasted HTML in reading order. */
 class LineReader {
-  readonly lines: Array<{ kind: LineKind; spans: Array<WrittenSpan> }> = [];
+  readonly lines: Array<{ kind: LineKind; spans: Array<WrittenSpan>; number?: number }> = [];
   private isOpen = false;
   /** Whether pasted text ended in a space, which takes the place of the ones after it. */
   private endsInSpace = false;
@@ -93,10 +72,10 @@ class LineReader {
     this.accountId = options.accountId;
   }
 
-  private current(kind: LineKind) {
+  private current({ kind, number }: Place) {
     const last = this.lines.at(-1);
     if (this.isOpen && last !== undefined) return last;
-    const line = { kind, spans: [] };
+    const line = { kind, spans: [], ...(number !== undefined && { number }) };
     this.lines.push(line);
     this.isOpen = true;
     return line;
@@ -106,28 +85,29 @@ class LineReader {
     if (this.isPasted) this.addPasted(raw, place);
     else {
       const cleaned = raw.replaceAll("\u200b", "");
-      this.append(place.kind === "item" ? cleaned : cleaned.replaceAll("\n", " "), place);
+      this.append(isEntry(place.kind) ? cleaned : cleaned.replaceAll("\n", " "), place);
     }
   }
 
   private addPasted(raw: string, place: Place): void {
     const lines = place.keepsSpace ? raw.split(/\r\n?|\n/) : [raw.replaceAll(/[ \t\r\n]+/g, " ")];
     lines.forEach((line, index) => {
-      if (index > 0) this.breakLine(place.kind);
+      if (index > 0) this.breakLine(place);
       const isIndentation = place.keepsSpace && line.length > 0;
       const isBetweenBlocks = !this.isOpen && line.trim().length === 0 && !isIndentation;
       const isRepeated = !place.keepsSpace && (!this.isOpen || this.endsInSpace);
       if (!isBetweenBlocks) this.append(isRepeated ? line.replace(/^ /, "") : line, place);
-      else if (line.includes("\u00a0")) this.current(place.kind);
+      else if (line.includes("\u00a0")) this.current(place);
       if (line.length > 0) this.endsInSpace = !place.keepsSpace && line.endsWith(" ");
     });
   }
 
-  private append(raw: string, { kind, style }: Place): void {
+  private append(raw: string, place: Place): void {
+    const { style } = place;
     const text = raw.replaceAll("\u00a0", " ");
     if (text.length === 0) return;
     this.placeNumber();
-    const { spans } = this.current(kind);
+    const { spans } = this.current(place);
     const last = spans.at(-1);
     if (last !== undefined && isSameStyle(last, style)) {
       spans[spans.length - 1] = { ...last, text: last.text + text };
@@ -142,17 +122,17 @@ class LineReader {
   }
 
   /** A picture copied before a restart has no file any more. */
-  private addFile(fileId: string, kind: LineKind): void {
+  private addFile(fileId: string, place: Place): void {
     if (this.isPasted && !isKnownFile(fileId)) return;
     this.placeNumber();
     this.endsInSpace = false;
-    this.current(kind).spans.push({ text: "", fileId });
+    this.current(place).spans.push({ text: "", fileId });
   }
 
   /** Copied text may go to another app, where the emoji does not exist. */
   addPicture({ dataset }: HTMLElement, place: Place): void {
     const { emoji, accountId, fileId } = dataset;
-    if (fileId !== undefined) this.addFile(fileId, place.kind);
+    if (fileId !== undefined) this.addFile(fileId, place);
     if (emoji === undefined) return;
     const text = `:${emoji}:`;
     const isSameAccount = accountId !== undefined && accountId === this.accountId;
@@ -162,7 +142,7 @@ class LineReader {
     }
     this.placeNumber();
     this.endsInSpace = false;
-    this.current(place.kind).spans.push({ ...place.style, text, emoji });
+    this.current(place).spans.push({ ...place.style, text, emoji });
   }
 
   /** Copied text may go to another conversation, where the person is somebody else or nobody. */
@@ -177,8 +157,8 @@ class LineReader {
     this.isOpen = false;
   }
 
-  breakLine(kind: LineKind): void {
-    this.current(kind);
+  breakLine(place: Place): void {
+    this.current(place);
     this.isOpen = false;
   }
 
@@ -186,7 +166,7 @@ class LineReader {
     const { tagName } = element;
     if (SKIPPED.has(tagName)) return;
     if (tagName === "BR") {
-      this.breakLine(place.kind);
+      this.breakLine(place);
       return;
     }
     if (element.dataset["mention"] !== undefined) {
@@ -195,9 +175,8 @@ class LineReader {
     }
     const isBlock = BLOCKS.has(tagName);
     if (isBlock) this.startLine();
-    const kind = readKind(element, place.kind);
     const inner = {
-      kind,
+      ...readKind(element, place, this.isPasted),
       style: readStyle(element, place.style),
       keepsSpace: readKeepsSpace(element, place.keepsSpace),
     };
@@ -205,12 +184,13 @@ class LineReader {
     else this.readNodes(element, inner);
     if (tagName === "TD" || tagName === "TH") this.addText(" ", inner);
     if (isBlock) this.startLine();
-    if (this.isPasted && tagName === "P" && hasSpaceBelow(element)) this.breakLine(kind);
+    if (this.isPasted && tagName === "P" && hasSpaceBelow(element)) this.breakLine(inner);
   }
 
   private readEntry(entry: HTMLElement, place: Place): void {
     this.placeNumber();
-    if (place.kind === "text") this.number = { text: `${readNumber(entry)}. `, place };
+    if (this.isPasted && place.kind === "text")
+      this.number = { text: `${readNumber(entry)}. `, place };
     this.readNodes(entry, place);
     this.placeNumber();
   }
@@ -313,18 +293,21 @@ export function isFilledSpan({ text, fileId }: WrittenSpan): boolean {
   return text.length > 0 || fileId !== undefined;
 }
 
+const GROUP_TAGS = { item: "ul", number: "ol", quote: "blockquote" } as const;
+
 /** Writes a message as the elements a text box holds. The account is where its emoji are from. */
 export function renderWritten(written: WrittenText, accountId?: string): DocumentFragment {
   const fragment = document.createDocumentFragment();
   const renderSpans = (spans: ReadonlyArray<WrittenSpan>) =>
     spans.filter(isFilledSpan).map((span) => renderSpan(span, accountId));
-  for (const { kind, lines } of groupWritten(written)) {
+  for (const { kind, lines, start = 1 } of groupWritten(written)) {
     if (kind === "text") {
       fragment.append(...lines.map((spans) => renderLine("div", renderSpans(spans))));
       continue;
     }
-    const group = document.createElement(kind === "item" ? "ul" : "blockquote");
-    const tagName = kind === "item" ? "li" : "div";
+    const group = document.createElement(GROUP_TAGS[kind]);
+    if (start !== 1) group.setAttribute("start", String(start));
+    const tagName = isEntry(kind) ? "li" : "div";
     group.append(...lines.map((spans) => renderLine(tagName, renderSpans(spans))));
     fragment.append(group);
   }

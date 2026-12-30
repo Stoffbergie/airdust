@@ -3,7 +3,7 @@ import type { MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import { escapeHtml } from "../../outbox/writtenHtml.ts";
 import type { ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
-import { toEditableText } from "../chatEditableText.ts";
+import { listEditableTexts } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
 import { asExactString, asRecord, asString } from "../jsonValue.ts";
 import {
@@ -85,15 +85,17 @@ function isSameMessage(raw: Record<string, unknown>, other: Record<string, unkno
   return outline === otherOutline;
 }
 
+/** Reads the text of a message to edit, or nothing when it would not come out the same. */
 function toMessageToEdit(
   raw: Record<string, unknown>,
-  { quote, own }: ReturnType<typeof splitKeptParts>,
-): MessageToEdit {
+  kept: ReturnType<typeof splitKeptParts>,
+): MessageToEdit | undefined {
   const people = readMentionedPeople(raw);
-  return {
-    written: toEditableText(parseTeamsHtml(own, people, { keepsEmptyLines: true })),
-    answeredCount: parseTeamsHtml(quote, people).length,
-  };
+  const texts = listEditableTexts(parseTeamsHtml(kept.own, people, { keepsEmptyLines: true }));
+  const written = texts.find((text) =>
+    isSameMessage(raw, { ...raw, ...toEditedMessage(raw, kept, text) }),
+  );
+  return written && { written, answeredCount: parseTeamsHtml(kept.quote, people).length };
 }
 
 function toRequestBody(
@@ -130,8 +132,7 @@ export async function openTeamsMessage(
   if (!EDITABLE_TYPES.has(asString(raw["messagetype"])) || hasCards) throw refuseLossyEdit("Teams");
   const kept = splitKeptParts(readHtml(raw));
   const text = toMessageToEdit(raw, kept);
-  const unchanged = toEditedMessage(raw, kept, text.written);
-  if (!isSameMessage(raw, { ...raw, ...unchanged })) throw refuseLossyEdit("Teams");
+  if (text === undefined) throw refuseLossyEdit("Teams");
   const send = async (written: WrittenText) => {
     const edited = toEditedMessage(raw, kept, written);
     const body = toRequestBody(raw, message, edited);

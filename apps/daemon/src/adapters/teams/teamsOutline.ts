@@ -20,7 +20,7 @@ interface OutlineContext {
 }
 
 const LINE_TAGS = new Set(["p", "div"]);
-const PLACE_TAGS = new Set(["ul", "li", "blockquote"]);
+const PLACE_TAGS = new Set(["ul", "ol", "li", "blockquote"]);
 const PLAIN_TAGS = new Set([...LINE_TAGS, ...PLACE_TAGS, "br", "span", "a"]);
 const LOOK_BY_TAG: ReadonlyMap<string, string> = new Map([
   ["b", "bold"],
@@ -84,6 +84,12 @@ function leaveLine(outline: ChatOutline, tagName: string, spot: Spot, outer: Spo
   outline.startLine(outer.place, outer.part);
 }
 
+/** Says where a list or quote puts its lines, with the number a list starts at unless that is 1. */
+function describePlace(element: Element): string {
+  const start = readAttribute(element, "start").replace(/^1$/, "");
+  return `${element.tagName}${start}${readAttribute(element, "itemtype")}`;
+}
+
 function addElement(context: OutlineContext, element: Element, outer: Spot): void {
   const { outline, people } = context;
   const { tagName } = element;
@@ -91,7 +97,7 @@ function addElement(context: OutlineContext, element: Element, outer: Spot): voi
   const isPlace = PLACE_TAGS.has(tagName);
   const isMedia = isTeamsMedia(element);
   const spot: Spot = {
-    place: isPlace ? `${outer.place} ${tagName}${readAttribute(element, "itemtype")}` : outer.place,
+    place: isPlace ? `${outer.place} ${describePlace(element)}` : outer.place,
     part: isPlace ? outline.startPart() : outer.part,
     look: [...outer.look, ...(isMedia ? [] : listLooks(element, people))],
   };
