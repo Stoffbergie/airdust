@@ -10,7 +10,11 @@ import type { DaemonEndpoint } from "./daemonProcess.ts";
 
 const REQUEST_TIMEOUT_MS = 2000;
 
-async function tellAsleep({ port, uiToken }: DaemonEndpoint): Promise<void> {
+let current: DaemonEndpoint | undefined;
+
+async function tellAsleep(): Promise<void> {
+  if (current === undefined) return;
+  const { port, uiToken } = current;
   await fetch(`http://127.0.0.1:${String(port)}/api/rpc`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-airdust-ui-token": uiToken },
@@ -19,7 +23,11 @@ async function tellAsleep({ port, uiToken }: DaemonEndpoint): Promise<void> {
   });
 }
 
-let current: DaemonEndpoint | undefined;
+/** The power monitor only works once the app is ready. */
+async function followSleep(): Promise<void> {
+  await Electron.app.whenReady();
+  Electron.powerMonitor.on("suspend", () => void tellAsleep().catch(() => undefined));
+}
 
 /**
  * Lets this daemon know that the app is open, and when this Mac goes to sleep, so that others do
@@ -32,9 +40,5 @@ export function shareOwnerSigns(daemon: DaemonEndpoint): void {
   NodeFS.writeFileSync(pidPath, String(process.pid), { mode: 0o600 });
   if (!isFirst) return;
   Electron.app.on("will-quit", () => NodeFS.rmSync(pidPath, { force: true }));
-  void Electron.app.whenReady().then(() => {
-    Electron.powerMonitor.on("suspend", () => {
-      if (current !== undefined) void tellAsleep(current).catch(() => undefined);
-    });
-  });
+  void followSleep();
 }
