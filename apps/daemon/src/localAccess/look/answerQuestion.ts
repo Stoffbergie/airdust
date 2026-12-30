@@ -9,6 +9,7 @@ import { describeList, describeSearch } from "../describeUse.ts";
 import { type Entry, type Reader, readEntryText } from "./entryLines.ts";
 import { canReadCalendar, NO_CALENDAR, writeEventsByDay } from "./eventLines.ts";
 import { writeFreeTimes } from "./freeTime.ts";
+import { ALL_KINDS, describeMissing, WRITTEN_KINDS } from "./missingLines.ts";
 import { openOne } from "./openItems.ts";
 import { writePerson } from "./personLines.ts";
 import { joinParts, quote, writeDay } from "./plainLines.ts";
@@ -229,7 +230,9 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   });
   reader.scoped.recordUse(describeList("calendar", events.length));
   const past = { ...question, times: [{ ...range, toMs: Math.min(range.toMs, nowMs) }] };
-  const cameIn = range.fromMs < nowMs ? await search({ ...asked, question: past }, reader) : "";
+  const hasBegun = range.fromMs < nowMs;
+  const missing = describeMissing({ kinds: WRITTEN_KINDS, accountIds: undefined }, reader);
+  const cameIn = hasBegun ? await search({ ...asked, question: past }, reader) : "";
   const noMeetings = canReadCalendar(reader)
     ? `No meetings ${describeSpan(range, reader)}.`
     : NO_CALENDAR;
@@ -238,6 +241,7 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
       events.length === 0 ? noMeetings : writeEventsByDay(events, reader),
       hasMoreEvents ? `Only the first ${String(EVENTS)} are listed here.` : "",
       cameIn === "" ? "" : `\nMAIL, CHATS AND OTHERS\n${cameIn}`,
+      hasBegun && cameIn === "" ? `Nothing else found. ${missing}`.trim() : "",
     ],
     "\n",
   );
@@ -283,6 +287,13 @@ async function answerPlainly(
   return findByName(question, nowMs, reader);
 }
 
+/** Lists the kinds a question is about. Whoever names an account knows what else it does not have. */
+function listLookedFor(question: Question) {
+  if (question.kind !== undefined) return [question.kind];
+  if (question.account !== undefined) return [];
+  return question.hasLink || isToSomeone(question) ? WRITTEN_KINDS : ALL_KINDS;
+}
+
 /** Answers one question: a day, a chat or person by name, or else what a search for it finds. */
 export async function answerQuestion(
   text: string,
@@ -291,15 +302,21 @@ export async function answerQuestion(
 ): Promise<string> {
   const { kind, account, state, freeFor } = question;
   if (freeFor !== undefined) return findFreeTimes(question, { minutes: freeFor, nowMs }, reader);
+  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
   if (state !== undefined) {
-    const accountIds = account === undefined ? undefined : findAccounts(account, reader);
     return writeInState(text, { question, state, accountIds, nowMs }, reader);
   }
   const direct = await answerPlainly(text, { question, nowMs }, reader);
   if (direct !== undefined) return direct;
   const found = await searchWhoWrote({ text, question, isBesideMeetings: false, nowMs }, reader);
-  const noCalendar = kind === "event" && !canReadCalendar(reader) ? ` ${NO_CALENDAR}` : "";
+  if (found !== "") return found;
   const hasSentFiles = kind === "file" && question.person !== undefined;
-  const noSentFiles = hasSentFiles ? " Files in mail the person sent are not looked at." : "";
-  return found || `${NOTHING} for ${quote(text)}.${noCalendar}${noSentFiles}`;
+  return joinParts(
+    [
+      `${NOTHING} for ${quote(text)}.`,
+      describeMissing({ kinds: listLookedFor(question), accountIds }, reader),
+      hasSentFiles ? "Files in mail the person sent are not looked at." : "",
+    ],
+    " ",
+  );
 }

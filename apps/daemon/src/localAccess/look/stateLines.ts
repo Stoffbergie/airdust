@@ -6,6 +6,7 @@ import { foldText } from "../../store/searchText.ts";
 import { ArgumentError } from "../callArguments.ts";
 import { describeList } from "../describeUse.ts";
 import { type Entry, type Reader, readEntryText, writeEntry } from "./entryLines.ts";
+import { describeMissing, type Kind } from "./missingLines.ts";
 import { joinParts, quote } from "./plainLines.ts";
 import type { Question } from "./question.ts";
 import { goOn, RESULTS } from "./resultLines.ts";
@@ -22,6 +23,15 @@ const NAMES: Partial<Record<EntryState, string>> = {
   open: "open reminders",
   done: "done reminders",
   mentioned: "messages that mention you",
+};
+
+/** What can be in a state. Any other state is one of the inbox, which has no notes. */
+const KINDS: Partial<Record<EntryState, ReadonlyArray<Kind>>> = {
+  waiting: ["mail", "chat", "event"],
+  owed: ["mail", "chat"],
+  mentioned: ["chat"],
+  open: ["reminder"],
+  done: ["reminder"],
 };
 
 /** What to list, and of which accounts. */
@@ -120,6 +130,21 @@ function filterByWriter(
   return entries.filter(createFilter({ ...request, question: writtenBy }, reader));
 }
 
+/** Says that nothing was found, and what was not looked at. */
+function writeNothing(text: string, request: StateRequest, reader: Reader): string {
+  const { question, state, accountIds } = request;
+  const possible = KINDS[state] ?? ["mail", "chat", "event", "reminder"];
+  const kinds = possible.filter((kind) => question.kind === undefined || kind === question.kind);
+  return joinParts(
+    [
+      `Nothing found for ${quote(text)}.`,
+      question.words === "" ? "" : "Only names, subjects and first lines were searched.",
+      describeMissing({ kinds, accountIds }, reader),
+    ],
+    " ",
+  );
+}
+
 /** Lists what is unread, flagged, done and so on, and says how many there are. */
 export async function writeInState(
   text: string,
@@ -142,11 +167,7 @@ export async function writeInState(
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;
-  if (shown.length === 0) {
-    const note =
-      question.words === "" ? "" : " Only names, subjects and first lines were searched.";
-    return `Nothing found for ${quote(text)}.${note}`;
-  }
+  if (shown.length === 0) return writeNothing(text, request, reader);
   return joinParts(
     [
       `${name}: ${String(found.length)}`,

@@ -1,5 +1,7 @@
 const EXCERPT_LENGTH = 200;
 const HALF_CHARACTER_AT_END = /[\uD800-\uDBFF]$/;
+/** Where a mail as plain text had a picture, such as `[cid:image001.png@01DD]`, also cut off. */
+const PICTURE_PLACE = /(?<![ \t])[ \t]*\[cid:[^[\]\s]*(?:\]|$)/gi;
 const BLANK_RUN = /(?:[\s\u00AD\u200B-\u200D\u2060\uFEFF]|\u034F)+/g;
 const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]|\u034F/g;
 const JOINERS = new Set(["\u200C", "\u200D"]);
@@ -24,7 +26,7 @@ export function takePage<Item>(all: ReadonlyArray<Item>, { offset, limit }: Page
 
 /** Removes the invisible characters newsletters fill space with. A joiner within an emoji stays. */
 export function withoutPadding(text: string): string {
-  return text.replace(BLANK_RUN, (run) => {
+  return text.replace(PICTURE_PLACE, " ").replace(BLANK_RUN, (run) => {
     const space = run.replace(INVISIBLE, "");
     if (space === run || JOINERS.has(run)) return run;
     return space.includes("\n") ? "\n" : space.slice(0, 1);
