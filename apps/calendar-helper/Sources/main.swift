@@ -39,6 +39,8 @@ struct ExportedEvent: Encodable {
     let isAllDay: Bool
     let isRecurring: Bool
     let isCancelled: Bool
+    /// Whether the owner can be reached during it, as the calendar marks it.
+    let isFree: Bool
     let canEdit: Bool
     let organizerName: String
     let organizerEmail: String
@@ -326,6 +328,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 isAllDay: ev.isAllDay,
                 isRecurring: ev.hasRecurrenceRules || ev.isDetached,
                 isCancelled: ev.status == .canceled,
+                isFree: ev.availability == .free,
                 canEdit: ev.calendar.allowsContentModifications && (ev.organizer?.isCurrentUser ?? true),
                 organizerName: ev.organizer?.name ?? orgEmail,
                 organizerEmail: orgEmail,

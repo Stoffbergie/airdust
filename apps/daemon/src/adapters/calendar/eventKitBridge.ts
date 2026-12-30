@@ -43,6 +43,8 @@ export interface EventKitExportedEvent {
   readonly isAllDay: boolean;
   readonly isRecurring?: boolean | undefined;
   readonly isCancelled?: boolean | undefined;
+  /** Whether the owner can be reached during it, as the calendar marks it. */
+  readonly isFree?: boolean | undefined;
   readonly canEdit?: boolean | undefined;
   readonly organizerName: string;
   readonly organizerEmail: string;

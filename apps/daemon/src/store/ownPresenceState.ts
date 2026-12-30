@@ -67,7 +67,7 @@ export function findMeetingEndMs(
     `SELECT MAX(e.end_at) AS endAt
      FROM calendar_events e
      JOIN accounts a ON a.id = e.account_id AND a.source = 'calendar'
-     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0 AND e.is_cancelled = 0
+     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0 AND e.is_cancelled = 0 AND e.is_free = 0
        AND e.start_at <= ? AND e.end_at > ? AND e.rsvp_status != 'declined'`,
     address,
     nowMs,
