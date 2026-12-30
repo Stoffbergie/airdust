@@ -8,6 +8,7 @@ import {
   ChatPersonContext,
 } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { namesDay } from "../lib/chatTimeParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
 import { isOnlyCardLink, listLinkCards } from "../lib/messageLinkCards.ts";
@@ -102,7 +103,9 @@ export function ChatMessageContent(props: {
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
   const isOnlyText =
-    msg.blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures").length === 1;
+    msg.blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures").length === 1 &&
+    msg.hasHiddenAnswer !== true &&
+    !msg.blocks.some(({ kind, spans }) => kind === "quote" && namesDay(spans));
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>

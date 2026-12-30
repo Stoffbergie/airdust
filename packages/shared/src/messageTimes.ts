@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { blank, IN_BRACKETS, MAY_SAY_WHEN, readOnItsClock, slice } from "./namedClock.ts";
 import { readTimeInText, type TextRange, type TimeInText } from "./timeInText.ts";
 import {
   findMoment,
@@ -10,32 +11,16 @@ import {
 } from "./zoneClock.ts";
 
 const CLAUSE_END = /[\n!?;]|(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|[ap]\.m))\.(?=\s|$)|\b(?:or|and)\b/i;
-const MAY_SAY_WHEN = /\d|\bnoon\b/i;
 const NOT_AHEAD = /\b(?:yesterday|ago|every|each|last (?:week|month|mon|tue|wed|thu|fri|sat|sun))/i;
 const VAGUE_DAY = /^(?:[Nn]ext [Ww]eek|sat|sun)$/;
 const WEEKDAY = /\b(?:mon|tue|wed|thu|fri|sat|sun)/i;
 const DAY_OR =
   /\b(?:today|tomorrow|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?),? or\s*$/i;
 const DAY_OR_LENGTH = 20;
-const NOT_BEHIND_MONTH =
-  "(?<!\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.? )";
-const TWELVE_NOON = new RegExp(`${NOT_BEHIND_MONTH}\\b12 noon\\b`, "gi");
-const LATE_IN_DAY = /\b(?:afternoon|evening|night|tonight)\b/i;
-const IN_BRACKETS = /\([^()]*$/;
-const TIME_IN_BRACKETS = /\([^()]*\d[^()]*\)?/g;
-/** A clock written with its distance from UTC, such as `09:00+02:00`. */
-const OFFSET = /(?::\d{2}|[ap]m) ?\+ ?\d/i;
-const ROUTINE = /(?<!\b(?:shall|should|can|could|would|will|if) )\b(?:i|we|you) (?:work|have)\b/i;
+const JOINED_BEFORE = /\b(?:or|and)\s*$/i;
+const ROUTINE =
+  /(?<!\b(?:shall|should|can|could|would|will|if) )\b(?:i|we|you) (?:work|have)\b(?! \d[\d:.]*(?: ?[ap]\.?m\.?)? (?:free|available)\b)/i;
 const THIS_DAY = /\b(?:this (?:morning|afternoon|evening)|today|tonight)\b/i;
-const HALF_WITH_DOTS = /\b([ap])\.m\b\.?/gi;
-/** What stands right behind the hour in `9 SA time`, `9:30 a.m. CET` or `9:00 (UTC)`. */
-const BEHIND_CLOCK =
-  /(?<=\d|\d ?[ap]m|\bnoon|day|\btomorrow|\btonight)[ ,]{0,4}\(?(?:in )?(?=[a-z])(?![ap]m\b)/gi;
-/** What may stand between a clock and its zone, as in `9am on Friday SA time`. */
-const DAY_AT_MOST = /^ ?(?:(?:on )?(?:\w+day|tomorrow|tonight))?$/i;
-const BARE_HOUR = new RegExp(`(?<![:.\\d])${NOT_BEHIND_MONTH}\\d{1,2}$`, "i");
-const SPAN_BEFORE = /\d ?(?:to|till|until|-|–|—) ?$/i;
-const SPAN_BEHIND = /^ ?(?:to|till|until|-|–|—) ?\d/i;
 /** All that a message may say beside a time without a day, for that to be a plan. */
 const PROPOSAL_WORDS = new Set(
   (
@@ -73,17 +58,6 @@ export interface MessageTime extends TextRange {
     | undefined;
   /** The words before it in the same sentence. */
   readonly before: string;
-}
-
-const slice = (text: string, range: TextRange) => text.slice(range.from, range.to);
-const blank = (text: string, { from, to }: TextRange) =>
-  text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
-
-/** Writes `p.m.` as `pm` and `12 noon` as `12:00pm`, with the text kept as long as it was. */
-function writePlainly(text: string): string {
-  return text
-    .replace(HALF_WITH_DOTS, (words, half: string) => `${half}m`.padEnd(words.length))
-    .replace(TWELVE_NOON, "12:00pm");
 }
 
 /** Whether `Wednesday` beside a date can be that date, although the next Wednesday is another one. */
@@ -160,50 +134,6 @@ function findDayAndClock(text: string, read: TimeInText, sentKey: string): Found
   return { from, to, dateKey, startMinute, endMinute, lengthMinutes };
 }
 
-/** Finds the time zones named behind a time, with their words blanked. `9 SA time` becomes `9:00`. */
-function listZones(text: string) {
-  return Array.from(text.matchAll(BEHIND_CLOCK)).flatMap(({ index, 0: gap }) => {
-    const start = index + gap.length;
-    const zone = readNamedZone(text.slice(start));
-    if (zone === undefined) return [];
-    const end = start + zone.length;
-    const to = gap.includes("(") && text[end] === ")" ? end + 1 : end;
-    const before = text.slice(0, index);
-    const hourEnd = LATE_IN_DAY.test(before) ? "pm" : ":00";
-    const minutes = BARE_HOUR.test(before) && to - index >= 3 ? hourEnd : "";
-    const withoutZone = before + minutes.padEnd(to - index) + text.slice(to);
-    return [{ timeZone: zone.timeZone, text: withoutZone, from: index, to }];
-  });
-}
-
-const namesZoneOutsideBrackets = (text: string) => namesZone(text.replace(TIME_IN_BRACKETS, ""));
-
-/** Reads a text on the clock it names. Nothing when that clock cannot be known. */
-function readOnItsClock(clause: string, sentAt: number) {
-  const text = writePlainly(clause);
-  for (const { timeZone, ...zone } of listZones(text)) {
-    const sentKey = readWallTime(sentAt, timeZone).dateKey;
-    const read = readTimeInText(zone.text, sentKey);
-    const clock = read.ranges.find(
-      (range) =>
-        MAY_SAY_WHEN.test(slice(zone.text, range)) &&
-        range.from < zone.from &&
-        DAY_AT_MOST.test(zone.text.slice(range.to, zone.from)),
-    );
-    const isSaidTwice = clock === undefined && IN_BRACKETS.test(text.slice(0, zone.from));
-    if (isSaidTwice) continue;
-    if (clock === undefined) return undefined;
-    const isHalfASpan =
-      SPAN_BEFORE.test(text.slice(0, clock.from)) || SPAN_BEHIND.test(text.slice(zone.to));
-    const namesOther = namesZoneOutsideBrackets(text.slice(zone.to));
-    if (timeZone === undefined || isHalfASpan || namesOther) return undefined;
-    return { text: zone.text, read, sentKey, zone: { timeZone, to: zone.to } };
-  }
-  if (namesZoneOutsideBrackets(text) || OFFSET.test(text)) return undefined;
-  const sentKey = readWallTime(sentAt).dateKey;
-  return { text, read: readTimeInText(text, sentKey), sentKey, zone: undefined };
-}
-
 /** Counts the minutes on the clock from the start of a day to a time on that day or a later one. */
 function countMinutes(dayKey: string, { dateKey, minute }: WallTime): number {
   return (Date.parse(dateKey) - Date.parse(dayKey)) / MINUTE_MS + minute;
@@ -232,7 +162,9 @@ function toMessageTime(
   zone: { readonly timeZone: string; readonly to: number } | undefined,
 ): MessageTime | undefined {
   const { from, dateKey, startMinute } = time;
-  const end = from + clause.slice(from, Math.max(time.to, zone?.to ?? 0)).trimEnd().length;
+  const lastWord = from + clause.slice(from, Math.max(time.to, zone?.to ?? 0)).trimEnd().length;
+  const closesBracket = clause[lastWord] === ")" && IN_BRACKETS.test(clause.slice(from, lastWord));
+  const end = closesBracket ? lastWord + 1 : lastWord;
   const restOfHalf = clause[end - 1] === "." ? /^m\.?/i.exec(clause.slice(end))?.[0] : undefined;
   const found = { ...time, to: end + (restOfHalf?.length ?? 0), before: clause.slice(0, from) };
   const timeZone = zone?.timeZone;
@@ -293,6 +225,23 @@ function findTimeAlone(message: string, sentAt: number): MessageTime | undefined
 }
 
 /**
+ * Reads the parts of a text one by one. A zone is only for its own part when that is a sentence
+ * with a day and time, and else it may be meant for the times before it too.
+ */
+function listClauses(text: string, sentAt: number) {
+  let start = 0;
+  return text.split(CLAUSE_END).map((clause) => {
+    const at = text.indexOf(clause, start);
+    start = at + clause.length;
+    const before = text.slice(Math.max(0, at - DAY_OR_LENGTH), at);
+    const time = DAY_OR.test(before) ? undefined : findTimeWithDay(clause, sentAt);
+    const hasZone = namesZone(clause);
+    const isJoined = JOINED_BEFORE.test(before);
+    return { at, time, hasZone, sharesItsZone: hasZone && (time === undefined || isJoined) };
+  });
+}
+
+/**
  * Finds where a text that was sent at this moment says when something is. A time without a day only
  * counts when the text is the whole message.
  */
@@ -301,20 +250,15 @@ export function findMessageTimes(
   { sentAt, isWholeMessage }: { readonly sentAt: number; readonly isWholeMessage: boolean },
 ): ReadonlyArray<MessageTime> {
   if (!MAY_SAY_WHEN.test(text)) return [];
-  const found: Array<MessageTime> = [];
-  let start = 0;
-  for (const clause of text.split(CLAUSE_END)) {
-    const at = text.indexOf(clause, start);
-    const isEitherDay = DAY_OR.test(text.slice(Math.max(0, at - DAY_OR_LENGTH), at));
-    const time = isEitherDay ? undefined : findTimeWithDay(clause, sentAt);
-    start = at + clause.length;
-    if (time === undefined) continue;
-    const otherClauses = `${text.slice(0, at)} ${text.slice(at + clause.length)}`;
-    const mayBeElsewhere =
-      time.said === undefined &&
-      (sharesZone(text.slice(at + time.to)) || namesZoneOutsideBrackets(otherClauses));
-    if (!mayBeElsewhere) found.push({ ...time, from: at + time.from, to: at + time.to });
-  }
+  const clauses = listClauses(text, sentAt);
+  const lastSharedZone = clauses.findLastIndex(({ sharesItsZone }) => sharesItsZone);
+  const firstZone = clauses.findIndex(({ hasZone }) => hasZone);
+  const found = clauses.flatMap(({ at, time, hasZone }, index) => {
+    if (time === undefined) return [];
+    const isZoneElsewhere = (firstZone !== -1 && firstZone < index) || lastSharedZone > index;
+    const mayBeElsewhere = !hasZone && (isZoneElsewhere || sharesZone(text.slice(at + time.to)));
+    return mayBeElsewhere ? [] : [{ ...time, from: at + time.from, to: at + time.to }];
+  });
   const alone = found.length === 0 && isWholeMessage ? findTimeAlone(text, sentAt) : undefined;
   return alone === undefined ? found : [alone];
 }
