@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
@@ -54,7 +55,7 @@ export function prepareForward(
   const message = findThreadMessage(detail, itemId ?? opened?.id ?? openedMailId);
   const forwarded = readForwardedMail(store, message.id);
   if (forwarded === undefined) {
-    throw new Error("This email is not downloaded yet. Open it in Mail first");
+    throw new KnownFailure("This email is not downloaded yet. Open it in Mail first");
   }
   const { files, missingFiles } = copyAttachments(
     store,

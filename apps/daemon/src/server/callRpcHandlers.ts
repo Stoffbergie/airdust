@@ -9,6 +9,7 @@ import {
   ShowPictureInput,
   WatchCallInput,
 } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { logCall, logCallFailure, logCallNote } from "../adapters/teams/calls/callLog.ts";
 import { readMeeting } from "../adapters/teams/calls/meeting.ts";
@@ -40,16 +41,16 @@ function findRefusal(requireAllowed: () => void): string | undefined {
 export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calls.prepare": async (ctx, p) => {
     const { callId, joinUrl } = decodePrepare(p);
-    if (ctx.mode !== "live") throw new Error("Sample data has no calls");
+    if (ctx.mode !== "live") throw new KnownFailure("Sample data has no calls");
     const requireAllowed = () => {
-      if (!ctx.store.allowSend) throw new Error("Turn on sending first");
+      if (!ctx.store.allowSend) throw new KnownFailure("Turn on sending first");
       return requireActiveAccountId(ctx.store, p);
     };
     const problem = findRefusal(requireAllowed);
     if (problem !== undefined) return { relays: [], problem };
     const accountId = requireAllowed();
     const meeting = readMeeting(joinUrl);
-    if (meeting === undefined) throw new Error("This link does not join a Teams meeting");
+    if (meeting === undefined) throw new KnownFailure("This link does not join a Teams meeting");
     const findPicture = (personId: string) =>
       readPersonPictureUrl(ctx.store.db, accountId, personId);
     const call = callHost.openTeamsCall(callId, accountId, { findPicture, requireAllowed });

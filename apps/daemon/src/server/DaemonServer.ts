@@ -16,6 +16,7 @@ import {
   sendJson,
   sendWindowAnswer,
   timingSafeTokenMatch,
+  sendFailure,
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
@@ -140,6 +141,7 @@ export class DaemonServer {
             ok: false,
             error: "Touch ID or password confirmation required",
             code: "CONFIRMATION_REQUIRED",
+            isKnown: true,
           });
           return;
         }
@@ -148,7 +150,7 @@ export class DaemonServer {
       const revision = this.runtime.revisionForWindow();
       sendWindowAnswer(res, { result, revision, heldTag: body["heldTag"] });
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : "RPC failed" });
+      sendFailure(res, err, "RPC failed");
     }
   }
 

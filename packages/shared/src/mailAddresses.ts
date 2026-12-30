@@ -1,3 +1,5 @@
+import { KnownFailure } from "./knownFailure.ts";
+
 /** One recipient as written in a header or typed by the user. */
 export interface MailAddress {
   readonly name: string;
@@ -88,10 +90,11 @@ export function readTypedRecipients(raw: string): Array<TypedRecipient> {
 export function requireMailAddresses(raw: string): Array<MailAddress> {
   const { addresses, invalid } = parseMailAddresses(raw);
   if (invalid[0] !== undefined) {
-    throw new Error(`"${invalid[0]}" is not an email address`);
+    throw new KnownFailure(`"${invalid[0]}" is not an email address`);
   }
   const joined = splitAddressEntries(raw).find(namesSomeoneElse);
-  if (joined !== undefined) throw new Error(`Put a comma between the addresses in "${joined}"`);
+  if (joined !== undefined)
+    throw new KnownFailure(`Put a comma between the addresses in "${joined}"`);
   return withoutAddresses(addresses, []);
 }
 

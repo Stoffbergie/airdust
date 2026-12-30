@@ -3,6 +3,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { readKeptFlags } from "./keepRange.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -201,7 +203,7 @@ export async function keepFile(
     await lookOnce(place.source);
     await NodeFS.promises.mkdir(NodePath.dirname(path), { recursive: true });
     await NodeFS.promises.writeFile(unfinishedPath, content);
-    if (!isWanted()) throw new Error("The files were cleared meanwhile");
+    if (!isWanted()) throw new KnownFailure("The files were cleared meanwhile");
     await NodeFS.promises.rename(unfinishedPath, path);
     keptBytes += content.byteLength;
     if (keptBytes > MAX_KEPT_BYTES) await dropLongestUnused(place.source.dataDir);

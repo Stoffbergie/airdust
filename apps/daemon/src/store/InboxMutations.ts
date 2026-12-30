@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { InboxPlace } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import {
   formatMailAddresses,
   type MailAddress,
@@ -210,7 +211,8 @@ function buildStampedMessageId(accountAddress: string): string {
 }
 
 function requireSomeone(...lists: ReadonlyArray<ReadonlyArray<MailAddress>>): void {
-  if (lists.every((list) => list.length === 0)) throw new Error("Add at least one recipient");
+  if (lists.every((list) => list.length === 0))
+    throw new KnownFailure("Add at least one recipient");
 }
 
 /** Validates To, Cc and Bcc and refuses a mail unless at least one valid address is named. */

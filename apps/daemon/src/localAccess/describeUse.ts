@@ -152,7 +152,7 @@ interface SentByItself {
   readonly channelId?: string | undefined;
 }
 
-function describeSent(reply: SentByItself, what: "reply" | "message"): AgentUse {
+function describeSent(reply: SentByItself, what: "reply" | "message" | "reaction"): AgentUse {
   if (reply.channelId !== undefined) {
     return {
       title: shorten(reply.to),
@@ -183,6 +183,11 @@ export function describeReply(reply: SentByItself): AgentUse {
 /** Describes a new message that goes out by itself and points to it. */
 export function describeSentMessage(message: SentByItself): AgentUse {
   return describeSent(message, "message");
+}
+
+/** Describes a reaction that goes out by itself and points to its chat. */
+export function describeSentReaction(reaction: SentByItself): AgentUse {
+  return describeSent(reaction, "reaction");
 }
 
 function describeAmount(item: ScopedItem): string {

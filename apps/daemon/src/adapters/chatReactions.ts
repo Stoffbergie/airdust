@@ -1,8 +1,19 @@
 import {
+  type AgentReaction,
+  ALREADY_SO,
+  claimReaction,
+  isReactionOfDraft,
+  readQueuedReaction,
+} from "../outbox/agentReaction.ts";
+import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../outbox/sendPermission.ts";
+import {
+  type ReactionName,
   readChatReactions,
   setOwnChatReaction,
   whileReactionWaits,
 } from "../store/chatReactions.ts";
+import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatChangeWords,
@@ -10,7 +21,15 @@ import {
   toChatChangeError,
   toNotAllowedError,
 } from "./chatChange.ts";
+import { classifyChatProblem } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
+import {
+  classifyChatSendError,
+  classifyUnsentError,
+  isChatUnsentError,
+} from "./chatSendFailure.ts";
+
+const NOT_ITS_OWN = "This reaction was not put there by the same connection.";
 
 const WORDS: ChatChangeWords = {
   sendingIsOff: "Turn on sending to react to messages.",
@@ -27,6 +46,7 @@ interface UnansweredReaction {
 const unanswered = new Map<string, UnansweredReaction>();
 
 interface ReactionChange {
+  readonly wasOn: boolean;
   readonly isOn: boolean;
   readonly send: () => Promise<void>;
   readonly onSettled: (isOnThere: boolean) => void;
@@ -34,10 +54,10 @@ interface ReactionChange {
 
 /** Sends the changes of one reaction in the order they were made. The last one settles it. */
 async function sendInOrder(changeKey: string, change: ReactionChange): Promise<void> {
-  const { isOn, send, onSettled } = change;
+  const { wasOn, isOn, send, onSettled } = change;
   const reaction = unanswered.get(changeKey) ?? {
     newestChange: Promise.resolve(),
-    isOnThere: !isOn,
+    isOnThere: wasOn,
   };
   const sent = reaction.newestChange
     .catch(() => undefined)
@@ -117,15 +137,21 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
 }
 
 /**
- * Adds or removes the person's reaction. It shows here at once, and once everything is answered it
- * shows what the chat app took.
+ * Adds or removes the person's reaction, or does the opposite of what is there. It shows here at
+ * once, and once everything is answered it shows what the chat app took. What is shown can be from
+ * a change that never went out, so this always asks the chat app. Returns whether it changed
+ * anything.
  */
-export async function toggleProviderReaction(
+async function setProviderReaction(
   store: StoreDb,
-  target: { readonly itemId: string; readonly emoji: string },
+  target: ReactionName & {
+    readonly itemId: string;
+    readonly isOn?: boolean;
+    readonly beforeAttempt?: () => void;
+  },
   onShown: () => void,
-): Promise<void> {
-  const { itemId } = target;
+): Promise<boolean> {
+  const { itemId, beforeAttempt } = target;
   const { driver } = findChatChangeTarget(store, itemId, WORDS);
   const knownKey = driver.reactionKeyOf(target.emoji);
   const reactions = readChatReactions(store, itemId);
@@ -133,12 +159,23 @@ export async function toggleProviderReaction(
     reactions.find((reaction) => reaction.emoji === target.emoji) ??
     reactions.find((reaction) => reaction.key !== undefined && reaction.key === knownKey);
   const emoji = existing?.emoji ?? target.emoji;
-  const key = existing?.key ?? knownKey;
+  const key = existing?.key ?? target.key ?? knownKey;
   if (key === undefined) throw toNotAllowedError(WORDS);
-  const isOn = existing?.meReacted !== true;
+  const isThere = existing?.meReacted === true;
+  const isOn = target.isOn ?? !isThere;
+  let isChanged = isOn !== isThere;
+  const onAlreadySo = () => {
+    isChanged = false;
+  };
   const send = async (isWanted?: () => boolean) => {
     const { driver: current, listed, externalId } = findChatChangeTarget(store, itemId, WORDS);
-    await current.setReaction(toConversationRef(listed), externalId, { key, isOn, isWanted });
+    await current.setReaction(toConversationRef(listed), externalId, {
+      key,
+      isOn,
+      isWanted,
+      beforeAttempt,
+      onAlreadySo,
+    });
   };
   const show = (isShown: boolean) => {
     setOwnChatReaction(store, itemId, { emoji, key, isOn: isShown });
@@ -148,11 +185,79 @@ export async function toggleProviderReaction(
     if (driver.takesOneReaction === true) {
       const wanted = isOn ? { emoji, key } : undefined;
       await pickOnlyReaction(store, { itemId, wanted, send, onShown });
-      return;
+      return isChanged;
     }
     show(isOn);
-    await sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show });
+    await sendInOrder(`${itemId}:${emoji}`, { wasOn: isThere, isOn, send, onSettled: show });
+    return isChanged;
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
   }
+}
+
+/** Does the opposite of the person's reaction that is there, which is theirs from then on. */
+export async function toggleOwnReaction(
+  store: StoreDb,
+  target: { readonly itemId: string; readonly emoji: string },
+  onShown: () => void,
+): Promise<void> {
+  try {
+    await setProviderReaction(store, target, onShown);
+    claimReaction(store, target.itemId, target.emoji);
+  } finally {
+    forgetEmojiCount(store.db, target.itemId);
+  }
+}
+
+/** Tells why a reaction did not get there. Trying again is safe, so none is left in doubt. */
+function describeUnsentReaction(err: unknown): OutboxDeliveryOutcome {
+  const reason = err instanceof Error ? err.message : WORDS.notDone;
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (classifyChatProblem(cause) === "signed_out") {
+    return { status: "failed", reason: "error:signed_out" };
+  }
+  const outcome = isChatUnsentError(cause)
+    ? classifyUnsentError(cause.cause)
+    : classifyChatSendError(cause);
+  return outcome.status === "failed" ? outcome : { status: "failed", reason };
+}
+
+/**
+ * Adds or takes back the reaction in the outbox. Signing in can take a while, so whether it may go
+ * out is asked again right before it does.
+ */
+async function sendAgentReaction(
+  store: StoreDb,
+  { reaction, draftId }: { readonly reaction: AgentReaction; readonly draftId: unknown },
+  findRefusal: SendCheck,
+): Promise<OutboxDeliveryOutcome> {
+  let refusal: string | undefined;
+  const beforeAttempt = () => {
+    const isOthers = !reaction.isOn && !isReactionOfDraft(store, String(draftId), reaction);
+    refusal = findRefusal() ?? (isOthers ? NOT_ITS_OWN : undefined);
+    if (refusal !== undefined) throw new Error(refusal);
+  };
+  try {
+    beforeAttempt();
+    const change = { ...reaction, beforeAttempt };
+    const isChanged = await setProviderReaction(store, change, () => store.bumpRevision());
+    forgetEmojiCount(store.db, reaction.itemId);
+    return { status: "confirmed", providerRef: isChanged ? "reaction:changed" : ALREADY_SO };
+  } catch (err) {
+    return refusal === undefined
+      ? describeUnsentReaction(err)
+      : { status: "failed", reason: refusal };
+  }
+}
+
+/** Sends the reaction in the outbox. Nothing when a message goes out instead. */
+export function sendQueuedReaction(
+  store: StoreDb,
+  { payload }: ClaimedOutboxRow,
+  findRefusal: SendCheck,
+): Promise<OutboxDeliveryOutcome> | undefined {
+  const reaction = readQueuedReaction(payload);
+  return (
+    reaction && sendAgentReaction(store, { reaction, draftId: payload["draftId"] }, findRefusal)
+  );
 }

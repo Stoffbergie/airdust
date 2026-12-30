@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ReminderStepView } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -34,13 +35,13 @@ function requireReminder(store: StoreDb, reminderId: string): void {
     `SELECT 1 FROM reminders_index WHERE id = ? AND is_included = 1`,
     reminderId,
   );
-  if (row === undefined) throw new Error("This reminder is no longer in Apple Reminders");
+  if (row === undefined) throw new KnownFailure("This reminder is no longer in Apple Reminders");
 }
 
 export function addReminderStep(store: StoreDb, reminderId: string, typedTitle: string): void {
   requireReminder(store, reminderId);
   const title = typedTitle.trim().slice(0, MAX_STEP_LENGTH).replace(HALF_CHARACTER_AT_END, "");
-  if (title.length === 0) throw new Error("Write what the step is");
+  if (title.length === 0) throw new KnownFailure("Write what the step is");
   store.db
     .prepare(
       `INSERT INTO reminder_steps(id, reminder_id, title, is_done, position)
@@ -54,7 +55,7 @@ export function setReminderStepDone(store: StoreDb, stepId: string, isDone: bool
   const { changes } = store.db
     .prepare(`UPDATE reminder_steps SET is_done = ? WHERE id = ?`)
     .run(isDone ? 1 : 0, stepId);
-  if (Number(changes) === 0) throw new Error("This step is no longer there");
+  if (Number(changes) === 0) throw new KnownFailure("This step is no longer there");
   store.bumpRevision();
 }
 

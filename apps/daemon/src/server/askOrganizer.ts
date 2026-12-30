@@ -1,4 +1,5 @@
 import type { MeetingAskRoute } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
@@ -29,10 +30,10 @@ const CROSS_ROUTE_ERRORS: Readonly<Record<"discarded" | "edited" | "replaced", s
 
 function checkAskTimes(ctx: DaemonRpcContext, ask: MeetingAskDetails): void {
   if (ask.meetingStartAt <= ctx.nowMs()) {
-    throw new Error("This meeting has started, so it can no longer be moved");
+    throw new KnownFailure("This meeting has started, so it can no longer be moved");
   }
   if (!(ask.startAt > ctx.nowMs())) {
-    throw new Error("That time has passed. Pick another one");
+    throw new KnownFailure("That time has passed. Pick another one");
   }
 }
 
@@ -47,7 +48,7 @@ function checkCanAsk(ctx: DaemonRpcContext, ask: MeetingAskDetails): void {
     startAt: ask.meetingStartAt,
   });
   if (earlier !== undefined && ["waiting", "sending", "held"].includes(earlier.state)) {
-    throw new Error("You already asked for another time. Undo that first");
+    throw new KnownFailure("You already asked for another time. Undo that first");
   }
 }
 
@@ -138,7 +139,7 @@ function guardCrossRouteSend(
     }
     return "ok";
   });
-  if (outcome !== "ok") throw new Error(CROSS_ROUTE_ERRORS[outcome]);
+  if (outcome !== "ok") throw new KnownFailure(CROSS_ROUTE_ERRORS[outcome]);
 }
 
 interface Question {
@@ -196,9 +197,9 @@ export function askOrganizer(ctx: DaemonRpcContext, p: Record<string, unknown>):
     meeting?.startAt === p["meetingStartAt"] &&
     meeting?.organizerEmail === p["organizerEmail"];
   if (meeting === undefined || route === undefined || !isAsShown) {
-    throw new Error("This meeting changed. Look at it again before you ask");
+    throw new KnownFailure("This meeting changed. Look at it again before you ask");
   }
-  if (body.trim() === "") throw new Error("Write something first");
+  if (body.trim() === "") throw new KnownFailure("Write something first");
   const meetingAsk = { inviteId, meetingStartAt: meeting.startAt, startAt: Number(p["startAt"]) };
   const question = {
     sendId: str(p, "sendId"),

@@ -5,6 +5,7 @@ import {
 } from "../store/AgentConnectionQueries.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { readQueuedReaction } from "./agentReaction.ts";
 import { isAnswered } from "./alreadyAnswered.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 
@@ -43,9 +44,10 @@ function refuseUnapproved(
   message: OutgoingMessage,
 ): string | undefined {
   if (!readSignedRights(conn).write.includes(draft.account_id)) return "error:agent_may_not_send";
-  const { channelId = null } = message.payload;
+  const reaction = readQueuedReaction(message.payload);
+  const { channelId = null } = reaction ?? message.payload;
   if (channelId !== draft.channel_id) return "error:agent_other_chat";
-  if (draft.reply_json === null) return undefined;
+  if (draft.reply_json === null || reaction !== undefined) return undefined;
   return isOvertaken(store, message) ? "error:agent_already_answered" : undefined;
 }
 

@@ -34,7 +34,7 @@ export function draftFrom({ emoji, text, untilMs }: OwnStatus): StatusDraft {
   return { emoji, text, duration, keptEndMs: untilMs, typedEnd: "" };
 }
 
-type StatusEnd = { readonly endMs: number | undefined } | "unclear";
+type StatusEnd = { readonly endMs: number | undefined } | "unclear" | "over";
 
 function readTypedEnd(typed: string, clock: Clock): StatusEnd {
   const now = toDayTime(clock.nowMs, clock.useUtc);
@@ -47,12 +47,16 @@ function readTypedEnd(typed: string, clock: Clock): StatusEnd {
 
 function readEnd({ duration, keptEndMs, typedEnd }: StatusDraft, clock: Clock): StatusEnd {
   if (duration === "pick") return readTypedEnd(typedEnd, clock);
-  if (duration === "keep") return { endMs: keptEndMs };
+  if (duration === "keep") {
+    const isOver = (keptEndMs ?? Infinity) <= clock.nowMs;
+    return isOver ? "over" : { endMs: keptEndMs };
+  }
   return { endMs: findStatusEnd(duration, clock) };
 }
 
 function explainEnd(end: StatusEnd, clock: Clock): string {
   if (end === "unclear") return "Type when it ends, like “15:30” or “Friday 9am”.";
+  if (end === "over") return "That time is over. Choose how long it goes on.";
   if (end.endMs === undefined) return "You show as busy on every account until you clear it.";
   return `You show as busy on every account until ${describeEnd(end.endMs, clock)}. Then it clears by itself.`;
 }
@@ -114,7 +118,7 @@ export function StatusForm(props: {
   const { draft = EMPTY_DRAFT, clock, onChange } = props;
   const end = readEnd(draft, clock);
   const text = draft.text.trim();
-  const canSet = text !== "" && end !== "unclear";
+  const canSet = text !== "" && typeof end !== "string";
   const setStatus = async () => {
     if (!canSet) return;
     const isSet = await setOwnStatus({ emoji: draft.emoji, text, untilMs: end.endMs });

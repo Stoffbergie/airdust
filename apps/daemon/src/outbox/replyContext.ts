@@ -1,5 +1,6 @@
 import type { MailReplyTargets, MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
 import { isSentByMachine, isUnreadAddress } from "@airdust/shared/automaticMail";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import {
   formatMailAddresses,
   type MailAddress,
@@ -180,7 +181,7 @@ export function findThreadMessage(
 ): AuthoredMailMessage {
   const wantedId = itemId ?? detail?.messageToAnswerId ?? "";
   const message = findShownMessage(detail?.messages ?? [], wantedId);
-  if (message === undefined) throw new Error("This message is no longer available");
+  if (message === undefined) throw new KnownFailure("This message is no longer available");
   return message;
 }
 

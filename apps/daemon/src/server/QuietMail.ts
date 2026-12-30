@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { AppleMailState } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { HUGE_MAIL_MB, LARGE_MAIL_MB, measureMail } from "../adapters/mail/mailMemory.ts";
 import {
@@ -209,7 +210,7 @@ export class QuietMail {
     };
     try {
       while (!(await runner.runInTurn(runUnlessSending))) {
-        if (Date.now() > giveUpAt) throw new Error("Apple Mail is still sending a mail");
+        if (Date.now() > giveUpAt) throw new KnownFailure("Apple Mail is still sending a mail");
         await NodeTimersPromises.setTimeout(SENDING_RETRY_MS);
       }
     } finally {
@@ -233,7 +234,7 @@ export class QuietMail {
     if (await waitUntil(async () => !(await isMailRunning()), QUIT_WAIT_MS)) return;
     const until = Date.now() + (isQuiet ? HANGING_QUIT_MS : ANSWER_WAIT_MS);
     if (pid !== undefined) this.slowQuit = { pid, until };
-    throw new Error("Apple Mail did not quit. It may be asking you something.");
+    throw new KnownFailure("Apple Mail did not quit. It may be asking you something.");
   }
 
   /** Whether Mail has only now quit for a change that no longer waits, and has to start again. */

@@ -250,6 +250,8 @@ export const AgentDraftDetailView = Schema.Struct({
       isSenderOnly: Schema.optional(Schema.Boolean),
     }),
   ),
+  /** What it does to that message instead of answering it: react, or take a reaction back. */
+  reaction: Schema.optional(Schema.Struct({ emoji: Schema.String, isOn: Schema.Boolean })),
   bodyParagraphs: Schema.Array(Schema.String),
   closingText: Schema.String,
   closingWritten: Schema.optional(WrittenText),

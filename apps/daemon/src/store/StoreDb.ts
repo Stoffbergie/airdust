@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -13,8 +12,9 @@ import {
   type MacKeyState,
   serializeMacRecord,
 } from "./connectionMac.ts";
-import { heldStateSql } from "./heldState.ts";
+import { heldStateSql, settleInterrupted } from "./heldState.ts";
 import { KnownChatListings } from "./KnownChatListings.ts";
+import { computeHmac, isSignedWith, requireMacKeySecret } from "./macKey.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
@@ -44,16 +44,6 @@ export interface UpsertAccountInput {
   readonly freshness: string;
   readonly enabled: boolean;
   readonly metaJson?: string | undefined;
-}
-
-const NO_MAC_KEY_MESSAGES: Record<AgentKeyProblem, string> = {
-  unreadable: "Airdust cannot read its key in the Mac’s Keychain, so agents are paused.",
-  missing: "Airdust’s key in the Mac’s Keychain is gone, so agents are paused.",
-  conflict: "Airdust found two different keys on this Mac, so agents are paused.",
-};
-
-function computeHmac(secret: string, payload: string): string {
-  return NodeCrypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
 /** Single-file FULL WAL SQLite engine owning canonical tables, isolated FTS5 partitions, and outbox. */
@@ -99,9 +89,7 @@ export class StoreDb {
     }
     this.loadAccountSequences();
     this.purgeUnsafeRowidItems();
-    this.db
-      .prepare(`UPDATE outbox SET state = 'uncertain', updated_at = ? WHERE state = 'dispatching'`)
-      .run(Date.now());
+    settleInterrupted(this.db);
   }
 
   private purgeUnsafeRowidItems(): void {
@@ -197,8 +185,7 @@ export class StoreDb {
 
   /** Returns the key, or refuses the action that needs it. */
   requireMacSecret(): string {
-    if ("problem" in this.macKey) throw new Error(NO_MAC_KEY_MESSAGES[this.macKey.problem]);
-    return this.macKey.secret;
+    return requireMacKeySecret(this.macKey);
   }
 
   signConnectionRecord(rec: ConnectionMacRecord): string {
@@ -207,10 +194,7 @@ export class StoreDb {
 
   verifyConnectionRecord(rec: ConnectionMacRecord, mac: string): boolean {
     if ("problem" in this.macKey) return false;
-    const expected = computeHmac(this.macKey.secret, serializeMacRecord(rec));
-    const left = Buffer.from(expected, "hex");
-    const right = Buffer.from(mac, "hex");
-    return left.length === right.length && NodeCrypto.timingSafeEqual(left, right);
+    return isSignedWith(this.macKey.secret, serializeMacRecord(rec), mac);
   }
 
   private allocateEventRowid(createdAtMs: number): number {

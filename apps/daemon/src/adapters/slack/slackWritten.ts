@@ -1,4 +1,5 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import {
   groupWritten,
   isPlainWritten,
@@ -126,7 +127,7 @@ function requirePostLength(written: WrittenText): void {
   const limit = isPlainWritten(written) ? MAX_TEXT : MAX_BLOCK_TEXT;
   if (length <= limit) return;
   const [most, given] = [limit, length].map((count) => count.toLocaleString("en-US"));
-  throw new Error(`Slack takes ${most} characters in one message. This one has ${given}.`);
+  throw new KnownFailure(`Slack takes ${most} characters in one message. This one has ${given}.`);
 }
 
 /**

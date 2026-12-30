@@ -1,4 +1,6 @@
 // @effect-diagnostics globalFetch:off globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import { parseTeamsConversations, type ParsedTeamsConversation } from "./teamsConversations.ts";
@@ -143,7 +145,7 @@ export async function ensureTeamsSession(
   if (cached !== undefined && cached.expiresAtMs - nowMs > 60_000) {
     return cached;
   }
-  if (!isTeamsSessionUnlocked()) throw new Error("Teams is locked.");
+  if (!isTeamsSessionUnlocked()) throw new KnownFailure("Teams is locked.");
   const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
   if (authToken === undefined) {
     throw new TeamsApiError({ operation: "sign-in", status: 401 });

@@ -1,4 +1,5 @@
 import type { MailMoveFolders } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { ThreadPerson } from "../adapters/mail/mailFolders.ts";
 import {
@@ -24,9 +25,9 @@ const GMAIL_ADDRESS = /@(?:gmail|googlemail)\.com$/i;
 
 /** Finds the conversation to move, unless Airdust may not change Apple Mail. */
 function requireMovableThread(ctx: DaemonRpcContext, inboxId: string): MailThreadPlace {
-  if (ctx.mode !== "live") throw new Error("Moving to a folder needs Apple Mail");
+  if (ctx.mode !== "live") throw new KnownFailure("Moving to a folder needs Apple Mail");
   if (!ctx.store.safety.allowMailChanges) {
-    throw new Error("Airdust may not change Apple Mail. You can allow it in Settings");
+    throw new KnownFailure("Airdust may not change Apple Mail. You can allow it in Settings");
   }
   const thread = sqlGet<MailThreadPlace & { readonly address: string }>(
     ctx.store.db,
@@ -35,8 +36,8 @@ function requireMovableThread(ctx: DaemonRpcContext, inboxId: string): MailThrea
      WHERE i.id = ? AND i.kind = 'mail'`,
     inboxId,
   );
-  if (thread === undefined) throw new Error("That mail is no longer in Airdust");
-  if (GMAIL_ADDRESS.test(thread.address)) throw new Error(GMAIL_REFUSAL);
+  if (thread === undefined) throw new KnownFailure("That mail is no longer in Airdust");
+  if (GMAIL_ADDRESS.test(thread.address)) throw new KnownFailure(GMAIL_REFUSAL);
   return thread;
 }
 

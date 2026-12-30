@@ -42,7 +42,7 @@ export function registerAppSchemePrivileges(): void {
 
 function daemonUnavailable(): Response {
   const error = "Airdust’s background service is not responding";
-  return Response.json({ ok: false, error }, { status: 503 });
+  return Response.json({ ok: false, error, isKnown: true }, { status: 503 });
 }
 
 function forwardDaemonHeaders(request: Request, uiToken: string): Headers {

@@ -11,6 +11,7 @@ import {
   NewCalendarRepeat,
 } from "@airdust/contracts";
 import { readAgentIcon } from "@airdust/shared/agentIcon";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
@@ -21,6 +22,8 @@ import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+
+export { refuse } from "@airdust/shared/knownFailure";
 
 const ALLOWED_SOURCE_IDS = new Set<string>([
   "mail",
@@ -78,10 +81,11 @@ export function readNewRights(p: Record<string, unknown>): AgentRights {
 /** Reads what the owner agreed to for each of several requests, with one answer for each. */
 export function readAnswers(p: Record<string, unknown>): ReadonlyArray<Record<string, unknown>> {
   const given = p["answers"];
-  if (!Array.isArray(given) || given.length === 0) throw new Error("Choose an account first");
+  if (!Array.isArray(given) || given.length === 0)
+    throw new KnownFailure("Choose an account first");
   const answers = given.map((answer) => answer as Record<string, unknown>);
   const requestIds = new Set(answers.map((answer) => str(answer, "requestId")));
-  if (requestIds.size < answers.length) throw new Error("Answer each request once");
+  if (requestIds.size < answers.length) throw new KnownFailure("Answer each request once");
   return answers;
 }
 
@@ -90,7 +94,7 @@ export function readChosenIcon(p: Record<string, unknown>): AgentIcon | undefine
   if (p["icon"] === undefined || p["icon"] === null) return undefined;
   const { glyph, path, color } = p["icon"] as Record<string, unknown>;
   const icon = readAgentIcon(glyph ?? path, color);
-  if (icon === undefined) throw new Error("This icon cannot be used");
+  if (icon === undefined) throw new KnownFailure("This icon cannot be used");
   return icon;
 }
 
@@ -102,7 +106,7 @@ export function requireActiveAccountId(store: StoreDb, p: Record<string, unknown
     `SELECT 1 FROM accounts WHERE id = ? AND enabled = 1`,
     accountId,
   );
-  if (account === undefined) throw new Error("This account is turned off");
+  if (account === undefined) throw new KnownFailure("This account is turned off");
   return accountId;
 }
 
@@ -117,7 +121,7 @@ export function resolveMailAccount(
      WHERE id = ? AND source = 'mail' AND enabled = 1 AND address != ''`,
     str(p, "accountId"),
   );
-  if (account === undefined) throw new Error("Choose an account to send from");
+  if (account === undefined) throw new KnownFailure("Choose an account to send from");
   return account;
 }
 
@@ -131,7 +135,7 @@ export function requireEvent(
     nowMs: ctx.nowMs(),
     useUtc: ctx.mode === "local-fixtures",
   });
-  if (event === undefined) throw new Error("This event is no longer in your calendar");
+  if (event === undefined) throw new KnownFailure("This event is no longer in your calendar");
   return event;
 }
 
@@ -237,12 +241,12 @@ export function applyInboxUndo(
         existing.state !== "cancelled" &&
         !store.cancelOutboxEntry(outboxId)
       ) {
-        throw new Error("Message is already being sent or has already been sent");
+        throw new KnownFailure("Message is already being sent or has already been sent");
       }
     }
     const target = { id, state: "open" } as const;
     if (setState(store, target) === undefined && !setAbsentInboxItemState(store, target)) {
-      throw new Error("That item is no longer in Airdust");
+      throw new KnownFailure("That item is no longer in Airdust");
     }
     reopenUnsentDraft(store, id);
     if (outboxId === undefined) {

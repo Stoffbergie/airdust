@@ -1,4 +1,5 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { groupNeighbours, markWords } from "@airdust/shared/writtenText";
 
 const LINE_MARKS = { text: "", item: "- ", quote: "> " } as const;
@@ -78,5 +79,7 @@ export function requireWhatsAppLength(written: WrittenText): void {
   const { length } = toWhatsAppText(written);
   if (length <= MAX_LENGTH) return;
   const [most, given] = [MAX_LENGTH, length].map((count) => count.toLocaleString("en-US"));
-  throw new Error(`WhatsApp takes ${most} characters in one message. This one has ${given}.`);
+  throw new KnownFailure(
+    `WhatsApp takes ${most} characters in one message. This one has ${given}.`,
+  );
 }

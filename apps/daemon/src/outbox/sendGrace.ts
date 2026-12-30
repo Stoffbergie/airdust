@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isBehindStuckPartSql } from "./outboxLanes.ts";
@@ -80,7 +82,7 @@ export function sendQueuedMailNow(store: StoreDb, outboxId: string): { readonly 
     `SELECT 1 FROM outbox WHERE id = ? AND ${WAITS_FOR_NETWORK_SQL}`,
     outboxId,
   );
-  if (waiting !== undefined) throw new Error("This mail goes out when you’re online");
+  if (waiting !== undefined) throw new KnownFailure("This mail goes out when you’re online");
   const now = Date.now();
   const updated = store.db
     .prepare(
@@ -88,7 +90,8 @@ export function sendQueuedMailNow(store: StoreDb, outboxId: string): { readonly 
        WHERE id = ? AND state = 'pending_undo' AND ${IS_MAIL_SQL} AND ${SENDS_AT_SQL} > ?`,
     )
     .run(now, now, outboxId, now);
-  if (updated.changes === 0) throw new Error("This mail is already being sent or has been sent");
+  if (updated.changes === 0)
+    throw new KnownFailure("This mail is already being sent or has been sent");
   store.bumpRevision();
   return { ok: true };
 }

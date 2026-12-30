@@ -1,4 +1,5 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
 import {
@@ -45,7 +46,7 @@ function recordMailMove(
 
 function cancelEarlierMove(ctx: DaemonRpcContext, id: string): void {
   if (ctx.mailTriage?.cancelMove(id) === false) {
-    throw new Error("Apple Mail is already moving that message");
+    throw new KnownFailure("Apple Mail is already moving that message");
   }
 }
 
@@ -72,7 +73,7 @@ function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): Inb
     cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
-    if (previous === undefined) throw new Error("That item is no longer in Airdust");
+    if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
     const outcome = recordMailMove(ctx, place.id, place.state);
     if (outcome === "local") dropWaitingMailMove(ctx.store, place.id);
     if (place.state !== "snoozed") oweReadOfPutAwayRow(ctx.store, place.id);
@@ -91,10 +92,10 @@ function moveToFolder(
   const mail = ctx.store.transaction(() => {
     cancelEarlierMove(ctx, id);
     const previous = setInboxItemState(ctx.store, { id, state: "archived" });
-    if (previous === undefined) throw new Error("That item is no longer in Airdust");
+    if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
     const outcome = ctx.mailTriage?.record(id, { action: "folder", folder });
     if (outcome === undefined || outcome === "local") {
-      throw new Error("That mail is no longer in the inbox of Apple Mail");
+      throw new KnownFailure("That mail is no longer in the inbox of Apple Mail");
     }
     return outcome;
   });
@@ -139,9 +140,9 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.snooze": (ctx, p) => {
     const wakeAt = p["wakeAt"];
     if (typeof wakeAt !== "number" || !Number.isFinite(wakeAt)) {
-      throw new Error("Choose when it should come back");
+      throw new KnownFailure("Choose when it should come back");
     }
-    if (wakeAt <= ctx.nowMs()) throw new Error("That time has passed. Choose a later one");
+    if (wakeAt <= ctx.nowMs()) throw new KnownFailure("That time has passed. Choose a later one");
     return moveInboxItem(ctx, {
       id: str(p, "id"),
       state: "snoozed",
@@ -163,7 +164,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
         `SELECT flagged FROM inbox_items WHERE id = ?`,
         id,
       );
-      if (row === undefined) throw new Error("That item is no longer in Airdust");
+      if (row === undefined) throw new KnownFailure("That item is no longer in Airdust");
       ctx.mailTriage?.record(id, { action: row.flagged === 1 ? "flag" : "unflag" });
     });
     refreshInboxRowOfReminder(ctx.store, id);
@@ -174,7 +175,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
     const id = str(p, "id");
     ctx.store.transaction(() => {
       if (ctx.mailTriage?.cancelMove(id) === false) {
-        throw new Error("Already moved in Apple Mail. Move it back there to see it here");
+        throw new KnownFailure("Already moved in Apple Mail. Move it back there to see it here");
       }
       applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
       forgetOwedReadOfRow(ctx.store, id);

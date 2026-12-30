@@ -2,6 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 
+import { toFailureAnswer } from "@airdust/shared/knownFailure";
+
 const MAX_BODY_BYTES = 1_048_576;
 
 /** Parses a JSON request body, which can be 1 MB unless the caller allows more. */
@@ -57,6 +59,11 @@ export function parseRequestUrl(req: NodeHttp.IncomingMessage): URL | null {
 /** Sends a non-cached JSON response with explicit content-length. */
 export function sendJson(res: NodeHttp.ServerResponse, status: number, payload: unknown): void {
   sendJsonText(res, status, JSON.stringify(payload));
+}
+
+/** Answers a request that failed, with whether that was foreseen. */
+export function sendFailure(res: NodeHttp.ServerResponse, error: unknown, fallback: string): void {
+  sendJson(res, 400, toFailureAnswer(error, fallback));
 }
 
 function sendJsonText(res: NodeHttp.ServerResponse, status: number, body: string): void {

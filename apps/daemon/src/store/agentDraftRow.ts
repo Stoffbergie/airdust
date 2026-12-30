@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { ChatSourceId } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -39,7 +40,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
     `SELECT name, client FROM connections WHERE id = ?`,
     draft.connectionId,
   );
-  if (connection === undefined) throw new Error("This connection no longer exists");
+  if (connection === undefined) throw new KnownFailure("This connection no longer exists");
   store.transaction(() => {
     store.db
       .prepare(

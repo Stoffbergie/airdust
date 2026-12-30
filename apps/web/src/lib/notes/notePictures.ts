@@ -1,6 +1,7 @@
 // @effect-diagnostics globalFetch:off
 import type { DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
 import type { NoteFile } from "@airdust/contracts";
+import { readFailure } from "@airdust/shared/knownFailure";
 
 const PICTURE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -23,7 +24,7 @@ export async function uploadPicture(file: File): Promise<NoteFile> {
   });
   const payload = (await response.json()) as DaemonRpcEnvelope<NoteFile>;
   if (!response.ok || payload.result === undefined) {
-    throw new Error(payload.error ?? `${file.name} could not be added.`);
+    throw readFailure(payload, `${file.name} could not be added.`);
   }
   return payload.result;
 }

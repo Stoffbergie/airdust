@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { NoteBlock, NoteDocument, NoteSaveResult } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { blocksToText, boundIndent, summarizeBlocks } from "@airdust/shared/noteText";
 
 import { removeNoteIndex, writeNoteIndex } from "./noteIndex.ts";
@@ -95,7 +96,8 @@ function indexOwnNote(store: StoreDb, note: NoteDocument, updatedAtMs: number): 
  * meantime bring it back, so they are not lost. The same words sent again do not.
  */
 export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): NoteSaveResult {
-  if (!OWN_NOTE_ID_PATTERN.test(edit.id)) throw new Error("This note cannot be changed here.");
+  if (!OWN_NOTE_ID_PATTERN.test(edit.id))
+    throw new KnownFailure("This note cannot be changed here.");
   const blocksJson = JSON.stringify(edit.blocks);
   ensureOwnNotesAccount(store);
   return store.transaction(() => {
@@ -156,7 +158,7 @@ export function restoreOwnNote(store: StoreDb, noteId: string): void {
     );
     if (row === undefined) {
       if (readOwnNote(store.db, noteId) !== undefined) return;
-      throw new Error("This note was deleted over 30 days ago and is gone.");
+      throw new KnownFailure("This note was deleted over 30 days ago and is gone.");
     }
     store.db.prepare(`UPDATE own_notes SET deleted_at = NULL WHERE id = ?`).run(noteId);
     indexOwnNote(store, toDocument(noteId, row), row.updated_at);
