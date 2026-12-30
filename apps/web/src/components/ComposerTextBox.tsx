@@ -23,7 +23,7 @@ import { useTypedEmoji } from "../lib/typedEmoji.ts";
 import { useEmojiMenu } from "../lib/useEmojiMenu.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import type { WaitingText } from "../lib/useWaitingText.ts";
-import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
+import { readTransfer, readNumber, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
 import {
   deleteSelection,
   insertWritten,
@@ -126,6 +126,15 @@ function wrapWithAncestors(
   return box;
 }
 
+/** Has a copied list count from the first entry that was selected. */
+function keepFirstNumber(box: HTMLElement, { startContainer }: Range): void {
+  const start =
+    startContainer instanceof HTMLElement ? startContainer : startContainer.parentElement;
+  const entry = start?.closest<HTMLElement>("ol > li") ?? null;
+  const list = box.querySelector("ol");
+  if (entry !== null && list !== null) list.start = readNumber(entry);
+}
+
 function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: boolean): boolean {
   const selection = window.getSelection();
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
@@ -135,6 +144,7 @@ function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: bo
   if (fragment.querySelector("img[data-emoji], img[data-file-id]") === null) return false;
   const trailingBreak = hasTrailingEmptyBlock(fragment);
   const box = wrapWithAncestors(fragment, range.commonAncestorContainer, event.currentTarget);
+  keepFirstNumber(box, range);
   const plain = toPlainText(readWrittenDom(box));
   event.preventDefault();
   event.clipboardData.setData(

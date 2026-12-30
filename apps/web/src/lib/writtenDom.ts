@@ -204,7 +204,8 @@ class LineReader {
   }
 }
 
-function readNumber(entry: HTMLElement): number {
+/** What an entry of a numbered list counts as. */
+export function readNumber(entry: HTMLElement): number {
   const entries = [...(entry.parentElement?.children ?? [])].filter(
     ({ tagName }) => tagName === "LI",
   );

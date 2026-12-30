@@ -98,7 +98,9 @@ export async function openSlackMessage(
   const body = { keepsEmptyLines: true };
   const { attachments, ...own } = raw;
   const parsed = await parseSlackMessage({ session, raw: own, workspaceTeamId, deps, body });
-  const written = listEditableTexts(parsed?.blocks ?? [])
+  const readings = listEditableTexts(parsed?.blocks ?? []);
+  const likeliestFirst = hasBlocks(raw) ? readings : readings.toReversed();
+  const written = likeliestFirst
     .map((text) => nameOwnEmoji(text, listOwnEmoji(raw)))
     .find((text) => isSameMessage(raw, toSlackContent(text)));
   const hasNoOwnWords = written?.length === 0 && asRecords(attachments).length > 0;

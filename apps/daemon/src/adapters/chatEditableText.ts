@@ -2,7 +2,7 @@ import type { ChatBodyBlock, ChatTextSpan, WrittenLine, WrittenText } from "@air
 import { trimWritten } from "@airdust/shared/writtenText";
 
 const BULLET = /^• /;
-const NUMBER = /^(\d{1,3})\. /;
+const NUMBER = /^(\d{1,9})\. /;
 
 type Line = ReadonlyArray<ChatTextSpan>;
 
