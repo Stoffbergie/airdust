@@ -32,3 +32,15 @@ export async function isMacWatchedOrHeard(): Promise<boolean> {
   const { hasWorked, output } = await listWhatKeepsMacAwake();
   return !hasWorked || WATCHES_OR_LISTENS.test(output);
 }
+
+/**
+ * Whether this Mac is open, also when nobody touches it. A closed one counts when it goes on with
+ * another screen. Without an answer it is open.
+ */
+export async function isMacOpen(): Promise<boolean> {
+  if (process.platform !== "darwin") return true;
+  const args = ["-r", "-k", "AppleClamshellState", "-d", "1"];
+  const { output } = await runMacTool("/usr/sbin/ioreg", args, TOOL_TIMEOUT_MS);
+  const isClosed = /"AppleClamshellState" = Yes/.test(output);
+  return !isClosed || /"AppleClamshellCausesSleep" = No/.test(output);
+}

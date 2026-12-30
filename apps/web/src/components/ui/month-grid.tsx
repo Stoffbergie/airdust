@@ -29,10 +29,17 @@ const DAY_STEPS: Readonly<Record<string, number>> = {
 interface MonthGridProps {
   /** Any date in the month to show. */
   readonly shownDateKey: string;
+  /** The day the arrow keys start from. */
   readonly selectedDateKey: string;
+  /** The day to mark, when that is not the one the arrow keys are on. */
+  readonly chosenDateKey?: string;
   readonly todayDateKey: string;
+  /** The first day that can be chosen, when that is not today. */
+  readonly earliestDateKey?: string;
   readonly eventCounts: ReadonlyMap<string, number>;
   readonly onSelect: (dateKey: string) => void;
+  /** For the arrow keys, when choosing a day also closes the month. */
+  readonly onMove?: (dateKey: string) => void;
 }
 
 /** The weeks of a month. The last one is left out when it is all of the next month. */
@@ -49,9 +56,10 @@ function findDayClass(
   if (day.isSelected) return "bg-accent font-[650] text-accent-fg";
   if (day.isOver) return "text-ink-muted";
   if (day.isToday)
-    return "cursor-pointer font-bold text-[color-mix(in_srgb,var(--ev-work-dot)_60%,var(--ink))] hover:bg-ink/7";
-  if (cell.out) return "cursor-pointer text-ink-muted hover:bg-ink/7";
-  return "cursor-pointer font-medium text-ink hover:bg-ink/7";
+    return "cursor-pointer font-bold text-[color-mix(in_srgb,var(--ev-work-dot)_60%,var(--ink))] hover:bg-ink/7 focus-visible:bg-ink/12 focus-visible:text-ink";
+  if (cell.out)
+    return "cursor-pointer text-ink-muted hover:bg-ink/7 focus-visible:bg-ink/12 focus-visible:text-ink";
+  return "cursor-pointer font-medium text-ink hover:bg-ink/7 focus-visible:bg-ink/12";
 }
 
 function EventDots({ count }: { readonly count: number }) {
@@ -73,12 +81,13 @@ function describeDay(dateKey: string, eventCount: number): string {
 /** A month to choose a day from today on, with a dot for each event. Arrow keys move the choice. */
 export function MonthGrid(props: MonthGridProps) {
   const { selectedDateKey, todayDateKey, eventCounts, onSelect } = props;
+  const earliestDateKey = props.earliestDateKey ?? todayDateKey;
   const gridRef = useRef<HTMLDivElement>(null);
   const movedByKey = useRef(false);
   const cells = listShownCells(props.shownDateKey);
   const isSelectedShown =
-    selectedDateKey >= todayDateKey && cells.some((cell) => cell.dateKey === selectedDateKey);
-  const firstOpenDateKey = cells.find((cell) => cell.dateKey >= todayDateKey)?.dateKey;
+    selectedDateKey >= earliestDateKey && cells.some((cell) => cell.dateKey === selectedDateKey);
+  const firstOpenDateKey = cells.find((cell) => cell.dateKey >= earliestDateKey)?.dateKey;
   const reachableDateKey = isSelectedShown ? selectedDateKey : firstOpenDateKey;
 
   useLayoutEffect(() => {
@@ -92,12 +101,12 @@ export function MonthGrid(props: MonthGridProps) {
     if (step === undefined) return;
     event.preventDefault();
     const next = addDays(
-      isSelectedShown ? selectedDateKey : (firstOpenDateKey ?? todayDateKey),
+      isSelectedShown ? selectedDateKey : (firstOpenDateKey ?? earliestDateKey),
       step,
     );
-    if (next < todayDateKey || next === selectedDateKey) return;
+    if (next < earliestDateKey || next === selectedDateKey) return;
     movedByKey.current = true;
-    onSelect(next);
+    (props.onMove ?? onSelect)(next);
   }
 
   return (
@@ -119,8 +128,8 @@ export function MonthGrid(props: MonthGridProps) {
       ))}
       {cells.map((cell) => {
         const eventCount = eventCounts.get(cell.dateKey) ?? 0;
-        const isSelected = cell.dateKey === selectedDateKey;
-        const isOver = cell.dateKey < todayDateKey;
+        const isSelected = cell.dateKey === (props.chosenDateKey ?? selectedDateKey);
+        const isOver = cell.dateKey < earliestDateKey;
         const isToday = cell.dateKey === todayDateKey;
         return (
           <button

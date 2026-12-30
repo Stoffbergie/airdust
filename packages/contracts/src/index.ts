@@ -64,6 +64,7 @@ export {
   TraceWindow,
 } from "./feedback.ts";
 export { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
+export { OutOfOffice, OwnPresenceAccount, OwnPresenceView, OwnStatus } from "./ownPresence.ts";
 export { RelatedItemView } from "./relatedItems.ts";
 export {
   ReplyWriterChoice,

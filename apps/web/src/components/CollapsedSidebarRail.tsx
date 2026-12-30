@@ -186,6 +186,7 @@ export function CollapsedSidebarRail(props: {
   readonly unsentEntry: ReactNode;
   readonly problem: SourceProblem | null;
   readonly networkSign?: ReactNode;
+  readonly status?: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -238,6 +239,7 @@ export function CollapsedSidebarRail(props: {
       </div>
       <div className="airdust-no-drag airdust-folded-width flex shrink-0 flex-col items-center gap-1 pt-2">
         {props.networkSign}
+        {props.status}
         <FeedbackButton />
         <SidebarSettingsButton
           problem={props.problem}

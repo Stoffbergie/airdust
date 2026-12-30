@@ -1,4 +1,5 @@
 import { type DaemonEndpoint, ensureDaemonRunning } from "./daemonProcess.ts";
+import { shareOwnerSigns } from "./ownerSigns.ts";
 
 const RECOVERY_INTERVAL_MS = 10_000;
 
@@ -21,6 +22,7 @@ export class DaemonConnection {
   open(): Promise<void> {
     this.opening = ensureDaemonRunning(this.paths).then((endpoint) => {
       this.endpoint = endpoint;
+      shareOwnerSigns(endpoint);
     });
     return this.opening;
   }

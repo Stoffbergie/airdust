@@ -6,6 +6,7 @@ import { findSourceProblem } from "../lib/workspaceProblem.ts";
 import { isInboxListShown } from "../lib/workspaceSlices.ts";
 import type { MailFolderSelection } from "../lib/workspaceTypes.ts";
 import { CollapsedSidebarRail } from "./CollapsedSidebarRail.tsx";
+import { SidebarStatus } from "./presence/SidebarStatus.tsx";
 import { SidebarNetworkSign } from "./SidebarNetworkSign.tsx";
 import { SidebarRail } from "./SidebarRail.tsx";
 import { UnsentMailEntry } from "./UnsentMailEntry.tsx";
@@ -54,6 +55,19 @@ function renderNetworkSign(ws: Workspace) {
       onStayOffline={ws.setStayOffline}
       onOpenWhatToKeep={() => ws.openSettings("offline")}
       onOpenBackOnline={() => ws.setSection("back-online")}
+    />
+  );
+}
+
+function renderStatus({ snapshot, sidebarOpen }: Workspace) {
+  if (snapshot?.ownPresence === undefined) return null;
+  return (
+    <SidebarStatus
+      view={snapshot.ownPresence}
+      fixedNowMs={snapshot.mode === "local-fixtures" ? snapshot.nowMs : undefined}
+      nextMeetingMs={snapshot.nextUpcomingEvent?.startAt}
+      isFolded={!sidebarOpen}
+      isOffline={snapshot.network?.state === "offline"}
     />
   );
 }
@@ -110,6 +124,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const mailByAccount = countMailByAccount(ws.inboxItems);
   const activeSection = isInboxListShown(ws.section) ? "inbox" : ws.section;
   const networkSign = renderNetworkSign(ws);
+  const status = renderStatus(ws);
   useLayoutEffect(glideSidebar, [ws.sidebarOpen]);
   if (!ws.sidebarOpen) {
     return (
@@ -117,6 +132,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         unsentEntry={<UnsentMailEntry ws={ws} collapsed />}
         problem={problem}
         networkSign={networkSign}
+        status={status}
         activeSection={activeSection}
         activeAccountFilter={ws.accountFilter}
         activeMailFolder={ws.activeMailFolder}
@@ -146,6 +162,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       unsentEntry={<UnsentMailEntry ws={ws} />}
       problem={problem}
       networkSign={networkSign}
+      status={status}
       activeSection={activeSection}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}

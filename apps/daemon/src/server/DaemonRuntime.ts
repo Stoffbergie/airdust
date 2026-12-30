@@ -78,12 +78,7 @@ export class DaemonRuntime {
     });
     this.store.setSafetyPolicy(resolvedSafety);
     if (!resolvedSafety.allowSend) holdQueuedMessages(this.store.db);
-    this.connectivity = new Connectivity({
-      store: this.store,
-      mode: this.mode,
-      onChanged: () => this.notifyListeners(),
-      onBack: () => this.catchUp(),
-    });
+    this.connectivity = this.createConnectivity(options);
     this.writeback = new WritebackCoordinator({
       store: this.store,
       mode: this.mode,
@@ -119,6 +114,17 @@ export class DaemonRuntime {
     this.agentCalls = new LocalAgentCalls(this, this.writeback, () => this.notifyListeners());
   }
 
+  private createConnectivity(options: DaemonRuntimeOptions): Connectivity {
+    return new Connectivity({
+      store: this.store,
+      mode: this.mode,
+      nowMs: () => this.nowMs(),
+      isWindowOpen: () => options.isWindowOpen?.() === true,
+      onChanged: () => this.notifyListeners(),
+      onBack: () => this.catchUp(),
+    });
+  }
+
   private catchUp(): void {
     this.writeback.askMailAgain();
     this.writeback.feedback.sendInBackground();
@@ -130,7 +136,14 @@ export class DaemonRuntime {
     if (this.liveSync === undefined) return;
     removeDeletedNotes(this.store, this.dataDir);
     this.writeback.feedback.sendInBackground();
-    if (this.liveSync.start()) this.writeback.quietMail?.start();
+    if (!this.liveSync.start()) return;
+    this.writeback.quietMail?.start();
+    this.connectivity.ownPresence.start();
+  }
+
+  /** Tells others that the owner is gone, which needs the accounts to be signed in. */
+  async sayGoodbye(): Promise<void> {
+    await this.connectivity.ownPresence.stop();
   }
 
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
