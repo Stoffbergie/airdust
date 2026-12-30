@@ -92,7 +92,7 @@ function isOwnersStatus(
 ): boolean {
   const text = decodeEntities(asString(profile["status_text"]));
   if (text === "" && asString(profile["status_emoji"]) === "") return false;
-  const shown = { ...profile, status_text: text };
+  const shown: Record<string, unknown> = { ...profile, status_text: text };
   return !toldLines
     .map(writeStatus)
     .some((told) => Object.entries(told).every(([field, value]) => shown[field] === value));
