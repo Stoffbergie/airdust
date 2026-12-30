@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Activity, useState } from "react";
 
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { foldCopies } from "@airdust/shared/eventCopies";
@@ -117,7 +117,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
 
   return (
     <>
-      {props.list.isOpen && (
+      <Activity mode={props.list.isOpen ? "visible" : "hidden"}>
         <CalendarSidebarPane
           list={props.list}
           todayDateKey={todayDateKey}
@@ -131,7 +131,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           onToggleAccountCal={toggleAccountCal}
           onSetAccountsVisible={setAccountsVisible}
         />
-      )}
+      </Activity>
 
       <main
         className={`airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden ${props.list.isOpen ? "" : "col-span-2"}`}

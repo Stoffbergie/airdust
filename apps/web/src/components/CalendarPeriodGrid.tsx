@@ -19,6 +19,7 @@ import {
 } from "../lib/calendarGridLayout.ts";
 import { type BlockGrip, useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
+import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CALENDAR_WEEK_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
@@ -220,7 +221,8 @@ function PeriodDayColumn(props: {
 
 /** Work Week (Mon–Fri) and Week (Mon–Sun) timeline grid with left time axis and positioned blocks. */
 export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
-  const now = getNowMarker(props.nowMs, props.useUtc);
+  const clock = useClock(props.useUtc ? props.nowMs : undefined);
+  const now = getNowMarker(Math.max(clock.nowMs, props.nowMs), props.useUtc);
   const cols = buildPeriodCols({
     selectedDateKey: props.selectedDateKey,
     todayDateKey: props.todayDateKey,

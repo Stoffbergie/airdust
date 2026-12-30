@@ -9,6 +9,7 @@ import { formatLocalGmtOffset, getNowMarker } from "../lib/calendarDates.ts";
 import { findOpeningHour, GRID_HOURS, HOURS_PER_DAY } from "../lib/calendarGridLayout.ts";
 import { useOpenEventDrag } from "../lib/event/useOpenEventDrag.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
+import { useClock } from "../lib/useClock.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
@@ -83,7 +84,8 @@ export function CalendarDayGrid({
   hiddenAccountIds,
   onOpenEventModal,
 }: CalendarDayGridProps) {
-  const now = getNowMarker(nowMs, useUtc);
+  const clock = useClock(useUtc ? nowMs : undefined);
+  const now = getNowMarker(Math.max(clock.nowMs, nowMs), useUtc);
   const allDayEvents = dayEvents.filter(isAllDayLike);
   const timedEvents = dayEvents.filter((ev) => !isAllDayLike(ev));
   const nowTopPx = now.hour * CALENDAR_HOUR_HEIGHT;
