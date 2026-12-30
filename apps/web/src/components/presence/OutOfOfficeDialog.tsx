@@ -47,6 +47,12 @@ function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): A
   };
 }
 
+/** When a day starts. One that was not changed keeps its moment, also in another time zone. */
+function momentOf(dateKey: string, savedMs: number | undefined, clock: Clock): number {
+  const isSaved = savedMs !== undefined && toDateKey(savedMs, clock.useUtc) === dateKey;
+  return isSaved ? savedMs : toInstant({ dateKey, minutes: 0 }, clock);
+}
+
 function describeReach(source: OwnPresenceAccount["source"], address: string): string {
   return source === "slack" ? "Slack" : `Teams, and mail to ${address}`;
 }
@@ -144,18 +150,14 @@ export function OutOfOfficeDialog(props: {
   const message = draft.message ?? writeMessage(backDay, today);
   const canSave = message.trim() !== "" && chosen.length > 0 && backDay > today;
   const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
-  const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
-  const { outOfOffice } = view;
-  /** A day that was not changed keeps its moment, also after a move to another time zone. */
-  const momentOf = (dateKey: string, savedMs: number | undefined) =>
-    savedMs !== undefined && toDateKey(savedMs, clock.useUtc) === dateKey
-      ? savedMs
-      : startOf(dateKey);
+  const fromMs = momentOf(firstDay, view.outOfOffice?.fromMs, clock);
+  const backMs = momentOf(backDay, view.outOfOffice?.backMs, clock);
+  const statusEndMs = view.status?.untilMs ?? Infinity;
   const save = async () => {
     if (!canSave) return;
     const isSaved = await setOutOfOffice({
-      fromMs: momentOf(firstDay, outOfOffice?.fromMs),
-      backMs: momentOf(backDay, outOfOffice?.backMs),
+      fromMs,
+      backMs,
       message: message.trim(),
       accountIds: chosen.map(({ accountId }) => accountId),
     });
@@ -173,14 +175,8 @@ export function OutOfOfficeDialog(props: {
       side={
         <OutOfOfficePreview
           accounts={chosen}
-          status={
-            (view.status?.untilMs ?? Infinity) > momentOf(firstDay, outOfOffice?.fromMs)
-              ? view.status
-              : undefined
-          }
-          isStatusOverFirst={
-            (view.status?.untilMs ?? Infinity) < momentOf(backDay, outOfOffice?.backMs)
-          }
+          status={statusEndMs > fromMs ? view.status : undefined}
+          isStatusOverFirst={statusEndMs < backMs}
           backDay={backDay}
           message={message}
           onClose={onClose}
