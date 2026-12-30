@@ -157,6 +157,28 @@ function useOpenItem(
   return selection;
 }
 
+/** The rows of the open list, without what is on its way out. */
+function useVisibleItems(
+  listed: ReadonlyArray<InboxItem>,
+  options: {
+    readonly slices: ReturnType<typeof deriveSnapshotSlices>;
+    readonly leavingIds: ReadonlySet<string>;
+  },
+) {
+  const { slices, leavingIds } = options;
+  const openIds = useMemo(
+    () => new Set(slices.inboxItems.map((item) => item.id)),
+    [slices.inboxItems],
+  );
+  return useMemo(() => {
+    const hasComeBack = (item: InboxItem) => isPutAway(item) && openIds.has(item.id);
+    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
+    return orderForDisplay(
+      joinDraftRows(staying.map((item) => placeDraftRow(item, slices.drafts))),
+    );
+  }, [listed, leavingIds, openIds, slices.drafts]);
+}
+
 /**
  * Works out which items the list shows and which one is open. The open item stays open while mail
  * arrives around it, and when it leaves the list the one that takes its place opens.
@@ -171,17 +193,7 @@ export function useInboxFeed(
   useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
   const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
-  const openIds = useMemo(
-    () => new Set(slices.inboxItems.map((item) => item.id)),
-    [slices.inboxItems],
-  );
-  const visibleInboxItems = useMemo(() => {
-    const hasComeBack = (item: InboxItem) => isPutAway(item) && openIds.has(item.id);
-    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
-    return orderForDisplay(
-      joinDraftRows(staying.map((item) => placeDraftRow(item, slices.drafts))),
-    );
-  }, [listed, leavingIds, openIds, slices.drafts]);
+  const visibleInboxItems = useVisibleItems(listed, { slices, leavingIds });
   const { selectedInboxItem, selectedKnowledgeItem } = useOpenItem(ui, {
     slices,
     items: visibleInboxItems,
