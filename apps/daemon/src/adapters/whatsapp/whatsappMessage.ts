@@ -19,6 +19,7 @@ import {
   type WhatsAppQuote,
 } from "./whatsappDetails.ts";
 import type { WhatsAppSession } from "./whatsappFolder.ts";
+import { joinHdPhotos, MAX_SECONDS_APART, PHOTO } from "./whatsappHdPhotos.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 import { appendWhatsAppText } from "./whatsappText.ts";
 
@@ -63,6 +64,8 @@ export interface WhatsAppMessageReader {
 interface WhatsAppMessages {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly completeFromMs: number;
+  /** Those that are shown as part of another one. */
+  readonly joinedIds: ReadonlyArray<string>;
 }
 
 /** No more than Airdust always keeps, so that nothing it removed comes back. */
@@ -134,6 +137,28 @@ function readRows(
     fromSeconds,
     beforeSeconds,
   );
+}
+
+/** Goes back to before photos that stand close together, so that no two copies of one are parted. */
+function startBeforePhotos(
+  { db, sessionKeys }: WhatsAppMessageReader,
+  fromSeconds: number,
+): number {
+  const keys = JSON.stringify(sessionKeys);
+  let start = fromSeconds;
+  for (;;) {
+    const photo = sqlGet<{ readonly date: number }>(
+      db,
+      `SELECT ZMESSAGEDATE AS date FROM ZWAMESSAGE
+       WHERE Z_PK IN (${KEYS_SQL}) AND ZMESSAGETYPE = ${String(PHOTO)}
+       ORDER BY ZMESSAGEDATE LIMIT 1`,
+      keys,
+      start - MAX_SECONDS_APART,
+      start,
+    );
+    if (photo === undefined) return start;
+    start = photo.date;
+  }
 }
 
 /** Whether Airdust shows a message. One of a kind it does not know has nothing to show. */
@@ -219,10 +244,12 @@ export function readWhatsAppMessages(
 ): WhatsAppMessages {
   const beforeSeconds = toAppleSeconds(beforeMs);
   const page = findPageStart(reader, beforeSeconds);
-  if (page === undefined) return { messages: [], completeFromMs: 0 };
-  const oldest = Math.min(page.fromSeconds, reachesSeconds);
+  if (page === undefined) return { messages: [], completeFromMs: 0, joinedIds: [] };
+  const oldest = startBeforePhotos(reader, Math.min(page.fromSeconds, reachesSeconds));
   const fromSeconds = Math.min(oldest, toAppleSeconds(toEpochMs(oldest)));
-  const rows = readRows(reader, fromSeconds, beforeSeconds);
+  const upToSeconds = beforeSeconds + MAX_SECONDS_APART;
+  const joined = joinHdPhotos(readRows(reader, fromSeconds, upToSeconds));
+  const rows = joined.rows.filter(({ date }) => date < beforeSeconds);
   let sameSecond = 0;
   const messages = rows
     .map((row, index) => {
@@ -230,5 +257,6 @@ export function readWhatsAppMessages(
       return parseMessage(reader, row, toEpochMs(row.date) + sameSecond);
     })
     .filter((message) => message !== undefined);
-  return { messages, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
+  const { joinedIds } = joined;
+  return { messages, joinedIds, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
 }

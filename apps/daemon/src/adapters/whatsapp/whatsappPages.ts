@@ -87,7 +87,7 @@ export async function readWhatsAppPage(
   const containerId = buildChatContainerId(session.accountId, externalId);
   const activity = { containerId, activityKey: chat.listed.activityKey };
   const startsOver = beforeMs === NEWEST && hasMoreSessions(store, activity);
-  const { messages, completeFromMs, watched } = readWhatsAppChats(session, (db) => {
+  const { messages, completeFromMs, joinedIds, watched } = readWhatsAppChats(session, (db) => {
     const people = readWhatsAppPeople(db, session, readAddedNames(session));
     const reader = { db, people, session, sessionKeys };
     if (beforeMs !== NEWEST)
@@ -111,7 +111,9 @@ export async function readWhatsAppPage(
         externalIds: new Set(messages.map((message) => message.externalId)),
       });
       if (missing.length === 0) return [];
-      return readWhatsAppChats(session, (db) => dropWrittenMessages(db, missing));
+      const joined = missing.filter((id) => joinedIds.includes(id));
+      const gone = readWhatsAppChats(session, (db) => dropWrittenMessages(db, missing));
+      return [...joined, ...gone];
     },
   };
 }
