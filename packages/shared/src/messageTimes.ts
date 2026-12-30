@@ -39,6 +39,9 @@ const PROPOSAL_WORDS = new Set(
 );
 const OTHER_TIME_BEHIND =
   /^(?: ?(?:or|and|\/|,) ?(?:at )?\d{1,2}(?:[:.]\d{2})?(?: ?[ap]m)?)+ ?\(?(?:in )?/i;
+/** Beside these words, an hour before the afternoon is not that hour or belongs to the next day. */
+const AT_NIGHT = /\b(?:night|tonight)\b/i;
+const AFTERNOON_START = 13 * 60;
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const MAX_WORDS_BETWEEN = 30;
@@ -189,6 +192,9 @@ function findTimeWithDay(clause: string, sentAt: number): MessageTime | undefine
   if (reading === undefined) return undefined;
   const { text, read, sentKey, zone } = reading;
   const time = findDayAndClock(text, read, sentKey);
+  if (time !== undefined && AT_NIGHT.test(clause) && time.startMinute < AFTERNOON_START) {
+    return undefined;
+  }
   const localKey = readWallTime(sentAt).dateKey;
   const isOtherDayHere = readTimeInText(text, localKey).dateKey !== read.dateKey;
   return time === undefined || isOtherDayHere ? undefined : toMessageTime(clause, time, zone);

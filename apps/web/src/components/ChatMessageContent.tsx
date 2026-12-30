@@ -82,6 +82,14 @@ function ChatBlock(props: {
   );
 }
 
+/** Whether one text says all there is, and no message it answers may be about another day. */
+function saysItAlone({ id, parentId = id, hasHiddenAnswer, blocks }: ChatEntry): boolean {
+  if (parentId !== id || hasHiddenAnswer === true) return false;
+  const own = blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures");
+  const quotes = blocks.filter(({ kind }) => kind === "quote");
+  return own.length === 1 && !quotes.some(({ spans }) => namesDay(spans));
+}
+
 /** Text, quotes, code, links and files of one Teams or Slack message. */
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
@@ -102,10 +110,7 @@ export function ChatMessageContent(props: {
   const isCardEnough = props.isAsSent !== true && isOnlyCardLink(msg, cards);
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
-  const isOnlyText =
-    msg.blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures").length === 1 &&
-    msg.hasHiddenAnswer !== true &&
-    !msg.blocks.some(({ kind, spans }) => kind === "quote" && namesDay(spans));
+  const isOnlyText = saysItAlone(msg);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>

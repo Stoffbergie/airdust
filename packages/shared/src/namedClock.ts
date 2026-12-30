@@ -18,9 +18,6 @@ const HALF_WITH_DOTS = /\b([ap])\.m\b\.?/gi;
 /** What stands right behind the hour in `9 SA time`, `9:30 a.m. CET` or `9:00 (UTC)`. */
 const BEHIND_CLOCK =
   /(?<=\d|\d ?[ap]m|\bnoon|day|\btomorrow|\btonight|\d ?min(?:ute)?s?|\b(?:\d+ ?|an? |half an )h(?:(?:ou)?rs?)?)[ ,]{0,4}\(?(?:in )?(?=[a-z])(?![ap]m\b)/gi;
-/** What may stand between a clock and its zone, as in `9am on Friday SA time`. */
-const DAY_OR_LENGTH_AT_MOST =
-  /^(?: *(?:on )?(?:(?:next|this) )?(?:\w+day|tomorrow|tonight))?(?: *for (?:\d{1,3}|half an|an?) ?(?:min(?:ute)?s?|h(?:(?:ou)?rs?)?))? *$/i;
 const BARE_HOUR = new RegExp(`(?<![:.\\d])${NOT_BEHIND_MONTH}\\d{1,2}$`, "i");
 const SPAN_BEFORE = /\d ?(?:to|till|until|-|–|—) ?$/i;
 const SPAN_BEHIND = /^ ?(?:to|till|until|-|–|—) ?\d/i;
@@ -46,7 +43,8 @@ export function findFirstZone(text: string) {
     const to = gap.includes("(") && text[end] === ")" ? end + 1 : end;
     const before = text.slice(0, index);
     const isLate = LATE_IN_DAY.test(before) || LATE_BEHIND_ZONE.test(text.slice(end));
-    const hourEnd = isLate && Number(/\d*$/.exec(before)?.[0]) <= 12 ? "pm" : ":00";
+    const hour = Number(/\d*$/.exec(before)?.[0]);
+    const hourEnd = isLate && hour > 0 && hour <= 12 ? "pm" : ":00";
     const minutes = BARE_HOUR.test(before) && to - index >= 3 ? hourEnd : "";
     const withoutZone = before + minutes.padEnd(to - index) + text.slice(to);
     return { timeZone: zone.timeZone, text: withoutZone, from: index, to };
@@ -74,12 +72,13 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
   const isSaidTwice = hasOwnClock && outside.length > 0;
   const text = isSaidTwice ? outside.reduce(blank, zone.text) : zone.text;
   const read = readTimeInText(text, sentKey);
+  const withoutTimes = read.ranges.reduce(blank, text);
   const clock = read.ranges.find(
     (range) =>
       MAY_SAY_WHEN.test(slice(text, range)) &&
       isClock(slice(text, range)) &&
       range.from < zone.from &&
-      DAY_OR_LENGTH_AT_MOST.test(text.slice(range.to, zone.from)),
+      withoutTimes.slice(range.to, zone.from).trim() === "",
   );
   if (clock === undefined) return undefined;
   const isAnotherPlan = isSaidTwice && !SAME_TIME_BEFORE.test(text.slice(bracket, clock.from));
