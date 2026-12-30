@@ -25,6 +25,8 @@ export const SLACK_OUTAGE_CODES = new Set([
   "request_timeout",
   "service_unavailable",
 ]);
+/** Stands in for a code when Slack answers with something that is neither a result nor an error. */
+export const SLACK_UNREADABLE_CODE = "slack_api_error";
 const DEFAULT_RETRY_AFTER_MS = 30_000;
 
 /** Sorts a failed provider call into what it means for the person. */
@@ -95,5 +97,6 @@ export function readRetryAfterMs(err: unknown): number {
 
 /** Whether the answer of an app or the connection explains it, and not a fault of Airdust. */
 export function isExplained(err: unknown): boolean {
+  if (isSlackApiError(err) && err.code === SLACK_UNREADABLE_CODE) return false;
   return err instanceof KnownFailure || didProviderAnswer(err) || isConnectionLost(err);
 }

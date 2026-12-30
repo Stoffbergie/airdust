@@ -27,18 +27,23 @@ import {
   noteChatConversationOpened,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
-import { type ChatProblemKind, classifyChatProblem, isExplained } from "./chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  isExplained,
+  isSignInGone,
+} from "./chatProblem.ts";
 import { areChatRequestsPaused, isChatAccountPaused, noteChatProblem } from "./chatReach.ts";
 import { listUnreadThreads, markAllRepliesRead, markShownRepliesRead } from "./chatReadMarks.ts";
 
 const MAX_THREADS_MARKED = 10;
 const MAX_PAGES_PER_THREAD = 15;
 const WHY_NOT_EARLIER: Record<ChatProblemKind, string> = {
-  denied: "Earlier messages did not load. The sign-in could not be read.",
+  denied: "Earlier messages did not load. Airdust is not allowed to read this account.",
   signed_out: "Earlier messages did not load. The sign-in has expired.",
-  rate_limited: "Earlier messages did not load. Try again in a minute.",
+  rate_limited: "Earlier messages did not load. Try again in a few minutes.",
   unreachable: "Earlier messages are only available while Airdust is connected.",
-  refused: "Earlier messages did not load. They are not available to this account.",
+  refused: "Earlier messages did not load. This account may not read them.",
 };
 
 /** Names a listed conversation to its provider. */
@@ -227,14 +232,16 @@ export function retryOpenedThreadLater(containerId: string, err: unknown): boole
 }
 
 /** What keeps a conversation from being listed since Airdust started. */
-function findSignInProblem(store: StoreDb, containerId: string): ChatProblemKind {
-  const account = sqlGet<{ readonly freshness: AdapterFreshness }>(
+function findListingProblem(store: StoreDb, containerId: string): ChatProblemKind {
+  const account = sqlGet<{ readonly id: string; readonly freshness: AdapterFreshness }>(
     store.db,
-    `SELECT a.freshness FROM containers c JOIN accounts a ON a.id = c.account_id WHERE c.id = ?`,
+    `SELECT a.id, a.freshness FROM containers c JOIN accounts a ON a.id = c.account_id WHERE c.id = ?`,
     containerId,
   );
-  if (account?.freshness === "reconnect_required") return "signed_out";
-  return account?.freshness === "permission_required" ? "denied" : "unreachable";
+  if (account === undefined) return "unreachable";
+  if (isChatAccountPaused(account.id)) return "rate_limited";
+  if (account.freshness === "reconnect_required") return "signed_out";
+  return account.freshness === "permission_required" ? "denied" : "unreachable";
 }
 
 /** Downloads messages from before the oldest one shown, and returns whether anything changed. */
@@ -242,7 +249,7 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   const conversation = findReachableChatConversation(containerId);
   if (areChatRequestsPaused(containerId)) throw new KnownFailure(WHY_NOT_EARLIER.unreachable);
   if (conversation === undefined) {
-    throw new KnownFailure(WHY_NOT_EARLIER[findSignInProblem(store, containerId)]);
+    throw new KnownFailure(WHY_NOT_EARLIER[findListingProblem(store, containerId)]);
   }
   const { driver, listed } = conversation;
   if (isChatAccountPaused(driver.accountId)) throw new KnownFailure(WHY_NOT_EARLIER.rate_limited);
@@ -267,7 +274,9 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
 export async function askForOlderMessages(store: StoreDb, containerId: string): Promise<boolean> {
   return loadOlderChatMessages(store, containerId).catch((err: unknown) => {
     if (err instanceof KnownFailure || !isExplained(err)) throw err;
-    throw new KnownFailure(WHY_NOT_EARLIER[classifyChatProblem(err)], { cause: err });
+    const problem = classifyChatProblem(err);
+    const isOnlyRefused = problem === "signed_out" && !isSignInGone(err);
+    throw new KnownFailure(WHY_NOT_EARLIER[isOnlyRefused ? "refused" : problem], { cause: err });
   });
 }
 
