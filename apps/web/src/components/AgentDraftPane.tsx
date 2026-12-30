@@ -1,19 +1,20 @@
 // @effect-diagnostics globalTimers:off
 import { Trash2 } from "lucide-react";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
 
 import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
 import { hideDraftFailure, moveDraftFailure, showDraftFailure } from "../lib/draftFailures.ts";
-import { readDraftText, toDraftText } from "../lib/draftText.ts";
 import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
 import type { FailureNotice } from "../lib/notices.ts";
 import { readShownList } from "../lib/rowNotices.ts";
+import { useTypedDraft } from "../lib/useTypedDraft.ts";
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { AgentReactionBody } from "./AgentReactionBody.tsx";
 import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
+import { DraftEvent } from "./DraftEvent.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -34,6 +35,8 @@ interface AgentDraftPaneProps {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
   readonly allowSend: boolean;
+  /** The time that sample data is shown at. */
+  readonly fixedNowMs: number | undefined;
   readonly onEnableSend: () => void;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
@@ -91,30 +94,6 @@ interface DraftApprovalOptions {
   readonly draft: AgentDraftDetailView | undefined;
   readonly onUpdateDraft: AgentDraftPaneProps["onUpdateDraft"];
   readonly onApproveDraft: AgentDraftPaneProps["onApproveDraft"];
-}
-
-/** The text of a draft as it is, or as it was typed over here. */
-function useTypedDraft(draft: AgentDraftDetailView | undefined, snippet: string) {
-  const [typedText, setTypedText] = useState<string>();
-  const [typedWritten, setTypedWritten] = useState<WrittenText | null>();
-  const shownText = typedText ?? draft?.closingText ?? snippet;
-  const activeWritten =
-    typedWritten === undefined ? draft?.closingWritten : (typedWritten ?? undefined);
-  const written = useMemo(
-    () => activeWritten ?? readDraftText({ text: shownText }, "plain"),
-    [activeWritten, shownText],
-  );
-  const changeText = (next: WrittenText) => {
-    const typed = toDraftText(next);
-    setTypedWritten(typed.written ?? null);
-    setTypedText(typed.text);
-    return typed;
-  };
-  const forgetTyping = () => {
-    setTypedText(undefined);
-    setTypedWritten(undefined);
-  };
-  return { shownText, activeWritten, written, changeText, forgetTyping };
 }
 
 /** The text of a draft and its approval, which waits until every change made here is saved. */
@@ -186,7 +165,7 @@ function findApprovalProblem(
   if (draft.isAgentRevoked) return "The connection that wrote this was revoked";
   if (hasUnverifiedClaim) return "Remove unverified claim to enable approval";
   const hasRecipient = draft.toRecipients.some(({ email }) => email.trim().length > 0);
-  return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient to approve";
+  return draft.kind !== "mail" || hasRecipient ? undefined : "Add a recipient to approve";
 }
 
 function DraftPaneHeader(props: {
@@ -238,6 +217,7 @@ export function AgentDraftPane({
   item,
   draft,
   allowSend,
+  fixedNowMs,
   onEnableSend,
   onUpdateDraft,
   onDiscard,
@@ -271,11 +251,16 @@ export function AgentDraftPane({
             This draft is no longer waiting for approval.
           </p>
         ) : (
-          <DraftConversationEntry
-            inboxId={item.id}
-            draft={draft}
-            onNavigateCitation={onNavigateCitation}
-          />
+          <>
+            {draft.event !== undefined && (
+              <DraftEvent event={draft.event} fixedNowMs={fixedNowMs} />
+            )}
+            <DraftConversationEntry
+              inboxId={item.id}
+              draft={draft}
+              onNavigateCitation={onNavigateCitation}
+            />
+          </>
         )}
       </div>
 

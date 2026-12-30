@@ -98,6 +98,7 @@ function stripDeliveryFields(payload: unknown): unknown {
   const {
     call: _call,
     made: _made,
+    lookalikeIds: _lookalikeIds,
     hasArrived: _hasArrived,
     ...rest
   } = payload as Record<string, unknown>;

@@ -7,7 +7,7 @@ import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
-import type { MeetingCalendar } from "../outbox/mailMeeting.ts";
+import type { MeetingCalendar } from "../outbox/makeCalendarEvent.ts";
 import { dispatchPendingOutbox } from "../outbox/outboxDispatcher.ts";
 import type { OutboxLane } from "../outbox/outboxLanes.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";

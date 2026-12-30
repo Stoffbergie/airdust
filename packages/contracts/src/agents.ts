@@ -198,12 +198,27 @@ export const DraftClaimView = Schema.Struct({
 });
 export type DraftClaimView = typeof DraftClaimView.Type;
 
+/** The event that a draft would add once it is approved. Its people and notes are in the draft. */
+export const DraftEventView = Schema.Struct({
+  calendarName: Schema.String,
+  startAt: Schema.Number,
+  /** The last second of the last day when it is all day. */
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+  /** Whether it gets a Teams call. */
+  withCall: Schema.Boolean,
+});
+export type DraftEventView = typeof DraftEventView.Type;
+
 /** Full Agent Draft payload supporting both Mail reply (`04`/`04b`) and Teams chat reply (`04c`). */
 export const AgentDraftDetailView = Schema.Struct({
   id: Schema.String,
   inboxId: Schema.String,
   draftRef: Schema.String,
-  kind: Schema.Literals(["mail", "chat"]),
+  kind: Schema.Literals(["mail", "chat", "event"]),
+  /** Only given for an event. */
+  event: Schema.optional(DraftEventView),
   accountId: Schema.String,
   accountAddress: Schema.String,
   agentId: Schema.String,

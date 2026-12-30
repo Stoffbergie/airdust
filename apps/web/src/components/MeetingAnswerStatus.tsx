@@ -21,6 +21,7 @@ const PROBLEM_REASON: Readonly<Record<MeetingProblem, string>> = {
   refused: "Teams refused it",
   calendar: "Apple Calendar did not save it",
   mail: "Apple Mail did not send it",
+  no_access: "this account is switched off",
 };
 
 const RETRY_LABELS: Partial<Readonly<Record<MeetingSendView["state"], string>>> = {

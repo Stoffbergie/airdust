@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { toComparedTitle } from "@airdust/shared/calendarLayout";
 
 import type { CalendarRowSql } from "./CalendarQueries.ts";
+import { findInviteRoute, type InviteRoute } from "./draftEvent.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
   describeLastDay,
@@ -18,6 +19,7 @@ import {
 import { formatLocalIso } from "./ScopedItem.ts";
 import type { Page } from "./scopedPages.ts";
 import type { TimeRange } from "./searchTimeWords.ts";
+import type { StoreDb } from "./StoreDb.ts";
 
 /** When the owner is busy, by day, as `09:00-10:30`. */
 export interface BusyDays {
@@ -123,15 +125,22 @@ function listScopedBusyTimes(
 export interface ScopedCalendar {
   listEvents(range: TimeRange, page: Page): ScopedEventList;
   listBusyTimes(range: TimeRange): BusyDays | undefined;
+  /** Whether the person lets Airdust change calendars at all. */
+  readonly canChange: boolean;
+  /** How people are invited to events of a calendar, or nothing when they cannot be. */
+  findInviteKind(calendarId: string): InviteRoute["kind"] | undefined;
 }
 
 /** Opens the calendars of the allowed accounts. */
 export function openScopedCalendar(
-  db: DatabaseSync,
+  { db, safety }: StoreDb,
   accountIds: ReadonlyArray<string>,
 ): ScopedCalendar {
   return {
     listEvents: (range, page) => listScopedEvents(db, accountIds, { range, page }),
     listBusyTimes: (range) => listScopedBusyTimes(db, accountIds, range),
+    canChange: safety.allowCalendarChanges,
+    findInviteKind: (calendarId) =>
+      accountIds.includes(calendarId) ? findInviteRoute(db, calendarId)?.kind : undefined,
   };
 }

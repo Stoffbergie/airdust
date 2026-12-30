@@ -5,6 +5,8 @@ import { ActionButton } from "./ui/action-button.tsx";
 export function DraftComposerActions(props: {
   readonly isRevoked: boolean;
   readonly canApprove: boolean;
+  /** What approving this draft does. */
+  readonly approveLabel: string;
   readonly failure: FailureNotice | undefined;
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
@@ -41,7 +43,7 @@ export function DraftComposerActions(props: {
           onClick={props.onApprove}
           className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-medium text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-45"
         >
-          {isFault ? "Try again" : "Approve and send"}
+          {isFault ? "Try again" : props.approveLabel}
         </button>
       )}
     </div>

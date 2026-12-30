@@ -7,9 +7,6 @@ import type { MeetingPerson } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { writeCalendarInvite } from "../adapters/calendar/calendarInvite.ts";
-import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
-import { moveAttachedItems } from "../store/CalendarAttachedItems.ts";
-import { deleteLocalCalendarEvent } from "../store/CalendarMutations.ts";
 import { findStoredEvent } from "../store/CalendarQueries.ts";
 import { toPlainDescription } from "../store/eventDescription.ts";
 import { findMailMeeting, isAmong, type MailMeeting } from "../store/MailMeetings.ts";
@@ -26,14 +23,17 @@ import {
 import { rememberInRow } from "../store/meetingQueue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeMeetingMail } from "./mailMeetingText.ts";
+import {
+  describeCalendarError,
+  makeEvent,
+  type MeetingCalendar,
+  refuse,
+} from "./makeCalendarEvent.ts";
 import type {
   ClaimedOutboxRow,
   NormalizedMailPayload,
   OutboxDeliveryOutcome,
 } from "./outboxPolicy.ts";
-
-/** The changes to Apple Calendar that go with an invite. */
-export type MeetingCalendar = Pick<CalendarWriteback, "save" | "remove">;
 
 /** What comes next for a meeting: a mail to send, or how it ended without one. */
 type NextStep = { readonly mail: MeetingMail } | OutboxDeliveryOutcome;
@@ -42,11 +42,6 @@ const isCreate = Schema.is(CreatePayload);
 const isChange = Schema.is(ChangePayload);
 const isCancel = Schema.is(CancelPayload);
 const isMail = Schema.is(MeetingMail);
-
-const refuse = (reason: string): OutboxDeliveryOutcome => ({
-  status: "failed",
-  reason: `error:${reason}`,
-});
 
 /** The same event always gets the same id, so that nobody ever sees it twice. */
 function makeInviteUid(calendarAccountId: string, eventUid: string): string {
@@ -68,39 +63,7 @@ function readContent(store: StoreDb, eventId: string): MeetingContent | undefine
   };
 }
 
-const CLEAR_CALENDAR_REFUSALS = new Set([
-  "calendar_permission_denied",
-  "calendar_access_not_asked",
-  "calendar_not_writable",
-  "event_not_found",
-]);
-
-const describeError = (error: unknown): string =>
-  error instanceof Error && typeof error.cause === "string" ? error.cause : "";
-
-const describeCalendarError = (error: unknown): OutboxDeliveryOutcome =>
-  CLEAR_CALENDAR_REFUSALS.has(describeError(error))
-    ? refuse("calendar")
-    : { status: "uncertain", reason: "error:calendar" };
-
-function finishSavedLocal(
-  store: StoreDb,
-  row: ClaimedOutboxRow,
-  saved: { readonly eventId?: string | undefined; readonly icalUid?: string | undefined },
-  replacesEventId: string | undefined,
-): { readonly made: { readonly icalUid?: string | undefined }; readonly eventId: string } {
-  const made = saved.icalUid ? { icalUid: saved.icalUid } : {};
-  const originalId = (row.payload as { readonly target: { readonly eventId: string } }).target
-    .eventId;
-  const eventId = saved.eventId ?? originalId;
-  rememberInRow(store, row.id, "made", made);
-  rememberInRow(store, row.id, "target.eventId", eventId);
-  if (made.icalUid) moveAttachedItems(store.db, originalId, made.icalUid);
-  if (replacesEventId?.startsWith("ev-local-")) deleteLocalCalendarEvent(store, replacesEventId);
-  return { made, eventId };
-}
-
-/** Makes the event in the calendar, once. When nobody can tell whether it did, nothing is sent. */
+/** Makes the event first. When nobody can tell whether that worked, nothing is sent. */
 async function prepareCreate(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -108,30 +71,10 @@ async function prepareCreate(
 ): Promise<NextStep> {
   if (!isCreate(row.payload)) return refuse("refused");
   const { meeting } = row.payload;
-  if (meeting.endAt < Date.now()) return refuse("over");
-  let { made } = row.payload;
-  let { eventId } = row.payload.target;
-  const { title, startAt, endAt, isAllDay, locationName, description, reminderMinutes } = meeting;
-  if (made === undefined) {
-    try {
-      const saved = await calendar.save({
-        accountId: meeting.calendarAccountId,
-        title,
-        startAt,
-        endAt,
-        isAllDay,
-        locationName,
-        description,
-        reminderMinutes,
-      });
-      if (saved.eventId === undefined && saved.icalUid === undefined) {
-        return { status: "uncertain", reason: "error:calendar" };
-      }
-      ({ made, eventId } = finishSavedLocal(store, row, saved, meeting.replacesEventId));
-    } catch (error) {
-      return describeCalendarError(error);
-    }
-  }
+  const event = await makeEvent(store, row, { payload: row.payload, calendar });
+  if ("status" in event) return event;
+  const { made, eventId } = event;
+  const { title, startAt, endAt, isAllDay, locationName, description } = meeting;
   const eventUid = toSeriesUid(made.icalUid || eventId);
   return {
     mail: {

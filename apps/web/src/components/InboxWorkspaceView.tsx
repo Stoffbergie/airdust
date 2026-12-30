@@ -235,6 +235,7 @@ function ActiveInboxDetailPane(
         item={selectedItem}
         draft={draft}
         allowSend={props.allowSend}
+        fixedNowMs={props.fixedNowMs}
         onEnableSend={props.onEnableSend}
         onUpdateDraft={props.onUpdateDraft}
         onDiscard={props.onDiscardDraft}

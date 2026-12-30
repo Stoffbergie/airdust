@@ -18,6 +18,7 @@ import {
 
 import { readDraftReaction } from "../outbox/agentReaction.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
+import { describeDraftEvent } from "./draftEvent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -236,6 +237,7 @@ interface DraftQueryRow {
   readonly with_signature: number | null;
   readonly claims_json: string;
   readonly attachments_json: string;
+  readonly event_json: string | null;
 }
 
 /** Lists the files of a draft the way those of a message are listed. */
@@ -275,7 +277,8 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     id: r.id,
     inboxId: r.inbox_id,
     draftRef: r.draft_ref,
-    kind: r.kind as "mail" | "chat",
+    kind: r.kind as AgentDraftDetailView["kind"],
+    event: describeDraftEvent(db, { calendarId: r.account_id, eventJson: r.event_json }),
     accountId: r.account_id,
     accountAddress: r.account_address,
     agentId: r.agent_id,

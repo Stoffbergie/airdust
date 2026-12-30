@@ -183,8 +183,15 @@ export class CalendarWriteback {
       ((op, payload) => runEventKitCommandAsync(resolveCalendarHelperPath(), op, payload));
   }
 
-  save(input: CalendarEventMutationInput): Promise<SavedEvent> {
-    return this.enqueue(() => this.saveNow(input));
+  /**
+   * Saves once earlier changes are done. `beforeSaving` runs right before it, and throws to stop
+   * it.
+   */
+  save(input: CalendarEventMutationInput, beforeSaving?: () => void): Promise<SavedEvent> {
+    return this.enqueue(() => {
+      beforeSaving?.();
+      return this.saveNow(input);
+    });
   }
 
   remove(eventId: string): Promise<void> {

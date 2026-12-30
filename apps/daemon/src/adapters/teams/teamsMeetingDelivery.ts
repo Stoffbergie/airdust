@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -18,6 +19,8 @@ export interface MeetingSend {
   readonly outboxId: string;
   readonly accountId: string;
   readonly session: TeamsAuthSession;
+  /** Says why this may not go out after all, when that changed while Teams was asked for more. */
+  readonly findRefusal: SendCheck;
   readonly deps?: TeamsApiDeps | undefined;
 }
 
@@ -40,7 +43,11 @@ export const refuse = (reason: string) =>
   new DeliveryEnd({ status: "failed", reason: `error:${reason}` });
 
 /** Checked right before every write, because each can be turned off while Teams is asked for more. */
-export function requireAllowed(store: StoreDb, accountId: string): void {
+export function requireAllowed({
+  store,
+  accountId,
+  findRefusal,
+}: Pick<MeetingSend, "store" | "accountId" | "findRefusal">): void {
   if (!store.allowSend) throw refuse("sending_off");
   if (!store.safety.allowCalendarChanges) throw refuse("calendar_changes_off");
   const account = sqlGet(
@@ -49,6 +56,8 @@ export function requireAllowed(store: StoreDb, accountId: string): void {
     accountId,
   );
   if (account === undefined) throw refuse("account_disabled");
+  const reason = findRefusal();
+  if (reason !== undefined) throw new DeliveryEnd({ status: "failed", reason });
 }
 
 function toDeliveryEnd(outcome: OutboxDeliveryOutcome): DeliveryEnd {
@@ -97,7 +106,7 @@ export async function deliver(
         url: `${send.session.middleTier}/${request.path}`,
         signIn: "people",
         beforeAttempt: () => {
-          requireAllowed(send.store, send.accountId);
+          requireAllowed(send);
           isUnderWay = true;
         },
         onTurnedDown: () => {

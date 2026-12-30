@@ -16,10 +16,13 @@ export function insertDraftInboxRow(
     readonly subject: string;
     readonly body: string;
     readonly now: number;
+    /** Whether it adds an event to a calendar. */
+    readonly isEvent?: boolean | undefined;
     /** The conversation of a draft for a chat. */
     readonly chat?: { readonly id: string; readonly source: ChatSourceId } | undefined;
   },
 ): void {
+  const place = meta.isEvent === true ? "calendar" : "mail";
   store.db
     .prepare(
       `INSERT INTO inbox_items(
@@ -31,7 +34,7 @@ export function insertDraftInboxRow(
       meta.inboxId,
       meta.accountId,
       meta.accountAddress,
-      meta.chat?.source ?? "mail",
+      meta.chat?.source ?? place,
       meta.draftId,
       meta.draftId,
       meta.chat?.id ?? null,

@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS drafts (
   cc_json TEXT NOT NULL DEFAULT '[]',
   parent_context_json TEXT,
   reply_json TEXT,
+  event_json TEXT,
   body_paragraphs_json TEXT NOT NULL DEFAULT '[]',
   closing_text TEXT NOT NULL DEFAULT '',
   closing_written_json TEXT,

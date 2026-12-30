@@ -27,6 +27,7 @@ export {
   type AgentCopyView,
   type AgentCopyWay,
   AgentDraftDetailView,
+  DraftEventView,
   AgentIcon,
   AgentKeyProblem,
   AgentLevel,

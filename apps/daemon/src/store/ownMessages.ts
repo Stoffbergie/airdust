@@ -1,7 +1,10 @@
 // @effect-diagnostics globalDate:off
+import type { MeetingProblem } from "@airdust/contracts";
+
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import type { AgentText } from "./agentDraftRow.ts";
+import { createAgentEventDraft, type DraftEventOutcome, type NewEvent } from "./AgentEventDraft.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -24,6 +27,7 @@ import {
 } from "./AgentReplySend.ts";
 import { withdrawApprovedDraft } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
+import { readNewEventProblem } from "./MeetingQueries.ts";
 import { sqlGet } from "./queryRows.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -47,6 +51,10 @@ export interface OwnMessage {
   /** Until when it can be stopped, while it is going out. */
   readonly goesOutAtMs?: number | undefined;
   readonly sentAtMs?: number | undefined;
+  /** Why the invite of an event does not go out. */
+  readonly problem?: MeetingProblem | undefined;
+  /** Whether the event is in the calendar already, whatever became of its invite. */
+  readonly isInCalendar: boolean;
 }
 
 interface WithdrawOutcome {
@@ -77,6 +85,8 @@ export interface ScopedMessages {
   draftReply(itemId: string, message: AgentText): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
   draftMessage(message: NewMessage): DraftMessageOutcome;
+  /** Leaves a new event waiting for the person, in a calendar the connection may write drafts in. */
+  draftEvent(event: NewEvent): DraftEventOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
   sendReply(itemId: string, message: AgentText): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
@@ -101,6 +111,11 @@ interface OwnMessageRow {
   readonly outboxState: string | null;
   readonly updatedAt: number | null;
   readonly sentByAgent: number | null;
+  readonly kind: string;
+  readonly outboxKind: string | null;
+  readonly outboxReason: string | null;
+  readonly isMade: number;
+  readonly heldAs: string | null;
 }
 
 const OUTBOX_STATES: Readonly<Record<string, OwnMessageState>> = {
@@ -110,15 +125,28 @@ const OUTBOX_STATES: Readonly<Record<string, OwnMessageState>> = {
   confirmed: "sent",
   failed: "held",
   staged_no_send: "held",
-  /** Only one that may have been sent before it was discarded is looked at. */
-  cancelled: "sending",
 };
 
-function readState({ outboxState, draftState, place }: OwnMessageRow): OwnMessageState {
+function readState({ outboxState, draftState, place, heldAs }: OwnMessageRow): OwnMessageState {
+  if (outboxState === "cancelled") return heldAs === "uncertain" ? "sending" : "discarded";
   const inOutbox = OUTBOX_STATES[outboxState ?? ""];
   if (inOutbox !== undefined) return inOutbox;
   const isWaiting = draftState === "pending_review" && place !== null && place !== "deleted";
   return isWaiting ? "waiting" : "discarded";
+}
+
+function readProblem({
+  kind,
+  outboxKind,
+  outboxState,
+  outboxReason,
+  isMade,
+}: OwnMessageRow): MeetingProblem | undefined {
+  if (kind !== "event" || outboxKind === null || outboxState === null) return undefined;
+  return readNewEventProblem(
+    { kind: outboxKind, state: outboxState, provider_ref: outboxReason },
+    isMade === 1,
+  );
 }
 
 /** Finds a message that this connection wrote, in the accounts it still reads. */
@@ -131,10 +159,14 @@ function readOwnMessage(
     store.db,
     `SELECT d.inbox_id AS id, d.subject, d.state AS draftState, n.state AS place,
             o.id AS outboxId, o.state AS outboxState, o.updated_at AS updatedAt,
-            o.payload_json ->> '$.sentByAgent' AS sentByAgent
+            o.payload_json ->> '$.sentByAgent' AS sentByAgent, d.kind,
+            o.kind AS outboxKind, o.provider_ref AS outboxReason,
+            o.payload_json ->> '$.made' IS NOT NULL AS isMade,
+            o.payload_json ->> '$.heldAs' AS heldAs
      FROM drafts d LEFT JOIN inbox_items n ON n.id = d.inbox_id
      LEFT JOIN outbox o ON o.payload_json ->> '$.inboxId' = d.inbox_id 
-       AND (o.state != 'cancelled' OR o.payload_json ->> '$.heldAs' = 'uncertain')
+       AND (o.state != 'cancelled' OR o.payload_json ->> '$.heldAs' = 'uncertain'
+         OR o.payload_json ->> '$.made' IS NOT NULL)
      WHERE d.inbox_id = ? AND d.agent_id = ? AND d.${accounts.sql}
      ORDER BY o.created_at DESC LIMIT 1`,
     id,
@@ -148,6 +180,8 @@ function readOwnMessage(
     subject: row.subject,
     state,
     isSentByAgent: row.sentByAgent === 1,
+    isInCalendar: row.isMade === 1,
+    problem: readProblem(row),
     goesOutAtMs:
       state === "goingOut" && row.outboxId !== null ? readSendsAt(store, row.outboxId) : undefined,
     sentAtMs: state === "sent" ? (row.updatedAt ?? undefined) : undefined,
@@ -167,7 +201,11 @@ function withdrawOwnMessage(
     const message = readOwnMessage(store, request);
     if (message === undefined) return undefined;
     const isMinuteOver = (message.goesOutAtMs ?? Number.POSITIVE_INFINITY) <= Date.now();
-    const isStoppable = message.state === "goingOut" && message.isSentByAgent && !isMinuteOver;
+    const isStoppable =
+      message.state === "goingOut" &&
+      message.isSentByAgent &&
+      !message.isInCalendar &&
+      !isMinuteOver;
     if (message.state !== "waiting" && !isStoppable) return { message, isWithdrawn: false };
     if (isStoppable) withdrawApprovedDraft(store, message.id);
     setInboxItemState(store, { id: message.id, state: "deleted" });
@@ -189,6 +227,8 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     draftReply: (itemId, message) =>
       createAgentReplyDraft(store, { ...message, ...drafting, itemId }),
     draftMessage: (message) => createAgentMessageDraft(store, { ...message, ...drafting }),
+    draftEvent: (event) =>
+      createAgentEventDraft(store, { ...event, connectionId, allowedIds: rights.draft }),
     sendReply: (itemId, message) => sendAgentReply(store, { ...grant, ...message, itemId }),
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
     draftReaction: (reaction) => createAgentReactionDraft(store, { ...reaction, ...drafting }),

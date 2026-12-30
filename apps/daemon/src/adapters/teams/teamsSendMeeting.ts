@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import type { MeetingAnswer } from "@airdust/contracts";
 
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import { deleteLocalCalendarEvent } from "../../store/CalendarMutations.ts";
@@ -149,7 +150,7 @@ async function makeCall(send: MeetingSend, title: string): Promise<Record<string
         method: "POST",
         signIn: "people",
         body: { meetingType: "Scheduled", isStreamEnabled: false, subject: title },
-        beforeAttempt: () => requireAllowed(send.store, send.accountId),
+        beforeAttempt: () => requireAllowed(send),
       },
       send.deps,
     ).then((answer) => answer.json()),
@@ -277,15 +278,16 @@ function runSend(send: MeetingSend, payload: Record<string, unknown>): Promise<s
 export async function sendTeamsMeeting(
   store: StoreDb,
   row: ClaimedOutboxRow,
+  findRefusal: SendCheck,
   deps?: TeamsApiDeps,
 ): Promise<OutboxDeliveryOutcome> {
   try {
     const identity = parseTeamsAccountId(row.accountId);
     if (identity === undefined || !isTeamsSessionUnlocked()) throw refuse("signed_out");
-    requireAllowed(store, row.accountId);
+    requireAllowed({ store, accountId: row.accountId, findRefusal });
     const session = await prepare(ensureTeamsSession(identity.tenantId, identity.oid, deps));
     const objectId = await runSend(
-      { store, outboxId: row.id, accountId: row.accountId, session, deps },
+      { store, outboxId: row.id, accountId: row.accountId, session, findRefusal, deps },
       row.payload,
     );
     return { status: "confirmed", providerRef: `teams-event:${objectId}` };

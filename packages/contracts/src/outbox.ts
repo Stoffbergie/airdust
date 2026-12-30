@@ -12,8 +12,8 @@ export type OutboxPersonView = typeof OutboxPersonView.Type;
 /** A mail or chat message in the outbox. Only the page after coming back online shows sent ones. */
 export const OutboxItemView = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat"]),
-  source: Schema.Literals(["mail", "teams", "slack", "whatsapp"]),
+  kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat", "event"]),
+  source: Schema.Literals(["mail", "teams", "slack", "whatsapp", "calendar"]),
   accountId: Schema.String,
   accountAddress: Schema.String,
   state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain", "sent"]),
@@ -31,6 +31,8 @@ export const OutboxItemView = Schema.Struct({
   fileNames: Schema.Array(Schema.String),
   /** True when only the person can tell whether it arrived, so it cannot be sent again. */
   canOnlyLook: Schema.optional(Schema.Boolean),
+  /** Whether an event is in the calendar already, whatever became of its invites. */
+  isInCalendar: Schema.optional(Schema.Boolean),
   /** Whether its text can be changed without taking it out of the outbox. */
   canChange: Schema.Boolean,
   writtenAt: Schema.Number,

@@ -1,3 +1,6 @@
+import * as Schema from "effect/Schema";
+
+import { CreatePayload, NEW_EVENT_KINDS } from "../store/meetingPayload.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { SWITCHED_OFF_CHATS_SQL } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -5,6 +8,8 @@ import { readQueuedReaction } from "./agentReaction.ts";
 import { type OutgoingMessage, verifyAgentDraftPolicy } from "./agentSendPolicy.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
+
+const isCreate = Schema.is(CreatePayload);
 
 /**
  * Whether a conversation is off in Settings. One that WhatsApp does not show only looks that way: a
@@ -19,14 +24,30 @@ export function isChatOff(store: StoreDb, accountId: string, channelId: string):
   return sqlGet(store.db, sql, channelId, accountId) !== undefined;
 }
 
+function isAccountOn(store: StoreDb, accountId: string): boolean {
+  const sql = `SELECT 1 FROM accounts WHERE id = ? AND enabled = 1`;
+  return sqlGet(store.db, sql, accountId) !== undefined;
+}
+
+function canAddTo(store: StoreDb, calendarId: string): boolean {
+  const sql = `SELECT 1 FROM accounts
+    WHERE id = ? AND enabled = 1 AND meta_json ->> '$.readOnly' IS NOT 1`;
+  return sqlGet(store.db, sql, calendarId) !== undefined;
+}
+
+/** The calendar a new event goes into, which is another account than the one that invites people. */
+function findNewEventCalendar({ kind, payload }: OutgoingMessage): string | undefined {
+  if (!NEW_EVENT_KINDS.includes(kind) || !isCreate(payload)) return undefined;
+  return payload.meeting.calendarAccountId;
+}
+
 /** Says why a message may not go out: its account or channel is off, or its agent lost permission. */
 export function findRefusal(store: StoreDb, message: OutgoingMessage): string | undefined {
-  const account = sqlGet<{ readonly enabled: number }>(
-    store.db,
-    `SELECT enabled FROM accounts WHERE id = ?`,
-    message.accountId,
-  );
-  if (account?.enabled !== 1) return "error:account_disabled";
+  const calendarId = findNewEventCalendar(message);
+  const isOn = isAccountOn(store, message.accountId);
+  if (!isOn || (calendarId !== undefined && !canAddTo(store, calendarId))) {
+    return "error:account_disabled";
+  }
   const { channelId: place } = readQueuedReaction(message.payload) ?? message.payload;
   const channelId = typeof place === "string" ? place : "";
   if (channelId !== "" && isChatOff(store, message.accountId, channelId)) {

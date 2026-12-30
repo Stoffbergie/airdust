@@ -20,6 +20,7 @@ import {
   isMove,
   MAIL_MEETING_KINDS,
   MEETING_KINDS,
+  NEW_EVENT_KINDS_SQL,
   NEW_MEETING_PREFIX,
   readSeriesUid,
   toSeriesUid,
@@ -44,8 +45,7 @@ const HAS_ARRIVED_SQL = `(payload_json ->> '$.hasArrived' IS NOT NULL OR EXISTS 
     ELSE lower(copy.ical_uid) = lower(payload_json ->> '$.made.icalUid')
   END))`;
 
-const NEW_KINDS: ReadonlyArray<string> = [MEETING_KINDS.create, MAIL_MEETING_KINDS.create];
-const IS_NEW_SQL = `kind IN ('${NEW_KINDS.join("', '")}')`;
+const IS_NEW_SQL = `kind IN (${NEW_EVENT_KINDS_SQL})`;
 
 interface SentRow {
   readonly id: string;
@@ -212,7 +212,8 @@ function describeNewMeeting(
   );
   const teams = sqlGet<{ readonly address: string }>(
     db,
-    `SELECT a.address FROM outbox o JOIN accounts a ON a.id = o.account_id WHERE o.id = ?`,
+    `SELECT a.address FROM outbox o JOIN accounts a ON a.id = o.account_id
+     WHERE o.id = ? AND a.source <> 'calendar'`,
     sent.id,
   );
   return {
@@ -277,7 +278,7 @@ export function loadMeetingOverlay(db: DatabaseSync): MeetingOverlay {
     row,
     payload: followNewEvent(db, row, parseJsonSafe<unknown>(row.payload_json, undefined)),
   }));
-  const taken = sent.filter(({ row }) => !NEW_KINDS.includes(row.kind));
+  const taken = sent.filter(({ payload }) => !isCreate(payload));
   const addMailGuests = loadMailGuests(db);
   const apply = (event: CalendarRowSql) => {
     let current: CalendarRowSql | undefined = addMailGuests(event);

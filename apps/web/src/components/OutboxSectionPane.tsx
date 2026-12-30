@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { OutboxItemView } from "@airdust/contracts";
 
 import { chatDraftKey, takeBackChatMessage } from "../lib/chatDelivery.ts";
+import { discardOutboxWithUndo } from "../lib/networkActions.ts";
 import { showFailure } from "../lib/notices.ts";
 import { type LocalDraftEntry, useLocalDrafts } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
@@ -100,6 +101,10 @@ export function OutboxSectionPane({
       }}
       onEditMail={editMail}
       onCancelOutbox={(item) => {
+        if (item.kind === "event") {
+          void discardOutboxWithUndo(item.id);
+          return;
+        }
         if (item.kind === "chat" && item.state !== "uncertain" && item.channelId !== undefined) {
           void takeBackChatMessage(item.id, chatDraftKey(item.channelId, item.parentId));
           return;

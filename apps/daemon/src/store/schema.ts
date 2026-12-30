@@ -72,6 +72,7 @@ const ADDED_COLUMNS = [
   { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "calendar_events", column: "repeats", type: "TEXT" },
   { table: "drafts", column: "closing_written_json", type: "TEXT" },
+  { table: "drafts", column: "event_json", type: "TEXT" },
   { table: "drafts", column: "reply_json", type: "TEXT" },
   { table: "drafts", column: "with_signature", type: "INTEGER" },
   { table: "items", column: "answers_item_id", type: "TEXT" },
