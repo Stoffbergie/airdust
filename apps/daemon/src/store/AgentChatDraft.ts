@@ -6,7 +6,7 @@ import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
-import { insertAgentDraft } from "./agentDraftRow.ts";
+import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { stageChatMessage } from "./ChatCalendarMutations.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
@@ -34,10 +34,10 @@ export function describeAnswered({
 }
 
 /** Whether a chat takes no message as long as this. */
-export function isTooLong(source: ChatSourceId, text: string): boolean {
+export function isTooLong(source: ChatSourceId, { text, written }: AgentText): boolean {
   if (source !== "slack") return false;
   try {
-    requireSlackLength(readPlainText(text));
+    requireSlackLength(written ?? readPlainText(text));
     return false;
   } catch {
     return true;
@@ -52,7 +52,8 @@ export function createAgentChatDraft(
 ): DraftReplyOutcome {
   const { accountId, channelId, parentId, answered, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (isTooLong(chat.source, request.text)) return { ok: false, problem: "tooLong" };
+  const { text, written } = request;
+  if (isTooLong(chat.source, request)) return { ok: false, problem: "tooLong" };
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
@@ -62,14 +63,15 @@ export function createAgentChatDraft(
     accountId,
     accountAddress: chat.accountAddress,
     subject,
-    text: request.text,
+    text,
+    written,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });
-  return { ok: true, id, accountId, to: name, subject, channelId };
+  return { ok: true, id, accountId, to: name, subject, channelId, text };
 }
 
 /**

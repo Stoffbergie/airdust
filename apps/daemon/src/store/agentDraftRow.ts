@@ -1,19 +1,25 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { ChatSourceId } from "@airdust/contracts";
+import type { ChatSourceId, WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-interface AgentDraft {
+/** What a connection wrote. */
+export interface AgentText {
+  readonly text: string;
+  /** The same with its formatting, when it has any. */
+  readonly written?: WrittenText | undefined;
+}
+
+interface AgentDraft extends AgentText {
   readonly connectionId: string;
   readonly accountId: string;
   readonly accountAddress: string;
   readonly subject: string;
-  readonly text: string;
   /** Who it is for, the way the list names a draft. */
   readonly receiver: string;
   readonly toJson: string;
@@ -47,8 +53,9 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         `INSERT INTO drafts(
            id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
            agent_client, created_time, subject, channel_id, channel_name, to_json,
-           parent_context_json, closing_text, reply_json, state, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
+           parent_context_json, closing_text, closing_written_json, reply_json, state,
+           updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
       )
       .run(
         draftId,
@@ -66,6 +73,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         draft.toJson,
         draft.answeredJson ?? null,
         text,
+        draft.written === undefined ? null : JSON.stringify(draft.written),
         draft.replyJson ?? null,
         now,
       );

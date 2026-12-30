@@ -1,6 +1,7 @@
 import type { AgentRights } from "@airdust/contracts";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
+import type { AgentText } from "./agentDraftRow.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -59,7 +60,7 @@ function sendUnseen<T extends Outcome>(
 /** Queues a reply that a connection sends without asking. */
 export function sendAgentReply(
   store: StoreDb,
-  { rights, sign, ...reply }: Sender & { readonly itemId: string; readonly text: string },
+  { rights, sign, ...reply }: Sender & AgentText & { readonly itemId: string },
 ): SendReplyOutcome {
   return sendUnseen<DraftReplyOutcome>(store, sign, () =>
     createAgentReplyDraft(store, { ...reply, allowedIds: rights.write, isSentUnseen: true }),
