@@ -191,7 +191,10 @@ async function setProviderReaction(
   }
 }
 
-/** Does the opposite of the person's reaction that is there, which is theirs from then on. */
+/**
+ * Does the opposite of the person's reaction that is there, which is theirs from then on. What a
+ * connection has queued is dropped again after it, as one that was being sent can be queued again.
+ */
 export async function toggleOwnReaction(
   store: StoreDb,
   target: { readonly itemId: string; readonly emoji: string },
@@ -201,6 +204,7 @@ export async function toggleOwnReaction(
   try {
     await setProviderReaction(store, target, onShown);
     claimReaction(store, target.itemId, target.emoji);
+    cancelQueuedReactions(store, target.itemId, target.emoji);
   } finally {
     forgetEmojiCount(store.db, target.itemId);
   }
