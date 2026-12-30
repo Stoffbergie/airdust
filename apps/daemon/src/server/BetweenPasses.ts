@@ -53,7 +53,7 @@ export class BetweenPasses {
     this.meetings = new MeetingWatch({ ...this.options, isWindowOpen });
     this.meetings.start();
     const { store } = this.options;
-    this.teamsNews = new TeamsNews({ store, isWindowOpen, refreshChat, onChatChanged });
+    this.teamsNews = new TeamsNews({ store, isWatched, refreshChat, onChatChanged });
     this.teamsNews.start();
     this.slackTimer = setInterval(() => {
       if (isWindowOpen()) void this.lookForSlackNews(onChatChanged);
