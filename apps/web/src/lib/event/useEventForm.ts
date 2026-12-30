@@ -124,6 +124,7 @@ function checkForm(
     isRepeatingMeeting,
     ...newBlocks,
     needsSend,
+    isSenderMissing: can.isSenderMissing,
     canSave,
   };
 }
