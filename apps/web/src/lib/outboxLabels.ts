@@ -172,9 +172,12 @@ function findLookLabel(item: OutboxItemView): string | undefined {
   return canOnlyBeLookedFor(item) ? "Check chat" : undefined;
 }
 
-/** Whether trying again cannot help, because the event has ended. */
+/** The event has ended, is gone, or was changed by the person meanwhile. */
+const FINAL_EVENT_REASONS = new Set(["over", "gone", "changed_since"]);
+
+/** Whether trying again cannot help. */
 function isOver(item: OutboxItemView): boolean {
-  return item.kind === "event" && item.reason === "over";
+  return item.kind === "event" && FINAL_EVENT_REASONS.has(item.reason ?? "");
 }
 
 /** Whether an item requires sending to be enabled before manual send while online. */

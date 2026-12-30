@@ -57,7 +57,7 @@ function stageChangedEvent(
   if (current === undefined) throw new KnownFailure(UNCHANGEABLE.notFound);
   const { startAt, endAt, isAllDay } = event;
   const edit = {
-    title: ifNew(row.subject.trim(), seen.title),
+    title: ifNew(row.subject.trim(), seen.title.trim()),
     description: ifNew(readNotes(row), seen.notes),
     locationName: ifNew(event.locationName, seen.locationName),
     ...(!isSameTime(event, seen) && { startAt, endAt, isAllDay }),
