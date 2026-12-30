@@ -66,37 +66,6 @@ function toMarkedLine(line: Spans): string {
     .join("");
 }
 
-/** Takes the looks off words that WhatsApp would show plain. */
-function toShownLooks(line: Spans, spans: Spans, [next, ...others] = MARKS): Spans {
-  if (next === undefined) return spans;
-  return groupNeighbours(spans, (span) => span[next.look] === true).flatMap((words) => {
-    const shown = toShownLooks(line, words, others);
-    const isLost = words[0]?.[next.look] === true && touchesWord(line, words);
-    return isLost ? shown.map((span) => ({ ...span, [next.look]: undefined })) : shown;
-  });
-}
-
-/**
- * Leaves out of a message what WhatsApp cannot show, so that it can be looked at the way it
- * arrives: nothing is underlined, no part of a word is bold or italic, and the address of a link
- * stands behind its words.
- */
-export function toWhatsAppWritten(written: WrittenText): WrittenText {
-  return written.map((line) => ({
-    ...line,
-    spans: groupNeighbours(line.spans, ({ href }) => href).flatMap((part) => {
-      const href = part[0]?.href;
-      const words = toShownLooks(line.spans, part).map(({ text, bold, italic }) => ({
-        text,
-        bold,
-        italic,
-      }));
-      if (href === undefined) return words;
-      return joinText(part) === href ? [{ text: href }] : [...words, { text: ` (${href})` }];
-    }),
-  }));
-}
-
 /** Writes a message with the signs WhatsApp itself uses for bold, italic, lists and quotes. */
 export function toWhatsAppText(written: WrittenText): string {
   return written

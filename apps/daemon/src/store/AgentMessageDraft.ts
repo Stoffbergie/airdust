@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { isTooLong, toArrivingText } from "./AgentChatDraft.ts";
+import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
@@ -142,13 +142,12 @@ function isAnswerGoingOut(store: StoreDb, connectionId: string, chatId: string):
 
 function createChatMessageDraft(
   store: StoreDb,
-  given: MessageRequest,
+  request: MessageRequest,
   chat: AllowedChat,
 ): DraftMessageOutcome {
   const { id: channelId, accountId, accountAddress, name, source } = chat;
-  if (!given.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (given.subject !== "") return { ok: false, problem: "subjectInChat" };
-  const request = { ...given, ...toArrivingText(source, given) };
+  if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
+  if (request.subject !== "") return { ok: false, problem: "subjectInChat" };
   const { connectionId, text } = request;
   if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
   const subject = `Message in ${name}`;
