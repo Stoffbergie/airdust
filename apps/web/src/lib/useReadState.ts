@@ -80,13 +80,19 @@ function useHeldUnread(
   return { conversation: { ...conversation, isOpened }, setUnread };
 }
 
+interface ReadingOptions {
+  /** The draft that its row stands for, which is read with it. */
+  readonly draftId?: string | undefined;
+  readonly isOnce?: boolean;
+}
+
 /**
  * Marks something read once it has been on screen in a focused window for a moment. With `isOnce`
  * that is not done again while it stays open, so that an unread mark from the person stays.
  */
 export function useReadAfterDwell(
   inboxId: string | null,
-  { isOnce = false }: { readonly isOnce?: boolean } = {},
+  { draftId, isOnce = false }: ReadingOptions = {},
 ): void {
   useEffect(() => {
     if (inboxId === null) return;
@@ -96,7 +102,7 @@ export function useReadAfterDwell(
       pause();
       timer = setTimeout(() => {
         if (isOnce) window.removeEventListener("focus", start);
-        void callDaemonRpc("inbox.markRead", { id: inboxId }).catch(() => undefined);
+        void callDaemonRpc("inbox.markRead", { id: inboxId, draftId }).catch(() => undefined);
       }, DWELL_MS);
     };
     if (document.hasFocus()) start();
@@ -107,7 +113,7 @@ export function useReadAfterDwell(
       window.removeEventListener("focus", start);
       window.removeEventListener("blur", pause);
     };
-  }, [inboxId, isOnce]);
+  }, [inboxId, draftId, isOnce]);
 }
 
 /**
@@ -132,7 +138,7 @@ function useItemReading(
   const isWaiting =
     !isPaused && item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;
   const waitingId = isWaiting ? item.id : null;
-  useReadAfterDwell(waitingId);
+  useReadAfterDwell(waitingId, { draftId: item?.draftId });
 
   const storeUnread = async (id: string, unread: boolean): Promise<boolean> => {
     try {

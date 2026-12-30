@@ -42,8 +42,8 @@ export function placeDraftRow(
 
 /**
  * Has the row of a chat stand for a draft that opens in the same place, at the time of whichever is
- * newest. A draft for another thread keeps a row of its own, as does any after the oldest, and the
- * one that is open in its own row: joining it would swap what somebody is writing in.
+ * newest. A draft for another thread keeps a row of its own, as does any after the oldest. The
+ * oldest does so too while it is open there: joining it would swap what somebody is writing in.
  */
 export function joinDraftRows(
   items: ReadonlyArray<InboxItem>,
@@ -56,9 +56,7 @@ export function joinDraftRows(
   );
   const drafts = new Map(
     open
-      .filter(
-        (item) => item.kind === "agent" && item.id !== openDraftId && chats.has(placeOf(item)),
-      )
+      .filter((item) => item.kind === "agent" && chats.has(placeOf(item)))
       .toSorted((a, b) => b.arrivedAt - a.arrivedAt)
       .map((item) => [placeOf(item), item]),
   );
@@ -67,7 +65,7 @@ export function joinDraftRows(
     const place = placeOf(item);
     const chat = chats.get(place);
     const draft = drafts.get(place);
-    if (chat === undefined || draft === undefined) return [item];
+    if (chat === undefined || draft === undefined || draft.id === openDraftId) return [item];
     if (item !== chat && item !== draft) return [item];
     if (joined.has(place)) return [];
     joined.add(place);

@@ -78,6 +78,7 @@ export interface OpenConversation {
 type InboxFeed = Pick<
   ReturnType<typeof useInboxFeed>,
   | "selectedInboxItem"
+  | "openedAs"
   | "openedMention"
   | "rowThreadId"
   | "isRowThreadPicked"
@@ -98,7 +99,7 @@ function describeVisit(place: OpenChatPlace, feed: InboxFeed): ChatVisit {
   }
   const isChatRow = place.section === "inbox" && item !== null && opensChat(item);
   return {
-    id: isChatRow ? `inbox ${item.id}` : "",
+    id: isChatRow ? `inbox ${feed.openedAs}` : "",
     channelId: isChatRow ? (item.channelId ?? item.sender) : "",
     threadParentId: isChatRow ? feed.rowThreadId : null,
     openedMessage: null,
