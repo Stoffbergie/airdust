@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 
 import type { DraftCitationView, DraftClaimView, WrittenText } from "@airdust/contracts";
 
@@ -93,11 +93,13 @@ function DraftComposerTop(props: {
   readonly draft: AgentDraftDetailView;
   readonly isLocked: boolean;
   readonly notice: string | undefined;
+  readonly byline: ReactNode;
   readonly onUpdateDraft: (patch: DraftPatch) => void;
 }) {
   const { draft, isLocked, notice } = props;
   return (
     <>
+      {props.byline}
       {notice !== undefined && (
         <div
           className={`border-b border-[var(--composer-divider)] bg-[var(--composer-strip)] px-4 py-2 text-[12.5px] ${draft.isAgentRevoked ? "text-danger" : "text-ink-muted"}`}
@@ -183,6 +185,9 @@ function nameApproval({ kind, toRecipients }: AgentDraftDetailView): string {
 }
 
 interface AgentDraftBodyProps {
+  readonly boxRef?: RefObject<HTMLDivElement | null> | undefined;
+  /** Says who wrote it and what it answers, where nothing around it does. */
+  readonly byline?: ReactNode;
   readonly inboxId: string;
   readonly draft: AgentDraftDetailView;
   readonly isLocked: boolean;
@@ -207,7 +212,8 @@ interface AgentDraftBodyProps {
 /** Inline composer for an agent draft reply, sharing the app's MessageComposer shell. */
 export function AgentDraftBody(props: AgentDraftBodyProps) {
   const { draft, isLocked, signature, withSignature } = props;
-  const boxRef = useRef<HTMLDivElement>(null);
+  const ownBoxRef = useRef<HTMLDivElement>(null);
+  const boxRef = props.boxRef ?? ownBoxRef;
   const isEvent = draft.kind === "event";
   const signatureReady = draft.kind !== "mail" || isSignatureKnown(signature, withSignature);
   const canApprove =
@@ -238,6 +244,7 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
             draft={draft}
             isLocked={isLocked}
             notice={notice}
+            byline={props.byline}
             onUpdateDraft={props.onUpdateDraft}
           />
         }

@@ -80,6 +80,36 @@ function useHeldUnread(
 }
 
 /**
+ * Marks something read once it has been on screen in a focused window for a moment. With `isOnce`
+ * that is not done again while it stays open, so that an unread mark from the person stays.
+ */
+export function useReadAfterDwell(
+  inboxId: string | null,
+  { isOnce = false }: { readonly isOnce?: boolean } = {},
+): void {
+  useEffect(() => {
+    if (inboxId === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pause = () => clearTimeout(timer);
+    const start = () => {
+      pause();
+      timer = setTimeout(() => {
+        if (isOnce) window.removeEventListener("focus", start);
+        void callDaemonRpc("inbox.markRead", { id: inboxId }).catch(() => undefined);
+      }, DWELL_MS);
+    };
+    if (document.hasFocus()) start();
+    window.addEventListener("focus", start);
+    window.addEventListener("blur", pause);
+    return () => {
+      pause();
+      window.removeEventListener("focus", start);
+      window.removeEventListener("blur", pause);
+    };
+  }, [inboxId, isOnce]);
+}
+
+/**
  * Marks the open item read once it has been on screen in a focused window for a moment, unless it
  * was just marked unread on purpose.
  */
@@ -101,25 +131,7 @@ function useItemReading(
   const isWaiting =
     !isPaused && item !== null && item.unread && !isFolderRow(item) && !isKeptUnread;
   const waitingId = isWaiting ? item.id : null;
-  useEffect(() => {
-    if (waitingId === null) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const pause = () => clearTimeout(timer);
-    const start = () => {
-      pause();
-      timer = setTimeout(() => {
-        void callDaemonRpc("inbox.markRead", { id: waitingId }).catch(() => undefined);
-      }, DWELL_MS);
-    };
-    if (document.hasFocus()) start();
-    window.addEventListener("focus", start);
-    window.addEventListener("blur", pause);
-    return () => {
-      pause();
-      window.removeEventListener("focus", start);
-      window.removeEventListener("blur", pause);
-    };
-  }, [waitingId]);
+  useReadAfterDwell(waitingId);
 
   const storeUnread = async (id: string, unread: boolean): Promise<boolean> => {
     try {

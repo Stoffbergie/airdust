@@ -11,6 +11,9 @@ import type { InboxItem } from "./workspaceTypes.ts";
 /** How long a draft that was deleted gets to leave the list before its failure moves. */
 const LEAVES_WITHIN_MS = 300;
 
+/** What a failure needs to know of a draft: its id, and whom it is for. */
+export type DraftRow = Pick<InboxItem, "id" | "sender" | "snippet">;
+
 let waitingIds: ReadonlySet<string> = new Set();
 
 function lineId(inboxId: string): string {
@@ -18,12 +21,12 @@ function lineId(inboxId: string): string {
 }
 
 /** Says along the bottom of the window why a draft that is not open was not approved. */
-export function showDraftFailure(item: InboxItem, notice: FailureNotice): void {
+export function showDraftFailure(item: DraftRow, notice: FailureNotice): void {
   showFailureNotice({ ...notice, text: `${readRowName(item)}: ${notice.text}` }, lineId(item.id));
 }
 
 /** Moves the failure of a draft that was just left there, unless the draft itself is gone. */
-export function moveDraftFailure(item: InboxItem, notice: FailureNotice): void {
+export function moveDraftFailure(item: DraftRow, notice: FailureNotice): void {
   setTimeout(() => {
     if (waitingIds.has(item.id)) showDraftFailure(item, notice);
   }, LEAVES_WITHIN_MS);

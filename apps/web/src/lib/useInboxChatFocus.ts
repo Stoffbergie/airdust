@@ -46,7 +46,8 @@ export function useInboxChatFocus(picking: InboxPicking): {
     const row = findRow(id);
     const hasMovedOn = row !== undefined && row.threadParentId !== selectedItem?.threadParentId;
     const isShown = (row?.threadParentId ?? null) === openThreadId;
-    if (hasMovedOn && !isShown) pickItem(id, { markRead: true });
+    const isDraftHidden = row?.kind === "agent" && !isShown;
+    if (isDraftHidden || (hasMovedOn && !isShown)) pickItem(id, { markRead: true });
     else writeInChat(id, openThreadId);
   };
   return { chatBoxRef, clickCount: clicks?.count ?? 0, pickItem, clickSelected };

@@ -158,7 +158,7 @@ function placeNotice(notice: RowNotice): void {
 }
 
 /** Who or what a row is about, without the word that it was a draft. */
-export function readRowName(item: InboxItem): string {
+export function readRowName(item: Pick<InboxItem, "sender">): string {
   return item.sender.replace(/^Draft · /, "");
 }
 
