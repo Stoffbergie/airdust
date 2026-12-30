@@ -228,13 +228,18 @@ class PageTaskRun {
     await this.page.waitFor(QUOTE, "whatsapp_not_offered");
   }
 
-  private async typeAndSend(text: string, isAnswer: boolean): Promise<void> {
+  /** Types a text and finds the button that sends it. Gives nothing when not all of it is there. */
+  private async type(text: string, isAnswer: boolean) {
     await this.page.write(BOX, text);
     const letters = (words: string) => words.replaceAll(/[^\p{L}\p{N}]+/gu, "");
     const written = await this.page.read<string>(`${BOX}.innerText`);
     const isWritten =
       letters(written) === letters(text) && (await this.page.has(QUOTE)) === isAnswer;
-    const send = isWritten ? await this.page.reach(SEND) : undefined;
+    return isWritten ? this.page.reach(SEND) : undefined;
+  }
+
+  private async typeAndSend(text: string, isAnswer: boolean): Promise<void> {
+    const send = await this.type(text, isAnswer).catch(() => undefined);
     if (send === undefined) {
       await this.clearBox();
       return refusePage("whatsapp_not_typed");

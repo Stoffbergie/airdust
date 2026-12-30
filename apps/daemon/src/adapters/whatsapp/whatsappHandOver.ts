@@ -24,7 +24,7 @@ import {
   rememberHandedOver,
 } from "./whatsappSent.ts";
 import { runSendShortcut } from "./whatsappShortcut.ts";
-import type { SendWay } from "./whatsappWays.ts";
+import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 
@@ -214,7 +214,7 @@ async function runWhenFree(
   message: OutgoingMessage,
   path: string,
   { describeChat, ...steps }: HandOverSteps & { describeChat: () => WindowChat },
-): Promise<WindowAnswer> {
+): Promise<WindowAnswer & { readonly isStopped?: boolean }> {
   const deadline = Date.now() + FREE_WAIT_MS;
   let isLeft = false;
   let waitsFor: string | undefined;
@@ -226,7 +226,9 @@ async function runWhenFree(
       stop.reason = isTooLate ? waitsFor : findStop(message, await lookInChat(message), steps);
       return stop.reason === undefined ? describeChat() : undefined;
     }, task);
-    if (stop.reason !== undefined) return { reason: stop.reason, mayBeSent: false, isLeft };
+    if (stop.reason !== undefined) {
+      return { reason: stop.reason, mayBeSent: false, isLeft, isStopped: true };
+    }
     const { reason, mayBeSent } = answer;
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
@@ -240,17 +242,42 @@ async function runWhenFree(
   }
 }
 
+async function sendByShortcut(
+  { text }: OutgoingMessage,
+  { shortcutId, to }: ShortcutWay,
+  mayStart: () => boolean,
+): Promise<WindowAnswer> {
+  const hasWorked = await runSendShortcut(shortcutId, { to, text }, mayStart);
+  return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
+}
+
+/** Nobody can write in the chat, so no other way helps. */
+const READ_ONLY = "error:whatsapp_read_only";
+
+/** Sends a text by the shortcut after all, when WhatsApp certainly did not get it the other way. */
+async function sendInWindow(
+  message: OutgoingMessage,
+  { describeChat, otherwise }: WindowWay,
+  steps: HandOverSteps,
+): Promise<WindowAnswer> {
+  const { isStopped, ...answer } = await withNamedFile(message.file, (path) =>
+    runWhenFree(message, path, { describeChat, ...steps }),
+  );
+  const isFinal = isStopped === true || answer.reason === READ_ONLY;
+  const hasFailed = answer.reason !== undefined && !answer.mayBeSent && !isFinal;
+  if (!hasFailed || otherwise === undefined) return answer;
+  const stop = findStop(message, await lookInChat(message), steps);
+  if (stop !== undefined) return { reason: stop, mayBeSent: false };
+  return sendByShortcut(message, otherwise, () => isBeingSent(message.store, message.outboxId));
+}
+
 async function passOn(
   message: OutgoingMessage,
   way: SendWay,
   { chat, ...steps }: HandOverSteps & { readonly chat: SeenChat },
 ): Promise<WindowAnswer> {
-  if ("describeChat" in way) {
-    return withNamedFile(message.file, (path) => runWhenFree(message, path, { ...way, ...steps }));
-  }
-  const letter = { to: way.to, text: message.text };
-  const hasWorked = await runSendShortcut(way.shortcutId, letter, () => steps.start(chat));
-  return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
+  if ("describeChat" in way) return sendInWindow(message, way, steps);
+  return sendByShortcut(message, way, () => steps.start(chat));
 }
 
 /**

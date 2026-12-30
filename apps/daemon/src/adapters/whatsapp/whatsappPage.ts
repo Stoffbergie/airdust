@@ -6,6 +6,8 @@ import type { PageJob, PageReport, PageTask, WindowAnswer } from "@airdust/share
 /** The app asks for work again right after an answer, so a gap this long means it is gone. */
 const GONE_AFTER_MS = 5000;
 const HOLD_MS = 60_000;
+/** How long a page that did not load is left alone when a text can go another way. */
+const TRY_AGAIN_AFTER_MS = 5 * 60_000;
 
 const NO_ANSWER: WindowAnswer = { reason: "whatsapp_no_answer", mayBeSent: true };
 
@@ -14,11 +16,17 @@ let handedOut: PageJob | undefined;
 let finishJob: ((answer: WindowAnswer | undefined) => void) | undefined;
 let giveToApp: ((job: PageJob | undefined) => void) | undefined;
 let lastAskedAtMs = Number.NEGATIVE_INFINITY;
+let notLoadedAtMs = Number.NEGATIVE_INFINITY;
 
 /** Whether the app is there with a page of WhatsApp Web that the person linked. */
 export function isPageLinked(): boolean {
   const isAsking = giveToApp !== undefined || handedOut !== undefined;
   return isAsking || Date.now() - lastAskedAtMs < GONE_AFTER_MS;
+}
+
+/** Whether the page did not load a moment ago. Trying again takes long, and other texts wait. */
+export function hasPageJustFailed(): boolean {
+  return Date.now() - notLoadedAtMs < TRY_AGAIN_AFTER_MS;
 }
 
 /**
@@ -45,6 +53,9 @@ export async function runOnPage(
   waitingJob = undefined;
   handedOut = undefined;
   finishJob = undefined;
+  if (answer === undefined || answer === NO_ANSWER) return answer;
+  const hasLoaded = answer.reason !== "whatsapp_page_not_loaded";
+  notLoadedAtMs = hasLoaded ? Number.NEGATIVE_INFINITY : Date.now();
   return answer;
 }
 
