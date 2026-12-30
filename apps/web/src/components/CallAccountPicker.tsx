@@ -4,7 +4,10 @@ import type { AccountSummary } from "@airdust/contracts";
 
 import { CallDevicePicker } from "./CallDevicePicker.tsx";
 
-/** Chooses whom to join as. Only shown when nothing says which of several accounts is meant. */
+/**
+ * Chooses whom to join as. Shown whenever there are several accounts, with nobody chosen when it is
+ * not certain which one is meant.
+ */
 export function CallAccountPicker(props: {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly chosen: AccountSummary | undefined;
@@ -16,10 +19,12 @@ export function CallAccountPicker(props: {
   });
   return (
     <CallDevicePicker
-      label="Join as"
+      label={props.chosen === undefined ? "Choose who to join as" : "Join as"}
       Icon={CircleUserRound}
-      devices={{ choices, usual: choices[0] }}
+      devices={{ choices, usual: undefined }}
       chosenId={props.chosen?.id}
+      isWide
+      isUnanswered={props.chosen === undefined}
       onChoose={(account) => props.onChoose(account.id)}
     />
   );

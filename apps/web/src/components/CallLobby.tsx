@@ -4,7 +4,7 @@ import type { AccountSummary } from "@airdust/contracts";
 import { findCallApp, findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import { joinCall, listCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
+import { joinCall, findCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
 import { useClock } from "../lib/useClock.ts";
 import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
 import { useMediaInput } from "../lib/useMediaInput.ts";
@@ -42,9 +42,11 @@ export function CallLobby(props: {
   const camera = useMediaInput("camera");
   const microphone = useMediaInput("microphone");
   const [speakerId, setSpeakerId] = useState<string>();
-  const callAccounts = listCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
+  const { choices, meant } = findCallAccounts(liveUrl ?? joinUrl, props.accounts, event);
   const [accountId, setAccountId] = useState<string>();
-  const account = callAccounts.find(({ id }) => id === accountId) ?? callAccounts[0];
+  const account = choices.find(({ id }) => id === accountId) ?? meant;
+  const isRead = loaded.status !== "loading";
+  const isAccountMissing = account === undefined && choices.length > 0;
   const lobby = { ...props.call, title: liveTitle };
   const meeting = { lobby, link: liveUrl, event, account };
   const joinRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +66,7 @@ export function CallLobby(props: {
 
   /** The event says whom to join as, so a Join that comes before it waits for it. */
   const join = useOnceRead(loaded, () => {
+    if (isAccountMissing) return;
     joinCall(meeting, {
       isMicrophoneOn: microphone.input.status !== "off",
       microphoneId: microphone.chosenId,
@@ -99,11 +102,11 @@ export function CallLobby(props: {
           <button
             ref={joinRef}
             type="button"
-            disabled={liveUrl === undefined}
+            disabled={liveUrl === undefined || (isRead && isAccountMissing)}
             onClick={join}
             className="airdust-press h-11 shrink-0 cursor-pointer rounded-full bg-accent px-[30px] text-[15px] font-semibold text-accent-fg hover:bg-accent-deep disabled:cursor-default disabled:opacity-40"
           >
-            {needsTeamsApp(meeting) ? "Open in Teams" : "Join"}
+            {!isAccountMissing && needsTeamsApp(meeting) ? "Open in Teams" : "Join"}
           </button>
         </div>
         <div className="-mt-1.5 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -113,8 +116,8 @@ export function CallLobby(props: {
             speakerId={speakerId}
             onChooseSpeaker={setSpeakerId}
           />
-          {loaded.status !== "loading" && callAccounts.length > 1 && (
-            <CallAccountPicker accounts={callAccounts} chosen={account} onChoose={setAccountId} />
+          {isRead && choices.length > 1 && (
+            <CallAccountPicker accounts={choices} chosen={account} onChoose={setAccountId} />
           )}
           <CallDeviceNote controls={{ camera, microphone }} />
         </div>

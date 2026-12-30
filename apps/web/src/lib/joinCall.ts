@@ -37,27 +37,48 @@ function mergeSignIns(accounts: Accounts): Accounts {
   return [...signIns.values()];
 }
 
+/** Whom a call can be joined as, and which of them is certainly meant. */
+interface CallAccounts {
+  readonly choices: Accounts;
+  /** Nothing when it is not certain, which only the person can say. */
+  readonly meant: AccountSummary | undefined;
+}
+
+/** Keeps the accounts both name, or all of them when they do not name the same one. */
+function combineNamed(owners: Accounts, named: Accounts): Accounts {
+  const isNamed = new Set(named);
+  const inBoth = owners.filter((account) => isNamed.has(account));
+  return inBoth.length > 0 ? inBoth : [...owners, ...named];
+}
+
 /**
- * Lists whom a call can be joined as: whoever its event is for, and of those whoever its link
- * names. More than one is left when neither tells them apart, which only the person can. Airdust
- * itself joins with one account in one company, also when two have the same address.
+ * Finds whom a call is joined as: whoever its event is for and its link names. An account is never
+ * guessed, as people of one company would see the name and address of another. Airdust itself joins
+ * with one account in one company, also when two have the same address. The Teams app picks the
+ * account itself, so there is nothing to choose for a meeting that only opens there.
  */
-export function listCallAccounts(
+export function findCallAccounts(
   link: string,
   accounts: Accounts,
   event: CalendarEventItem | undefined,
-): Accounts {
+): CallAccounts {
   const app = findCallApp(link);
+  const ownLink = findTeamsMeetingLink(event ?? { joinUrl: link });
+  if (app === "teams" && ownLink === undefined) return { choices: [], meant: undefined };
   const candidates = accounts.filter(
     (account) => account.source === app && account.enabled && !isPlaceholderAccount(account.id),
   );
   const ownAddresses = listOwnAddresses(event, accounts);
   const owners = candidates.filter(({ address }) => ownAddresses.has(address.toLowerCase()));
-  const fitting = owners.length > 0 ? owners : candidates;
-  const ownLink = findTeamsMeetingLink(event ?? { joinUrl: link });
-  const named = listNamedAccounts(ownLink ?? link, fitting);
-  const choices = named.length > 0 ? named : fitting;
-  return ownLink === undefined ? mergeSignIns(choices) : choices;
+  const isForAnother = owners.length === 0 && event?.attendees.some(({ role }) => role === "You");
+  const told = combineNamed(owners, listNamedAccounts(ownLink ?? link, candidates));
+  const fitting = told.length > 0 ? told : candidates;
+  const merge = ownLink === undefined ? mergeSignIns : (same: Accounts) => same;
+  const [first, ...others] = merge(isForAnother === true ? candidates : fitting);
+  return {
+    choices: merge([...new Set([...fitting, ...candidates])]),
+    meant: others.length === 0 ? first : undefined,
+  };
 }
 
 /** A meeting that is about to be joined. */

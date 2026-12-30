@@ -17,6 +17,10 @@ export function CallDevicePicker(props: {
   /** Shown when the system does not say which devices there are. */
   readonly emptyText?: string;
   readonly reselect?: boolean;
+  /** Shows a long name whole. */
+  readonly isWide?: boolean;
+  /** Stands out while nothing goes on without a choice. */
+  readonly isUnanswered?: boolean;
   readonly onChoose: (device: CallDevice) => void;
 }) {
   const { label, kind, Icon, devices, onChoose, reselect = false } = props;
@@ -45,7 +49,7 @@ export function CallDevicePicker(props: {
         <button
           type="button"
           aria-label={chosen === undefined ? label : `${label}: ${chosen.name}`}
-          className="airdust-press flex h-[34px] max-w-[190px] min-w-0 cursor-pointer items-center gap-2 rounded-[10px] px-[11px] text-[13px] font-medium text-ink-secondary hover:bg-soft aria-expanded:bg-soft"
+          className={`airdust-press flex h-[34px] min-w-0 cursor-pointer items-center gap-2 rounded-[10px] px-[11px] text-[13px] font-medium aria-expanded:bg-soft ${props.isWide === true ? "max-w-full" : "max-w-[190px]"} ${props.isUnanswered === true ? "bg-soft text-ink hover:bg-ink/10" : "text-ink-secondary hover:bg-soft"}`}
         >
           <Icon size={16} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
           <span className="truncate">{chosen?.name ?? label}</span>
