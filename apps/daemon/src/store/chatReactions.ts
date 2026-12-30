@@ -60,6 +60,38 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+/** An emoji as messages show it, and what the chat app calls it when that is known. */
+export interface ReactionName {
+  readonly emoji: string;
+  readonly key?: string | undefined;
+}
+
+/**
+ * Finds the last time an emoji was a reaction in the account of a message, and in its Slack
+ * workspace where that is known. A direct message does not always tell.
+ */
+export function findUsedReaction(
+  store: StoreDb,
+  itemId: string,
+  emoji: string,
+): ReactionName | undefined {
+  return sqlGet<ReactionName>(
+    store.db,
+    `SELECT r.value ->> '$.emoji' AS emoji, r.value ->> '$.key' AS key
+     FROM items target
+     JOIN containers place ON place.id = target.container_id
+     JOIN items i ON i.account_id = target.account_id
+     JOIN containers c ON c.id = i.container_id
+       AND coalesce(c.meta_json ->> '$.workspaceTeamId' = place.meta_json ->> '$.workspaceTeamId', 1)
+     JOIN json_each(i.reactions_json) r
+     WHERE target.id = ?1 AND instr(i.reactions_json, ?2) > 0
+       AND r.value ->> '$.emoji' = ?2 AND r.value ->> '$.key' IS NOT NULL
+     ORDER BY i.created_at DESC LIMIT 1`,
+    itemId,
+    emoji,
+  );
+}
+
 const showAgainByItem = new Map<string, () => void>();
 
 /** Keeps a change of the person's own reaction shown while it is on its way, also after a sync. */

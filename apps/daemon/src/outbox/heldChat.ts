@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { refreshOpenedChat, refreshOpenedThread } from "../adapters/chatReading.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
@@ -45,7 +47,9 @@ async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promi
       ? payload["originalCreatedAt"]
       : held.created_at;
   if (checkedFromMs > originalAt) {
-    throw new Error("Airdust cannot check yet whether this message arrived. Try again later.");
+    throw new KnownFailure(
+      "Airdust cannot check yet whether this message arrived. Try again later.",
+    );
   }
 }
 
@@ -54,16 +58,17 @@ export async function sendHeldChat(
   store: StoreDb,
   outboxId: string,
 ): Promise<{ readonly state: string; readonly isShared?: boolean }> {
-  if (!store.allowSend) throw new Error("Turn on sending first");
+  if (!store.allowSend) throw new KnownFailure("Turn on sending first");
   const held = readOutboxRow(store, outboxId);
-  if (held?.is_held !== 1) throw new Error("This message is already being sent or has been sent");
+  if (held?.is_held !== 1)
+    throw new KnownFailure("This message is already being sent or has been sent");
   const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
   const shared = payload["isShared"] === true ? { isShared: true as const } : {};
   if (held.state === "uncertain") {
     await checkWhetherItArrived(store, held);
     const state = readOutboxRow(store, outboxId)?.state ?? "cancelled";
     if (state !== "uncertain") return { state, ...shared };
-    if (!store.allowSend) throw new Error("Turn on sending first");
+    if (!store.allowSend) throw new KnownFailure("Turn on sending first");
   }
   const marked =
     held.state === "uncertain"

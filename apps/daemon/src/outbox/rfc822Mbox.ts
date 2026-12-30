@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 import { readMarkdown } from "@airdust/shared/writtenMarkdown";
 import { toPlainText } from "@airdust/shared/writtenText";
@@ -167,15 +168,15 @@ function buildBodyParts({
 
 function buildRecipientHeaders(input: Rfc822MessageInput): Array<string> {
   if ([input.to, input.cc, input.bcc].every((list) => list === undefined || list.length === 0)) {
-    throw new Error("At least one recipient is required");
+    throw new KnownFailure("At least one recipient is required");
   }
   const to = input.to.map((addr) => assertCleanHeaderValue("To", addr));
   if (to.some((addr) => !isValidEmailAddress(addr))) {
-    throw new Error("Invalid To recipient address");
+    throw new KnownFailure("Invalid To recipient address");
   }
   const cc = (input.cc ?? []).map((addr) => assertCleanHeaderValue("Cc", addr));
   if (cc.some((addr) => !isValidEmailAddress(addr))) {
-    throw new Error("Invalid Cc recipient address");
+    throw new KnownFailure("Invalid Cc recipient address");
   }
   return [
     `To: ${to.length > 0 ? to.join(",\r\n ") : "undisclosed-recipients:;"}`,

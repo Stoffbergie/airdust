@@ -20,6 +20,7 @@
     "./fileTypes": "./src/fileTypes.ts",
     "./inboxTime": "./src/inboxTime.ts",
     "./itemLink": "./src/itemLink.ts",
+    "./knownFailure": "./src/knownFailure.ts",
     "./mailAddresses": "./src/mailAddresses.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",

@@ -28,7 +28,10 @@ const ALWAYS_ITS_OWN_LINE = new Set([WROTE_A_DRAFT, TOOK_BACK_A_MESSAGE]);
 const EMPTY_LIST = "Looked at 0 ";
 
 /** What a connection did when it queued something by itself, until it is known what became of it. */
-export function describeSending(what: "reply" | "message", receivers?: string): string {
+export function describeSending(
+  what: "reply" | "message" | "reaction",
+  receivers?: string,
+): string {
   return receivers === undefined ? `Sent a ${what}` : `Sent a ${what} to ${receivers}`;
 }
 

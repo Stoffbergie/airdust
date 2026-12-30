@@ -16,6 +16,7 @@ import {
   type SourceKind,
 } from "@airdust/contracts";
 
+import { readDraftReaction } from "../outbox/agentReaction.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -228,6 +229,7 @@ interface DraftQueryRow {
   readonly to_json: string;
   readonly cc_json: string;
   readonly parent_context_json: string | null;
+  readonly reply_json: string | null;
   readonly body_paragraphs_json: string;
   readonly closing_text: string;
   readonly closing_written_json: string | null;
@@ -282,6 +284,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
       r.parent_context_json,
       undefined,
     ),
+    reaction: readDraftReaction(r.reply_json),
     bodyParagraphs: parseJsonSafe<Array<string>>(r.body_paragraphs_json, []),
     closingText: r.closing_text,
     closingWritten: readWritten(parseJsonSafe(r.closing_written_json, undefined)),

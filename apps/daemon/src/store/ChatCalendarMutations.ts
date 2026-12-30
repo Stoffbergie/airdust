@@ -5,12 +5,12 @@ import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
-import { isTeamsPicture } from "../adapters/teams/teamsPictures.ts";
 import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
 import { readUploadedFiles } from "../outbox/chatOutboxReconcile.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
-import { describeAnswered, quoteStoredMessage } from "./chatQuotes.ts";
+import { describeAnswered } from "./chatQuotes.ts";
+import { assertCanAnswer, refuse, validateChatFiles } from "./chatSendChecks.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import { returnToDraft } from "./draftApprovals.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
@@ -25,7 +25,7 @@ import {
   listSentFileIds,
   unwrapQueuedChatOutcome,
 } from "./queuedChatSend.ts";
-import { chooseQuote, isThreadedByQuotes } from "./quotedThreads.ts";
+import { chooseQuote } from "./quotedThreads.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -86,29 +86,6 @@ function findSentChatBySendId(
      ORDER BY rowid DESC LIMIT 1`,
     sendId,
   );
-}
-
-function validateChatFiles(source: string, files: ReadonlyArray<OutgoingFile>): void {
-  const empty = files.find((file) => file.sizeBytes === 0);
-  if (empty !== undefined) throw new Error(`${empty.name} is empty`);
-  if (source === "teams" && !files.every(isTeamsPicture)) {
-    throw new Error("Teams keeps files in SharePoint, so only pictures can be sent from here");
-  }
-}
-
-/** Refuses an answer that could not go out with the message it answers. */
-function assertCanAnswer(store: StoreDb, source: string, options: StageChatMessageOptions): void {
-  const { answersId, channelId, parentId, body } = options;
-  const isWhatsApp = source === "whatsapp";
-  const isAnswer = answersId !== undefined || parentId !== undefined;
-  if (isWhatsApp && isAnswer && body.trim().length === 0)
-    throw new Error("Write something to go with your reply");
-  if (answersId === undefined) return;
-  const canQuote =
-    isWhatsApp || (parentId !== undefined && isThreadedByQuotes(store.db, channelId));
-  if (!canQuote || quoteStoredMessage(store.db, answersId, channelId) === undefined) {
-    throw new Error("The message you answer is no longer there");
-  }
 }
 
 function writeNewStagedChat(
@@ -189,7 +166,7 @@ export function stageChatMessage(
     if (payloadBase.body.trim().length === 0 && attachments.length === 0) {
       const prior = options.sendId ? findSentChatBySendId(store, options.sendId) : undefined;
       if (prior !== undefined) return prior;
-      throw new Error("Message is empty");
+      refuse("Message is empty");
     }
     validateChatFiles(ch.source, attachments);
     beforeStage?.();

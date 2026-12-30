@@ -6,6 +6,7 @@ import type {
   NewMeetingInput,
 } from "@airdust/contracts";
 import { replaceNotes } from "@airdust/shared/calendarLinks";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 
 import { copyHiddenAttachedItems } from "../store/CalendarAttachedItems.ts";
@@ -50,7 +51,8 @@ function listGuests(
   for (const { name, email, isRoom } of people) {
     const address = email.trim();
     if (isRoom === true || address.toLowerCase() === senderAddress.toLowerCase()) continue;
-    if (!isValidEmailAddress(address)) throw new Error(`"${address}" is not an email address`);
+    if (!isValidEmailAddress(address))
+      throw new KnownFailure(`"${address}" is not an email address`);
     guests.set(address.toLowerCase(), { name: name.trim(), email: address });
   }
   return [...guests.values()];
@@ -65,17 +67,18 @@ function makeMessageId(sendId: string, senderAddress: string): string {
 /** Queues a new event for a calendar without Teams, with a mail to the people in it. */
 export function stageNewMailMeeting(store: StoreDb, input: NewMeetingInput): QueuedMeeting {
   const senderId = findMailSender(store.db, input.calendarAccountId, input.mailAccountId);
-  if (senderId === undefined) throw new Error("Choose a mail account to invite people with");
-  if (input.withCall) throw new Error("This calendar cannot make a Teams call");
+  if (senderId === undefined) throw new KnownFailure("Choose a mail account to invite people with");
+  if (input.withCall) throw new KnownFailure("This calendar cannot make a Teams call");
   if (input.repeats !== undefined) {
-    throw new Error("Airdust can’t invite people to a repeating event yet");
+    throw new KnownFailure("Airdust can’t invite people to a repeating event yet");
   }
   const title = input.title.trim();
-  if (title === "") throw new Error("Give the event a title");
-  if (!(input.endAt > input.startAt)) throw new Error("The event has to end after it starts");
+  if (title === "") throw new KnownFailure("Give the event a title");
+  if (!(input.endAt > input.startAt))
+    throw new KnownFailure("The event has to end after it starts");
   const senderAddress = readAddress(store, senderId);
   const people = listGuests(input.people, senderAddress);
-  if (people.length === 0) throw new Error("Add someone to invite");
+  if (people.length === 0) throw new KnownFailure("Add someone to invite");
   const eventId = `${NEW_MEETING_PREFIX}${input.sendId}`;
   const payload = {
     target: { eventId },
@@ -93,7 +96,7 @@ export function stageNewMailMeeting(store: StoreDb, input: NewMeetingInput): Que
         input.replacesEventId,
       );
       if (local === undefined) {
-        throw new Error("This event was already saved. Reopen it to change it.");
+        throw new KnownFailure("This event was already saved. Reopen it to change it.");
       }
       copyHiddenAttachedItems(store.db, input.replacesEventId, eventId);
     }
@@ -111,13 +114,14 @@ export function stageNewMailMeeting(store: StoreDb, input: NewMeetingInput): Que
 
 function requireSender(store: StoreDb, event: CalendarEventView): string {
   const { mailAccountId, canChange } = queryAnyMeeting(store.db, event);
-  if (mailAccountId === undefined) throw new Error("Only the organiser can change this meeting");
-  if (!canChange) throw new Error("The chosen mail account is no longer available");
+  if (mailAccountId === undefined)
+    throw new KnownFailure("Only the organiser can change this meeting");
+  if (!canChange) throw new KnownFailure("The chosen mail account is no longer available");
   const last = findLastSend(store.db, event.id, event);
   const isBusy = last?.state === "pending_undo" || last?.state === "dispatching";
-  if (isBusy) throw new Error("The last change is still being sent");
+  if (isBusy) throw new KnownFailure("The last change is still being sent");
   if (last?.state === "uncertain") {
-    throw new Error("The last mail about this may have gone out. Check that first.");
+    throw new KnownFailure("The last mail about this may have gone out. Check that first.");
   }
   return mailAccountId;
 }
@@ -138,11 +142,13 @@ function resolveChangeSender(
     (last !== undefined && isMailMeeting(last.kind));
   const isFirstInvite = listShownGuests(event).length === 0 && !hadMailAttempt;
   if (!isFirstInvite) {
-    if (chosenId !== known) throw new Error("The chosen mail account is no longer available");
+    if (chosenId !== known)
+      throw new KnownFailure("The chosen mail account is no longer available");
     return known;
   }
   const chosen = findMailSender(store.db, event.accountId, chosenId);
-  if (chosen === undefined) throw new Error("The chosen mail account is no longer available");
+  if (chosen === undefined)
+    throw new KnownFailure("The chosen mail account is no longer available");
   return chosen;
 }
 
@@ -156,10 +162,10 @@ export function stageMailMeetingChange(
   if (queued !== undefined) return queued;
   const { mailAccountId: chosenId, ...asked } = input;
   const title = asked.title?.trim();
-  if (title === "") throw new Error("Give the event a title");
+  if (title === "") throw new KnownFailure("Give the event a title");
   const senderId = resolveChangeSender(store, event, chosenId);
   if (!((asked.endAt ?? event.endAt) > (asked.startAt ?? event.startAt))) {
-    throw new Error("The event has to end after it starts");
+    throw new KnownFailure("The event has to end after it starts");
   }
   const senderAddress = readAddress(store, senderId);
   const people = listGuests(asked.people ?? listShownGuests(event), senderAddress);

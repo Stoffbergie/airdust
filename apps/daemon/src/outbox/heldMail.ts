@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { reopenDraftToEdit } from "../store/draftApprovals.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -22,7 +24,8 @@ function readHeldMail(store: StoreDb, outboxId: string) {
     `SELECT account_id, state, kind, payload_json FROM outbox WHERE id = ? AND ${HELD_MAIL_FILTER}`,
     outboxId,
   );
-  if (row === undefined) throw new Error("This message is already being sent or has been sent");
+  if (row === undefined)
+    throw new KnownFailure("This message is already being sent or has been sent");
   return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
 }
 
@@ -66,7 +69,7 @@ export function sendHeldMail(
   outboxId: string,
   hasSentCopy: SentCopyCheck,
 ): { readonly state: "confirmed" | "pending_undo" } {
-  if (!store.allowSend) throw new Error("Turn on sending first");
+  if (!store.allowSend) throw new KnownFailure("Turn on sending first");
   const row = readHeldMail(store, outboxId);
   const copy = findSentCopy(row, hasSentCopy);
   if (copy?.isFound === true) {
@@ -74,7 +77,7 @@ export function sendHeldMail(
     return { state: "confirmed" };
   }
   if (copy !== undefined && copy.isFound === undefined) {
-    throw new Error(
+    throw new KnownFailure(
       "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
     );
   }
@@ -100,7 +103,7 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
   const copy = findSentCopy(row, hasSentCopy);
   if (copy?.isFound === true) {
     confirmHeldMail(store, outboxId, copy.messageId);
-    throw new Error("This was already sent");
+    throw new KnownFailure("This was already sent");
   }
   let reopenedDraftInboxId: string | undefined;
   if (row.kind === "agent_draft_approve") {

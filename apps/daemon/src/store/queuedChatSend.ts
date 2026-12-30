@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
@@ -23,7 +25,7 @@ const OUTCOME_ERRORS: Readonly<Record<"discarded" | "edited" | "replaced", strin
 export function unwrapQueuedChatOutcome<T extends { readonly outboxId: string }>(
   outcome: T | "discarded" | "edited" | "replaced",
 ): T {
-  if (typeof outcome === "string") throw new Error(OUTCOME_ERRORS[outcome]);
+  if (typeof outcome === "string") throw new KnownFailure(OUTCOME_ERRORS[outcome]);
   return outcome;
 }
 

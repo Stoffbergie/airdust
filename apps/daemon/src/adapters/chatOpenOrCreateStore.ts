@@ -1,4 +1,5 @@
 import type { ChatSourceId, OpenOrCreateChatResult } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { FROM_APP_FLAG } from "../store/chatAuthorId.ts";
 import { CHAT_SOURCES_SQL } from "../store/chatSourcesSql.ts";
@@ -43,7 +44,7 @@ export function readChatAccount(store: StoreDb, accountId: string): EnabledChatA
      WHERE id = ? AND enabled = 1 AND source IN (${CHAT_SOURCES_SQL})`,
     accountId,
   );
-  if (row === undefined) throw new Error("Choose a connected chat account.");
+  if (row === undefined) throw new KnownFailure("Choose a connected chat account.");
   return row;
 }
 
@@ -55,7 +56,7 @@ export function openExistingChannel(store: StoreDb, channelId: string): OpenOrCr
      WHERE c.id = ? AND c.is_included = 1 AND c.source IN (${CHAT_SOURCES_SQL})`,
     channelId,
   );
-  if (row === undefined) throw new Error("That conversation is no longer available.");
+  if (row === undefined) throw new KnownFailure("That conversation is no longer available.");
   return { channelId: row.id, created: false };
 }
 
@@ -236,13 +237,13 @@ export function validatePersonKeys(
   const format = PERSON_KEY_BY_SOURCE[account.source];
   for (const key of personKeys) {
     if (key === selfKey || key === accountSelf) {
-      throw new Error("Choose someone else to start a chat with.");
+      throw new KnownFailure("Choose someone else to start a chat with.");
     }
     if (mode === "live" && !format.test(key)) {
-      throw new Error("That person cannot be messaged in this workspace.");
+      throw new KnownFailure("That person cannot be messaged in this workspace.");
     }
     if (!isKnownAccountPerson(store, account.id, key)) {
-      throw new Error("That person is not in this workspace.");
+      throw new KnownFailure("That person is not in this workspace.");
     }
   }
 }

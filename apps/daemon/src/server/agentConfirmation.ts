@@ -1,5 +1,6 @@
 import type { AgentRights } from "@airdust/contracts";
 import { isWidened } from "@airdust/shared/agentRights";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   type GrantableAccount,
@@ -122,14 +123,15 @@ function evaluateApproval(
   const wanted = readNewRights(params);
   if (!("agentId" in asker)) {
     const rights = limitNewRights(store, wanted);
-    if (rights.read.length === 0) throw new Error("Choose an account first");
+    if (rights.read.length === 0) throw new KnownFailure("Choose an account first");
     return {
       reason: `connect agent “${sanitizeLabel(asker.name, "agent")}” with ${describeAll(store, rights)}`,
       fingerprint: JSON.stringify([id, rights, findAccounts(store, rights.read)]),
     };
   }
   const { row, before, after } = planAgentGrant(store, asker.agentId, wanted);
-  if (!isWidened(before, after)) throw new Error("This gives it nothing it does not have already");
+  if (!isWidened(before, after))
+    throw new KnownFailure("This gives it nothing it does not have already");
   return {
     reason: describeWidening(store, sanitizeLabel(row.name, "agent"), before, after),
     fingerprint: JSON.stringify([id, before, after, findAccounts(store, after.read)]),

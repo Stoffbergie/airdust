@@ -1,6 +1,7 @@
 import { sqlGet } from "../store/queryRows.ts";
 import { SWITCHED_OFF_CHATS_SQL } from "../store/SourceSwitches.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { readQueuedReaction } from "./agentReaction.ts";
 import { type OutgoingMessage, verifyAgentDraftPolicy } from "./agentSendPolicy.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
@@ -26,8 +27,8 @@ export function findRefusal(store: StoreDb, message: OutgoingMessage): string | 
     message.accountId,
   );
   if (account?.enabled !== 1) return "error:account_disabled";
-  const channelId =
-    typeof message.payload["channelId"] === "string" ? message.payload["channelId"] : "";
+  const { channelId: place } = readQueuedReaction(message.payload) ?? message.payload;
+  const channelId = typeof place === "string" ? place : "";
   if (channelId !== "" && isChatOff(store, message.accountId, channelId)) {
     return "error:channel_disabled";
   }

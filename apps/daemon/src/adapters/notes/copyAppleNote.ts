@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { NoteBlock, NoteBlockKind, NoteFile } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { isNoteIncomplete } from "../../store/noteIndex.ts";
 import { saveOwnNote } from "../../store/OwnNotes.ts";
@@ -77,7 +78,7 @@ export function copyAppleNote(
 ): NoteCopy {
   const note = queryNoteDocument(store.db, noteId);
   if (note === undefined || note.isMissing === true) {
-    throw new Error("This note cannot be copied, because its text is not on this Mac.");
+    throw new KnownFailure("This note cannot be copied, because its text is not on this Mac.");
   }
   const id = `note-${NodeCrypto.randomUUID()}`;
   const missingFiles = isNoteIncomplete(store, noteId) ? ["parts that are still syncing"] : [];

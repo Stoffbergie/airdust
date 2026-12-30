@@ -1,15 +1,16 @@
 // @effect-diagnostics globalDate:off
 import type { WrittenText } from "@airdust/contracts";
-import { listPictureIds, readPlainText } from "@airdust/shared/writtenText";
+import { KnownFailure } from "@airdust/shared/knownFailure";
+import { listPictureIds } from "@airdust/shared/writtenText";
 
-import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
-import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "../store/queuedChatMessage.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { readQueuedReaction, sendHeldReaction } from "./agentReaction.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
+import { requireChatLength } from "./chatLength.ts";
 import { sendHeldChat } from "./heldChat.ts";
 import { type SentCopyCheck, sendHeldMail } from "./heldMail.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
@@ -33,14 +34,8 @@ function readRow(store: StoreDb, outboxId: string): QueuedRow {
     `SELECT account_id, kind, state, provider_ref, payload_json FROM outbox WHERE id = ?`,
     outboxId,
   );
-  if (row === undefined) throw new Error("This message is no longer in Airdust");
+  if (row === undefined) throw new KnownFailure("This message is no longer in Airdust");
   return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
-}
-
-/** Refuses a text that is too long for the app it goes to. */
-function requireChatLength(accountId: string, { body, written }: MessageText): void {
-  if (accountId.startsWith("slack:") && written !== undefined) requireSlackLength(written);
-  if (accountId.startsWith("whatsapp:")) requireWhatsAppLength(written ?? readPlainText(body));
 }
 
 /**
@@ -79,7 +74,8 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
     const hasFiles =
       attachments.length > 0 ||
       (Array.isArray(payload["attachmentNames"]) && payload["attachmentNames"].length > 0);
-    if (isChat && body.trim().length === 0 && !hasFiles) throw new Error("Write something first");
+    if (isChat && body.trim().length === 0 && !hasFiles)
+      throw new KnownFailure("Write something first");
     requireChatLength(accountId, { body, written });
     const change = { body, written: written ?? null, ...files };
     const changed = store.db
@@ -98,7 +94,7 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
            AND json_extract(payload_json, '$.mayHaveBeenSent') IS NOT 1`,
       )
       .run(Date.now(), JSON.stringify(change), outboxId);
-    if (changed.changes === 0) throw new Error("This message can no longer be changed");
+    if (changed.changes === 0) throw new KnownFailure("This message can no longer be changed");
     if (isChat) showQueuedChatMessage(store, outboxId);
     store.bumpRevision();
     return { ok: true } as const;
@@ -123,7 +119,7 @@ export function discardOutboxItem(store: StoreDb, outboxId: string) {
       )
       .run(Date.now(), outboxId);
     if (discarded.changes === 0) {
-      throw new Error("This message is already being sent or has been sent");
+      throw new KnownFailure("This message is already being sent or has been sent");
     }
     if (CHAT_KINDS.has(kind)) hideQueuedChatMessage(store, outboxId);
     const reopenedDraftInboxId = returnToDraft(store, payload);
@@ -147,7 +143,8 @@ export function restoreOutboxItem(store: StoreDb, outboxId: string) {
          WHERE id = ? AND state = 'cancelled' AND json_extract(payload_json, '$.heldAs') IS NOT NULL`,
       )
       .run(Date.now(), outboxId);
-    if (restored.changes === 0) throw new Error("This message can no longer be brought back");
+    if (restored.changes === 0)
+      throw new KnownFailure("This message can no longer be brought back");
     if (CHAT_KINDS.has(kind)) showQueuedChatMessage(store, outboxId);
     store.bumpRevision();
     return { ok: true } as const;
@@ -165,8 +162,11 @@ export async function sendOutboxItem(
 ): Promise<{ readonly state: string }> {
   const { kind, state, provider_ref: reason, payload } = readRow(store, outboxId);
   if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
+  if (readQueuedReaction(payload) !== undefined) return sendHeldReaction(store, outboxId);
   if (state === "uncertain" && kind === "agent_draft_approve" && !isMail(kind, payload)) {
-    throw new Error("Airdust cannot tell whether this was sent. Look in the conversation first");
+    throw new KnownFailure(
+      "Airdust cannot tell whether this was sent. Look in the conversation first",
+    );
   }
   return CHAT_KINDS.has(kind)
     ? sendHeldChat(store, outboxId)

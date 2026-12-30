@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { NoteBlock, type NoteSaveResult } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { copyAppleNote } from "../adapters/notes/copyAppleNote.ts";
 import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
@@ -33,18 +34,18 @@ const decodeNoteEdit = Schema.decodeUnknownSync(
 
 function requireNote(ctx: DaemonRpcContext, noteId: string): void {
   const isKnown = ctx.store.db.prepare(`SELECT 1 FROM notes_index WHERE id = ?`).get(noteId);
-  if (isKnown === undefined) throw new Error("This note is no longer there.");
+  if (isKnown === undefined) throw new KnownFailure("This note is no longer there.");
 }
 
 function requireAppleNote(ctx: DaemonRpcContext, noteId: string): void {
   requireNote(ctx, noteId);
   if (readOwnNote(ctx.store.db, noteId) === undefined) return;
-  throw new Error("This note is only in Airdust.");
+  throw new KnownFailure("This note is only in Airdust.");
 }
 
 async function openInNotes(ctx: DaemonRpcContext, noteId: string): Promise<{ ok: true }> {
   requireAppleNote(ctx, noteId);
-  if (ctx.mode === "local-fixtures") throw new Error("This is a sample note.");
+  if (ctx.mode === "local-fixtures") throw new KnownFailure("This is a sample note.");
   await openAppleNote(noteId);
   return { ok: true };
 }

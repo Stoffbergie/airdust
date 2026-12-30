@@ -8,6 +8,7 @@ import type {
   MeetingChangeInput,
   NewMeetingInput,
 } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { copyHiddenAttachedItems } from "./CalendarAttachedItems.ts";
 import { AnswerPayload, isMove, MEETING_KINDS, NEW_MEETING_PREFIX } from "./meetingPayload.ts";
@@ -52,7 +53,7 @@ function readProposal(input: MeetingAnswerInput): AnswerPayload["proposed"] {
   if (startAt === undefined || endAt === undefined) {
     throw new Error("A new time needs a start and an end");
   }
-  if (!(endAt > startAt)) throw new Error("The new time has to end after it starts");
+  if (!(endAt > startAt)) throw new KnownFailure("The new time has to end after it starts");
   if (answer === "accepted") throw new Error("A new time goes with maybe or no");
   return { startAt, endAt };
 }
@@ -66,7 +67,8 @@ export function stageMeetingAnswer(
   const queued = findQueuedMeeting(store, input.sendId);
   if (queued !== undefined) return queued;
   const { teamsAccountId, canAnswer, isAnswerForSeries } = queryMeeting(store.db, event);
-  if (teamsAccountId === undefined || !canAnswer) throw new Error("Answer this invite in Calendar");
+  if (teamsAccountId === undefined || !canAnswer)
+    throw new KnownFailure("Answer this invite in Calendar");
   const { answer, comment = "" } = input;
   const proposed = readProposal(input);
   const isPlain = proposed === undefined && comment.trim() === "";
@@ -98,11 +100,13 @@ export function stageNewMeeting(store: StoreDb, input: NewMeetingInput): QueuedM
   const calendar = queryMeetingCalendars(store.db).find(
     ({ calendarAccountId }) => calendarAccountId === input.calendarAccountId,
   );
-  if (calendar === undefined) throw new Error("This calendar does not belong to a Teams account");
-  if (title === "") throw new Error("Give the event a title");
-  if (!(input.endAt > input.startAt)) throw new Error("The event has to end after it starts");
+  if (calendar === undefined)
+    throw new KnownFailure("This calendar does not belong to a Teams account");
+  if (title === "") throw new KnownFailure("Give the event a title");
+  if (!(input.endAt > input.startAt))
+    throw new KnownFailure("The event has to end after it starts");
   if (input.repeats !== undefined && !calendar.canRepeat) {
-    throw new Error("Airdust can’t invite people to a repeating event yet");
+    throw new KnownFailure("Airdust can’t invite people to a repeating event yet");
   }
   return store.transaction(() => {
     if (input.replacesEventId?.startsWith("ev-local-")) {
@@ -113,7 +117,7 @@ export function stageNewMeeting(store: StoreDb, input: NewMeetingInput): QueuedM
         input.replacesEventId,
       );
       if (local === undefined) {
-        throw new Error("This event was already saved. Reopen it to change it.");
+        throw new KnownFailure("This event was already saved. Reopen it to change it.");
       }
       copyHiddenAttachedItems(store.db, input.replacesEventId, eventId);
     }
@@ -135,7 +139,7 @@ function requireOwnMeeting(
 ): string {
   const { teamsAccountId, canChange } = queryMeeting(store.db, event);
   if (teamsAccountId === undefined || !canChange) {
-    throw new Error("Only the organiser can change this meeting");
+    throw new KnownFailure("Only the organiser can change this meeting");
   }
   const last = findLastSend(store.db, event.id, event.isRecurring ? undefined : event);
   const isOwnRetry =
@@ -143,9 +147,11 @@ function requireOwnMeeting(
     last?.state === "pending_undo" &&
     findQueuedMeeting(store, replacingSendId)?.outboxId === last.id;
   const isBusy = (!isOwnRetry && last?.state === "pending_undo") || last?.state === "dispatching";
-  if (isBusy) throw new Error("The last change is still being sent");
+  if (isBusy) throw new KnownFailure("The last change is still being sent");
   if (last?.state === "uncertain" && isMove(parseJsonSafe(last.payload_json, undefined))) {
-    throw new Error("Airdust cannot tell yet whether Teams moved this. Look in Teams first.");
+    throw new KnownFailure(
+      "Airdust cannot tell yet whether Teams moved this. Look in Teams first.",
+    );
   }
   return teamsAccountId;
 }
@@ -157,9 +163,9 @@ export function stageMeetingChange(
   input: MeetingChangeInput,
 ): QueuedMeeting {
   const change = { ...input, title: input.title?.trim() };
-  if (change.title === "") throw new Error("Give the event a title");
+  if (change.title === "") throw new KnownFailure("Give the event a title");
   if (!((change.endAt ?? event.endAt) > (change.startAt ?? event.startAt))) {
-    throw new Error("The event has to end after it starts");
+    throw new KnownFailure("The event has to end after it starts");
   }
   let differences: ReturnType<typeof keepDifferences>;
   try {

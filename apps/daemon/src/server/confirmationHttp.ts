@@ -9,6 +9,7 @@ import {
   readJsonBody,
   sendJson,
   timingSafeTokenMatch,
+  sendFailure,
 } from "./httpHelpers.ts";
 import { handleWhatsAppPageRequest } from "./whatsappPageHttp.ts";
 
@@ -98,17 +99,14 @@ export async function handleConfirmHttpRequest(
         params,
       })
     ) {
-      sendJson(res, 403, { ok: false, error: "Invalid or expired confirmation" });
+      sendJson(res, 403, { ok: false, error: "Invalid or expired confirmation", isKnown: true });
       return true;
     }
     const result = await ctx.runtime.dispatchUiRpc(method, params);
     sendJson(res, 200, { ok: true, result, revision: ctx.runtime.revisionForWindow() });
     return true;
   } catch (err) {
-    sendJson(res, 400, {
-      ok: false,
-      error: err instanceof Error ? err.message : "Confirmation failed",
-    });
+    sendFailure(res, err, "Confirmation failed");
     return true;
   }
 }

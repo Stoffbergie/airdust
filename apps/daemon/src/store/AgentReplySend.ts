@@ -6,12 +6,17 @@ import {
   type DraftMessageOutcome,
   type MessageRequest,
 } from "./AgentMessageDraft.ts";
+import {
+  createAgentReactionDraft,
+  type DraftReactionOutcome,
+  type ReactionRequest,
+} from "./AgentReactionDraft.ts";
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { stageApproveAgentDraft } from "./DraftMutations.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-type Outcome = DraftReplyOutcome | DraftMessageOutcome;
+type Outcome = DraftReplyOutcome | DraftMessageOutcome | DraftReactionOutcome;
 type Written<T extends Outcome> = Extract<T, { readonly ok: true }>;
 type Refused<T extends Outcome> = Extract<T, { readonly ok: false }>;
 
@@ -23,6 +28,7 @@ type SendOutcome<T extends Outcome> =
 
 export type SendReplyOutcome = SendOutcome<DraftReplyOutcome>;
 export type SendMessageOutcome = SendOutcome<DraftMessageOutcome>;
+export type SendReactionOutcome = SendOutcome<DraftReactionOutcome>;
 
 interface Sender {
   readonly connectionId: string;
@@ -67,5 +73,15 @@ export function sendAgentMessage(
 ): SendMessageOutcome {
   return sendUnseen<DraftMessageOutcome>(store, sign, () =>
     createAgentMessageDraft(store, { ...message, allowedIds: rights.write, isSentUnseen: true }),
+  );
+}
+
+/** Queues a reaction that a connection adds or takes back without asking. */
+export function sendAgentReaction(
+  store: StoreDb,
+  { rights, sign, ...reaction }: Sender & Omit<ReactionRequest, "allowedIds" | "isSentUnseen">,
+): SendReactionOutcome {
+  return sendUnseen<DraftReactionOutcome>(store, sign, () =>
+    createAgentReactionDraft(store, { ...reaction, allowedIds: rights.write, isSentUnseen: true }),
   );
 }

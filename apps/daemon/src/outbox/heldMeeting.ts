@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
 import { IS_MEETING_SQL, isMailMeeting } from "../store/meetingPayload.ts";
@@ -43,13 +45,13 @@ export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTaken
 /** Looks in Sent for a mail that may have gone out. It only goes again when it is not there. */
 function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   if (held.has_mail === 0) {
-    throw new Error(
+    throw new KnownFailure(
       "Airdust cannot tell whether your calendar saved this. Look in Calendar first.",
     );
   }
   const isFound = hasSentCopy(held.message_id ?? "", held.account_id);
   if (isFound === undefined) {
-    throw new Error("Airdust cannot tell whether this was sent. Look in Sent first.");
+    throw new KnownFailure("Airdust cannot tell whether this was sent. Look in Sent first.");
   }
   const outcome = isFound
     ? `state = 'confirmed', provider_ref = payload_json ->> '$.messageId'`
@@ -77,7 +79,9 @@ export async function sendMeetingAgain(
     const state = readHeld(store, outboxId)?.state;
     if (state === "confirmed") return { state };
     if (state === "uncertain") {
-      throw new Error("Airdust cannot tell yet whether Teams took this. Look in Teams first.");
+      throw new KnownFailure(
+        "Airdust cannot tell yet whether Teams took this. Look in Teams first.",
+      );
     }
   }
   requireMeetingSwitches(store);
@@ -89,7 +93,7 @@ export async function sendMeetingAgain(
        WHERE ${MEETING_FILTER} AND state IN ('staged_no_send', 'failed')`,
     )
     .run(now, now, outboxId);
-  if (result.changes === 0) throw new Error("This is already being sent or has been sent");
+  if (result.changes === 0) throw new KnownFailure("This is already being sent or has been sent");
   store.bumpRevision();
   return { state: "pending_undo" };
 }

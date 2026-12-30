@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, MeetingChangeInput } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   MAIL_MEETING_KINDS,
@@ -44,8 +45,8 @@ export function describeTarget(event: CalendarEventView, db?: DatabaseSync): Mee
 
 /** Says why nothing may be sent to a meeting right now. */
 export function requireMeetingSwitches(store: StoreDb): void {
-  if (!store.allowSend) throw new Error("Turn on sending first");
-  if (!store.safety.allowCalendarChanges) throw new Error("Turn on calendar changes first");
+  if (!store.allowSend) throw new KnownFailure("Turn on sending first");
+  if (!store.safety.allowCalendarChanges) throw new KnownFailure("Turn on calendar changes first");
 }
 
 function takeBackUnfinished(store: StoreDb, eventId: string, kinds: ReadonlyArray<string>): void {
@@ -128,7 +129,7 @@ export function reuseQueuedMeeting(
   }
   if (row.state === "pending_undo" || row.state === "staged_no_send") return undefined;
   if (row.state === "confirmed" || row.state === "dispatching") {
-    throw new Error("The earlier version was already sent. Reopen the event to change it.");
+    throw new KnownFailure("The earlier version was already sent. Reopen the event to change it.");
   }
   return result;
 }
@@ -138,11 +139,13 @@ export function cancelPendingCreateBySendId(store: StoreDb, sendId: string): voi
   const row = findQueuedRow(store, sendId);
   if (row === undefined) return;
   if (row.state === "confirmed") {
-    throw new Error("The earlier version was already sent. Reopen the event to change it.");
+    throw new KnownFailure("The earlier version was already sent. Reopen the event to change it.");
   }
-  if (row.state === "dispatching") throw new Error("This event is already being sent");
+  if (row.state === "dispatching") throw new KnownFailure("This event is already being sent");
   if (row.state === "uncertain") {
-    throw new Error("Airdust cannot tell yet whether Teams created this. Look in Teams first.");
+    throw new KnownFailure(
+      "Airdust cannot tell yet whether Teams created this. Look in Teams first.",
+    );
   }
   if (row.state === "pending_undo" || row.state === "staged_no_send" || row.state === "failed") {
     store.db
@@ -164,11 +167,11 @@ export function replacePendingLocalCreate(store: StoreDb, replacesEventId: strin
     replacesEventId,
   );
   if (existing?.state === "confirmed") {
-    throw new Error("This event was already saved. Reopen it to change it.");
+    throw new KnownFailure("This event was already saved. Reopen it to change it.");
   }
-  if (existing?.state === "dispatching") throw new Error("This event is already being sent");
+  if (existing?.state === "dispatching") throw new KnownFailure("This event is already being sent");
   if (existing?.state === "uncertain") {
-    throw new Error("Airdust cannot tell yet whether this invite went out. Check it first.");
+    throw new KnownFailure("Airdust cannot tell yet whether this invite went out. Check it first.");
   }
   store.db
     .prepare(
@@ -262,7 +265,7 @@ export function keepDifferences(event: CalendarEventView, change: MeetingChangeI
   const differences = Object.entries({ ...change, ...wholeDays, releasedRooms }).filter(
     ([field, value]) => value !== undefined && isAsked[field as keyof typeof isAsked],
   );
-  if (differences.length === 0) throw new Error("Nothing was changed");
+  if (differences.length === 0) throw new KnownFailure("Nothing was changed");
   return {
     ...Object.fromEntries(differences),
     sendId: change.sendId,

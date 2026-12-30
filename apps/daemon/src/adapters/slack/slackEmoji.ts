@@ -27,11 +27,13 @@ function findEmoji(shortcode: string): string | undefined {
  * skin tones from 2, the lightest, to 6.
  */
 export function slackShortcodeToEmoji(shortcode: string): string {
-  const [base = shortcode, tone] = shortcode.split("::skin-tone-");
+  const [, base = shortcode, tone] = WITH_SKIN_TONE.exec(shortcode) ?? [];
   const emoji = findEmoji(base);
   if (emoji === undefined) return `:${base}:`;
   return tone === undefined ? emoji : withSkinTone(emoji, Number(tone) - 1);
 }
+
+const WITH_SKIN_TONE = /^(.+)::skin-tone-([2-6])$/;
 
 const STORED_SHORTCODE =
   /(?<![\p{L}\p{N}_]):([a-z0-9_+'-]+):(?!\d)|(?<!\d):([a-z0-9_+'-]+):(?![\p{L}\p{N}_])/gu;

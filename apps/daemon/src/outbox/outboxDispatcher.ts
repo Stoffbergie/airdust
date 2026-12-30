@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off
+import { sendQueuedReaction } from "../adapters/chatReactions.ts";
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
-import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { sendWhatsAppOutboxRow } from "../adapters/whatsapp/whatsappSend.ts";
 import { recordStep } from "../feedback/traceRecorder.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -20,8 +20,8 @@ import {
 } from "./outboxPolicy.ts";
 import { claimNextEligibleRow, persistDeliveryOutcome } from "./outboxQueueState.ts";
 import { prepareMail } from "./prepareMail.ts";
+import { returnUnreached } from "./returnUnreached.ts";
 import { watchPermission } from "./sendPermission.ts";
-import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
 import { isMail, type MailAnswer } from "./waitingMail.ts";
 
 export type { ClaimedOutboxRow };
@@ -58,9 +58,11 @@ async function deliverChatRow(
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
   if (options.chatSender !== undefined) return options.chatSender(row);
+  const findRefusal = watchPermission(store, row, options.isOffline);
+  const reaction = sendQueuedReaction(store, row, findRefusal);
+  if (reaction !== undefined) return reaction;
   const message = readChatMessage(row, options.dataDir);
   if (message === undefined) return { status: "failed", reason: "error:file_missing" };
-  const findRefusal = watchPermission(store, row, options.isOffline);
   if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, message, findRefusal);
   if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, message, findRefusal);
   if (row.accountId.startsWith("whatsapp:")) {
@@ -112,12 +114,6 @@ async function deliverOrDoubt(
   }
 }
 
-/** Whether a message did not go out only because of the connection, or a sign-in being renewed. */
-function canPassByItself({ accountId }: ClaimedOutboxRow, reason: string): boolean {
-  if (reason === "error:signed_out") return isTeamsSignInComing(accountId);
-  return reason === NEVER_CONNECTED;
-}
-
 /**
  * Single lint-enforced outbox dispatcher. Atomically claims eligible `pending_undo` rows inside
  * `BEGIN IMMEDIATE` (re-checking `allowSend`, enabled account, and agent send policy), never
@@ -162,8 +158,10 @@ export async function dispatchPendingOutbox(
       startedAt,
       error: outcome.status === "confirmed" ? undefined : outcome.reason,
     });
-    if (outcome.status === "failed" && canPassByItself(row, outcome.reason)) {
-      returnToQueue(store, row, sendingStops);
+    if (
+      outcome.status === "failed" &&
+      returnUnreached(store, row, { reason: outcome.reason, sendingStops })
+    ) {
       unreachedAccountIds.add(row.accountId);
       continue;
     }

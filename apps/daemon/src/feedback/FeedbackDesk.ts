@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { FeedbackReport, FeedbackReportView, FeedbackTrace } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   listStoredReports,
@@ -93,7 +94,7 @@ export class FeedbackDesk {
     await this.sending;
     const stored = this.find(id);
     if (stored.state !== "waiting" || stored.report === undefined) {
-      throw new Error("That report was already sent");
+      throw new KnownFailure("That report was already sent");
     }
     removeStoredReport(this.dataDir, stored);
     return stored.report;
@@ -101,7 +102,8 @@ export class FeedbackDesk {
 
   async reopen(id: string, trace: FeedbackTrace): Promise<FeedbackReportView> {
     const stored = this.find(id);
-    if (this.isOffline()) throw new Error("Airdust is offline. Try again when you are back.");
+    if (this.isOffline())
+      throw new KnownFailure("Airdust is offline. Try again when you are back.");
     await this.server.sayStillHappens(stored.ticket, trace);
     const { version: _version, note: _note, ...rest } = stored;
     const reopened: StoredReport = { ...rest, state: "sent", isNews: false };
@@ -184,7 +186,7 @@ export class FeedbackDesk {
 
   private find(id: string): StoredReport {
     const stored = listStoredReports(this.dataDir).find((report) => report.id === id);
-    if (stored === undefined) throw new Error("That report is not on this Mac any more");
+    if (stored === undefined) throw new KnownFailure("That report is not on this Mac any more");
     return stored;
   }
 
