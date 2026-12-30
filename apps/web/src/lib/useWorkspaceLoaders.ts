@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, MailThreadDetail, RsvpHorizonView } from "@airdust/contracts";
 
+import { keepUnchanged } from "./keepUnchanged.ts";
+
 interface InboxItemDetailState {
-  readonly revision: number;
   readonly mailDetail: MailThreadDetail | null;
   readonly failedMail: { readonly id: string; readonly attempt: number } | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
 }
 
 const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
-  revision: -1,
   mailDetail: null,
   failedMail: null,
   rsvpHorizon: null,
@@ -56,6 +56,18 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
   return {};
 }
 
+/**
+ * Keeps the state itself when nothing new came, so that the window does not draw again. A mail
+ * always counts as new, as that is the sign to read the text of its messages again.
+ */
+function takeDetail(
+  prev: InboxItemDetailState,
+  patch: Partial<InboxItemDetailState>,
+): InboxItemDetailState {
+  const next = { ...prev, ...patch };
+  return patch.mailDetail === undefined ? keepUnchanged(prev, next) : next;
+}
+
 export function useInboxItemLoader(
   selectedInboxItem: InboxItemView | null,
   revision: number,
@@ -63,21 +75,25 @@ export function useInboxItemLoader(
 ) {
   const [state, setState] = useState<InboxItemDetailState>(EMPTY_INBOX_DETAIL);
   const [attempt, setAttempt] = useState(0);
+  const request = useMemo(
+    () => ({ item: selectedInboxItem, attempt, revision }),
+    [selectedInboxItem, attempt, revision],
+  );
 
   useEffect(() => {
     if (nextVisibleMailId !== undefined) prefetchMailDetail(nextVisibleMailId);
   }, [nextVisibleMailId]);
 
   useEffect(() => {
-    if (selectedInboxItem === null) return;
+    if (request.item === null) return;
     let active = true;
-    const failedMail = { id: selectedInboxItem.id, attempt };
-    void fetchInboxDetail(selectedInboxItem)
+    const failedMail = { id: request.item.id, attempt: request.attempt };
+    void fetchInboxDetail(request.item)
       .then((patch) => {
         if (!active) return;
         const isMissing = patch.mailDetail === null || patch.rsvpHorizon === null;
         const failure = isMissing ? failedMail : null;
-        setState((prev) => ({ ...prev, ...patch, failedMail: failure, revision }));
+        setState((prev) => takeDetail(prev, { ...patch, failedMail: failure }));
       })
       .catch(() => {
         if (active) setState((prev) => ({ ...prev, failedMail }));
@@ -85,7 +101,7 @@ export function useInboxItemLoader(
     return () => {
       active = false;
     };
-  }, [selectedInboxItem, revision, attempt]);
+  }, [request]);
 
   const hasFailed =
     state.failedMail?.id === selectedInboxItem?.id && state.failedMail?.attempt === attempt;
