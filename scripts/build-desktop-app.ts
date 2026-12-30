@@ -106,6 +106,8 @@ function buildNativeArtifacts(): {
     "--package-path",
     NodePath.join(repoRoot, "apps/calendar-helper"),
   ]);
+  const voiceDir = NodePath.join(repoRoot, "apps/voice-helper");
+  run("build Swift voice helper", "swift", ["build", "-c", "release", "--package-path", voiceDir]);
   run("build Swift notifier", "swift", ["build", "-c", "release", "--package-path", notifierDir]);
   return {
     daemonBin,
@@ -126,6 +128,10 @@ function buildExtraResources(artifacts: {
     { from: artifacts.daemonBin, to: "daemon/airdustd" },
     { from: artifacts.cliBin, to: "cli/airdust" },
     { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
+    {
+      from: NodePath.join(repoRoot, "apps/voice-helper/.build/release/airdust-voice-helper"),
+      to: "voice-helper/airdust-voice-helper",
+    },
     { from: stagedNotifierApp, to: "notifier/Airdust.app" },
     { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
     { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },

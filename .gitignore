@@ -14,3 +14,4 @@ apps/cli/target/
 apps/site/.wrangler/
 apps/calendar-helper/.build/
 apps/notifier/.build/
+apps/voice-helper/.build/
