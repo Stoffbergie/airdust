@@ -6,7 +6,8 @@ import { PresenceWatch } from "./PresenceWatch.ts";
 /** How long a reader waits for what changed on this Mac while nobody was looking. */
 const READER_WAIT_MS = 5000;
 const QUIET_PASS_EVERY_MS = 5 * 60_000;
-const READER_STAYS_MS = 5 * 60_000;
+/** How long an assistant that asks one thing after another gets each answer without a wait. */
+const READER_STAYS_MS = 60_000;
 /** A window that opens this soon after a pass can wait for the next one. */
 const FRESH_FOR_WINDOW_MS = 3000;
 /** The longest that mail, notes and calendar wait for the chats when a window opens. */
