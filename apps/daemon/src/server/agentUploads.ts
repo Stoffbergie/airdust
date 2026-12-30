@@ -21,11 +21,20 @@ import {
 } from "./httpHelpers.ts";
 
 const MAX_KEPT_FILES = 50;
+const UNKNOWN_TYPE = "application/octet-stream";
+const RECOGNISED_PICTURE_RE = /^image\/(?:png|jpeg|gif|webp)$/;
 
 /** A file as a connection hands it over. */
 export interface HandedFile {
   readonly name: string;
   readonly bytes: Buffer;
+}
+
+/** Tells what a file is by its contents. A name that says picture is not enough to be one. */
+function readMimeType({ name, bytes }: HandedFile): string {
+  const guessed = guessMimeType(name);
+  const named = RECOGNISED_PICTURE_RE.test(guessed) ? UNKNOWN_TYPE : guessed;
+  return sniffRasterImage(bytes) ?? named;
 }
 
 /**
@@ -40,19 +49,19 @@ export class AgentUploads {
     this.dataDir = dataDir;
   }
 
-  add(connectionId: string, { name, bytes }: HandedFile): OutgoingFile {
-    if (bytes.length === 0) throw new KnownFailure("This file is empty");
-    const mimeType = sniffRasterImage(bytes) ?? guessMimeType(name);
-    const file = saveOutgoingFile(this.dataDir, { name, mimeType, bytes });
+  add(connectionId: string, handed: HandedFile): OutgoingFile {
+    if (handed.bytes.length === 0) throw new KnownFailure("This file is empty");
+    const mimeType = readMimeType(handed);
+    const file = saveOutgoingFile(this.dataDir, { ...handed, mimeType });
     const files = [...(this.filesOf.get(connectionId) ?? []), file];
     this.filesOf.set(connectionId, files.slice(-MAX_KEPT_FILES));
     return file;
   }
 
-  /** Finds the files with these ids, and refuses when one is not of this connection. */
+  /** Finds the files with these ids, each once, and refuses when one is not of this connection. */
   find(connectionId: string, ids: ReadonlyArray<string>): ReadonlyArray<OutgoingFile> {
     const own = this.filesOf.get(connectionId) ?? [];
-    const files = ids.map((id) => {
+    const files = [...new Set(ids)].map((id) => {
       const file = own.find((one) => one.id === id && isStillKept(this.dataDir, id));
       if (file !== undefined) return file;
       throw new KnownFailure(`There is no file ${id}. Hand it over again with airdust attach`);

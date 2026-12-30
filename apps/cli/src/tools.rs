@@ -48,7 +48,7 @@ fn describe_act(can_send: bool) -> Value {
             "files": {
                 "type": "array",
                 "items": { "type": "string" },
-                "description": "Files to send along: the ids that `airdust attach <file>` prints. When you reach Airdust over ssh, run `ssh <that host> attach photo.png < photo.png`. Teams takes only pictures (png, jpg, gif)"
+                "description": "Files to send along, each by its id only: `airdust attach <file>` prints {\"id\", \"name\", \"bytes\"}, and the value of `id` goes here. When you reach Airdust over ssh, run `ssh <that host> attach photo.png < photo.png`. Teams takes only pictures (png, jpg, gif)"
             },
             "subject": plain,
             "account": plain,

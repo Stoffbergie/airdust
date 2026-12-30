@@ -173,7 +173,9 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
 function isOnWaitingDraft(store: StoreDb, id: string): boolean {
   const draft = sqlGet(
     store.db,
-    `SELECT 1 FROM drafts WHERE state = 'pending_review' AND instr(attachments_json, ?) > 0`,
+    `SELECT 1 FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
+     WHERE d.state = 'pending_review' AND i.state <> 'deleted'
+       AND instr(d.attachments_json, ?) > 0`,
     id,
   );
   return draft !== undefined;
