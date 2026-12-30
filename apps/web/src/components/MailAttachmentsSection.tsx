@@ -28,7 +28,7 @@ export function MailAttachmentsSection(props: {
   if (attachments.length === 0) return null;
   const pdfs = attachments.filter(isShownAsCard);
   return (
-    <div className="mt-4 grid justify-items-start gap-3">
+    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] justify-items-start gap-3">
       <MessageFiles itemId={itemId} files={others} retryUndownloaded hasStarts={false} />
       {pdfs.length > 0 && (
         <div className="flex max-w-full flex-wrap gap-4">

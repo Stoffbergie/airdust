@@ -70,16 +70,14 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
     );
   }
   const failed = transfer?.state === "failed" && transfer.action === "save" ? transfer : undefined;
+  const failedLabel = failed && `Try again. ${failed.reason ?? "Couldn’t download"}`;
   const handleSave = () => {
     void saveFile(ref).then((res) => {
       handleFileResult({ itemId, file }, res, "Could not download this file");
     });
   };
   return (
-    <IconButton
-      label={failed === undefined ? "Download" : (failed.reason ?? "Couldn’t download. Try again")}
-      onClick={handleSave}
-    >
+    <IconButton label={failedLabel ?? "Download"} onClick={handleSave}>
       <Download
         size={16}
         strokeWidth={1.75}

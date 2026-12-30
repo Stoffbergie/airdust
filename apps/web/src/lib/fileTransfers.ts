@@ -183,6 +183,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Whether a file says itself why it did not come. */
+export function hasFailureReason(file: FileRef): boolean {
+  const transfer = transfers.get(toKey(file));
+  return transfer?.state === "failed" && transfer.reason !== undefined;
+}
+
 /** Follows a file on its way. */
 export function useFileTransfer(file: FileRef): FileTransfer | undefined {
   return useSyncExternalStore(subscribe, () => transfers.get(toKey(file)));

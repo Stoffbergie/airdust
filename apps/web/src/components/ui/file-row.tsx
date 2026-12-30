@@ -165,6 +165,9 @@ function FileRowMeta(props: {
   );
 }
 
+/** What the button after the reason already says. */
+const ENDS_WITH_RETRY = /\. Try again$/;
+
 /** Why a file did not come, on its own row for as long as it is not tried again. */
 function FileRowFailure(props: {
   readonly transfer: FailedTransfer;
@@ -174,13 +177,14 @@ function FileRowFailure(props: {
   return (
     <span
       role="alert"
+      data-reason={reason === undefined ? undefined : true}
       className={`text-[13px] ${
         reason === undefined
           ? "mr-1 shrink-0 text-danger"
           : "order-last w-0 min-w-full pb-1.5 pl-[37px] text-ink-secondary"
       }`}
     >
-      {reason ?? "Couldn’t download"}.{" "}
+      {reason?.replace(ENDS_WITH_RETRY, "") ?? "Couldn’t download"}.{" "}
       <button
         type="button"
         onClick={props.onRetry}
@@ -226,7 +230,7 @@ export function FileRow(props: {
 
   return (
     <div
-      className={`group/file relative flex w-max max-w-full flex-wrap items-center pr-2 text-[14px] leading-5 has-[[role=alert]]:min-w-[min(380px,100%)] ${
+      className={`group/file relative flex w-max max-w-full items-center pr-2 text-[14px] leading-5 has-[[data-reason]]:min-w-[min(380px,100%)] has-[[data-reason]]:flex-wrap ${
         isExternalFile
           ? "mt-0.5 rounded-[10px] bg-ink/4 hover:bg-ink/5"
           : "-ml-2 rounded-[9px] hover:bg-ink/5"
@@ -236,7 +240,7 @@ export function FileRow(props: {
         type="button"
         disabled={!canOpen || running !== undefined}
         onClick={open}
-        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left enabled:cursor-pointer ${
+        className={`flex min-w-0 items-center gap-[9px] rounded-[9px] py-1.5 pr-1.5 text-left group-has-[[data-reason]]/file:max-w-[calc(100%-40px)] enabled:cursor-pointer ${
           isExternalFile ? "pl-2.5" : "pl-2"
         }`}
       >

@@ -1,4 +1,7 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off
+import { fetchFromDaemon } from "@airdust/client-runtime/daemonClient";
+import { KnownFailure, toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import type { DesktopAttachmentResult, FileProgress, FileRef } from "./desktopHost.ts";
 
 const NOT_HERE = "This file is not here yet";
@@ -72,7 +75,7 @@ export async function downloadInBrowser(
 ): Promise<DesktopAttachmentResult> {
   const url = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`;
   try {
-    const response = await fetch(url, { signal: options.signal });
+    const response = await fetchFromDaemon(url, { signal: options.signal });
     if (!response.ok) {
       const isRefused = response.status === 403;
       const foreseen = FORESEEN_ANSWERS.get(response.status);
@@ -84,10 +87,13 @@ export async function downloadInBrowser(
       };
     }
     const filename = readFilename(response);
-    handToBrowser(await readBytes(response, options.onProgress), filename);
+    const bytes = await readBytes(response, options.onProgress).catch(() => {
+      throw new KnownFailure("The download stopped halfway. Try again");
+    });
+    handToBrowser(bytes, filename);
     return { ok: true, filename };
-  } catch {
+  } catch (err) {
     if (options.signal.aborted) return { ok: false, isCancelled: true };
-    return { ok: false, error: NOT_DOWNLOADED };
+    return toFailureAnswer(err, NOT_DOWNLOADED);
   }
 }

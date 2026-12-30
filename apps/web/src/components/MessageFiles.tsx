@@ -97,7 +97,7 @@ export function MessageFiles(props: {
         <VoiceMessage key={sound.id} itemId={itemId} sound={sound} onNotShown={onNotShown} />
       ))}
       {groups.file.length > 0 && (
-        <div className="grid w-full justify-items-start gap-0.5">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-start gap-0.5">
           {groups.file.map((file) => (
             <FileEntry
               key={file.id}

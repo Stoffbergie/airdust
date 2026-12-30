@@ -4,7 +4,7 @@ import type { AttachmentView } from "@airdust/contracts";
 import { readFailure } from "@airdust/shared/knownFailure";
 
 import type { DesktopAttachmentResult } from "./desktopHost.ts";
-import { openLinkInstead } from "./fileTransfers.ts";
+import { hasFailureReason, openLinkInstead } from "./fileTransfers.ts";
 import { describeFailure, showFailureNotice } from "./notices.ts";
 
 /**
@@ -22,14 +22,9 @@ export function handleFileResult(
 ): void {
   const { itemId, file, showsReason = false } = shown;
   const noticeId = `file-${itemId}-${file.id}`;
-  if (result.ok) {
-    toast.dismiss(noticeId);
-    return;
-  }
-  if (result.isCancelled === true || openLinkInstead(file, result)) return;
-  if (showsReason && result.isKnown === true) {
-    toast.dismiss(noticeId);
-    return;
-  }
+  if (!result.ok && result.isCancelled === true) return;
+  toast.dismiss(noticeId);
+  if (result.ok || openLinkInstead(file, result)) return;
+  if (showsReason && hasFailureReason({ itemId, partId: file.id })) return;
   showFailureNotice(describeFailure(readFailure(result, fallback), fallback), noticeId);
 }

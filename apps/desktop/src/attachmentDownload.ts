@@ -179,7 +179,7 @@ export async function downloadAttachment(
     filePath = createTempPath(filename);
   } catch (err) {
     await response.body.cancel();
-    throw err;
+    throw readTransferFailure(err);
   }
   const totalBytes = Number(response.headers.get("content-length")) || undefined;
   try {
