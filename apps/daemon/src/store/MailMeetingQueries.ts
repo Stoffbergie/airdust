@@ -76,6 +76,7 @@ export function queryMailCalendars(db: DatabaseSync): Array<MailCalendarView> {
     return {
       calendarAccountId: calendar.id,
       mailAccountId: sender.id,
+      address: sender.address,
       choices:
         owner === undefined && senders.length > 1
           ? senders.map(({ id, address }) => ({ mailAccountId: id, address }))

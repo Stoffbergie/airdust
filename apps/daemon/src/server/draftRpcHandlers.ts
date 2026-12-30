@@ -1,5 +1,6 @@
 import { signMail } from "../outbox/mailSignature.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
+import { chooseDraftSender } from "../store/draftEvent.ts";
 import {
   createLocalAgentDraft,
   hasDraftChanged,
@@ -20,6 +21,12 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 /** RPC handlers for editing, approving and creating local agent drafts. */
 export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
   "drafts.update": (ctx, p) => {
+    const senderId = optStr(p, "senderId");
+    if (senderId !== undefined) {
+      chooseDraftSender(ctx.store.db, { inboxId: str(p, "inboxId"), senderId });
+      ctx.store.bumpRevision();
+      return mutate(ctx);
+    }
     updateAgentDraft(ctx.store, {
       inboxId: str(p, "inboxId"),
       closingText: optStr(p, "closingText"),

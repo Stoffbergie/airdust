@@ -1,8 +1,10 @@
+// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
 import type { DraftEventView } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { findCurrentEventId } from "./CalendarQueries.ts";
 import { findChangeableEvent, isSameTime } from "./changeableEvent.ts";
@@ -86,13 +88,41 @@ function describeChangedEvent(
   };
 }
 
+/**
+ * The accounts that can invite the people of a calendar, when the person has to choose one. That is
+ * also so with only one left, when the draft was not written for that one.
+ */
+function listSenders(
+  db: DatabaseSync,
+  calendarId: string,
+  senderId: string | undefined,
+): DraftEventView["senders"] {
+  const route = findInviteRoute(db, calendarId);
+  if (route === undefined) return undefined;
+  const hasChoice = route.kind === "mail" && route.choices.length > 0;
+  const ids = hasChoice ? route.choices : [route.accountId];
+  if (ids.length === 1 && ids[0] === senderId) return undefined;
+  return ids.map((mailAccountId) => ({ mailAccountId, address: readAddress(db, mailAccountId) }));
+}
+
+function readAddress(db: DatabaseSync, accountId: string): string {
+  const sql = `SELECT address FROM accounts WHERE id = ?`;
+  return sqlGet<{ readonly address: string }>(db, sql, accountId)?.address ?? "";
+}
+
 /** Describes the event of a draft for the window. */
 export function describeDraftEvent(
   db: DatabaseSync,
-  { calendarId, eventJson }: { readonly calendarId: string; readonly eventJson: string | null },
+  draft: {
+    readonly account_id: string;
+    readonly event_json: string | null;
+    readonly to_json: string;
+  },
 ): DraftEventView | undefined {
-  const event = parseDraftEvent(eventJson);
+  const event = parseDraftEvent(draft.event_json);
   if (event === undefined) return undefined;
+  const calendarId = draft.account_id;
+  const isInviting = draft.to_json !== "[]" && event.changes === undefined;
   const { startAt, endAt, isAllDay, locationName, withCall, changes } = event;
   return {
     calendarName: nameCalendar(db, calendarId),
@@ -101,6 +131,8 @@ export function describeDraftEvent(
     isAllDay,
     locationName,
     withCall,
+    senderId: event.senderId,
+    senders: isInviting ? listSenders(db, calendarId, event.senderId) : undefined,
     ...(changes && describeChangedEvent(db, calendarId, { ...event, changes })),
   };
 }
@@ -133,4 +165,26 @@ export function findInviteRoute(db: DatabaseSync, calendarId: string): InviteRou
   if (mail === undefined) return undefined;
   const choices = mail.choices.map(({ mailAccountId }) => mailAccountId);
   return { kind: "mail", accountId: mail.mailAccountId, choices };
+}
+
+/** Keeps who the person chose to invite the people of a draft from. */
+export function chooseDraftSender(
+  db: DatabaseSync,
+  { inboxId, senderId }: { readonly inboxId: string; readonly senderId: string },
+): void {
+  const row = sqlGet<{ readonly account_id: string }>(
+    db,
+    `SELECT account_id FROM drafts
+     WHERE inbox_id = ? AND state = 'pending_review' AND event_json IS NOT NULL`,
+    inboxId,
+  );
+  if (row === undefined) throw new KnownFailure("This draft was already approved or discarded");
+  if (!canInviteFrom(findInviteRoute(db, row.account_id), senderId)) {
+    throw new KnownFailure("This calendar cannot invite people from that address");
+  }
+  db.prepare(
+    `UPDATE drafts SET event_json = json_set(event_json, '$.senderId', ?1), updated_at = ?2,
+       account_address = (SELECT address FROM accounts WHERE id = ?1)
+     WHERE inbox_id = ?3`,
+  ).run(senderId, Date.now(), inboxId);
 }

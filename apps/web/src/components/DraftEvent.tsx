@@ -1,10 +1,11 @@
-import { AlignLeft, CalendarDays, Clock, MapPin, Pencil, Repeat } from "lucide-react";
+import { AlignLeft, AtSign, CalendarDays, Clock, MapPin, Pencil, Repeat } from "lucide-react";
 
 import type { AgentDraftDetailView, DraftEventView } from "@airdust/contracts";
 
 import { toDateKey } from "../lib/calendarDates.ts";
 import { describeWhen } from "../lib/event/panelText.ts";
 import { useClock } from "../lib/useClock.ts";
+import { InviteSenderChoice } from "./event/InviteSenderChoice.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -38,6 +39,8 @@ export function DraftEvent(props: {
   readonly draft: Pick<AgentDraftDetailView, "subject" | "closingText">;
   readonly event: DraftEventView;
   readonly fixedNowMs: number | undefined;
+  readonly isLocked: boolean;
+  readonly onChooseSender: (senderId: string) => void;
 }) {
   const { draft, event } = props;
   const { nowMs, useUtc } = useClock(props.fixedNowMs);
@@ -78,6 +81,16 @@ export function DraftEvent(props: {
       <FieldRow icon={<CalendarDays size={18} strokeWidth={1.6} />}>
         <span className="px-1">{event.calendarName}</span>
       </FieldRow>
+      {event.senders !== undefined && (
+        <FieldRow icon={<AtSign size={18} strokeWidth={1.6} />}>
+          <InviteSenderChoice
+            choices={event.senders}
+            chosenId={event.senderId}
+            isLocked={props.isLocked}
+            onChoose={props.onChooseSender}
+          />
+        </FieldRow>
+      )}
       {losesNotes && (
         <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
           <OldValue now={draft.closingText} before={before.notes} />

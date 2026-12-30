@@ -60,7 +60,7 @@ export function NewEventPeek(props: {
             />
           </span>
         </FieldRow>
-        {view.isSenderMissing && (
+        {view.missingChoice === "sender" && (
           <ClashLine
             size="sm"
             color="var(--flag)"

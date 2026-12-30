@@ -13,6 +13,8 @@ import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 export interface DraftPatch {
   readonly inboxId: string;
+  /** Who the people of an event are invited from. */
+  readonly senderId?: string | undefined;
   readonly closingText?: string | undefined;
   readonly closingWritten?: WrittenText | null | undefined;
   /** How often its agent had changed the draft that the text was typed over. */

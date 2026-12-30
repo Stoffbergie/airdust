@@ -223,6 +223,12 @@ export const DraftEventView = Schema.Struct({
   locationName: Schema.String,
   /** Whether it gets a Teams call. */
   withCall: Schema.Boolean,
+  /** The account that invites the people, once that is clear. */
+  senderId: Schema.optional(Schema.String),
+  /** The accounts to invite them from, when the calendar has none of its own. */
+  senders: Schema.optional(
+    Schema.Array(Schema.Struct({ mailAccountId: Schema.String, address: Schema.String })),
+  ),
   /**
    * Only given when the draft changes an event that exists. Times and a place that stay the same
    * are those the event has now.

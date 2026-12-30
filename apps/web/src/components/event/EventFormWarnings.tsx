@@ -13,6 +13,11 @@ export function EventFormWarnings(props: {
   const { isNew, view, onChange } = props;
   return (
     <>
+      {view.missingChoice === "calendar" && (
+        <div className="ml-[34px] shrink-0">
+          <ClashLine size="sm" color={WARN_COLOR} label="Choose the calendar to invite from" />
+        </div>
+      )}
       {view.isRepeatingMeeting && (
         <div className="ml-[34px] shrink-0">
           <ClashLine

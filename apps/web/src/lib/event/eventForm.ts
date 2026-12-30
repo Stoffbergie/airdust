@@ -35,6 +35,8 @@ export interface EventForm {
   readonly title: string;
   readonly times: EventSpan;
   readonly accountId: string;
+  /** Whether the person chose the calendar. Before that it is the one used last. */
+  readonly isCalendarChosen?: boolean | undefined;
   readonly people: ReadonlyArray<EventPerson>;
   /** Who invites them by mail, once the person chose one of several accounts. */
   readonly mailAccountId?: string | undefined;

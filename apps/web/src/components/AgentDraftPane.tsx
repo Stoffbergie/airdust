@@ -104,7 +104,13 @@ export function AgentDraftPane({
         ) : (
           <>
             {draft.event !== undefined && (
-              <DraftEvent draft={draft} event={draft.event} fixedNowMs={fixedNowMs} />
+              <DraftEvent
+                draft={draft}
+                event={draft.event}
+                fixedNowMs={fixedNowMs}
+                isLocked={isApproving}
+                onChooseSender={(senderId) => save({ inboxId: item.id, senderId })}
+              />
             )}
             <DraftConversationEntry
               inboxId={item.id}

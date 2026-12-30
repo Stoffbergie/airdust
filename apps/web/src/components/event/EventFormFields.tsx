@@ -63,8 +63,8 @@ export function EventFormFields(props: FieldsProps) {
       />
       <EventCalendarRow
         calendars={calendars}
-        chosenId={form.accountId}
-        onChange={isNew ? (accountId) => change({ accountId }) : undefined}
+        chosenId={view.missingChoice === "calendar" ? "" : form.accountId}
+        onChange={isNew ? (accountId) => change({ accountId, isCalendarChosen: true }) : undefined}
       />
       <EventReminderRow
         reminderMinutes={form.reminderMinutes}

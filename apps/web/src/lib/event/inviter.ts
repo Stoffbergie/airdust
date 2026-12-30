@@ -39,7 +39,8 @@ function findMailCalendar(
   const wasTold =
     listInvited(target.event).length > 0 || setup.meeting?.lastSend?.isByMail === true;
   const choices = wasTold ? [] : (calendar?.choices ?? []);
-  return { calendarAccountId: accountId, mailAccountId, choices };
+  const address = calendar?.address ?? "";
+  return { calendarAccountId: accountId, mailAccountId, address, choices };
 }
 
 /** The account that mails the invites. Nothing while the person still has to choose one. */
@@ -49,6 +50,59 @@ export function findMailSender(
 ): string | undefined {
   if (mail?.choices.length === 0) return mail.mailAccountId;
   return mail?.choices.find((choice) => choice.mailAccountId === mailAccountId)?.mailAccountId;
+}
+
+/** Counts who can invite people. Calendars without an account of their own count as one together. */
+function countInviters({ calendars, mailCalendars }: FormSetup): number {
+  const byMail = mailCalendars.map(({ mailAccountId, choices }) =>
+    choices.length === 0 ? mailAccountId : "to choose",
+  );
+  return new Set([...calendars.map(({ teamsAccountId }) => teamsAccountId), ...byMail]).size;
+}
+
+const readCompany = (address = "") => address.trim().toLowerCase().split("@")[1];
+
+/** The companies the person can invite from. */
+function listOwnCompanies({
+  calendars,
+  mailCalendars,
+}: FormSetup): ReadonlySet<string | undefined> {
+  const mailAddresses = mailCalendars.flatMap(({ address, choices }) =>
+    choices.length === 0 ? [address] : choices.map((choice) => choice.address),
+  );
+  const teamsAddresses = calendars.map(({ address }) => address);
+  return new Set([...teamsAddresses, ...mailAddresses].map((address) => readCompany(address)));
+}
+
+/**
+ * Whether the calendar the event would go in is only a guess, while it decides who the person
+ * invites people as. The one used last is certain when its company is the only one of the person
+ * that has colleagues among the guests, or when all calendars invite from the same account.
+ */
+function isCalendarGuessed(
+  { people, isCalendarChosen }: EventForm,
+  { companyAddress }: Inviter,
+  setup: FormSetup,
+): boolean {
+  if (isCalendarChosen === true || countInviters(setup) < 2) return false;
+  const wasUsedLast = isCalendarChosen === undefined;
+  if (!wasUsedLast) return true;
+  const guestCompanies = new Set(people.map(({ email }) => readCompany(email)));
+  const ownCompanies = listOwnCompanies(setup);
+  const invited = [...ownCompanies].filter((company) => guestCompanies.has(company));
+  return invited.length !== 1 || invited[0] !== readCompany(companyAddress);
+}
+
+/** What the person still has to choose before people are invited, as it is never guessed. */
+export function findMissingChoice(
+  target: EventFormTarget,
+  form: EventForm,
+  { inviter, setup }: { readonly inviter: Inviter; readonly setup: FormSetup | undefined },
+): "calendar" | "sender" | undefined {
+  if (setup === undefined || !inviter.canInvite || form.people.length === 0) return undefined;
+  if (target.kind === "new" && isCalendarGuessed(form, inviter, setup)) return "calendar";
+  const isSenderMissing = inviter.mail !== undefined && findMailSender(form, inviter) === undefined;
+  return isSenderMissing ? "sender" : undefined;
 }
 
 /** Finds how the people of an event are invited, once it is known what the calendars can do. */

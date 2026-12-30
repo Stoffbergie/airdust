@@ -27,7 +27,7 @@ import {
   saveEmail,
 } from "./savedDrafts.ts";
 import { focusUnlessTyping } from "./textBoxFocus.ts";
-import { type EmailStart, rememberSender, useEmailDraft } from "./useEmailDraft.ts";
+import { type EmailStart, useEmailDraft } from "./useEmailDraft.ts";
 import type { StageNewMailInput } from "./workspaceActions.ts";
 
 interface NewMessageInput {
@@ -80,7 +80,6 @@ function useSendEmail(
         withSignature: chooseSignature(signature, draft.withSignature),
       });
       if (!isAccepted) return;
-      rememberSender(sender.id);
       removeSavedEmail(draft.id);
       onClose();
     });

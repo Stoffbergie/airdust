@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { EMPTY_EMAIL_DRAFT } from "./composeHelpers.ts";
 import { wasEmailRemoved } from "./draftActivity.ts";
-import { readRaw, writeRaw } from "./draftStorage.ts";
 import { useMailSignature } from "./mailSignature.ts";
 import { attachFiles, type PickedFile } from "./outgoingFiles.ts";
 import {
@@ -17,20 +16,16 @@ import {
 import { isInboxListShown } from "./workspaceSlices.ts";
 import type { AccountSummary, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
 
-const LAST_FROM_KEY = "last-from";
-
 /**
- * The mailbox a new email starts from: the one on screen or used last. With several and neither,
- * nobody is guessed. An earlier version kept the address of the one used last.
+ * The mailbox a new email starts from: the one on screen, or the only one there is. Otherwise the
+ * person chooses, as the one used last can be of another company.
  */
 export function chooseFirstSender(
   mailAccounts: ReadonlyArray<AccountSummary>,
   shownAccountId: string | null,
 ): AccountSummary | undefined {
-  const last = readRaw(LAST_FROM_KEY);
   return (
     mailAccounts.find((account) => account.id === shownAccountId) ??
-    mailAccounts.find((account) => account.id === last || account.address === last) ??
     (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
   );
 }
@@ -60,10 +55,6 @@ export function pickMailSenderId(
   return chooseFirstSender(mailAccounts, shownAccountId)?.id;
 }
 
-export function rememberSender(accountId: string): void {
-  writeRaw(LAST_FROM_KEY, accountId);
-}
-
 /** Where a new email starts from. */
 export interface EmailStart {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
@@ -71,10 +62,7 @@ export interface EmailStart {
   readonly accountId: string | null;
 }
 
-/**
- * Starts an email from the account on screen or used last. With several and neither, nobody is
- * guessed.
- */
+/** Starts an email from the account on screen. With several and none on screen nobody is guessed. */
 function createEmailDraft({ mailAccounts, accountId }: EmailStart): SavedEmail {
   const sender = chooseFirstSender(mailAccounts, accountId);
   return {
