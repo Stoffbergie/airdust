@@ -1,14 +1,9 @@
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import {
-  ArgumentError,
-  readChoice,
-  readExactText,
-  readMessageText,
-  readText,
-} from "./callArguments.ts";
+import { ArgumentError, readChoice, readExactText, readText } from "./callArguments.ts";
 import { describeDraft, describeSentMessage } from "./describeUse.ts";
 import { oneLine } from "./look/plainLines.ts";
 import type { Operation } from "./ScopeGuard.ts";
+import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 /** What becomes of what a connection sends without asking. */
 export const GOES_OUT_SOON = "goes out in one minute, unless the person or you stop it";
@@ -43,7 +38,7 @@ export const SENDING_OFF = {
 } as const;
 
 function readMessage(scoped: ScopedDb, params: Record<string, unknown>) {
-  const message = readMessageText(params);
+  const message = readWrittenMessage(scoped, params);
   const to = readText(params, "to");
   if (to === "") throw new ArgumentError(PROBLEMS.notFound);
   const subject = readExactText(params, "subject").replace(/\s+/g, " ").trim();
@@ -65,7 +60,7 @@ export const draftMessage: Operation = (scoped, params) => {
   const text = scoped.messages.finishText(outcome);
   return {
     ok: true,
-    data: { id, accountId, to, subject, text, state },
+    data: { id, accountId, to, subject, text, files: nameFiles(message), state },
     use: describeDraft(outcome),
   };
 };
@@ -83,6 +78,14 @@ export const sendMessage: Operation = (scoped, params) => {
   }
   const { id, accountId, to, subject } = outcome;
   const text = scoped.messages.finishText(outcome);
-  const data = { id, accountId, to, subject, text, state: GOES_OUT_SOON };
+  const data = {
+    id,
+    accountId,
+    to,
+    subject,
+    text,
+    files: nameFiles(message),
+    state: GOES_OUT_SOON,
+  };
   return { ok: true, data, use: describeSentMessage(outcome) };
 };

@@ -158,6 +158,7 @@ function buildApprovedMailDraftPayload(
     bodyText,
     written,
     messageId,
+    attachments: parseOutgoingFiles(parseJsonSafe(payloadText(row, "attachmentsJson"), [])),
     inReplyTo: payloadText(row, "inReplyTo") || undefined,
     references: payloadText(row, "references") || undefined,
     quote: parseOutgoingFiles([row.payload["original"]])[0],
@@ -175,7 +176,8 @@ function hasUnsupportedAttachments(row: ClaimedOutboxRow): boolean {
   if (row.kind === "agent_draft_approve") {
     const raw =
       typeof row.payload["attachmentsJson"] === "string" ? row.payload["attachmentsJson"] : "[]";
-    return parseJsonSafe<Array<unknown>>(raw, []).length > 0;
+    const files = parseJsonSafe<Array<unknown>>(raw, []);
+    return parseOutgoingFiles(files).length < files.length;
   }
   return false;
 }

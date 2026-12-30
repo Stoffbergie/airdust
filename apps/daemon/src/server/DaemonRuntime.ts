@@ -6,12 +6,14 @@ import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
 import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
 import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
 import { openAgentKey } from "./agentKey.ts";
+import type { HandedFile } from "./agentUploads.ts";
 import { Connectivity } from "./Connectivity.ts";
 import { dispatchDaemonRpc, finishRunningReads } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
@@ -292,6 +294,11 @@ export class DaemonRuntime {
   lastReadAtMs(account: GrantableAccount): number | undefined {
     if (this.mode === "local-fixtures") return Date.now();
     return this.liveSync?.health.lastReadAtMs(account);
+  }
+
+  /** Lets a connection hand over a file to send, or says why it may not. */
+  openUpload(token: string): (file: HandedFile) => OutgoingFile {
+    return this.agentCalls.openUpload(token);
   }
 
   async dispatchLocalAgentCall(

@@ -51,6 +51,12 @@ export async function readRequestBytes(
   return totalBytes > maxBytes ? undefined : Buffer.concat(chunks);
 }
 
+/** Reads the token a connection shows, or nothing when it shows none. */
+export function readBearerToken(req: NodeHttp.IncomingMessage): string {
+  const header = String(req.headers["authorization"] ?? "");
+  return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+}
+
 /** Parses the address of a request, or returns null when it is malformed. */
 export function parseRequestUrl(req: NodeHttp.IncomingMessage): URL | null {
   return URL.parse(req.url ?? "/", "http://127.0.0.1");

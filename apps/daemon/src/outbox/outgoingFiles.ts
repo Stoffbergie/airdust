@@ -155,8 +155,18 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
     const lastUsedAt = Math.max(mail?.used_at ?? 0, mtimeMs);
     const isSentAndDone = mail?.sent === 1 && !toOffer.has(id);
     const isUnused = isSentAndDone || lastUsedAt < cutoff;
-    if (mail?.waiting !== 1 && isUnused) NodeFS.rmSync(path);
+    if (mail?.waiting !== 1 && isUnused && !isOnWaitingDraft(store, id)) NodeFS.rmSync(path);
   }
+}
+
+/** Whether a draft of a connection that waits for the person holds a file. */
+function isOnWaitingDraft(store: StoreDb, id: string): boolean {
+  const draft = sqlGet(
+    store.db,
+    `SELECT 1 FROM drafts WHERE state = 'pending_review' AND instr(attachments_json, ?) > 0`,
+    id,
+  );
+  return draft !== undefined;
 }
 
 /** Counts files of unfinished mail as used, since only the app knows about those drafts. */

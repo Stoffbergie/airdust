@@ -1,6 +1,9 @@
 // @effect-diagnostics globalTimers:off globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import {
@@ -17,6 +20,7 @@ import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 import { answerAccessCall, explainRefusedToken, isAccessCall } from "./accessCalls.ts";
 import { AccessRequests } from "./AccessRequests.ts";
 import { readAgentFile } from "./agentFiles.ts";
+import { AgentUploads, type HandedFile } from "./agentUploads.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
 
@@ -29,7 +33,11 @@ interface AgentHost {
   lastReadAtMs(account: GrantableAccount): number | undefined;
 }
 
-function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefined {
+function resolveScopedDb(
+  host: AgentHost,
+  uploads: AgentUploads,
+  rawToken: string,
+): ScopedDb | undefined {
   const { store } = host;
   if (rawToken.length === 0) {
     return undefined;
@@ -54,6 +62,7 @@ function resolveScopedDb(host: AgentHost, rawToken: string): ScopedDb | undefine
     connectionId: row.id,
     rights: readSignedRights(row),
     sign: (accountId) => signMail(host, accountId, true),
+    findFiles: (ids) => uploads.find(row.id, ids),
     readSignature: (accountId) =>
       host.mode === "live" ? readMailSignature(accountId)?.text : undefined,
   });
@@ -70,12 +79,14 @@ const SENDING_CALLS: ReadonlySet<string> = new Set([
 export class LocalAgentCalls {
   readonly accessRequests = new AccessRequests();
   private readonly host: AgentHost;
+  private readonly uploads: AgentUploads;
   private readonly outbox: { scheduleOutboxSweep(): void };
   private readonly onUsed: () => void;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
+    this.uploads = new AgentUploads(host.dataDir);
     this.outbox = outbox;
     this.onUsed = onUsed;
     takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
@@ -83,8 +94,18 @@ export class LocalAgentCalls {
 
   /** Whether a connection may read the chats that tell whether a meeting is on. */
   seesCalls(token: string): boolean {
-    const accounts = resolveScopedDb(this.host, token)?.accounts ?? [];
+    const accounts = this.resolveScope(token)?.accounts ?? [];
     return accounts.some(({ source }) => source === "teams");
+  }
+
+  /** Lets a connection that may write hand over a file to send. It finds only its own again. */
+  openUpload(token: string): (file: HandedFile) => OutgoingFile {
+    const scoped = this.resolveScope(token);
+    if (scoped === undefined) throw new KnownFailure("This token is not valid or was revoked");
+    if (scoped.level === "read") {
+      throw new KnownFailure("You may only read. Ask to write drafts with airdust ask");
+    }
+    return (file) => this.uploads.add(scoped.connectionId, file);
   }
 
   async run(call: {
@@ -94,7 +115,7 @@ export class LocalAgentCalls {
   }): Promise<LocalAccessResult> {
     const { store } = this.host;
     if (isAccessCall(call.operation)) {
-      const scoped = resolveScopedDb(this.host, call.token);
+      const scoped = this.resolveScope(call.token);
       const answer = answerAccessCall(
         { store, accessRequests: this.accessRequests },
         { ...call, scoped },
@@ -106,7 +127,7 @@ export class LocalAgentCalls {
     const revisionBefore = store.revision;
     const outcome = await executeScopedLocalCall({
       ...call,
-      resolveScope: (token) => resolveScopedDb(this.host, token),
+      resolveScope: (token) => this.resolveScope(token),
     });
     if (!outcome.ok && outcome.code === "unauthorized") {
       return explainRefusedToken(this.accessRequests, call.token) ?? outcome;
@@ -120,6 +141,10 @@ export class LocalAgentCalls {
 
   dispose(): void {
     clearTimeout(this.noticeTimer);
+  }
+
+  private resolveScope(token: string): ScopedDb | undefined {
+    return resolveScopedDb(this.host, this.uploads, token);
   }
 
   private scheduleNotice(): void {

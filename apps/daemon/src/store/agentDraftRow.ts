@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { ChatSourceId, WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -13,6 +14,8 @@ export interface AgentText {
   readonly text: string;
   /** The same with its formatting, when it has any. */
   readonly written?: WrittenText | undefined;
+  /** What goes with it. */
+  readonly files?: ReadonlyArray<OutgoingFile> | undefined;
 }
 
 interface AgentDraft extends AgentText {
@@ -33,6 +36,16 @@ interface AgentDraft extends AgentText {
     | undefined;
 }
 
+function requireConnection(store: StoreDb, id: string) {
+  const connection = sqlGet<{ readonly name: string; readonly client: string }>(
+    store.db,
+    `SELECT name, client FROM connections WHERE id = ?`,
+    id,
+  );
+  if (connection === undefined) throw new KnownFailure("This connection no longer exists");
+  return connection;
+}
+
 /** Has a message of a connection wait in the inbox for the person, and returns its id there. */
 export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
   const { chat, accountId, accountAddress, subject, text } = draft;
@@ -41,21 +54,16 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
   const draftId = `dr-${short}`;
   const draftRef = `airdust:draft/${short}`;
   const now = Date.now();
-  const connection = sqlGet<{ readonly name: string; readonly client: string }>(
-    store.db,
-    `SELECT name, client FROM connections WHERE id = ?`,
-    draft.connectionId,
-  );
-  if (connection === undefined) throw new KnownFailure("This connection no longer exists");
+  const connection = requireConnection(store, draft.connectionId);
   store.transaction(() => {
     store.db
       .prepare(
         `INSERT INTO drafts(
            id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
            agent_client, created_time, subject, channel_id, channel_name, to_json,
-           parent_context_json, closing_text, closing_written_json, reply_json, state,
-           updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
+           parent_context_json, closing_text, closing_written_json, attachments_json,
+           reply_json, state, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)`,
       )
       .run(
         draftId,
@@ -74,6 +82,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         draft.answeredJson ?? null,
         text,
         draft.written === undefined ? null : JSON.stringify(draft.written),
+        JSON.stringify(draft.files ?? []),
         draft.replyJson ?? null,
         now,
       );

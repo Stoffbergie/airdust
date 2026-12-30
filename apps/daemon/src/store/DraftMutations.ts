@@ -5,6 +5,7 @@ import type { WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
+import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { stageChatDraft } from "./AgentChatDraft.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
@@ -212,7 +213,7 @@ export function stageApproveAgentDraft(
       setInboxItemState(store, { id: inboxId, state: "settled" });
       return { outboxId: queued.id, state: queued.state };
     }
-    const hasAttachments = parseJsonSafe<Array<unknown>>(row.attachments_json, []).length > 0;
+    const files = parseJsonSafe<Array<unknown>>(row.attachments_json, []);
     const { payload, threadId, reply } = buildApprovedOutboxPayload(store, row, inboxId, options);
     const staged = store.stageOutboxAction({
       opId: `approve-${row.id}-${String(Date.now())}-${NodeCrypto.randomUUID().slice(0, 6)}`,
@@ -221,7 +222,7 @@ export function stageApproveAgentDraft(
       kind: "agent_draft_approve",
       summary: `Approve ${row.draft_ref} (${row.subject})`,
       payload,
-      forceNoSend: hasAttachments,
+      forceNoSend: parseOutgoingFiles(files).length < files.length,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
     const mailInboxId = findMailConversationInboxId(store, row.account_id, threadId, reply);

@@ -3,10 +3,12 @@ import * as NodeUtil from "node:util";
 
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { nameMentions, refuseMentions } from "./agentMentions.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
+import { validateChatFiles } from "./chatSendChecks.ts";
 import { type AllowedChat, findChatOf } from "./chatToAnswer.ts";
 import { isChatWithSelf } from "./chatWithSelf.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -60,6 +62,7 @@ interface WaitingMessage {
   readonly subject: string;
   readonly text: string;
   readonly writtenJson: string | null;
+  readonly filesJson: string;
   readonly toJson: string;
 }
 
@@ -72,7 +75,8 @@ function listWaitingMessages(
   return sqlAll<WaitingMessage>(
     db,
     `SELECT d.inbox_id AS id, d.subject, d.closing_text AS text,
-            d.closing_written_json AS writtenJson, d.to_json AS toJson
+            d.closing_written_json AS writtenJson, d.attachments_json AS filesJson,
+            d.to_json AS toJson
      FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
      WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
        AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed')`,
@@ -82,11 +86,18 @@ function listWaitingMessages(
   );
 }
 
-/** Whether a message that waits says the same as a new one, to the same people. */
-function saysTheSame(waiting: WaitingMessage, { text, written }: AgentText): boolean {
+/** Whether a message that waits says the same as a new one, to the same people, with the same files. */
+function saysTheSame(
+  waiting: WaitingMessage,
+  { text, written, files = [] }: AgentText,
+): boolean {
   const waitingWritten = parseJsonSafe<unknown>(waiting.writtenJson, null);
   const newWritten = parseJsonSafe<unknown>(JSON.stringify(written ?? null), null);
-  return waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
+  const waitingFiles = parseOutgoingFiles(parseJsonSafe(waiting.filesJson, []));
+  const describe = (list: ReadonlyArray<OutgoingFile>) =>
+    list.map(({ name, sha256 }) => `${name}\0${sha256 ?? ""}`).join("\n");
+  const hasSameWords = waiting.text === text && NodeUtil.isDeepStrictEqual(waitingWritten, newWritten);
+  return hasSameWords && describe(waitingFiles) === describe(files);
 }
 
 /** Names who a mail goes to, the same for another order or another spelling of an address. */
@@ -163,6 +174,7 @@ function createChatMessageDraft(
   const request = { ...given, ...nameMentions(store, channelId, given) };
   const { connectionId, text } = request;
   if (isTooLong(source, request)) return { ok: false, problem: "tooLong" };
+  validateChatFiles(source, request.files ?? []);
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => saysTheSame(message, request));
@@ -184,6 +196,7 @@ function createChatMessageDraft(
     subject,
     text,
     written: request.written,
+    files: request.files,
     receiver: name,
     toJson: "[]",
     chat: { id: channelId, name, source },
@@ -256,6 +269,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
       subject,
       text,
       written: request.written,
+      files: request.files,
       receiver: first.address,
       toJson,
     });

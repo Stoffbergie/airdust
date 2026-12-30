@@ -2,8 +2,9 @@
 import type * as NodeHttp from "node:http";
 
 import { isAccessCall } from "./accessCalls.ts";
+import { receiveAgentFile } from "./agentUploads.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
-import { readJsonBody, sendJson } from "./httpHelpers.ts";
+import { readBearerToken, readJsonBody, sendJson } from "./httpHelpers.ts";
 
 /** What a connection does with a message it wrote. Its minute to take one back does not wait. */
 const OWN_MESSAGE_CALLS: ReadonlySet<string> = new Set(["messages.status", "messages.withdraw"]);
@@ -20,8 +21,7 @@ async function handleLocalCallRequest(
   res: NodeHttp.ServerResponse,
 ): Promise<void> {
   try {
-    const authHeader = String(req.headers["authorization"] ?? "");
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const token = readBearerToken(req);
     const body = await readJsonBody(req);
     const method = String(body["method"] ?? "");
     const params =
@@ -68,6 +68,10 @@ export async function handleLocalSocketRequest(
   }
   if (req.method === "POST" && url === "/local/call") {
     await handleLocalCallRequest(runtime, req, res);
+    return;
+  }
+  if (req.method === "POST" && url.startsWith("/local/files?")) {
+    await receiveAgentFile(runtime, req, res);
     return;
   }
   sendJson(res, 404, { ok: false, error: "Not found" });
