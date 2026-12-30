@@ -134,11 +134,14 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
   };
 }
 
-/** The newest thing sent for an event that was not taken back. */
+/**
+ * The newest thing sent for an event that was not taken back. The dates of a series share a UID, so
+ * an answer for one of them is not found for another.
+ */
 export function findLastSend(
   db: DatabaseSync,
   eventId: string,
-  match?: Pick<CalendarEventView, "accountId" | "icalUid">,
+  match?: Pick<CalendarEventView, "accountId" | "icalUid" | "startAt">,
 ): MeetingOutboxRow | undefined {
   const byId = sqlGet<MeetingOutboxRow>(
     db,
@@ -161,9 +164,13 @@ export function findLastSend(
          json_extract(payload_json, '$.made.icalUid'),
          json_extract(payload_json, '$.target.icalUid')
        )) = lower(?)
+       AND (json_extract(payload_json, '$.answer') IS NULL
+         OR json_extract(payload_json, '$.isForSeries') = 1
+         OR json_extract(payload_json, '$.target.startAt') = ?)
      ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     match.accountId,
     match.icalUid,
+    match.startAt,
   );
 }
 

@@ -13,6 +13,7 @@ import {
   CALENDAR_CHANGE_KIND,
   CreatePayload,
   END_OF_DAY_MARGIN_MS,
+  isAnswer,
   isChange,
   isOnlyForCalendar,
   MAIL_MEETING_KINDS,
@@ -143,6 +144,25 @@ async function changeInCalendar(
     if (refusal !== undefined) return { status: "failed", reason: refusal };
     return describeCalendarError(error);
   }
+}
+
+/**
+ * Whether Teams does not have the invite of a plain answer. An address with Teams can have a Google
+ * calendar as well, which then takes the answer.
+ */
+export function isLeftToCalendar(row: ClaimedOutboxRow, sent: OutboxDeliveryOutcome): boolean {
+  if (sent.status !== "failed" || sent.reason !== "error:not_found") return false;
+  const { payload } = row;
+  return isAnswer(payload) && payload.proposed === undefined && payload.comment === "";
+}
+
+/** Gives an answer to the calendar the invite is in. */
+export async function saveAnswer(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  calendar: MeetingCalendar | undefined,
+): Promise<OutboxDeliveryOutcome> {
+  return calendar === undefined ? refuse("not_found") : answerInCalendar(store, row, calendar);
 }
 
 /** Saves what only the calendar has to know, so there is nothing to send after it. */

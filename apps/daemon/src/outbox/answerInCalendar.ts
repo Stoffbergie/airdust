@@ -20,16 +20,18 @@ export async function answerInCalendar(
   row: ClaimedOutboxRow,
   calendar: Pick<CalendarWriteback, "answer">,
 ): Promise<OutboxDeliveryOutcome> {
-  const { accountId, payload } = row;
+  const { payload } = row;
   if (!isAnswer(payload)) return refuse("refused");
   const { target, answer, isForSeries = false } = payload;
+  const accountId = target.calendarAccountId ?? row.accountId;
   const eventId = findCurrentEventId(store.db, accountId, target.eventId);
   let refusal: string | undefined;
   const beforeSaving = () => {
     refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
     if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
     const event = findStoredEvent(store.db, eventId);
-    if (event === undefined || event.is_cancelled === 1) refusal = "error:gone";
+    const isThere = event?.account_id === accountId && event.is_cancelled === 0;
+    if (event === undefined || !isThere) refusal = "error:gone";
     else if (event.end_at < Date.now()) refusal = "error:over";
     if (refusal !== undefined) throw new KnownFailure("This may not be answered any more");
   };
