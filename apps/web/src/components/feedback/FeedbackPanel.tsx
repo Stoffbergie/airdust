@@ -5,9 +5,12 @@ import { closeFeedback } from "../../lib/feedback/feedbackActions.ts";
 import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { CloseButton } from "../ui/close-button.tsx";
 
+const CORNER_CLASS =
+  "airdust-raised fixed bottom-[calc(var(--notices-height,0px)+12px)] left-[calc(var(--sidebar-width)+8px)] z-[46] max-h-[calc(100vh-var(--notices-height,0px)-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] rounded-[16px] shadow-[var(--shadow-modal)] [--sidebar-width:inherit]";
+
 /**
  * The corner beside the Feedback button. The app behind it stays usable, shortcuts included, so
- * that someone can show the problem while they write about it.
+ * that someone can show the problem while they write about it. From a dialog it is one itself.
  */
 export function FeedbackPanel(props: {
   readonly title: string;
@@ -17,7 +20,8 @@ export function FeedbackPanel(props: {
   readonly buttons: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { problem } = useFeedback();
+  const { problem, isOverDialog } = useFeedback();
+  const placeClass = isOverDialog ? "min-h-0 max-w-full" : CORNER_CLASS;
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const focused = document.activeElement;
@@ -37,7 +41,7 @@ export function FeedbackPanel(props: {
         event.stopPropagation();
         closeFeedback();
       }}
-      className={`airdust-no-drag airdust-raised fixed bottom-3 left-[calc(var(--sidebar-width)+8px)] z-[46] flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] flex-col rounded-[16px] px-[18px] pt-4 pb-[18px] text-[14px] leading-5 text-ink shadow-[var(--shadow-modal)] outline-none [--sidebar-width:inherit] ${props.isWide === true ? "w-[640px]" : "w-[400px]"}`}
+      className={`airdust-no-drag flex flex-col px-[18px] pt-4 pb-[18px] text-[14px] leading-5 text-ink outline-none ${placeClass} ${props.isWide === true ? "w-[640px]" : "w-[400px]"}`}
     >
       <header className="flex h-7 shrink-0 items-center gap-1">
         {props.onBack !== undefined && (

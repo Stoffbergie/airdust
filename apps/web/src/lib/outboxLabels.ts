@@ -9,8 +9,7 @@ import {
   WAITING_FOR_MAIL,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import { undoTime } from "./undoTime.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
+import { showFailure, undoTime } from "./notices.ts";
 
 const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
 
@@ -194,7 +193,7 @@ export async function saveOutboxEdit(
     await callDaemonRpc("outbox.change", { outboxId, ...change });
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not update this message");
+    showFailure(err, "Could not update this message");
     return false;
   }
 }
@@ -216,7 +215,7 @@ export async function sendFromOutbox(outboxId: string, onCancel?: () => void): P
     }
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not send this message");
+    showFailure(err, "Could not send this message");
     return false;
   }
 }

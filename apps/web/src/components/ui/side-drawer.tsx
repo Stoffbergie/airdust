@@ -11,7 +11,7 @@ export function SideDrawer(props: {
       open={props.isOpen}
       inert={!props.isOpen}
       aria-label={props.label}
-      className="airdust-side-drawer airdust-raised fixed inset-y-0 right-0 left-auto z-40 m-0 h-full w-[var(--chosen-event,388px)] max-w-[calc(100vw-64px)] flex-col border-0 p-0 open:flex"
+      className="airdust-side-drawer airdust-raised fixed inset-[0_0_var(--notices-height,0px)_auto] z-40 m-0 h-auto w-[var(--chosen-event,388px)] max-w-[calc(100vw-64px)] flex-col border-0 p-0 open:flex"
     >
       {props.children}
     </dialog>

@@ -4,9 +4,9 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { OutboxItemView } from "@airdust/contracts";
 
 import { chatDraftKey, takeBackChatMessage } from "../lib/chatDelivery.ts";
+import { showFailure } from "../lib/notices.ts";
 import { type LocalDraftEntry, useLocalDrafts } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
-import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 import { OutboxView } from "./OutboxView.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -20,7 +20,7 @@ async function canOpenInboxReply(inboxId: string): Promise<boolean> {
     }
     return true;
   } catch (err) {
-    toastRpcError(err, "Could not open this conversation");
+    showFailure(err, "Could not open this conversation");
     return false;
   }
 }

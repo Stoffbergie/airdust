@@ -1,8 +1,10 @@
 // @effect-diagnostics globalDate:off
 import type { ScopedItem } from "../store/ScopedItem.ts";
+import { excerpt } from "../store/scopedPages.ts";
 
 const LONGEST_MESSAGE = 4_000;
 const LONGEST_COPY = 30_000;
+const LONGEST_TITLE = 60;
 
 /** A message as `read` gives it, for mail and chats alike. */
 interface CopiedMessage {
@@ -150,25 +152,18 @@ function writeDetails(item: ScopedItem): ReadonlyArray<string> {
   ];
 }
 
-/** Names what was chosen, so that an assistant that can read here finds exactly that. */
-function writeChosen(
-  chosen: ReadonlyArray<CopiedMessage>,
-  ids: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  if (chosen.length === 0) return [`Airdust id: ${ids.join(", ")}`];
-  return chosen.map(({ id, from, at }) => `${from}, ${writeTime(at)}, Airdust id: ${id}`);
+/** Writes the one line that has an assistant open what was chosen in Airdust. */
+export function writeReference(item: ScopedItem, shortId: string): string {
+  const title = excerpt(item.title.replaceAll(/\s+/g, " "), LONGEST_TITLE);
+  return `Open ${shortId} in Airdust (${KIND_NAMES[item.kind].toLowerCase()}: ${title})`;
 }
 
 /** Writes who, where and when it is about, and all that was read of it. */
 export function writeCopiedItem(item: ScopedItem, { ids, accountName }: CopyPlace) {
   const messages = listMessages(item);
   const chosenIds = new Set(ids);
-  const chosen = messages.filter(({ id }) => chosenIds.has(id));
   const names = [...new Set(messages.map(({ from }) => from))];
-  const label = [
-    `${KIND_NAMES[item.kind]} in ${accountName}: ${item.title}`,
-    ...writeChosen(chosen, ids),
-  ];
+  const label = `${KIND_NAMES[item.kind]} in ${accountName}: ${item.title}`;
   const people = names.length === 0 ? [] : [`People: ${names.join(", ")}`];
   const { lines, messageCount } = writeMessages(messages, chosenIds);
   const unread = listUnreadPages(item);
@@ -180,5 +175,5 @@ export function writeCopiedItem(item: ScopedItem, { ids, accountName }: CopyPlac
     ...writeEarlierLinks(item),
     ...writeDetails(item),
   ];
-  return { label: label.join("\n"), content: content.join("\n\n"), messageCount };
+  return { label, content: content.join("\n\n"), messageCount };
 }

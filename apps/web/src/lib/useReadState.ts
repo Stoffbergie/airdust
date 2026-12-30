@@ -6,8 +6,8 @@ import type { InboxItemView } from "@airdust/contracts";
 
 import { isFolderRow, readMessageArrival } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
+import { showFailure } from "./notices.ts";
 import type { OpenConversation } from "./useOpenChat.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 
 const DWELL_MS = 2_000;
 
@@ -21,7 +21,7 @@ export function markOpenedRead(item: InboxItemView): void {
     callDaemonRpc(isUnread ? "inbox.markUnread" : "inbox.markRead", { id: item.id }).then(
       () => true,
       (err: unknown) => {
-        if (isUnread) toastRpcError(err, "That could not be changed");
+        if (isUnread) showFailure(err, "That could not be changed");
         return false;
       },
     );
@@ -126,7 +126,7 @@ function useItemReading(
       await callDaemonRpc(unread ? "inbox.markUnread" : "inbox.markRead", { id });
       return true;
     } catch (err) {
-      toastRpcError(err, "That could not be changed");
+      showFailure(err, "That could not be changed");
       return false;
     }
   };

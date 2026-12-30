@@ -2,7 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
-import { toastRpcError } from "./workspaceActionHelpers.ts";
+import { showFailure } from "./notices.ts";
 
 const ACCESS_TOAST_ID = "reminder-access-prompt";
 
@@ -78,7 +78,7 @@ export function offerReminderAccess(question: string, access: ReminderAccessRequ
       pendingKind = undefined;
     } catch (err) {
       clearActivePrompt();
-      toastRpcError(err, "Apple Reminders is still closed to Airdust");
+      showFailure(err, "Apple Reminders is still closed to Airdust");
     } finally {
       isAllowingAccess = false;
       showNextDeferred();

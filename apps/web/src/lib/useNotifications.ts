@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NotificationsView } from "@airdust/contracts";
 
-import { toastRpcError } from "./workspaceActionHelpers.ts";
+import { showFailure } from "./notices.ts";
 
 function keepKnownAccess(
   next: NotificationsView,
@@ -52,7 +52,7 @@ export function useNotifications() {
         shownAskRef.current = newestAskRef.current;
         setView((known) => keepKnownAccess(next, known));
       })
-      .catch((err: unknown) => toastRpcError(err, "Notifications could not be changed"))
+      .catch((err: unknown) => showFailure(err, "Notifications could not be changed"))
       .finally(() => setIsChanging(false));
   };
   const isOn = view?.isOn === true && view.access !== "denied" && view.access !== "not_asked";

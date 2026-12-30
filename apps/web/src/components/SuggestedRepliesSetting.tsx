@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import { type ReplyWriterChoice, ReplyWriterId, type ReplyWritersView } from "@airdust/contracts";
 
+import { showFailure } from "../lib/notices.ts";
 import { noteWriterChange } from "../lib/useSuggestedReply.ts";
 import { useWindowFocus } from "../lib/useWindowFocus.ts";
-import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -41,7 +41,7 @@ export function SuggestedRepliesSetting() {
   const look = useCallback(() => {
     void callDaemonRpc<ReplyWritersView>("replyWriters.get")
       .then(setView)
-      .catch((err: unknown) => toastRpcError(err, "Could not look for Claude and Codex"));
+      .catch((err: unknown) => showFailure(err, "Could not look for Claude and Codex"));
   }, []);
   useEffect(() => {
     if (isWindowActive) look();
@@ -52,7 +52,7 @@ export function SuggestedRepliesSetting() {
       .then(noteWriterChange)
       .catch((err: unknown) => {
         setPicked(chosen);
-        toastRpcError(err, "Could not change who writes suggested replies");
+        showFailure(err, "Could not change who writes suggested replies");
       });
   };
   const offered = ReplyWriterId.literals.filter(

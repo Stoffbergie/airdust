@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ReminderChangeResult } from "@airdust/contracts";
 
+import { showFailure } from "./notices.ts";
 import { formatReminderTime, type ShownClock } from "./reminderLabels.ts";
 import { useAskedValues } from "./useAskedValues.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { ReminderSummaryView } from "./workspaceTypes.ts";
 
 /** What a person asks of a reminder. */
@@ -98,7 +98,7 @@ function offerAccess(
       await callDaemonRpc("reminders.askForAccess", {});
       retry();
     } catch (err) {
-      toastRpcError(err, "Apple Reminders is still closed to Airdust");
+      showFailure(err, "Apple Reminders is still closed to Airdust");
     }
   };
   toast(question, {
@@ -120,7 +120,7 @@ async function restoreReminder(
     if (ok) onRestored?.(reminderId);
     else toast("Apple Reminders already deleted this one");
   } catch (err) {
-    toastRpcError(err, "This reminder could not be brought back");
+    showFailure(err, "This reminder could not be brought back");
   }
 }
 
@@ -144,7 +144,7 @@ async function removeReminder(
     });
     await options.tools.onRefresh();
   } catch (err) {
-    toastRpcError(err, "This reminder was not deleted");
+    showFailure(err, "This reminder was not deleted");
   }
   return "done";
 }
@@ -172,7 +172,7 @@ async function sendChange(
     tellSurprise(reminder, result.readBack, options.tools.clock);
     return "done";
   } catch (err) {
-    toastRpcError(err, "Apple Reminders did not accept this change");
+    showFailure(err, "Apple Reminders did not accept this change");
     return "failed";
   }
 }

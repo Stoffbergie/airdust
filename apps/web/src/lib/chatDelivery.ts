@@ -6,6 +6,7 @@ import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 import { isAttaching, noteMovedDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import { type CancelledSend, describeCancel, WAITS_AS_DRAFT } from "./heldMailActions.ts";
+import { showFailure } from "./notices.ts";
 import {
   checkReminderDraft,
   isReminderCompleted,
@@ -13,7 +14,6 @@ import {
 } from "./reminderDraftKey.ts";
 import { restoreChatText } from "./restoreDraft.ts";
 import { EMPTY_REPLY, newDraftId, readReply, type SavedReply, saveReply } from "./savedDrafts.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const BOX_KEYS_STORAGE = "chat-outbox-keys";
@@ -263,7 +263,7 @@ export async function takeBackChatMessage(
       keepSeparate: options?.keepSeparate === true,
     });
   } catch (err) {
-    toastRpcError(err, "Could not take the message back");
+    showFailure(err, "Could not take the message back");
   }
 }
 
@@ -273,7 +273,7 @@ export async function stopAgentMessage(outboxId: string): Promise<void> {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
     toast(describeCancel(res, true) ?? WAITS_AS_DRAFT);
   } catch (err) {
-    toastRpcError(err, "Could not stop the message");
+    showFailure(err, "Could not stop the message");
   }
 }
 
@@ -310,6 +310,6 @@ export async function sendChatMessageAgain(outboxId: string): Promise<void> {
     }
     if (res.state === "pending_undo") forgetChatDraftKey(outboxId);
   } catch (err) {
-    toastRpcError(err, "Could not send the message");
+    showFailure(err, "Could not send the message");
   }
 }
