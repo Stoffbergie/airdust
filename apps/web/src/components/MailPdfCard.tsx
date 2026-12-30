@@ -1,10 +1,10 @@
-import { toast } from "@ui-sdk/react/toast";
 import { ExternalLink, Eye } from "lucide-react";
 import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
+import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { FilePreview } from "./FilePreview.tsx";
@@ -27,9 +27,7 @@ export function MailPdfCard(props: { readonly itemId: string; readonly file: Att
       return;
     }
     void openFile({ itemId, partId: file.id }, "open").then((res) => {
-      if (!res.ok && res.isCancelled !== true) {
-        toast(res.error ?? "Could not open this file");
-      }
+      handleFileResult(file, res, "Could not open this file");
     });
   };
 

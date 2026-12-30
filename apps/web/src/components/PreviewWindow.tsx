@@ -1,11 +1,11 @@
-import { toast } from "@ui-sdk/react/toast";
 import { ExternalLink, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
-import { openFile, openLinkInstead } from "../lib/fileTransfers.ts";
+import { handleFileResult } from "../lib/fileFailures.ts";
+import { openFile } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -39,10 +39,7 @@ export function PreviewWindow(props: {
       return;
     }
     void openFile(ref, "open").then((res) => {
-      if (openLinkInstead(file, res)) return;
-      if (!res.ok && res.isCancelled !== true) {
-        toast(res.error ?? "Could not open this file");
-      }
+      handleFileResult(file, res, "Could not open this file");
     });
   };
 

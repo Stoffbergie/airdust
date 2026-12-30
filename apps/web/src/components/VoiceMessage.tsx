@@ -1,11 +1,11 @@
-import { toast } from "@ui-sdk/react/toast";
 import { ExternalLink, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
-import { openFile, openLinkInstead, useFileTransfer } from "../lib/fileTransfers.ts";
+import { handleFileResult } from "../lib/fileFailures.ts";
+import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -72,10 +72,7 @@ function VoiceFileActions(props: { readonly itemId: string; readonly sound: Atta
           disabled={isDownloading}
           onClick={() =>
             void openFile({ itemId, partId: sound.id }, "open").then((res) => {
-              if (openLinkInstead(sound, res)) return;
-              if (!res.ok && res.isCancelled !== true) {
-                toast(res.error ?? "Could not open this audio");
-              }
+              handleFileResult(sound, res, "Could not open this audio");
             })
           }
         >

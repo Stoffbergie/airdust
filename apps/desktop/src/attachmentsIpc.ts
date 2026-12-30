@@ -6,13 +6,20 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
+import { KnownFailure, toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import {
   discardDownload,
   downloadAttachment,
   type DownloadedAttachment,
   isInsideDir,
 } from "./attachmentDownload.ts";
+import { readAttachmentFailure, SERVICE_DOWN } from "./attachmentFailure.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
+
+const NOT_HERE = "This file is not on this Mac yet. Try again when you are online";
+const REFUSED = "Airdust may not get this file. Open it in the app it came from";
+const NO_APP = "No app opened this file. Save it, then choose an app in Finder";
 
 const SAFE_OPEN_EXTENSIONS = new Set<string>([
   ".pdf",
@@ -170,7 +177,7 @@ async function openDownloaded(
     const error = await Electron.shell.openPath(filePath);
     return error.length === 0
       ? { ok: true, filename, action: "opened" as const }
-      : { ok: false, error };
+      : { ok: false, isKnown: true, error: NO_APP };
   }
   if (window !== null && !window.isDestroyed() && process.platform === "darwin") {
     window.previewFile(filePath, filename);
@@ -212,7 +219,9 @@ export function registerAttachmentIpcHandlers(args: {
     Electron.ipcMain.handle(channel, async (event, raw: unknown) => {
       const parsed = parseAttachmentArgs(raw);
       const daemon = args.getDaemon();
-      if (parsed === null || daemon === null) return { ok: false, error: "Unavailable" };
+      if (parsed === null || daemon === null) {
+        return toFailureAnswer(new KnownFailure(SERVICE_DOWN), SERVICE_DOWN);
+      }
       const key = toKey(parsed);
       if (running.has(key)) return { ok: false, isCancelled: true };
       const abort = new AbortController();
@@ -228,7 +237,7 @@ export function registerAttachmentIpcHandlers(args: {
         });
         if (file === undefined || file === "refused") {
           const isRefused = file === "refused";
-          return { ok: false, isRefused, error: "Attachment not downloaded yet" };
+          return { ok: false, isRefused, isKnown: true, error: isRefused ? REFUSED : NOT_HERE };
         }
         stampMacQuarantine(file.filePath);
         if (abort.signal.aborted) {
@@ -238,8 +247,7 @@ export function registerAttachmentIpcHandlers(args: {
         return await finish(file, parsed, abort.signal);
       } catch (err) {
         if (abort.signal.aborted) return { ok: false, isCancelled: true };
-        const error = err instanceof Error ? err.message : "Could not download the file";
-        return { ok: false, error };
+        return toFailureAnswer(readAttachmentFailure(err), "Could not download the file");
       } finally {
         running.delete(key);
       }

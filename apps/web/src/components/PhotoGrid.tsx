@@ -1,10 +1,10 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
-import { openFile, openLinkInstead, saveFile } from "../lib/fileTransfers.ts";
+import { handleFileResult } from "../lib/fileFailures.ts";
+import { openFile, saveFile } from "../lib/fileTransfers.ts";
 import { canShowWholePhoto, isOnlyInWindow, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
@@ -30,18 +30,12 @@ function countColumns(photoCount: number): number {
 
 async function saveOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await saveFile({ itemId, partId: photo.id });
-  if (openLinkInstead(photo, res)) return;
-  if (!res.ok && res.isCancelled !== true) {
-    toast(res.error ?? "Could not save this photo");
-  }
+  handleFileResult(photo, res, "Could not save this photo");
 }
 
 async function openOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: photo.id }, "open");
-  if (openLinkInstead(photo, res)) return;
-  if (!res.ok && res.isCancelled !== true) {
-    toast(res.error ?? "Could not open this photo");
-  }
+  handleFileResult(photo, res, "Could not open this photo");
 }
 
 function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => void) | undefined {

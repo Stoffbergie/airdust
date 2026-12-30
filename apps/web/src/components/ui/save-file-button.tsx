@@ -1,9 +1,9 @@
-import { toast } from "@ui-sdk/react/toast";
 import { Check, Download } from "lucide-react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { cancelFile, openLinkInstead, saveFile, useFileTransfer } from "../../lib/fileTransfers.ts";
+import { handleFileResult } from "../../lib/fileFailures.ts";
+import { cancelFile, saveFile, useFileTransfer } from "../../lib/fileTransfers.ts";
 import { IconButton } from "./icon-button.tsx";
 
 const RING_LENGTH = 44;
@@ -72,10 +72,7 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
   const hasFailed = transfer?.state === "failed" && transfer.action === "save";
   const handleSave = () => {
     void saveFile(ref).then((res) => {
-      if (openLinkInstead(file, res)) return;
-      if (!res.ok && res.isCancelled !== true && res.error !== undefined) {
-        toast.error(res.error);
-      }
+      handleFileResult(file, res, "Could not download this file");
     });
   };
   return (

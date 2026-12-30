@@ -32,6 +32,8 @@ export interface DesktopAttachmentResult {
   readonly isCancelled?: boolean | undefined;
   /** Its provider did not hand it out, as opposed to anything that went wrong on this Mac. */
   readonly isRefused?: boolean | undefined;
+  /** Whether it was foreseen, so that the error says what to do. */
+  readonly isKnown?: boolean | undefined;
 }
 
 /** Names the file of a mail or chat message. */

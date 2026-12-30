@@ -64,7 +64,12 @@ export async function downloadInBrowser(
     const response = await fetch(url, { signal: options.signal });
     if (!response.ok) {
       const isRefused = response.status === 403;
-      return { ok: false, isRefused, error: "Attachment not downloaded yet" };
+      return {
+        ok: false,
+        isRefused,
+        isKnown: response.status !== 500,
+        error: "This file is not here yet",
+      };
     }
     const filename = readFilename(response);
     handToBrowser(await readBytes(response, options.onProgress), filename);

@@ -103,6 +103,7 @@ async function track(
     if (runningAction === action) return { ok: false, isCancelled: true };
     return {
       ok: false,
+      isKnown: true,
       error:
         runningAction === "save"
           ? "Wait for the download to finish before opening"

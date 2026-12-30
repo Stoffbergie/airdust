@@ -3,12 +3,12 @@ import { ArrowDownToLine, ArrowUpRight, Check, X } from "lucide-react";
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost, openExternalLink } from "../../lib/desktopHost.ts";
+import { handleFileResult } from "../../lib/fileFailures.ts";
 import { formatFileProgress } from "../../lib/fileSize.ts";
 import {
   cancelFile,
   type FileTransfer,
   openFile,
-  openLinkInstead,
   saveFile,
   useFileTransfer,
 } from "../../lib/fileTransfers.ts";
@@ -185,12 +185,14 @@ export function FileRow(props: {
   const canOpen = file.isDownloaded || webUrl !== undefined || props.retryUndownloaded === true;
 
   const save = () => {
-    void saveFile(ref).then((res) => openLinkInstead(file, res));
+    void saveFile(ref).then((res) => handleFileResult(file, res, "Could not download this file"));
   };
   const open = () => {
     if (props.onView !== undefined) return props.onView();
     if (!file.isDownloaded && webUrl !== undefined) return openExternalLink(webUrl);
-    void openFile(ref, "open").then((res) => openLinkInstead(file, res));
+    void openFile(ref, "open").then((res) =>
+      handleFileResult(file, res, "Could not open this file"),
+    );
   };
 
   return (

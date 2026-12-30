@@ -6,6 +6,8 @@ import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
 const TEMP_ROOT_NAME = "Airdust Attachments";
@@ -129,6 +131,9 @@ async function askForAttachment(url: string, uiToken: string, signal: AbortSigna
       headers: { "x-airdust-ui-token": uiToken },
       signal: AbortSignal.any([signal, late.signal]),
     });
+  } catch (err) {
+    if (late.signal.aborted) throw new KnownFailure("The file takes too long to come. Try again");
+    throw err;
   } finally {
     clearTimeout(timer);
   }

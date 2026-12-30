@@ -1,11 +1,11 @@
-import { toast } from "@ui-sdk/react/toast";
 import { ExternalLink, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
-import { openFile, openLinkInstead, useFileTransfer } from "../lib/fileTransfers.ts";
+import { handleFileResult } from "../lib/fileFailures.ts";
+import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
 import { isOnlyInWindow, toFileUrl } from "../lib/messageFiles.ts";
 import { useWasNearView } from "../lib/nearView.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
@@ -34,10 +34,7 @@ function measureTile({
 
 async function openVideoFile(itemId: string, video: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: video.id }, "open");
-  if (openLinkInstead(video, res)) return;
-  if (!res.ok && res.isCancelled !== true) {
-    toast(res.error ?? "Could not open this video");
-  }
+  handleFileResult(video, res, "Could not open this video");
 }
 
 function VideoFileActions(props: { readonly itemId: string; readonly video: AttachmentView }) {
