@@ -66,6 +66,14 @@ function isOperator(name: string): name is Operator {
   return OPERATORS.some((operator) => operator === name);
 }
 
+/** Whether a question names nothing to look for and limits nothing, such as `what needs me now`. */
+export function asksForNews(text: string): boolean {
+  const isLimited = [...text.matchAll(PARTS)].some(
+    ([, name = "", value = ""]) => name !== "" && (value !== "" || isOperator(name.toLowerCase())),
+  );
+  return isQuestion(text) && !isLimited && findTopic(text) === "";
+}
+
 function readTime(operator: Operator, text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const times = readTimes(text, clock);
   if (times.length > 0) return times;

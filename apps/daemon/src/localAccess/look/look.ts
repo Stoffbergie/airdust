@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off
 import { formatLocalIso } from "../../store/ScopedItem.ts";
-import { asksForNews } from "../../store/scopedSearchWords.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
@@ -9,7 +8,7 @@ import { answerQuestion } from "./answerQuestion.ts";
 import type { Reader } from "./entryLines.ts";
 import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
 import { writeNow } from "./plainLines.ts";
-import { readQuestion } from "./question.ts";
+import { asksForNews, readQuestion } from "./question.ts";
 
 const MOST_QUESTIONS = 5;
 

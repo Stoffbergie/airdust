@@ -13,13 +13,12 @@ const FIRST_WORDS = new Set(
 );
 /** What questions ask about that tells nothing apart: that something is new, or was answered. */
 const ASKING_WORDS = new Set(
-  "again already answer answered anyone anything back been came change changed changes ever happened happening heard last latest need needs new now recent recently replied reply respond responded right since still urgent wait waiting waits write wrote yet".split(
+  "again already answer answered anyone anything back been came change changed changes ever happened happening heard last latest myself need needs new now recent recently replied reply respond responded right since still urgent wait waiting waits write wrote yet".split(
     " ",
   ),
 );
 const DID_THEY_WRITE =
   /^(?:did|has|have) (.+?) (?:repl(?:y|ied)|respond(?:ed)?|answer(?:ed)?|write|written)\b(.*)$/i;
-const OPERATOR = /\p{L}:\S/u;
 const MAX_WORDS_LEFT_OUT_IN_TURN = 6;
 
 function writeQuery(terms: ReadonlyArray<SearchTerm>): string {
@@ -60,19 +59,14 @@ export function findTopic(query: string): string {
   return isQuestion(query) ? dropAskingWords(query) : query;
 }
 
-/** Splits a question whether someone wrote, such as `did ann reply about lunch`, without quotes. */
+/** Splits a question whether someone wrote, such as `did ann reply about lunch`. */
 export function readWhoWrote(
   query: string,
 ): { readonly from: string; readonly topic: string } | undefined {
-  if (query.includes('"')) return undefined;
   const [, who = "", about = ""] = DID_THEY_WRITE.exec(query) ?? [];
+  if (who.includes('"')) return undefined;
   const from = dropAskingWords(who);
   return from === "" ? undefined : { from, topic: dropAskingWords(about) };
-}
-
-/** Whether a question names nothing to look for and limits nothing, such as `what needs me now`. */
-export function asksForNews(query: string): boolean {
-  return isQuestion(query) && !OPERATOR.test(query) && findTopic(query) === "";
 }
 
 /** A search with one word less, and the word that is not in it. */
