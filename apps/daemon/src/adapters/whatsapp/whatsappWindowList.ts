@@ -21,19 +21,30 @@ function pressRow(row) {
   ax.wait(0.2);
   press(row, "whatsapp_chat_not_found");
 }
-/** Finds a conversation in the list, further down when needed, and counts the pages. */
-function findInList(window, chat, maxPages) {
+function readLabels(list) {
+  return ax.list(list, "AXChildren").map(labelOf).join("\n");
+}
+/** The person may have left the list further down. Going up does nothing at the top. */
+function goToTop(list) {
+  for (let pages = 0; pages < MAX_PAGES; pages += 1) {
+    const before = readLabels(list);
+    ax.act(list, "AXScrollUpByPage");
+    if (!until(0.3, () => readLabels(list) !== before)) return;
+  }
+}
+/** Finds a conversation in the list, wherever that stands, and counts the pages from the top. */
+function findInList(window, chat) {
   const list = find(window, LIST);
-  const listLabels = () => ax.list(list, "AXChildren").map(labelOf).join("\n");
+  if (listRows(window, chat).length === 0) goToTop(list);
   for (let pages = 0; ; pages += 1) {
     const rows = listRows(window, chat);
     if (rows.length === 1) return { row: rows[0], pages };
-    const before = listLabels();
+    const before = readLabels(list);
     const hasMoved =
       rows.length === 0 &&
-      pages < maxPages &&
+      pages < MAX_PAGES &&
       ax.act(list, "AXScrollDownByPage") &&
-      until(1, () => listLabels() !== before);
+      until(1, () => readLabels(list) !== before);
     if (hasMoved) continue;
     pageBack(window, pages);
     refuse(rows.length > 1 ? "whatsapp_same_name" : "whatsapp_chat_not_found");
@@ -41,7 +52,7 @@ function findInList(window, chat, maxPages) {
 }
 
 function openFromList(window, chat) {
-  const { row, pages } = findInList(window, chat, MAX_PAGES);
+  const { row, pages } = findInList(window, chat);
   pressRow(row);
   return pages + 1;
 }

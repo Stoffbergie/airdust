@@ -5,8 +5,6 @@ const EDITOR_PERSON = "WAMultiSendBottomBarView_AudienceSelector";
 const QUOTE = "ReplyContextView_DismissButton";
 const REACTION = "ReactionsTray_ReactionButton";
 const QUICK_REACTIONS = 6;
-/** What is unread stands near the top. One in the archive is not in the list at all. */
-const UNREAD_PAGES = 5;
 /** WhatsApp drops these lines, but only counts text as typed when the box changes its height. */
 const PADDING = "\n\n\n";
 
@@ -223,7 +221,7 @@ function markRead({ chat }) {
   requireFree();
   const window = (ax.app() && findWindow()) || refuse("whatsapp_no_window");
   if (chat.hasNamesake) refuse("whatsapp_same_name");
-  const { row, pages } = findInList(window, chat, UNREAD_PAGES);
+  const { row, pages } = findInList(window, chat);
   const action = ax.actions(row).find((name) => name.startsWith("Name:"));
   const isMarked = action !== undefined && ax.act(row, action);
   ax.wait(0.5);
