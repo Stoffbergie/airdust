@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { listConnectedChatAccountIds } from "../adapters/chatAccountHealth.ts";
+import { hasOpenChatLine } from "../adapters/chatLines.ts";
 import { lookForSlackNews } from "../adapters/slack/syncSlack.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
@@ -59,7 +61,8 @@ export class BetweenPasses {
     this.teamsNews = new TeamsNews({ store, wantsNewsAtOnce, refreshChat, onChatChanged });
     this.teamsNews.start();
     this.slackTimer = setInterval(() => {
-      if (isWindowOpen()) void this.lookForSlackNews(onChatChanged);
+      const isWanted = isWindowOpen() || (canBeTold() && this.hearsAllNews());
+      if (isWanted) void this.lookForSlackNews(onChatChanged);
     }, SLACK_NEWS_EVERY_MS).unref();
   }
 
@@ -80,6 +83,17 @@ export class BetweenPasses {
   /** Reads an app on this Mac again as soon as it writes something. Asked again for new files. */
   followLocalNews(): void {
     this.localNews?.follow();
+  }
+
+  /**
+   * Whether everything that can bring news says so by itself: the apps on this Mac by what they
+   * write, and every account of Teams and Slack over an open line.
+   */
+  hearsAllNews(): boolean {
+    const accountIds = (["teams", "slack"] as const).flatMap((source) =>
+      listConnectedChatAccountIds(this.options.store, source),
+    );
+    return accountIds.every(hasOpenChatLine);
   }
 
   /** Sees which meetings of now are on, for someone who asks. */

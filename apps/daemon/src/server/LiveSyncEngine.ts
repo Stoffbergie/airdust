@@ -16,7 +16,6 @@ import { ChatTrimmer } from "../adapters/chatTrim.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
-import { hasMessageUnderway } from "../outbox/sendGrace.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -25,6 +24,7 @@ import { BetweenPasses } from "./BetweenPasses.ts";
 import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { Notifiers } from "./Notifiers.ts";
+import { type PassNeed, readPassNeed } from "./passNeed.ts";
 import { SyncPace } from "./SyncPace.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
@@ -67,7 +67,7 @@ export class LiveSyncEngine {
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = { ...options, isWindowOpen: () => options.isWindowOpen() && !this.pace.isAway };
-    this.pace = new SyncPace({ isWatched: () => this.isWatched(), catchUp: () => this.catchUp() });
+    this.pace = new SyncPace({ need: () => this.readPassNeed(), catchUp: () => this.catchUp() });
     this.betweenPasses = new BetweenPasses(options);
     this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
@@ -101,7 +101,7 @@ export class LiveSyncEngine {
       refreshChat: (sources) => this.refreshChat(sources),
       readCalendar: () => this.calendar.refresh(),
       readOthers: () => this.requestProviderSync({ reingestMail: false }),
-      isWatched: () => !this.stopped && this.isWatched(),
+      isWatched: () => !this.stopped && this.readPassNeed() !== "rest",
       canBeTold: () => this.notifiers.inbox.isOn && !this.pace.isAway,
       isWindowOpen: () => !this.stopped && this.options.isWindowOpen(),
       onChatChanged: this.notifyUnlessStopped,
@@ -176,7 +176,6 @@ export class LiveSyncEngine {
 
   private async trimChats(): Promise<void> {
     const { connectivity, store, onChanged } = this.options;
-    if (connectivity.isOffline()) return;
     const beforeTrim = store.revision;
     await this.trimmer.step(store, () => connectivity.isOffline());
     if (store.revision !== beforeTrim && !this.stopped) onChanged();
@@ -210,15 +209,15 @@ export class LiveSyncEngine {
     }
   }
 
-  /** Whether every pass counts: someone looks or can be told, or something is under way. */
-  private isWatched(): boolean {
-    return (
-      this.options.isWindowOpen() ||
-      (this.notifiers.inbox.isOn && !this.pace.isAway) ||
-      (!this.providerFirstSyncDone && this.fullDiskAccess !== "denied") ||
-      this.options.connectivity.view().state === "syncing" ||
-      hasMessageUnderway(this.options.store, Date.now())
-    );
+  private readPassNeed(): PassNeed {
+    return readPassNeed({
+      ...this.options,
+      health: this.health,
+      betweenPasses: this.betweenPasses,
+      isFirstSyncDone: this.providerFirstSyncDone,
+      canBeTold: this.notifiers.inbox.isOn && !this.pace.isAway,
+      canReadMac: this.fullDiskAccess !== "denied",
+    });
   }
 
   private async tick(): Promise<void> {

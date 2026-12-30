@@ -1,11 +1,13 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import type { PassNeed } from "./passNeed.ts";
 import { PresenceWatch } from "./PresenceWatch.ts";
 
 /** How long a reader waits for what changed on this Mac while nobody was looking. */
 const READER_WAIT_MS = 5000;
-const QUIET_PASS_EVERY_MS = 5 * 60_000;
+/** How long a pass can wait. A check comes a little sooner than its turn, so none is missed. */
+const PASS_EVERY_MS: Record<PassNeed, number> = { every: 0, check: 58_000, rest: 5 * 60_000 };
 /** How long an assistant that asks one thing after another gets each answer without a wait. */
 const READER_STAYS_MS = 60_000;
 /** A window that opens this soon after a pass can wait for the next one. */
@@ -23,8 +25,7 @@ async function letChatsGoFirst(chatRefresh: Promise<void>, signal: AbortSignal):
 }
 
 interface SyncPaceOptions {
-  /** Something needs each pass, such as an open window or a message that still has to go out. */
-  readonly isWatched: () => boolean;
+  readonly need: () => PassNeed;
   /** Reads at once what was left out, as someone is at this Mac again or asks for it. */
   readonly catchUp: () => void;
 }
@@ -78,9 +79,9 @@ export class SyncPace {
     this.hasLeftOutPass = false;
   }
 
-  /** The regular pass did not run, because nobody looks. */
+  /** The regular pass did not run. While all news is heard of, nothing was left out by that. */
   noteLeftOutPass(): void {
-    this.hasLeftOutPass = true;
+    if (this.options.need() !== "check") this.hasLeftOutPass = true;
   }
 
   /**
@@ -127,9 +128,10 @@ export class SyncPace {
   /** Whether the regular pass has to run now. */
   isPassDue(): boolean {
     const nowMs = performance.now();
-    const hasReader = nowMs - this.lastReaderAtMs < READER_STAYS_MS;
-    if (hasReader || this.options.isWatched()) return true;
-    return this.lastPassAtMs === undefined || nowMs - this.lastPassAtMs >= QUIET_PASS_EVERY_MS;
+    if (this.lastPassAtMs === undefined) return true;
+    if (nowMs - this.lastReaderAtMs < READER_STAYS_MS) return true;
+    const sinceMs = nowMs - this.lastPassAtMs;
+    return sinceMs >= PASS_EVERY_MS[this.options.need()];
   }
 
   /** Whether a window that opens has to be brought up to date. The first pass comes by itself. */

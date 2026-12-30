@@ -21,7 +21,7 @@ const REFUSED_PAUSE_MS = 30 * 60_000;
  * WhatsApp keeps nothing about it on this Mac.
  */
 const PACE = {
-  teams: { everyMs: 60_000, maxPeople: 200, maxPeoplePerMinute: 1000 },
+  teams: { everyMs: 55_000, maxPeople: 200, maxPeoplePerMinute: 1000 },
   slack: { everyMs: 120_000, maxPeople: 20, maxPeoplePerMinute: 40 },
   whatsapp: { everyMs: 600_000, maxPeople: 0, maxPeoplePerMinute: 0 },
 };
