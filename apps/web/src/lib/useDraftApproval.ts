@@ -17,7 +17,7 @@ import type { AgentDraftDetailView } from "./workspaceTypes.ts";
 
 const SAVE_LIMIT_MS = 5000;
 const NOT_SAVED = "A change was not saved. Check the draft and approve it again";
-const CHANGED = "This draft changed in another window. Check it and approve it again";
+const CHANGED = "This draft changed in the meantime. Check it and approve it again";
 
 /** Whether a change was saved, or nothing when there is no answer in time. */
 function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
@@ -124,6 +124,7 @@ export function useDraftApproval(options: DraftApprovalOptions) {
     const approval = await onApproveDraft({
       inboxId,
       shownText,
+      shownEdits: draft?.agentEdits,
       withSignature,
       closingWritten: activeWritten,
       shouldOpen: mountedRef.current,
