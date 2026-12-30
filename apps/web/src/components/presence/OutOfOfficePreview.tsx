@@ -1,0 +1,45 @@
+import type { OwnPresenceAccount } from "@airdust/contracts";
+
+import { parseDateKey } from "../../lib/calendarDates.ts";
+import { CloseButton } from "../ui/close-button.tsx";
+import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
+import { PresenceDot } from "./PresenceDot.tsx";
+
+const CARD_CLASS = "rounded-[12px] bg-soft px-4 py-3 text-[13.5px] leading-[20px]";
+
+/** Shows what others see and get while the owner is away. */
+export function OutOfOfficePreview(props: {
+  readonly accounts: ReadonlyArray<OwnPresenceAccount>;
+  readonly backDay: string;
+  readonly message: string;
+  readonly onClose: () => void;
+}) {
+  const { day, monthName } = parseDateKey(props.backDay);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pt-[64px] pb-6">
+      <span className="absolute top-5 right-5">
+        <CloseButton label="Close" onClick={props.onClose} />
+      </span>
+      <h3 className="text-[13px] text-ink-muted">What others see</h3>
+      {props.accounts.length === 0 && (
+        <p className={`${CARD_CLASS} text-ink-muted`}>Nothing yet. Choose an account.</p>
+      )}
+      {props.accounts.map(({ accountId, source, label }) => (
+        <div key={accountId} className={CARD_CLASS}>
+          <div className="flex items-center gap-2.5">
+            <PresenceDot shows="outOfOffice" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>
+            <SourceBrandIcon kind={source} size={17} />
+          </div>
+          <p className="pt-1 text-[color-mix(in_srgb,#a78bfa_70%,var(--ink))]">Out of office</p>
+          <p className="text-ink-secondary">
+            Back on {String(day)} {monthName}
+          </p>
+        </div>
+      ))}
+      <h3 className="pt-3 text-[13px] text-ink-muted">When they write to you</h3>
+      <p className={`${CARD_CLASS} break-words whitespace-pre-wrap`}>{props.message}</p>
+      <p className="text-[12.5px] text-ink-muted">Each person gets it once.</p>
+    </div>
+  );
+}

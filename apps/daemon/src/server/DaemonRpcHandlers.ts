@@ -84,6 +84,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
         appleMail: ctx.quietMail?.view(),
         parts: ctx.snapshotParts,
       }),
+      ownPresence: ctx.connectivity.ownPresence.view(),
       accessRequests: listAccessRequests(ctx.store, ctx.accessRequests),
     }));
     if (typeof heldTags !== "object" || heldTags === null) return snapshot;

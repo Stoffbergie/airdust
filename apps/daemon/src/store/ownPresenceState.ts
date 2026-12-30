@@ -1,0 +1,68 @@
+// @effect-diagnostics globalDate:off
+import type { DatabaseSync } from "node:sqlite";
+
+import * as Schema from "effect/Schema";
+
+import { OutOfOffice, OwnStatus } from "@airdust/contracts";
+
+import { sqlGet } from "./queryRows.ts";
+
+const ROW_ID = "system:own-presence";
+const STATE_ID = "state";
+
+const OwnPresenceState = Schema.Struct({
+  status: Schema.optional(OwnStatus),
+  outOfOffice: Schema.optional(OutOfOffice),
+  /** By account, the status it was last told and has not been told is over. */
+  toldStatus: Schema.Record(Schema.String, Schema.String),
+  /** The same for the time away. */
+  toldOutOfOffice: Schema.Record(Schema.String, Schema.String),
+});
+/** What the owner chose to show, and which accounts know. */
+export type OwnPresenceState = typeof OwnPresenceState.Type;
+
+const decodeState = Schema.decodeUnknownSync(Schema.fromJsonString(OwnPresenceState));
+
+export function readOwnPresenceState(db: DatabaseSync): OwnPresenceState {
+  const row = sqlGet<{ readonly cursor_value: string }>(
+    db,
+    `SELECT cursor_value FROM sync_cursors WHERE account_id = ? AND container_id = ?`,
+    ROW_ID,
+    STATE_ID,
+  );
+  return row === undefined
+    ? { toldStatus: {}, toldOutOfOffice: {} }
+    : decodeState(row.cursor_value);
+}
+
+export function saveOwnPresenceState(db: DatabaseSync, state: OwnPresenceState): void {
+  db.prepare(
+    `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(account_id, container_id)
+     DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
+  ).run(ROW_ID, STATE_ID, JSON.stringify(state), Date.now());
+}
+
+/**
+ * Finds until when the meeting of now takes in the calendar with this address, so that a meeting of
+ * one account never says anything about another.
+ */
+export function findMeetingEndMs(
+  db: DatabaseSync,
+  address: string,
+  nowMs: number,
+): number | undefined {
+  const row = sqlGet<{ readonly endAt: number | null }>(
+    db,
+    `SELECT MAX(e.end_at) AS endAt
+     FROM calendar_events e
+     JOIN accounts a ON a.id = e.account_id AND a.source = 'calendar'
+     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0
+       AND e.start_at <= ? AND e.end_at > ? AND e.rsvp_status != 'declined'`,
+    address,
+    nowMs,
+    nowMs,
+  );
+  return row?.endAt ?? undefined;
+}

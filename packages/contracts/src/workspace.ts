@@ -17,6 +17,7 @@ import {
   RsvpStatus,
 } from "./inbox.ts";
 import { OutboxItemView } from "./outbox.ts";
+import { OwnPresenceView } from "./ownPresence.ts";
 import { ContactSuggestionView } from "./search.ts";
 
 /** A note in the list, read from Apple Notes or made in Airdust. */
@@ -187,6 +188,8 @@ export const WorkspaceSnapshot = Schema.Struct({
   syncedCalendarEventCount: Schema.optional(Schema.Number),
   ...SafetySwitches.fields,
   network: Schema.optional(NetworkView),
+  /** Left out while Airdust does not show others whether the owner is there. */
+  ownPresence: Schema.optional(OwnPresenceView),
   /** Left out while no mail is read from Apple Mail. */
   appleMail: Schema.optional(AppleMailState),
   nowMs: Schema.Number,

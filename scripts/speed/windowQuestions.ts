@@ -30,6 +30,8 @@ export class WindowQuestions {
       connectivity: new Connectivity({
         store,
         mode: "local-fixtures",
+        nowMs: () => 0,
+        isWindowOpen: () => false,
         onChanged: () => undefined,
         onBack: () => undefined,
       }),

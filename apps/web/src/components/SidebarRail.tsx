@@ -30,6 +30,7 @@ interface SidebarRailProps {
   readonly unsentEntry: ReactNode;
   readonly problem: SourceProblem | null;
   readonly networkSign?: ReactNode;
+  readonly status?: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -187,6 +188,7 @@ export function SidebarRail(props: SidebarRailProps) {
       )}
       <div className="airdust-open-width shrink-0 pt-2">
         <FeedbackButton isWide />
+        {props.status}
       </div>
       {menu !== null && (
         <SidebarContextMenu

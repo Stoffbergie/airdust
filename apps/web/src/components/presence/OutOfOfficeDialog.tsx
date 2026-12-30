@@ -1,0 +1,210 @@
+import { useState } from "react";
+
+import type { OwnPresenceView } from "@airdust/contracts";
+
+import {
+  addDays,
+  formatDayInSentence,
+  formatDayName,
+  parseDateKey,
+  toDateKey,
+} from "../../lib/calendarDates.ts";
+import { toInstant } from "../../lib/dayTime.ts";
+import { clearOutOfOffice, setOutOfOffice } from "../../lib/ownPresence.ts";
+import type { Clock } from "../../lib/useClock.ts";
+import { ActionButton } from "../ui/action-button.tsx";
+import { PaneDialog } from "../ui/pane-dialog.tsx";
+import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
+import { ToggleSwitch } from "../ui/toggle-switch.tsx";
+import { DatePicker } from "./DatePicker.tsx";
+import { OutOfOfficePreview } from "./OutOfOfficePreview.tsx";
+
+interface AwayDraft {
+  readonly firstDay: string;
+  readonly backDay: string;
+  /** What the owner wrote. Until then the message follows the dates. */
+  readonly message: string | undefined;
+  readonly accountIds: ReadonlyArray<string>;
+}
+
+function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): AwayDraft {
+  if (outOfOffice !== undefined) {
+    return {
+      firstDay: toDateKey(outOfOffice.fromMs, clock.useUtc),
+      backDay: toDateKey(outOfOffice.backMs, clock.useUtc),
+      message: outOfOffice.message,
+      accountIds: outOfOffice.accountIds,
+    };
+  }
+  const today = toDateKey(clock.nowMs, clock.useUtc);
+  const nextMonday = addDays(today, 7 - ((parseDateKey(today).weekday + 6) % 7));
+  return {
+    firstDay: nextMonday,
+    backDay: addDays(nextMonday, 7),
+    message: undefined,
+    accountIds: accounts.map(({ accountId }) => accountId),
+  };
+}
+
+function writeMessage(backDay: string, today: string): string {
+  return `I’m away until ${formatDayName(backDay, today)} and won’t read this before then.`;
+}
+
+function AccountChoices(props: {
+  readonly view: OwnPresenceView;
+  readonly chosenIds: ReadonlyArray<string>;
+  readonly onChange: (accountIds: ReadonlyArray<string>) => void;
+}) {
+  const { view, chosenIds, onChange } = props;
+  return (
+    <section aria-label="Accounts">
+      <h3 className="pb-1.5 text-[13.5px] font-semibold">Accounts</h3>
+      <ul className="rounded-[11px] bg-soft px-3.5 py-1">
+        {view.accounts.map(({ accountId, source, label, address }) => {
+          const isOn = chosenIds.includes(accountId);
+          return (
+            <li key={accountId} className="flex items-center gap-3 py-2">
+              <SourceBrandIcon kind={source} size={19} />
+              <span className="min-w-0 flex-1 leading-[18px]">
+                <span className="block truncate text-[14px] font-medium">{label}</span>
+                <span className="block truncate text-[12.5px] text-ink-muted" title={address}>
+                  {isOn ? `Teams, and mail to ${address}` : "Stays as it is"}
+                </span>
+              </span>
+              <ToggleSwitch
+                checked={isOn}
+                label={`Out of office on ${label}`}
+                onChange={(next) =>
+                  onChange(
+                    next ? [...chosenIds, accountId] : chosenIds.filter((id) => id !== accountId),
+                  )
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function AwayFooter(props: {
+  readonly firstDay: string;
+  readonly today: string;
+  readonly isOn: boolean;
+  readonly canSave: boolean;
+  readonly onTurnOff: () => void;
+  readonly onClose: () => void;
+}) {
+  const { firstDay, today, isOn } = props;
+  const startDay = formatDayInSentence(firstDay, today);
+  const startsOn = startDay === "tomorrow" ? startDay : `on ${startDay}`;
+  const start = firstDay > today ? `Starts by itself ${startsOn}` : "Starts now";
+  return (
+    <>
+      <span className="mr-auto text-[13px] text-ink-muted">{isOn ? "" : start}</span>
+      {isOn ? (
+        <ActionButton tone="ghost" onClick={props.onTurnOff}>
+          Turn off
+        </ActionButton>
+      ) : (
+        <ActionButton tone="ghost" onClick={props.onClose}>
+          Cancel
+        </ActionButton>
+      )}
+      <ActionButton type="submit" disabled={!props.canSave}>
+        {isOn ? "Save" : "Turn on"}
+      </ActionButton>
+    </>
+  );
+}
+
+/** Plans a time away: two dates, one message and the accounts it is for. */
+export function OutOfOfficeDialog(props: {
+  readonly view: OwnPresenceView;
+  readonly clock: Clock;
+  readonly onClose: () => void;
+}) {
+  const { view, clock, onClose } = props;
+  const [draft, setDraft] = useState(() => startDraft(view, clock));
+  const today = toDateKey(clock.nowMs, clock.useUtc);
+  const { firstDay, backDay, accountIds } = draft;
+  const message = draft.message ?? writeMessage(backDay, today);
+  const canSave = message.trim() !== "" && accountIds.length > 0 && backDay > today;
+  const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
+  const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
+  const save = async () => {
+    if (!canSave) return;
+    const isSaved = await setOutOfOffice({
+      fromMs: startOf(firstDay),
+      backMs: startOf(backDay),
+      message: message.trim(),
+      accountIds,
+    });
+    if (isSaved) onClose();
+  };
+  const turnOff = async () => {
+    if (await clearOutOfOffice()) onClose();
+  };
+  return (
+    <PaneDialog
+      label="Out of office"
+      isSideFixed
+      onClose={onClose}
+      onSubmit={() => void save()}
+      side={
+        <OutOfOfficePreview
+          accounts={view.accounts.filter(({ accountId }) => accountIds.includes(accountId))}
+          backDay={backDay}
+          message={message}
+          onClose={onClose}
+        />
+      }
+      footer={
+        <AwayFooter
+          firstDay={firstDay}
+          today={today}
+          isOn={view.outOfOffice !== undefined}
+          canSave={canSave}
+          onTurnOff={() => void turnOff()}
+          onClose={onClose}
+        />
+      }
+    >
+      <div className="grid shrink-0 grid-cols-2 gap-3">
+        <DatePicker
+          label="First day"
+          dateKey={firstDay}
+          today={today}
+          earliest={today}
+          onChange={(next) =>
+            change({ firstDay: next, ...(backDay <= next && { backDay: addDays(next, 1) }) })
+          }
+        />
+        <DatePicker
+          label="Back on"
+          dateKey={backDay}
+          today={today}
+          earliest={addDays(firstDay > today ? firstDay : today, 1)}
+          onChange={(next) => change({ backDay: next })}
+        />
+      </div>
+      <label className="block shrink-0">
+        <span className="block pb-1.5 text-[13.5px] font-semibold">
+          What people get when they write to you
+        </span>
+        <textarea
+          value={message}
+          maxLength={2000}
+          onChange={(event) => change({ message: event.target.value })}
+          className="block h-[104px] w-full resize-none rounded-[11px] bg-soft px-[13px] py-[11px] text-[14px] leading-[21px] text-ink outline-none"
+        />
+      </label>
+      <AccountChoices
+        view={view}
+        chosenIds={accountIds}
+        onChange={(next) => change({ accountIds: next })}
+      />
+    </PaneDialog>
+  );
+}

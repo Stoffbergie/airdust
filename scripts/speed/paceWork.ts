@@ -16,6 +16,8 @@ async function countPasses(store: StoreDb, isWindowOpen: boolean): Promise<numbe
   const connectivity = new Connectivity({
     store,
     mode: "local-fixtures",
+    nowMs: () => 0,
+    isWindowOpen: () => false,
     onChanged: () => undefined,
     onBack: () => undefined,
   });

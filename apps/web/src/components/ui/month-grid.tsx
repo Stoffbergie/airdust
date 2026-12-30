@@ -31,6 +31,8 @@ interface MonthGridProps {
   readonly shownDateKey: string;
   readonly selectedDateKey: string;
   readonly todayDateKey: string;
+  /** The first day that can be chosen, when that is not today. */
+  readonly earliestDateKey?: string;
   readonly eventCounts: ReadonlyMap<string, number>;
   readonly onSelect: (dateKey: string) => void;
 }
@@ -73,12 +75,13 @@ function describeDay(dateKey: string, eventCount: number): string {
 /** A month to choose a day from today on, with a dot for each event. Arrow keys move the choice. */
 export function MonthGrid(props: MonthGridProps) {
   const { selectedDateKey, todayDateKey, eventCounts, onSelect } = props;
+  const earliestDateKey = props.earliestDateKey ?? todayDateKey;
   const gridRef = useRef<HTMLDivElement>(null);
   const movedByKey = useRef(false);
   const cells = listShownCells(props.shownDateKey);
   const isSelectedShown =
-    selectedDateKey >= todayDateKey && cells.some((cell) => cell.dateKey === selectedDateKey);
-  const firstOpenDateKey = cells.find((cell) => cell.dateKey >= todayDateKey)?.dateKey;
+    selectedDateKey >= earliestDateKey && cells.some((cell) => cell.dateKey === selectedDateKey);
+  const firstOpenDateKey = cells.find((cell) => cell.dateKey >= earliestDateKey)?.dateKey;
   const reachableDateKey = isSelectedShown ? selectedDateKey : firstOpenDateKey;
 
   useLayoutEffect(() => {
@@ -92,10 +95,10 @@ export function MonthGrid(props: MonthGridProps) {
     if (step === undefined) return;
     event.preventDefault();
     const next = addDays(
-      isSelectedShown ? selectedDateKey : (firstOpenDateKey ?? todayDateKey),
+      isSelectedShown ? selectedDateKey : (firstOpenDateKey ?? earliestDateKey),
       step,
     );
-    if (next < todayDateKey || next === selectedDateKey) return;
+    if (next < earliestDateKey || next === selectedDateKey) return;
     movedByKey.current = true;
     onSelect(next);
   }
@@ -120,7 +123,7 @@ export function MonthGrid(props: MonthGridProps) {
       {cells.map((cell) => {
         const eventCount = eventCounts.get(cell.dateKey) ?? 0;
         const isSelected = cell.dateKey === selectedDateKey;
-        const isOver = cell.dateKey < todayDateKey;
+        const isOver = cell.dateKey < earliestDateKey;
         const isToday = cell.dateKey === todayDateKey;
         return (
           <button

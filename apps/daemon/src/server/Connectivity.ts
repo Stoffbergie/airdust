@@ -24,6 +24,7 @@ import {
   freezeTimeAwayEvents,
   readTimeAway,
 } from "../store/timeAway.ts";
+import { OwnPresence } from "./OwnPresence.ts";
 import { forgetUnansweredPages } from "./pagePreview.ts";
 import { forgetUnansweredIcons } from "./senderIconHttp.ts";
 
@@ -36,6 +37,8 @@ const MAIL_FETCH_MS = 20_000;
 interface ConnectivityOptions {
   readonly store: StoreDb;
   readonly mode: "live" | "local-fixtures";
+  readonly nowMs: () => number;
+  readonly isWindowOpen: () => boolean;
   readonly onChanged: () => void;
   /** There is a connection again, so everything can be read and sent. */
   readonly onBack: () => void;
@@ -48,6 +51,8 @@ interface ConnectivityOptions {
  * are no chats. A bridge is asked first.
  */
 export class Connectivity {
+  /** What others see of the owner, who is only there while this Mac is. */
+  readonly ownPresence: OwnPresence;
   private readonly options: ConnectivityOptions;
   private link: NetworkLink = "network";
   private addresses = "";
@@ -66,6 +71,7 @@ export class Connectivity {
 
   constructor(options: ConnectivityOptions) {
     this.options = options;
+    this.ownPresence = new OwnPresence({ ...options, isOffline: () => this.isOffline() });
     const stored = readNetworkState(options.store);
     this.isStayingOffline = stored.isStayingOffline;
     this.lastSyncedAt = stored.lastSyncedAt;
