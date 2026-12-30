@@ -51,7 +51,9 @@ function summarizeAccess(granted: ReadonlyArray<GrantableAccount>): string {
  */
 function findAccounts(store: StoreDb, ids: ReadonlyArray<string>): Array<GrantableAccount> {
   const known = new Map(queryKnownAccounts(store.db).map((acc) => [acc.id, acc]));
-  return ids.map((id) => known.get(id) ?? { id, name: id, isPrivate: false, state: "gone" });
+  return ids.map(
+    (id) => known.get(id) ?? { id, name: id, isPrivate: false, readOnly: false, state: "gone" },
+  );
 }
 
 function nameAccounts(store: StoreDb, ids: ReadonlyArray<string>): string {
@@ -63,8 +65,19 @@ function describeDrafting(store: StoreDb, accountIds: ReadonlyArray<string>): st
 }
 
 /** Says that a connection sends by itself, from which accounts and to whom. */
-function describeSending(store: StoreDb, rights: AgentRights): string {
-  return `send messages by itself from ${nameAccounts(store, rights.write)} to anyone`;
+function describeSending(store: StoreDb, { write }: AgentRights): string {
+  const known = new Map(queryKnownAccounts(store.db).map(({ id, source }) => [id, source]));
+  const calendars = write.filter((id) => known.get(id) === "calendar");
+  const others = write.filter((id) => known.get(id) !== "calendar");
+  const abilities = [
+    ...(others.length > 0
+      ? [`send messages by itself from ${nameAccounts(store, others)} to anyone`]
+      : []),
+    ...(calendars.length > 0
+      ? [`add events by itself to ${nameAccounts(store, calendars)} and invite anyone`]
+      : []),
+  ];
+  return abilities.join(", and ");
 }
 
 /** Says everything a connection gets, for one that is new or comes back. */

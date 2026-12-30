@@ -9,7 +9,7 @@ import type {
   SourceConfigPatch,
 } from "@airdust/contracts";
 import {
-  canAnswerFrom,
+  canWriteIn,
   changeAgentRights,
   NO_RIGHTS,
   toAgentGroups,
@@ -96,11 +96,9 @@ function saveSignedConnection(
   store.bumpRevision();
 }
 
-/** Tells which accounts that are switched on a connection could write and send answers in. */
+/** Tells which accounts that are switched on a connection could write in and send from. */
 function readAnswerableAccounts(store: StoreDb): (accountId: string) => boolean {
-  const answerable = queryGrantableAccounts(store.db).filter(
-    ({ source }) => source !== undefined && canAnswerFrom(source),
-  );
+  const answerable = queryGrantableAccounts(store.db).filter(canWriteIn);
   const ids = new Set(answerable.map(({ id }) => id));
   return (accountId) => ids.has(accountId);
 }
@@ -127,7 +125,7 @@ export function planAgentChange(
   }
   const after = changeAgentRights(before, change, readAnswerableAccounts(store));
   if ("level" in change && after[change.level].length === 0 && change.level !== "read") {
-    throw new Error("Switch on an account with mail or chats first");
+    throw new Error("Switch on an account it can write in first");
   }
   return { row, before, after };
 }

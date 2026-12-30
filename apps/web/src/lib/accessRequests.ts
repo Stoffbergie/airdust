@@ -28,7 +28,7 @@ export interface RequestAnswer {
 
 const MAX_NAMED_ACCOUNTS = 2;
 const SENDS_BY_ITSELF =
-  "It sends messages by itself, to anyone. You get a minute to stop each one.";
+  "It sends messages and invites by itself, to anyone. You get a minute to stop each one.";
 
 /** Keeps the accounts that fit, and leaves out a group in which none does. */
 function filterGroups(

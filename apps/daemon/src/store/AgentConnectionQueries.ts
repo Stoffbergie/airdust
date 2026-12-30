@@ -16,6 +16,8 @@ export interface GrantableAccount {
   /** Not known for an account that is no longer set up. */
   readonly source?: SourceKind | undefined;
   readonly isPrivate: boolean;
+  /** Whether it is a calendar that Apple Calendar allows no changes to. */
+  readonly readOnly: boolean;
   readonly state: "on" | "off" | "gone";
 }
 
@@ -88,9 +90,12 @@ export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
     readonly address: string;
     readonly is_personal: number;
     readonly enabled: number;
+    readonly read_only: number | null;
   }>(
     db,
-    `SELECT id, source, display_name, label, address, is_personal, enabled FROM accounts ORDER BY seq ASC`,
+    `SELECT id, source, display_name, label, address, is_personal, enabled,
+       meta_json ->> '$.readOnly' AS read_only
+     FROM accounts ORDER BY seq ASC`,
   );
   return rows
     .filter((row) => !isPlaceholderAccount(row.id))
@@ -99,6 +104,7 @@ export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
       name: nameGrantableAccount(row),
       source: row.source,
       isPrivate: row.is_personal === 1,
+      readOnly: row.source === "calendar" && row.read_only === 1,
       state: row.enabled === 1 ? "on" : "off",
     }));
 }
