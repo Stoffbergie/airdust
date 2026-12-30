@@ -114,14 +114,9 @@ function recordProblem(store: StoreDb, accountId: string, problem?: ChatProblemK
   return recordChatAccountHealth(store, accountId, isRenewalComing ? "unreachable" : problem);
 }
 
-/** Whether a pass looked at everything, all of it was known and no threads are left to read. */
-function foundNothingNew(
-  store: StoreDb,
-  accountId: string,
-  { changed, isComplete, isFullPass }: ChatAccountSyncResult,
-): boolean {
-  const isAllKnown = isFullPass === true && isComplete === true && !changed;
-  return isAllKnown && !hasThreadsLeft(store, accountId);
+/** Whether a pass looked at everything and all of it was known. */
+function foundNothingNew({ changed, isComplete, isFullPass }: ChatAccountSyncResult): boolean {
+  return isFullPass === true && isComplete === true && !changed;
 }
 
 /** Reads an account, and returns whether everything there was known already. */
@@ -154,15 +149,20 @@ async function syncJob(
   if (problem !== undefined) return false;
   if (isWhole === true) noteChatRead(account.id);
   await finishHealthyChatSync(store, { account, driver }, isStillOn, onStored);
-  return foundNothingNew(store, account.id, result);
+  return foundNothingNew(result);
 }
 
-/** Reads an account, unless its open line said that nothing happened there. */
+/**
+ * Reads an account, unless its open line said that nothing happened there. When that is so, a
+ * regular pass still reads on in threads that are left.
+ */
 async function readJob(store: StoreDb, job: ChatAccountJob, onStored: () => void): Promise<void> {
   const { id } = job.account;
   const isStillOn = () => isChatAccountOn(store, id) && !isChatAccountPaused(id);
   const isLive = readAccountRow(store, id)?.freshness === "live" && isStillOn();
-  if (isLive && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
+  const isReadingOn = isChatAccountQuiet(id) && hasThreadsLeft(store, id);
+  const canSkipList = isLive && !isReadingOn;
+  if (canSkipList && (await readNamedChats(store, job.driver, { isStillOn, onStored }))) {
     if (readChatReadAtMs(id) !== undefined) noteChatRead(id);
     await finishHealthyChatSync(store, job, isStillOn, onStored);
     return;

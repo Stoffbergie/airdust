@@ -155,7 +155,10 @@ export function pickConversationsToDownload(
     .filter((listed) => !changed.includes(listed) && (isTurnOfQuietOnes || !canWait(listed)))
     .filter(
       (listed) =>
-        listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),
+        listed.activityKey === undefined ||
+        listed.latestMs > recentSinceMs ||
+        isOnScreen(listed) ||
+        withMoreThreads.has(containerIdOf(listed)),
     )
     .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
     .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
