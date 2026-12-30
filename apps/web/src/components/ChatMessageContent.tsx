@@ -8,7 +8,7 @@ import {
   ChatPersonContext,
 } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
-import { namesDay } from "../lib/chatTimeParts.ts";
+import { namesDay, readOwnWords } from "../lib/chatTimeParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
 import { isOnlyCardLink, listLinkCards } from "../lib/messageLinkCards.ts";
@@ -36,6 +36,7 @@ function ChatBlock(props: {
   /** When it was sent, which "tomorrow" in its text is counted from. */
   readonly sentAt: number;
   readonly isOnlyText: boolean;
+  readonly ownWords: string;
   readonly isAnswered: boolean;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
@@ -75,6 +76,7 @@ function ChatBlock(props: {
         markerLength={props.markerLength}
         sentAt={props.sentAt}
         isOnlyText={props.isOnlyText}
+        ownWords={props.ownWords}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
@@ -111,6 +113,7 @@ export function ChatMessageContent(props: {
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
   const isOnlyText = saysItAlone(msg);
+  const ownWords = readOwnWords(msg.blocks);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
@@ -131,6 +134,7 @@ export function ChatMessageContent(props: {
                 markerLength={readMarkerLengthBefore(blocks, index)}
                 sentAt={msg.createdAt}
                 isOnlyText={isOnlyText}
+                ownWords={ownWords}
                 isAnswered={index === 0 && msg.answersReply === true}
                 onOpenChannel={props.onOpenChannel}
                 onOpenQuoted={props.onOpenQuoted}

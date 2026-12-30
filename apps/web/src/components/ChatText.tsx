@@ -236,13 +236,14 @@ export function ChatText(props: {
   readonly sentAt?: number | undefined;
   /** Whether the message has no other text, apart from what it quotes. */
   readonly isOnlyText?: boolean | undefined;
+  /** All the words of the message, as these can be a part of them. */
+  readonly ownWords?: string | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const parts = splitChatText(props.spans, props.markerLength !== undefined);
   const isWholeMessage =
     props.isOnlyText === true && parts.length === 1 && parts[0]?.kind === "paragraph";
-  const wholeText = props.spans.map((span) => (span.strike === true ? " " : span.text)).join("");
-  const sent = { sentAt: props.sentAt, isWholeMessage, wholeText };
+  const sent = { sentAt: props.sentAt, isWholeMessage, ownWords: props.ownWords ?? "" };
   const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
   const renderWords = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {

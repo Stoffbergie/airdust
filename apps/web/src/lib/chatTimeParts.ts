@@ -1,4 +1,4 @@
-import type { ChatTextSpan } from "@airdust/contracts";
+import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 import { findMessageTimes, type MessageTime } from "@airdust/shared/messageTimes";
 import { readTimeInText } from "@airdust/shared/timeInText";
 import { namesZone } from "@airdust/shared/zoneClock";
@@ -37,14 +37,25 @@ export function namesDay(spans: ReadonlyArray<ChatTextSpan>): boolean {
   return PART_OF_THIS_DAY.test(text) || readTimeInText(text, "2000-01-01").dateKey !== undefined;
 }
 
+/** The words of a message itself, without what it quotes or crosses out. */
+export function readOwnWords(blocks: ReadonlyArray<ChatBodyBlock>): string {
+  return blocks
+    .filter(({ kind }) => kind !== "quote" && kind !== "pictures")
+    .flatMap(({ spans }) => [
+      ...spans.map(({ text, strike }) => (strike === true ? " " : text)),
+      " ",
+    ])
+    .join("");
+}
+
 /** Takes the words apart that say on which day and at what time something is. */
 export function splitAtTimes(
   spans: ReadonlyArray<ChatTextSpan>,
   sent: {
     readonly sentAt: number | undefined;
     readonly isWholeMessage: boolean;
-    /** What the message says around these words. A clock named there may be meant for them too. */
-    readonly wholeText: string;
+    /** All the words of the message. A clock named there may be meant for them too. */
+    readonly ownWords: string;
   },
 ): ReadonlyArray<TimedPart> {
   const { sentAt, isWholeMessage } = sent;
@@ -60,7 +71,7 @@ export function splitAtTimes(
   })
     .filter(({ from, to }) => sliceSpans(spans, from, to).every(isWords))
     .map((time) => ({ ...time, before: text.slice(time.from - time.before.length, time.from) }));
-  const isClockElsewhere = times.length > 0 && !namesZone(text) && namesZone(sent.wholeText);
+  const isClockElsewhere = times.length > 0 && !namesZone(text) && namesZone(sent.ownWords);
   if (times.length === 0 || isClockElsewhere) return [{ spans }];
   const parts: Array<TimedPart> = [];
   let at = 0;

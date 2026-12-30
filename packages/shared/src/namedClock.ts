@@ -3,8 +3,9 @@ import { namesZone, readNamedZone, readWallTime } from "./zoneClock.ts";
 
 export const IN_BRACKETS = /\([^()]*$/;
 export const MAY_SAY_WHEN = /\d|\bnoon\b/i;
-const NOT_BEHIND_MONTH =
-  "(?<!\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.? )";
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const NOT_BEHIND_MONTH = `(?<!\\b${MONTH}\\.? )`;
 const TWELVE_NOON = new RegExp(`${NOT_BEHIND_MONTH}\\b12 noon\\b`, "gi");
 const LATE_IN_DAY = /\b(?:afternoon|evening|night|tonight)\b/i;
 const LATE_BEHIND_ZONE =
@@ -18,6 +19,11 @@ const HALF_WITH_DOTS = /\b([ap])\.m\b\.?/gi;
 /** What stands right behind the hour in `9 SA time`, `9:30 a.m. CET` or `9:00 (UTC)`. */
 const BEHIND_CLOCK =
   /(?<=\d|\d ?[ap]m|\bnoon|day|\btomorrow|\btonight|\d ?min(?:ute)?s?|\b(?:\d+ ?|an? |half an )h(?:(?:ou)?rs?)?)[ ,]{0,4}\(?(?:in )?(?=[a-z])(?![ap]m\b)/gi;
+/** A date with its year, as in `March 8, 2026`. */
+const DATE_WITH_YEAR = new RegExp(
+  `(\\b${MONTH}\\.? \\d{1,2}(?:st|nd|rd|th)?),? (?:19|20)\\d{2}\\b`,
+  "gi",
+);
 const BARE_HOUR = new RegExp(`(?<![:.\\d])${NOT_BEHIND_MONTH}\\d{1,2}$`, "i");
 const SPAN_BEFORE = /\d ?(?:to|till|until|-|–|—) ?$/i;
 const SPAN_BEHIND = /^ ?(?:to|till|until|-|–|—) ?\d/i;
@@ -74,7 +80,10 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
   const isSaidTwice = hasOwnClock && outside.length > 0;
   const text = isSaidTwice ? outside.reduce(blank, zone.text) : zone.text;
   const read = readTimeInText(text, sentKey);
-  const withoutFirstDay = read.ranges.reduce(blank, text);
+  const withoutYears = text.replace(DATE_WITH_YEAR, (words, date: string) =>
+    date.padEnd(words.length),
+  );
+  const withoutFirstDay = read.ranges.reduce(blank, withoutYears);
   const withoutTimes = readTimeInText(withoutFirstDay, sentKey)
     .ranges.filter((range) => isSameDay(slice(text, range), read.dateKey))
     .reduce(blank, withoutFirstDay);
@@ -103,7 +112,8 @@ export function readOnItsClock(clause: string, sentAt: number) {
     const { clock, read } = reading;
     const isHalfASpan =
       SPAN_BEFORE.test(text.slice(0, clock.from)) || SPAN_BEHIND.test(text.slice(zone.to));
-    const namesOther = namesZoneOutsideBrackets(text.slice(zone.to));
+    const namesOther =
+      namesZone(text.slice(0, clock.from)) || namesZoneOutsideBrackets(text.slice(zone.to));
     if (timeZone === undefined || isHalfASpan || namesOther) return undefined;
     return { text: reading.text, read, sentKey, zone: { timeZone, to: zone.to } };
   }
