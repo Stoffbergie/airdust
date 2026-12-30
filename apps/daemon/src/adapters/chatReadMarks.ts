@@ -39,6 +39,24 @@ function markRead(
   return Number(result.changes) > 0;
 }
 
+/**
+ * Marks one message read that was dealt with by itself, such as from its notification, after the
+ * inbox row of its conversation moved on to a newer one. Returns whether that is new.
+ */
+export function markPassedMessageRead(
+  store: StoreDb,
+  { inboxId, itemId }: { readonly inboxId: string; readonly itemId: string },
+): boolean {
+  const result = store.db
+    .prepare(
+      `UPDATE items SET flags_mask = flags_mask | ${String(READ_FLAG)}
+       WHERE id = ? AND (flags_mask & ${String(READ_FLAG)}) = 0
+         AND container_id = (SELECT channel_id FROM inbox_items WHERE id = ?)`,
+    )
+    .run(itemId, inboxId);
+  return Number(result.changes) > 0;
+}
+
 /** Lists which of these messages were marked read. */
 export function listReadMessages(
   store: StoreDb,

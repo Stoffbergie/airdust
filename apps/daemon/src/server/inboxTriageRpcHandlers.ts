@@ -7,6 +7,7 @@ import {
   markRowReadAtProvider,
   oweReadOfPutAwayRow,
 } from "../adapters/chatOwedReads.ts";
+import { markPassedMessageRead } from "../adapters/chatReadMarks.ts";
 import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
@@ -67,9 +68,17 @@ function hasMovedOn(ctx: DaemonRpcContext, { id, targetId }: SeenItem): boolean 
   return row !== undefined;
 }
 
+function markSeenRead(ctx: DaemonRpcContext, { id, targetId }: SeenItem): boolean {
+  if (targetId === undefined) return false;
+  return markPassedMessageRead(ctx.store, { inboxId: id, itemId: targetId });
+}
+
 function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): InboxTriageResult {
   const mail = ctx.store.transaction(() => {
-    if (hasMovedOn(ctx, place)) return undefined;
+    if (hasMovedOn(ctx, place)) {
+      markSeenRead(ctx, place);
+      return undefined;
+    }
     cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
@@ -125,8 +134,11 @@ export function markInboxItem(
   },
 ): { readonly ok: true } {
   const { id } = item;
+  if (hasMovedOn(ctx, item)) {
+    if (!unread && markSeenRead(ctx, item)) ctx.onMutate();
+    return { ok: true };
+  }
   const changed = ctx.store.transaction(() => {
-    if (hasMovedOn(ctx, item)) return false;
     const hasReadDraft = draftId !== undefined && readDraftOfChat(ctx, id, draftId);
     if (!setInboxItemUnread(ctx.store, id, unread)) return hasReadDraft;
     noteChatInboxMark(ctx.store, id, unread);
