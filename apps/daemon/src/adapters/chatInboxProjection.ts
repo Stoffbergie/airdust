@@ -4,11 +4,12 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { readDefaultNotifyRule } from "../store/chatNotify.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
+import { IS_THREAD_REPLY_SQL, READ_FLAG, SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   noteInboxRowLeft,
   readChatContainerMeta,
+  readRowMessageMs,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import { buildChatFileNamesSql } from "./chatFileNames.ts";
@@ -17,6 +18,7 @@ import {
   type ChatInboxRow,
   dropDoneMessages,
   pickInboxMessage,
+  type ShownInChatRow,
 } from "./chatInboxCandidates.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
@@ -113,7 +115,7 @@ function insertChatInboxRow(
     readonly snippet: string;
     readonly timeLabel: string;
     readonly groupLabel: string;
-    readonly latest: ChatInboxCandidate;
+    readonly latest: ShownInChatRow;
   },
 ): void {
   store.db
@@ -152,7 +154,7 @@ function updateChatInboxRow(
     readonly snippet: string;
     readonly timeLabel: string;
     readonly groupLabel: string;
-    readonly latest: ChatInboxCandidate;
+    readonly latest: ShownInChatRow;
   },
 ): void {
   store.db
@@ -179,7 +181,10 @@ function updateChatInboxRow(
     );
 }
 
-/** Shows the current names and text of its message in a conversation's inbox row. */
+/**
+ * Shows the current names and text of its message in a conversation's inbox row, except of a
+ * reaction.
+ */
 export function refreshChatInboxRow(store: StoreDb, containerId: string): void {
   const title = `CASE c.kind WHEN 'dm' THEN c.name ELSE '#' || c.name END`;
   const text = `COALESCE(NULLIF(i.snippet, ''),
@@ -192,6 +197,7 @@ export function refreshChatInboxRow(store: StoreDb, containerId: string): void {
            title = ${title}, snippet = ${snippet}, rev = rev + 1
        FROM items i JOIN containers c ON c.id = i.container_id
        WHERE inbox_items.id = ? AND i.id = inbox_items.target_id
+         AND (i.flags_mask & ${String(SELF_FLAG)}) = 0
          AND (inbox_items.sender, inbox_items.title, inbox_items.snippet)
              IS NOT (i.sender_name, ${title}, ${snippet})`,
     )
@@ -224,7 +230,8 @@ export function refreshChatInboxLabels(store: StoreDb): boolean {
 
 /**
  * Marks a conversation's inbox row read once its message has been read, wherever that happened. A
- * reply in a thread is read once it is marked so, because the conversation may not have shown it.
+ * reply in a thread is read once it is marked so, because the conversation may not have shown it. A
+ * reaction to a reply of the person is read once that thread was open.
  */
 export function markChatInboxRead(
   store: StoreDb,
@@ -235,7 +242,8 @@ export function markChatInboxRead(
     .prepare(
       `UPDATE inbox_items SET unread = 0
        WHERE id = ? AND unread = 1
-         AND IFNULL((SELECT (i.flags_mask & ${String(READ_FLAG)}) != 0 FROM items i
+         AND IFNULL((SELECT (i.flags_mask & ${String(READ_FLAG | SELF_FLAG)}) = ${String(READ_FLAG)}
+                     FROM items i
                      WHERE i.id = inbox_items.target_id AND ${IS_THREAD_REPLY_SQL}),
                     arrived_at <= ?)`,
     )
@@ -266,25 +274,51 @@ export function settleChatBacklog(store: StoreDb, source: ChatSourceId): void {
   store.bumpRevision();
 }
 
+/** The conversation an inbox row is for. */
+export interface ChatOfInboxRow {
+  readonly source: ChatSourceId;
+  readonly accountId: string;
+  readonly accountLabel: string;
+  readonly containerId: string;
+  readonly containerKind: "channel" | "dm";
+  readonly containerName: string;
+}
+
+/** Reads the inbox row of a conversation, if it has one. */
+export function readChatInboxRow(store: StoreDb, containerId: string): ChatInboxRow | undefined {
+  return sqlGet<ChatInboxRow>(
+    store.db,
+    `SELECT target_id, arrived_at, unread, state FROM inbox_items WHERE id = ?`,
+    buildChatInboxId(containerId),
+  );
+}
+
+/** Has the inbox row of a conversation show this, and adds the row when there is none. */
+export function showInChatInboxRow(
+  store: StoreDb,
+  chat: ChatOfInboxRow,
+  latest: ShownInChatRow,
+): void {
+  const inboxId = buildChatInboxId(chat.containerId);
+  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
+  const title = chat.containerKind === "dm" ? chat.containerName : `#${chat.containerName}`;
+  const snippet = Array.from(latest.bodyText).slice(0, SNIPPET_LENGTH).join("");
+  const shown = { inboxId, title, snippet, timeLabel, groupLabel };
+  if (readChatInboxRow(store, chat.containerId) === undefined) {
+    insertChatInboxRow(store, { ...chat, ...shown, latest });
+    return;
+  }
+  const isKeptUnread = noteInboxRowLeft(store, chat.containerId, inboxId);
+  const next = { ...latest, isUnread: latest.isUnread || isKeptUnread };
+  updateChatInboxRow(store, { ...shown, latest: next });
+}
+
 /** Brings the latest message the person wants to see of a conversation into the inbox. */
 export function projectChatConversationToInbox(
   store: StoreDb,
-  args: {
-    readonly source: ChatSourceId;
-    readonly accountId: string;
-    readonly accountLabel: string;
-    readonly containerId: string;
-    readonly containerKind: "channel" | "dm";
-    readonly containerName: string;
-    readonly candidates: ReadonlyArray<ChatInboxCandidate>;
-  },
+  args: ChatOfInboxRow & { readonly candidates: ReadonlyArray<ChatInboxCandidate> },
 ): boolean {
-  const inboxId = buildChatInboxId(args.containerId);
-  const existing = sqlGet<ChatInboxRow>(
-    store.db,
-    `SELECT target_id, arrived_at, unread, state FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
+  const existing = readChatInboxRow(store, args.containerId);
   const meta = readChatContainerMeta(store, args.containerId);
   const latest = pickInboxMessage(dropDoneMessages(store, args, { row: existing, meta }), {
     connectedAtMs: readConnectedAtMs(store, args.source),
@@ -294,32 +328,12 @@ export function projectChatConversationToInbox(
   });
   if (
     latest === undefined ||
-    latest.createdAtMs <= (existing?.arrived_at ?? 0) ||
+    latest.createdAtMs <= readRowMessageMs(meta, existing?.arrived_at ?? 0) ||
     latest.itemId === existing?.target_id
   ) {
     refreshChatInboxRow(store, args.containerId);
     return false;
   }
-  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
-  const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
-  const snippet = Array.from(latest.bodyText).slice(0, SNIPPET_LENGTH).join("");
-  if (existing === undefined) {
-    insertChatInboxRow(store, {
-      inboxId,
-      source: args.source,
-      accountId: args.accountId,
-      accountLabel: args.accountLabel,
-      containerId: args.containerId,
-      title,
-      snippet,
-      timeLabel,
-      groupLabel,
-      latest,
-    });
-    return true;
-  }
-  const isKeptUnread = noteInboxRowLeft(store, args.containerId, inboxId);
-  const next = { ...latest, isUnread: latest.isUnread || isKeptUnread };
-  updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest: next });
+  showInChatInboxRow(store, args, latest);
   return true;
 }

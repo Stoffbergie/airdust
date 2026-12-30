@@ -74,7 +74,7 @@ export function queryInboxNews(
               i.sender, i.title, i.time_label, i.snippet, i.arrived_at, t.woke_at, it.sender_email,
               i.unread AND (i.kind != 'mail' OR IFNULL(it.flags_mask & 1, 1)) AS unread,
               c.kind AS container_kind,
-              COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+              i.kind != 'channel' AND COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
               IFNULL(${IS_SILENT_POST_SQL}, 0) AS is_silent_post
        FROM inbox_items i JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
        LEFT JOIN local_triage_intent t ON t.inbox_id = i.id

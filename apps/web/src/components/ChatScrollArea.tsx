@@ -34,6 +34,18 @@ interface ChatScrollAreaProps {
 const toKey = (message: ChatEntry | undefined) =>
   message === undefined ? "" : toMessageKey(message);
 
+/** Changes with a new message, and with a reaction on one of the person's own. */
+function describeNews(messages: ReadonlyArray<ChatEntry>): string {
+  const newest = messages.findLast(isLoadedMessage);
+  if (newest === undefined) return "";
+  const reactions = messages
+    .filter(({ isSelf }) => isSelf)
+    .flatMap(({ id, reactions }) =>
+      reactions.map(({ emoji, count }) => `${id} ${emoji} ${String(count)}`),
+    );
+  return [toKey(newest), ...reactions].join(" ");
+}
+
 /** Scrolls a conversation: newest message first, earlier ones as the reader nears the top. */
 export function ChatScrollArea({
   channelId,
@@ -76,7 +88,7 @@ export function ChatScrollArea({
   useConversationReading({
     channelId,
     threadParentId,
-    newestMessageId: toKey(messages.findLast(isLoadedMessage)),
+    newsKey: describeNews(messages),
     shownFromMs: messages.find(isLoadedMessage)?.createdAt,
     isNewestVisible: isOpened && !isCovered && scroll.isNewestVisible,
   });

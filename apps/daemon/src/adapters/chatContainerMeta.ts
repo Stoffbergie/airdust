@@ -11,6 +11,15 @@ export interface OwedRead {
   readonly dueAtMs: number;
 }
 
+/** A reaction of somebody else that brought a conversation into the inbox. */
+export interface InboxReaction {
+  readonly atMs: number;
+  /** Moment of the last message the inbox row had been for, as newer ones still come in. */
+  readonly afterMs: number;
+  /** Who reacted, when it is known. */
+  readonly by?: string | undefined;
+}
+
 /** What the sync remembers about one Teams or Slack conversation, kept in `containers.meta_json`. */
 export interface ChatContainerMeta {
   readonly workspaceTeamId?: string | undefined;
@@ -44,6 +53,8 @@ export interface ChatContainerMeta {
   readonly inboxPutAwayMs?: number | undefined;
   /** Moment of the last message outside a thread whose inbox row was done before a newer one came. */
   readonly inboxReadMs?: number | undefined;
+  /** The reaction its inbox row is for, while that row says it came at the same moment. */
+  readonly reaction?: InboxReaction | undefined;
   /** How far Teams or Slack had it read, or was asked to, when the inbox row was marked unread. */
   readonly keptUnreadAtMs?: number | undefined;
   /** The message whose inbox row was marked unread. */
@@ -117,6 +128,12 @@ export function updateChatContainerMeta(
   store.db.prepare(`UPDATE containers SET meta_json = ? WHERE id = ?`).run(after, containerId);
 }
 
+/** Up to which message an inbox row has come. The moment of a reaction says nothing about that. */
+export function readRowMessageMs(meta: ChatContainerMeta, arrivedAtMs: number): number {
+  const { reaction } = meta;
+  return reaction?.atMs === arrivedAtMs ? reaction.afterMs : arrivedAtMs;
+}
+
 /**
  * Remembers whether an inbox row was read or put away, before it moves on to a newer message.
  * Returns whether that message has to be unread, because the person marked the row unread. The one
@@ -147,15 +164,16 @@ export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: s
       .run(READ_FLAG, row.target_id);
   }
   if (isUnread) return isKeptUnread;
+  const messageMs = readRowMessageMs(meta, row.arrived_at);
   updateChatContainerMeta(store, containerId, {
-    inboxDoneMs: Math.max(meta.inboxDoneMs ?? 0, row.arrived_at),
+    inboxDoneMs: Math.max(meta.inboxDoneMs ?? 0, messageMs),
     keptUnreadAtMs: undefined,
   });
   if (row.is_put_away === 1) {
-    updateChatContainerMeta(store, containerId, { inboxPutAwayMs: row.arrived_at });
+    updateChatContainerMeta(store, containerId, { inboxPutAwayMs: messageMs });
   }
   if (row.thread_id === containerId) {
-    updateChatContainerMeta(store, containerId, { inboxReadMs: row.arrived_at });
+    updateChatContainerMeta(store, containerId, { inboxReadMs: messageMs });
   }
   return false;
 }

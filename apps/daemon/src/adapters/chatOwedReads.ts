@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { isThreadedByQuotes } from "../store/quotedThreads.ts";
+import { SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type OwedRead,
@@ -126,7 +127,10 @@ export async function sendOwedReads(
   }
 }
 
-/** Finds what the inbox row of a chat stands for. Threads made of quotes are read as one. */
+/**
+ * Finds what the inbox row of a chat stands for. Threads made of quotes are read as one. A reaction
+ * is on a message of the person, which was never unread.
+ */
 function findReadOfRow(store: StoreDb, inboxId: string) {
   const row = sqlGet<{
     readonly container_id: string;
@@ -134,15 +138,16 @@ function findReadOfRow(store: StoreDb, inboxId: string) {
     readonly unread: number;
     readonly external_id: string;
     readonly created_at: number;
+    readonly flags_mask: number;
   }>(
     store.db,
-    `SELECT i.container_id, n.thread_id, n.unread, i.external_id, i.created_at
+    `SELECT i.container_id, n.thread_id, n.unread, i.external_id, i.created_at, i.flags_mask
      FROM inbox_items n JOIN items i ON i.id = n.target_id
      WHERE n.id = ? AND n.id = 'chat-inbox:' || i.container_id
        AND i.external_id != '' AND i.id NOT LIKE 'msg-local-%'`,
     inboxId,
   );
-  if (row === undefined) return undefined;
+  if (row === undefined || (row.flags_mask & SELF_FLAG) !== 0) return undefined;
   const { container_id: containerId } = row;
   return {
     containerId,

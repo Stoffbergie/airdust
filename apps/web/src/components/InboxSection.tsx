@@ -55,7 +55,13 @@ function describeOpenedChat(ws: Workspace) {
   return {
     openedChat: <ChatsSection ws={ws} />,
     selectedItem: row ?? null,
-    openedMention: { at: undefined, hasNewer: false, isNewerElsewhere: false },
+    openedMention: {
+      at: undefined,
+      isReactedTo: false,
+      newestAt: 0,
+      hasNewer: false,
+      isNewerElsewhere: false,
+    },
     onOpenSnooze: () => openInboxSnooze(ws, row?.id ?? null),
     onSelectItem: (id: string, options: { readonly markRead: boolean }) => {
       ws.setSection("inbox");

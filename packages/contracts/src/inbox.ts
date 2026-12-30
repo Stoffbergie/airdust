@@ -115,6 +115,8 @@ export const InboxItemView = Schema.Struct({
    * message came that the row is for.
    */
   answeredArrivedAt: Schema.optional(Schema.Number),
+  /** Set for a chat that a reaction brought in: when the message was written that it is on. */
+  reactedMessageAt: Schema.optional(Schema.Number),
   eventStartAt: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
