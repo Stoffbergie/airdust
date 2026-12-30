@@ -206,6 +206,24 @@ export const ChatDeliveryView = Schema.Struct({
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 
+/** Somebody in a chat who may have seen a message. */
+const ChatReaderView = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  /** When they saw it, as `09:44`, `yesterday` or `23 Dec`, when that is known. */
+  seenAt: Schema.optional(Schema.String),
+});
+
+/** Who in a chat saw an own message, and who gave no sign of that yet. */
+export const ChatSeenView = Schema.Struct({
+  by: Schema.Array(ChatReaderView),
+  others: Schema.Array(ChatReaderView),
+});
+export type ChatSeenView = typeof ChatSeenView.Type;
+
 /** Single chat message inside a channel, DM, or thread drawer. */
 export const ChatMessageView = Schema.Struct({
   id: Schema.String,
@@ -261,6 +279,8 @@ export const ChatMessageView = Schema.Struct({
   links: Schema.Array(ChatLinkView),
   buttons: Schema.optional(Schema.Array(ChatButtonView)),
   delivery: Schema.optional(ChatDeliveryView),
+  /** Only on the last own message somebody saw, and on the newest one when nobody saw that yet. */
+  seen: Schema.optional(ChatSeenView),
 });
 export type ChatMessageView = typeof ChatMessageView.Type;
 

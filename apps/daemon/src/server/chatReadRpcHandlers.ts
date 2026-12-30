@@ -5,9 +5,15 @@ import type { ChatPosition } from "../adapters/chatDriver.ts";
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { markOpenedThreadRead, tellProviderRead } from "../adapters/chatOwedReads.ts";
 import { markChatRead, readNewestMessage, type ReadThread } from "../adapters/chatReading.ts";
+import { refreshChatSeen } from "../adapters/chatSeen.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
+import { queryChatMessages } from "../store/ChatQueries.ts";
+import { canSeenChange, withSeen } from "../store/chatSeen.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
+import { chatClock, optStr, str } from "./rpcHelpers.ts";
+
+/** How many of the newest messages are looked through for an own one that can still be seen. */
+const ASKED_ABOUT = 50;
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -48,8 +54,28 @@ async function finishReading(
   }
 }
 
-/** Handlers that mark conversations and threads read, here and at their provider. */
+/** Handlers that read conversations and mark them read, and that tell who saw them. */
 export const CHAT_READ_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "chat.getStream": (ctx, p) => {
+    const channelId = str(p, "channelId");
+    const clock = chatClock(ctx);
+    const messages = queryChatMessages(ctx.store.db, {
+      channelId,
+      limit: typeof p["limit"] === "number" ? p["limit"] : undefined,
+      reachesBackToMs: typeof p["reachesBackToMs"] === "number" ? p["reachesBackToMs"] : undefined,
+      reachesMessageId: optStr(p, "reachesMessageId"),
+      clock,
+    });
+    return withSeen(ctx.store.db, channelId, messages, clock);
+  },
+  "chat.askSeen": async (ctx, p) => {
+    const channelId = str(p, "channelId");
+    const isTold = await refreshChatSeen(ctx.store, channelId, ctx.onMutate);
+    if (!isTold) return { canChange: false };
+    const clock = chatClock(ctx);
+    const messages = queryChatMessages(ctx.store.db, { channelId, limit: ASKED_ABOUT, clock });
+    return { canChange: canSeenChange(ctx.store.db, channelId, messages, clock) };
+  },
   "chat.markRead": (ctx, p) => {
     const channelId = str(p, "channelId");
     const shownFromMs = Number(p["shownFromMs"] ?? 0);

@@ -4,6 +4,7 @@ import type { MentionGroup } from "../store/mentionGroups.ts";
 import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonStatus, SeenPerson } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
+import type { SeenUpTo } from "../store/seenUpTo.ts";
 import type { SyncedChatContainer } from "./chatContainerStore.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
@@ -226,6 +227,10 @@ export interface ChatDriver {
     | ((query: BusyTimesQuestion) => Promise<ReadonlyArray<BusyTimesView>>)
     | undefined;
   readonly fetchMemberIds: (conversation: ChatConversationRef) => Promise<ChatMemberIds>;
+  /** Reads how far the others have read, or nothing where that is not told. */
+  readonly fetchSeen?:
+    | ((conversation: ChatConversationRef) => Promise<ReadonlyArray<SeenUpTo> | undefined>)
+    | undefined;
   /**
    * Reads who these people are, and passes on each answer, also when a later one fails. Leaves out
    * those the provider does not know.

@@ -65,14 +65,6 @@ async function loadOpenedThread(
 export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...CHAT_DETAILS_RPC_HANDLERS,
   ...CHAT_READ_RPC_HANDLERS,
-  "chat.getStream": (ctx, p) =>
-    queryChatMessages(ctx.store.db, {
-      channelId: str(p, "channelId"),
-      limit: typeof p["limit"] === "number" ? p["limit"] : undefined,
-      reachesBackToMs: typeof p["reachesBackToMs"] === "number" ? p["reachesBackToMs"] : undefined,
-      reachesMessageId: optStr(p, "reachesMessageId"),
-      clock: chatClock(ctx),
-    }),
   "chat.getThread": (ctx, p) =>
     queryChatMessages(ctx.store.db, {
       channelId: str(p, "channelId"),

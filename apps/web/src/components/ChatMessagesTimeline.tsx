@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
+import { useAskSeen } from "../lib/useAskSeen.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
@@ -72,6 +73,7 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const { channelId, self, askedAtMs, focusedMessage } = props;
   const messages = useWithSending(props.messages, { channelId, self, askedAtMs });
   const unreadStart = useFirstUnread(props);
+  useAskSeen(channelId, messages);
   useOlderFiles(props.channelId, messages, props.revision);
   const litCount = useLitCount(focusedMessage);
   const { drawnFrom, drawAll } = useNewestFirst(messages, focusedMessage);

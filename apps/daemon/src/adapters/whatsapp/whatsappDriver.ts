@@ -18,6 +18,7 @@ import {
 import { createWhatsAppPeopleReader } from "./whatsappMembers.ts";
 import { readWhatsAppPage, type WhatsAppAccount } from "./whatsappPages.ts";
 import { readWhatsAppPeople } from "./whatsappPeople.ts";
+import { readWhatsAppSeen } from "./whatsappSeen.ts";
 import { markReadInWhatsApp, reactInWhatsApp } from "./whatsappWindowChanges.ts";
 
 /**
@@ -105,6 +106,8 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
       session,
       (externalId) => findWhatsAppChat(store, session, externalId)?.sessionKeys ?? [],
     ),
+    fetchSeen: async ({ externalId }) =>
+      readWhatsAppSeen(session, findWhatsAppChat(store, session, externalId)?.sessionKeys ?? []),
     fetchFile: fetchWhatsAppFile,
     openConversation: async (personIds) => openConversation(store, session, personIds),
     markRead: ({ externalId }, { ms: upToMs }) =>
