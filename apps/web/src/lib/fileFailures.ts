@@ -1,16 +1,35 @@
+import { toast } from "@ui-sdk/react/toast";
+
 import type { AttachmentView } from "@airdust/contracts";
 import { readFailure } from "@airdust/shared/knownFailure";
 
 import type { DesktopAttachmentResult } from "./desktopHost.ts";
 import { openLinkInstead } from "./fileTransfers.ts";
-import { showFailure } from "./notices.ts";
+import { describeFailure, showFailureNotice } from "./notices.ts";
 
-/** Says why a file was not opened or saved, or opens it where it was shared from instead. */
+/**
+ * Says why a file was not opened or saved, or opens it where it was shared from instead. A file
+ * whose place `showsReason` only needs this for what Airdust did not foresee.
+ */
 export function handleFileResult(
-  file: Pick<AttachmentView, "webUrl">,
+  shown: {
+    readonly itemId: string;
+    readonly file: Pick<AttachmentView, "id" | "webUrl">;
+    readonly showsReason?: boolean;
+  },
   result: DesktopAttachmentResult,
   fallback: string,
 ): void {
-  if (result.ok || result.isCancelled === true || openLinkInstead(file, result)) return;
-  showFailure(readFailure(result, fallback), fallback);
+  const { itemId, file, showsReason = false } = shown;
+  const noticeId = `file-${itemId}-${file.id}`;
+  if (result.ok) {
+    toast.dismiss(noticeId);
+    return;
+  }
+  if (result.isCancelled === true || openLinkInstead(file, result)) return;
+  if (showsReason && result.isKnown === true) {
+    toast.dismiss(noticeId);
+    return;
+  }
+  showFailureNotice(describeFailure(readFailure(result, fallback), fallback), noticeId);
 }

@@ -72,7 +72,7 @@ function VoiceFileActions(props: { readonly itemId: string; readonly sound: Atta
           disabled={isDownloading}
           onClick={() =>
             void openFile({ itemId, partId: sound.id }, "open").then((res) => {
-              handleFileResult(sound, res, "Could not open this audio");
+              handleFileResult({ itemId, file: sound }, res, "Could not open this audio");
             })
           }
         >

@@ -34,7 +34,7 @@ function measureTile({
 
 async function openVideoFile(itemId: string, video: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: video.id }, "open");
-  handleFileResult(video, res, "Could not open this video");
+  handleFileResult({ itemId, file: video }, res, "Could not open this video");
 }
 
 function VideoFileActions(props: { readonly itemId: string; readonly video: AttachmentView }) {

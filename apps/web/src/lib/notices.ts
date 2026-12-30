@@ -25,9 +25,13 @@ export function describeFailure(
   return { text: fallback, report: () => void writeFeedback(reportText) };
 }
 
-/** Shows what went wrong along the bottom of the window, until the person closes it. */
+/**
+ * Shows what went wrong along the bottom of the window, until the person closes it. An earlier line
+ * with the same id goes first, as its button would stay otherwise.
+ */
 export function showFailureNotice({ text, report }: FailureNotice, id = text): void {
   const options = { id, duration: Infinity };
+  toast.dismiss(id);
   if (report === undefined) toast.warning(text, options);
   else toast.error(text, { ...options, action: { label: "Report", onAction: report } });
 }

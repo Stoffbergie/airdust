@@ -39,7 +39,7 @@ export function PreviewWindow(props: {
       return;
     }
     void openFile(ref, "open").then((res) => {
-      handleFileResult(file, res, "Could not open this file");
+      handleFileResult({ itemId, file }, res, "Could not open this file");
     });
   };
 

@@ -69,18 +69,22 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
       </IconButton>
     );
   }
-  const hasFailed = transfer?.state === "failed" && transfer.action === "save";
+  const failed = transfer?.state === "failed" && transfer.action === "save" ? transfer : undefined;
   const handleSave = () => {
     void saveFile(ref).then((res) => {
-      handleFileResult(file, res, "Could not download this file");
+      handleFileResult({ itemId, file }, res, "Could not download this file");
     });
   };
   return (
     <IconButton
-      label={hasFailed ? "Couldn’t download. Try again" : "Download"}
+      label={failed === undefined ? "Download" : (failed.reason ?? "Couldn’t download. Try again")}
       onClick={handleSave}
     >
-      <Download size={16} strokeWidth={1.75} className={hasFailed ? "text-danger" : ""} />
+      <Download
+        size={16}
+        strokeWidth={1.75}
+        className={failed === undefined ? "" : "text-danger"}
+      />
     </IconButton>
   );
 }

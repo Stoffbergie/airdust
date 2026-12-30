@@ -146,7 +146,9 @@ function readRefusal(status: number): "refused" | undefined {
   if (status === 404) return undefined;
   if (status === 401) throw new KnownFailure(SERVICE_DOWN);
   if (status === 502 || status === 503) {
-    throw new KnownFailure("The file did not come in. Check your connection and try again");
+    throw new KnownFailure(
+      "The file did not come in. Try again in a moment, or open it in the app it came from",
+    );
   }
   throw new Error("The attachment could not be read");
 }

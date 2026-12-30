@@ -1,8 +1,17 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off
 import type { DesktopAttachmentResult, FileProgress, FileRef } from "./desktopHost.ts";
 
-/** Refused, not there, or its provider did not hand it over. */
-const FORESEEN_STATUSES = new Set([403, 404, 502, 503]);
+const NOT_HERE = "This file is not here yet";
+const NOT_HANDED_OVER =
+  "The file did not come in. Try again in a moment, or open it in the app it came from";
+/** What to say when a file was refused, is not there, or its provider did not hand it over. */
+const FORESEEN_ANSWERS = new Map([
+  [403, NOT_HERE],
+  [404, NOT_HERE],
+  [502, NOT_HANDED_OVER],
+  [503, NOT_HANDED_OVER],
+]);
+const NOT_DOWNLOADED = "Could not download attachment";
 const PROGRESS_EVERY_MS = 200;
 const RELEASE_AFTER_MS = 10_000;
 
@@ -66,11 +75,12 @@ export async function downloadInBrowser(
     const response = await fetch(url, { signal: options.signal });
     if (!response.ok) {
       const isRefused = response.status === 403;
+      const foreseen = FORESEEN_ANSWERS.get(response.status);
       return {
         ok: false,
         isRefused,
-        isKnown: FORESEEN_STATUSES.has(response.status),
-        error: "This file is not here yet",
+        isKnown: foreseen !== undefined,
+        error: foreseen ?? NOT_DOWNLOADED,
       };
     }
     const filename = readFilename(response);
@@ -78,6 +88,6 @@ export async function downloadInBrowser(
     return { ok: true, filename };
   } catch {
     if (options.signal.aborted) return { ok: false, isCancelled: true };
-    return { ok: false, error: "Could not download attachment" };
+    return { ok: false, error: NOT_DOWNLOADED };
   }
 }

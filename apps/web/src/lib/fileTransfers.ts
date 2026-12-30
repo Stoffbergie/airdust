@@ -16,7 +16,12 @@ import {
 export type FileTransfer =
   | ({ readonly state: "running"; readonly action: "open" | "save" } & FileProgress)
   | { readonly state: "saved"; readonly isConfirmed: boolean }
-  | { readonly state: "failed"; readonly action: "open" | "save" };
+  | {
+      readonly state: "failed";
+      readonly action: "open" | "save";
+      /** What to do about it, when Airdust foresaw it. */
+      readonly reason: string | undefined;
+    };
 
 /** A file that comes at once never shows as being on its way. */
 const NOTICED_AFTER_MS = 400;
@@ -87,8 +92,11 @@ function nextTransferState(
   result: DesktopAttachmentResult,
   isConfirmed: boolean,
 ): FileTransfer | undefined {
-  if (!result.ok && result.isCancelled !== true) return { state: "failed", action };
-  return result.ok && action === "save" ? { state: "saved", isConfirmed } : undefined;
+  if (!result.ok) {
+    if (result.isCancelled === true) return undefined;
+    return { state: "failed", action, reason: result.isKnown === true ? result.error : undefined };
+  }
+  return action === "save" ? { state: "saved", isConfirmed } : undefined;
 }
 
 async function track(

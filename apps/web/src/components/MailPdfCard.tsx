@@ -27,7 +27,7 @@ export function MailPdfCard(props: { readonly itemId: string; readonly file: Att
       return;
     }
     void openFile({ itemId, partId: file.id }, "open").then((res) => {
-      handleFileResult(file, res, "Could not open this file");
+      handleFileResult({ itemId, file }, res, "Could not open this file");
     });
   };
 

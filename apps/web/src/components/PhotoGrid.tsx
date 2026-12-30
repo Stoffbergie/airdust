@@ -30,12 +30,12 @@ function countColumns(photoCount: number): number {
 
 async function saveOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await saveFile({ itemId, partId: photo.id });
-  handleFileResult(photo, res, "Could not save this photo");
+  handleFileResult({ itemId, file: photo }, res, "Could not save this photo");
 }
 
 async function openOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
   const res = await openFile({ itemId, partId: photo.id }, "open");
-  handleFileResult(photo, res, "Could not open this photo");
+  handleFileResult({ itemId, file: photo }, res, "Could not open this photo");
 }
 
 function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => void) | undefined {
