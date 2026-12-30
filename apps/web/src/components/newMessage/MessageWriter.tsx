@@ -124,7 +124,6 @@ export function MessageWriter(props: MessageWriterProps) {
           message.update({ body, written });
         }}
         accountId={accountId}
-        isFirst={message.isFirst}
         mentionable={isMail ? { people } : undefined}
         sendKey={isMail ? "modifier-enter" : "enter"}
         allowSend={message.allowSend}

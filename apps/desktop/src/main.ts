@@ -28,7 +28,7 @@ import {
   showDockUnreadCount,
 } from "./shellPrefs.ts";
 import { registerSystemIpc } from "./systemIpc.ts";
-import { registerWhatsAppPage } from "./whatsappPageWork.ts";
+import { forgetWhatsAppLink } from "./whatsappLink.ts";
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
   if (Electron.app.isPackaged) {
@@ -169,7 +169,6 @@ if (!isOnlyInstance) {
   registerConfirmationIpcHandlers(() => connection.current());
   registerPagePdfIpcHandler();
   registerCallIpcHandler();
-  registerWhatsAppPage(() => connection.reach());
   registerOpenedLinks({
     showWindow: () => {
       userActivated = true;
@@ -200,6 +199,7 @@ if (!isOnlyInstance) {
     .whenReady()
     .then(async () => {
       clearAttachmentTempDir();
+      void forgetWhatsAppLink();
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopAppearance(shellPrefs.appearance);
       applySavedDockIcon(paths.iconsDir, shellPrefs.appIcon);

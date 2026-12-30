@@ -7,7 +7,6 @@ import { dressPdfViewer } from "./pdfViewer.ts";
 import { restWhileUntouched } from "./restingWindow.ts";
 import { letPersonPickScreen } from "./screenPicker.ts";
 import { offerCorrections } from "./spelling.ts";
-import { unloadWhatsAppPage } from "./whatsappPage.ts";
 
 /** Asking to share a screen only opens the picker of macOS, where the person chooses. */
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "display-capture"]);
@@ -105,7 +104,6 @@ export function createMainWindow(options: {
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
   win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));
-  win.once("closed", () => void unloadWhatsAppPage());
   win.once("ready-to-show", () => {
     win.show();
     win.focus();

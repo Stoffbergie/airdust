@@ -10,7 +10,7 @@ import {
   FREE_INTERVAL_MS,
   FREE_WAIT_MS,
   isFreeLater,
-  mayUseWindows,
+  hasWindowAccess,
   runInWindow,
 } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappWindowChat.ts";
@@ -85,7 +85,7 @@ async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined>
  * the person wants something else by then.
  */
 export async function reactInWhatsApp(reaction: OwnReaction): Promise<void> {
-  if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
+  if (!(await hasWindowAccess())) throw refuse("whatsapp_no_access");
   if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
   const reason = await reactWhenFree(reaction);
   if (reason !== undefined) throw refuse(reason);
@@ -113,7 +113,7 @@ export async function markReadInWhatsApp(
 ): Promise<void> {
   if (place.known === undefined) return;
   if (!(await isWhatsAppOpen())) throw refuse("whatsapp_closed");
-  if (!(await mayUseWindows())) throw refuse("whatsapp_no_access");
+  if (!(await hasWindowAccess())) throw refuse("whatsapp_no_access");
   const describeWhenRead = () => {
     const chat = describeWindowChat(session, place);
     const hasUnread = chat.messages.some(({ sentAtMs }) => sentAtMs > upToMs);
