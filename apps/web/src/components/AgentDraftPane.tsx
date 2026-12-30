@@ -286,9 +286,10 @@ export function AgentDraftPane({
           reaction={draft.reaction}
           allowSend={allowSend}
           isApproving={isApproving}
+          failure={failure}
           problem={problem}
           onEnableSend={onEnableSend}
-          onDiscard={() => onDiscard(item.id)}
+          onDiscard={discard}
           onApprove={() => void approve()}
         />
       )}
