@@ -37,7 +37,7 @@ function writePlainly(text: string): string {
 }
 
 /** Finds the first zone behind a time, with its words blanked. `9 SA time` becomes `9:00`. */
-function findFirstZone(text: string) {
+export function findFirstZone(text: string) {
   for (const { index, 0: gap } of text.matchAll(BEHIND_CLOCK)) {
     const start = index + gap.length;
     const zone = readNamedZone(text.slice(start));
@@ -66,7 +66,8 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
     const { dateKey, startMinute } = readTimeInText(words, sentKey);
     return dateKey === undefined && startMinute !== undefined;
   };
-  const outside = readTimeInText(zone.text, sentKey).ranges.filter(
+  const wholeRead = readTimeInText(zone.text, sentKey);
+  const outside = wholeRead.ranges.filter(
     (range) => bracket !== undefined && range.to <= bracket && isClock(slice(zone.text, range)),
   );
   const hasOwnClock = bracket !== undefined && /\d/.test(zone.text.slice(bracket, zone.from));
@@ -82,7 +83,8 @@ function readClockBefore(zone: { readonly text: string; readonly from: number },
   );
   if (clock === undefined) return undefined;
   const isAnotherPlan = isSaidTwice && !SAME_TIME_BEFORE.test(text.slice(bracket, clock.from));
-  return isAnotherPlan ? undefined : { text, read, clock };
+  const losesEnd = isSaidTwice && wholeRead.endMinute !== undefined && read.endMinute === undefined;
+  return isAnotherPlan || losesEnd ? undefined : { text, read, clock };
 }
 
 /** Reads a text on the clock it names. Nothing when that clock cannot be known. */

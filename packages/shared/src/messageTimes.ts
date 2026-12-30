@@ -1,5 +1,12 @@
 // @effect-diagnostics globalDate:off
-import { blank, IN_BRACKETS, MAY_SAY_WHEN, readOnItsClock, slice } from "./namedClock.ts";
+import {
+  blank,
+  findFirstZone,
+  IN_BRACKETS,
+  MAY_SAY_WHEN,
+  readOnItsClock,
+  slice,
+} from "./namedClock.ts";
 import { readTimeInText, type TextRange, type TimeInText } from "./timeInText.ts";
 import {
   findMoment,
@@ -210,7 +217,7 @@ function findTimeAlone(message: string, sentAt: number): MessageTime | undefined
     return undefined;
   }
   const rest = read.ranges.reduce(blank, text).toLowerCase().replaceAll("’", "'");
-  const isPlan = (rest.match(/[\p{L}\p{N}\p{Sc}%°#']+/gu) ?? []).every((word) =>
+  const isPlan = (rest.match(/[\p{L}\p{N}\p{Sc}%°#'❌✖✗✘🚫⛔👎🙅]+/gu) ?? []).every((word) =>
     PROPOSAL_WORDS.has(word),
   );
   const dateKey = isPlan ? findNextDay(sentAt, startMinute, zone?.timeZone) : undefined;
@@ -235,7 +242,7 @@ function listClauses(text: string, sentAt: number) {
     start = at + clause.length;
     const before = text.slice(Math.max(0, at - DAY_OR_LENGTH), at);
     const time = DAY_OR.test(before) ? undefined : findTimeWithDay(clause, sentAt);
-    const hasZone = namesZone(clause);
+    const hasZone = namesZone(clause) || findFirstZone(clause) !== undefined;
     const isJoined = JOINED_BEFORE.test(before);
     return { at, time, hasZone, sharesItsZone: hasZone && (time === undefined || isJoined) };
   });

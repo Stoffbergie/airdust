@@ -28,10 +28,12 @@ function sliceSpans(
   });
 }
 
+const PART_OF_THIS_DAY = /\bthis (?:morning|afternoon|evening)\b/i;
+
 /** Whether a text names a day, which a time in the answer to it is then on. */
 export function namesDay(spans: ReadonlyArray<ChatTextSpan>): boolean {
   const text = spans.map((span) => (span.strike === true ? " " : span.text)).join("");
-  return readTimeInText(text, "2000-01-01").dateKey !== undefined;
+  return PART_OF_THIS_DAY.test(text) || readTimeInText(text, "2000-01-01").dateKey !== undefined;
 }
 
 /** Takes the words apart that say on which day and at what time something is. */
@@ -42,7 +44,7 @@ export function splitAtTimes(
   const { sentAt, isWholeMessage } = sent;
   if (sentAt === undefined) return [{ spans }];
   const text = spans.map((span) => span.text).join("");
-  const saysOnlyWords = spans.every((span) => isPlain(span) || span.mention === true);
+  const saysOnlyWords = spans.every((span) => isWords(span) || span.mention === true);
   const plainText = spans
     .map((span) => (isPlain(span) ? span.text : " ".repeat(span.text.length)))
     .join("");
