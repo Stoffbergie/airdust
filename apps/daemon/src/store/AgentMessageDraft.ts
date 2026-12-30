@@ -87,10 +87,7 @@ function listWaitingMessages(
 }
 
 /** Whether a message that waits says the same as a new one, to the same people, with the same files. */
-function saysTheSame(
-  waiting: WaitingMessage,
-  { text, written, files = [] }: AgentText,
-): boolean {
+function saysTheSame(waiting: WaitingMessage, { text, written, files = [] }: AgentText): boolean {
   const waitingWritten = parseJsonSafe<unknown>(waiting.writtenJson, null);
   const newWritten = parseJsonSafe<unknown>(JSON.stringify(written ?? null), null);
   const waitingFiles = parseOutgoingFiles(parseJsonSafe(waiting.filesJson, []));
