@@ -45,7 +45,8 @@ export function describePresence(
   awaySince: string | undefined,
 ): string | undefined {
   const label = presenceLabel(presence);
-  if (label === undefined || awaySince === undefined) return label;
+  const lacksSince = awaySince === undefined || presence === "backSoon";
+  if (label === undefined || lacksSince) return label;
   return `${label} since ${awaySince}`;
 }
 

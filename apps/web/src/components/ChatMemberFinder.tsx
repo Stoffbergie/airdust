@@ -68,7 +68,7 @@ function MemberRow(props: {
     <button
       type="button"
       {...row}
-      aria-label={`Message ${person.name}`}
+      aria-label={[`Message ${person.name}`, activity].filter(Boolean).join(", ")}
       onClick={openChat}
       onFocus={props.onFocused}
       className={`${row.className} cursor-pointer`}

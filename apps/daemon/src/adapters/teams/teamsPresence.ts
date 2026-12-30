@@ -13,6 +13,7 @@ const BUSY_WITH: ReadonlyMap<string, PersonPresence> = new Map([
 ]);
 
 function toPersonPresence(availability: string, activity: string): PersonPresence | undefined {
+  if (activity === "OutOfOffice") return "outOfOffice";
   switch (availability) {
     case "Available":
       return "online";

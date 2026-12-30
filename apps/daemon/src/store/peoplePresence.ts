@@ -28,7 +28,7 @@ function isTooOld(seen: SeenPresence): boolean {
 }
 
 function isAway(presence: PersonPresence): boolean {
-  return presence === "idle" || presence === "offline";
+  return presence === "backSoon" || presence === "idle" || presence === "offline";
 }
 
 /** Goes by when they were seen leaving. Someone who was away already may have left at any time. */
