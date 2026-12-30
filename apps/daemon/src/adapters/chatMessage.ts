@@ -91,6 +91,11 @@ export function isOnlyInThread(message: ParsedChatMessage): boolean {
   return message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
 }
 
+/** Whether a person wrote a message, and not only in a thread. */
+export function isPost(message: ParsedChatMessage): boolean {
+  return message.app === undefined && !isOnlyInThread(message);
+}
+
 const MAX_REACTORS = 30;
 
 /** Lists who else reacted with one emoji, in the form people are stored in. */

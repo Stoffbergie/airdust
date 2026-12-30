@@ -24,7 +24,11 @@ const BESIDE_TOOLBAR =
 /** Shown on a message that comes into the inbox, while that is being chosen. */
 function InboxMark({ msg }: { readonly msg: ChatEntry }) {
   const { reach } = useContext(ChatSpotlightContext);
-  const comesIn = reach === "everything" || (reach === "mentions" && msg.highlighted);
+  const isPost = msg.app === undefined && msg.parentId === undefined;
+  const comesIn =
+    reach === "everything" ||
+    (reach === "posts" && isPost) ||
+    ((reach === "posts" || reach === "mentions") && msg.highlighted);
   if (!comesIn || msg.isSelf) return null;
   return (
     <Bell

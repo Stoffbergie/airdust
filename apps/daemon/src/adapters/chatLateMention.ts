@@ -53,6 +53,6 @@ export function projectLateMention(store: StoreDb, itemId: string): void {
     containerId,
     containerKind,
     containerName,
-    candidates: [{ ...row, isMention: true, isSelf: false, isUnread: true }],
+    candidates: [{ ...row, isMention: true, isPost: false, isSelf: false, isUnread: true }],
   });
 }

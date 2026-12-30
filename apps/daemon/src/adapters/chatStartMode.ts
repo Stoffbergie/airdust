@@ -1,5 +1,6 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { IS_POST_SQL } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
@@ -24,6 +25,7 @@ interface StoredMessage {
   readonly created_at: number;
   readonly snippet: string;
   readonly is_mention: number;
+  readonly is_post: number;
 }
 
 function listUnreadMessages(
@@ -34,10 +36,10 @@ function listUnreadMessages(
   if (readUpToMs === undefined) return [];
   return sqlAll<StoredMessage>(
     store.db,
-    `SELECT id, parent_item_id, sender_name, sender_initials, sender_tint, created_at,
-            COALESCE(NULLIF(snippet, ''), ${buildChatFileNamesSql("items.id")}, '') AS snippet,
-            (flags_mask & 16) != 0 AS is_mention
-     FROM items WHERE container_id = ? AND created_at > ? AND (flags_mask & 8) = 0`,
+    `SELECT i.id, i.parent_item_id, i.sender_name, i.sender_initials, i.sender_tint, i.created_at,
+            COALESCE(NULLIF(i.snippet, ''), ${buildChatFileNamesSql("i.id")}, '') AS snippet,
+            (i.flags_mask & 16) != 0 AS is_mention, ${IS_POST_SQL} AS is_post
+     FROM items i WHERE i.container_id = ? AND i.created_at > ? AND (i.flags_mask & 8) = 0`,
     conversation.id,
     readUpToMs,
   ).map((message) => ({
@@ -49,6 +51,7 @@ function listUnreadMessages(
     createdAtMs: message.created_at,
     bodyText: message.snippet,
     isMention: message.is_mention === 1,
+    isPost: message.is_post === 1,
     isSelf: false,
     isUnread: true,
   }));
