@@ -1,5 +1,6 @@
 import type { ChatNotifyView } from "@airdust/contracts";
 import { timeOnDay } from "@airdust/shared/inboxTime";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   type ChatNotifyChoice,
@@ -58,7 +59,7 @@ function buildChoice(
      FROM containers c WHERE id = ?`,
     containerId,
   );
-  if (conversation === undefined) throw new Error("This conversation is no longer there.");
+  if (conversation === undefined) throw new KnownFailure("This conversation is no longer there.");
   const { notify } = readChatContainerMeta(store, containerId);
   const defaultReach = readDefaultNotifyReach(store.db, containerId);
   const known = notify && { ...notify, reach: readChosenReach(notify, defaultReach) };

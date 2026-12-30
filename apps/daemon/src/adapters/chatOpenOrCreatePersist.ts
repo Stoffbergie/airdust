@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { OpenOrCreateChatResult } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import { saveChatMembers } from "../store/chatPeople.ts";
@@ -24,7 +25,7 @@ const IDENTITY_KINDS = { teams: "mri", slack: "slack_user", whatsapp: "whatsapp_
 
 function requireActiveContainer(store: StoreDb, accountId: string, containerId: string): void {
   if (!isChatContainerActive(store, accountId, containerId)) {
-    throw new Error("This conversation is turned off in Settings.");
+    throw new KnownFailure("This conversation is turned off in Settings.");
   }
 }
 

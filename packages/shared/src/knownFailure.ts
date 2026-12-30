@@ -1,6 +1,7 @@
+// @effect-diagnostics extendsNativeError:off
 /**
- * A failure Airdust foresaw, whose message tells the person what happened or what to do. Every other
- * error is a fault of Airdust, which the window offers to report.
+ * A failure Airdust foresaw, whose message tells the person what happened or what to do. Every
+ * other error is a fault of Airdust, which the window offers to report.
  */
 export class KnownFailure extends Error {
   override readonly name = "KnownFailure";
@@ -12,9 +13,17 @@ export function toFailure(
   fallback: string,
   options?: ErrorOptions,
 ): Error {
-  return known === undefined
-    ? new Error(fallback, options)
-    : new KnownFailure(known, options);
+  return known === undefined ? new Error(fallback, options) : new KnownFailure(known, options);
+}
+
+/** Refuses to go on, in words for the person. */
+export function refuse(message: string): never {
+  throw new KnownFailure(message);
+}
+
+/** Refuses to go on, in words for the person, unless something holds. */
+export function requireThat(isMet: boolean, message: string): asserts isMet {
+  if (!isMet) refuse(message);
 }
 
 /** What an answer carries when a request failed. */

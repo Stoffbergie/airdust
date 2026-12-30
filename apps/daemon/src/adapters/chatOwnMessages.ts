@@ -1,4 +1,5 @@
 import type { MessageToEdit, WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -39,7 +40,7 @@ const READING_TO_SAVE: ChatChangeWords = {
 const OPENING: ChatChangeWords = { ...EDITING, notDone: "", mayNotBeDone: NO_CONNECTION };
 
 function toNotOwnError(words: ChatChangeWords): Error {
-  return new Error(describeNotDone(words, "Somebody else wrote it."));
+  return new KnownFailure(describeNotDone(words, "Somebody else wrote it."));
 }
 
 function findOwnMessage(store: StoreDb, itemId: string, words: ChatChangeWords) {
@@ -82,7 +83,7 @@ async function saveEdit(
   if (driver.source === "slack") requireSlackLength(text.written);
   const opened = await openOwnMessage(store, itemId, READING_TO_SAVE);
   if (describeWritten(opened.text.written) !== describeWritten(text.original)) {
-    throw new Error(describeNotDone(EDITING, "It was changed somewhere else."));
+    throw new KnownFailure(describeNotDone(EDITING, "It was changed somewhere else."));
   }
   const message = await opened.send(text.written).catch((err: unknown) => {
     throw toChatChangeError(store, err, EDITING);

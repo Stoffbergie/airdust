@@ -3,8 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
-import { toFailureAnswer } from "@airdust/shared/knownFailure";
-
 import { callHost } from "./CallHost.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
@@ -18,6 +16,7 @@ import {
   sendJson,
   sendWindowAnswer,
   timingSafeTokenMatch,
+  sendFailure,
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
@@ -151,7 +150,7 @@ export class DaemonServer {
       const revision = this.runtime.revisionForWindow();
       sendWindowAnswer(res, { result, revision, heldTag: body["heldTag"] });
     } catch (err) {
-      sendJson(res, 400, toFailureAnswer(err, "RPC failed"));
+      sendFailure(res, err, "RPC failed");
     }
   }
 

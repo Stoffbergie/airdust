@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { setInboxItemState } from "./InboxMutations.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -93,9 +95,11 @@ export function reopenDraftToEdit(store: StoreDb, inboxId: string, outboxId: str
   store.transaction(() => {
     takeBackMail(store, outboxId);
     const previous = setInboxItemState(store, { id: inboxId, state: "open" });
-    if (previous === undefined) throw new Error("That item is no longer in Airdust");
+    if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
     if (!reopenUnsentDraft(store, inboxId)) {
-      throw new Error("This draft was approved before. Look in Unsent and in Sent for its mail");
+      throw new KnownFailure(
+        "This draft was approved before. Look in Unsent and in Sent for its mail",
+      );
     }
   });
 }
@@ -103,7 +107,8 @@ export function reopenDraftToEdit(store: StoreDb, inboxId: string, outboxId: str
 /** Stops the mail of an approved draft that has not gone out yet and lets the draft wait again. */
 export function withdrawApprovedDraft(store: StoreDb, inboxId: string): void {
   for (const approval of readDraftApprovals(store, inboxId)) {
-    if (approval.state === "dispatching") throw new Error("That message is already being sent");
+    if (approval.state === "dispatching")
+      throw new KnownFailure("That message is already being sent");
     store.cancelOutboxEntry(approval.id);
   }
   reopenUnsentDraft(store, inboxId);

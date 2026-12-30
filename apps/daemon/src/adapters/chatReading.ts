@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { isThreadedByQuotes } from "../store/quotedThreads.ts";
@@ -219,7 +221,7 @@ export function retryOpenedThreadLater(containerId: string, err: unknown): boole
 export async function loadOlderChatMessages(store: StoreDb, containerId: string): Promise<boolean> {
   const conversation = findReachableChatConversation(containerId);
   if (conversation === undefined || isChatAccountPaused(conversation.driver.accountId)) {
-    throw new Error("Earlier messages are only available while Airdust is connected.");
+    throw new KnownFailure("Earlier messages are only available while Airdust is connected.");
   }
   const { driver, listed } = conversation;
   if (!isChatContainerActive(store, driver.accountId, containerId)) return false;

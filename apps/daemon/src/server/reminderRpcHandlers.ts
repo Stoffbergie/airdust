@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { openInReminders } from "../adapters/reminders/openReminder.ts";
 import { refreshReminderInboxRow } from "../adapters/reminders/reminderInboxSync.ts";
 import { takeFailedReminderRemovals } from "../adapters/reminders/reminderRemovals.ts";
@@ -16,7 +18,7 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 
 function requireWriteback(ctx: DaemonRpcContext): ReminderWriteback {
   if (ctx.reminderWriteback === undefined) {
-    throw new Error("Sample reminders are not in Apple Reminders");
+    throw new KnownFailure("Sample reminders are not in Apple Reminders");
   }
   return ctx.reminderWriteback;
 }
@@ -33,7 +35,7 @@ function readTime(value: unknown): number | undefined {
 export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
   "reminders.create": async (ctx, p) => {
     const title = str(p, "title").trim();
-    if (title.length === 0) throw new Error("Write what to remind you of");
+    if (title.length === 0) throw new KnownFailure("Write what to remind you of");
     const reminder = { title, notes: optStr(p, "notes"), dueMs: readTime(p["dueAt"]) };
     const id = await requireWriteback(ctx)
       .create(reminder, optStr(p, "fromItemId"))

@@ -1,8 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
-import { toFailureAnswer } from "@airdust/shared/knownFailure";
-
 import type { ConfirmationGate } from "./confirmationGate.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import {
@@ -11,6 +9,7 @@ import {
   readJsonBody,
   sendJson,
   timingSafeTokenMatch,
+  sendFailure,
 } from "./httpHelpers.ts";
 import { handleWhatsAppPageRequest } from "./whatsappPageHttp.ts";
 
@@ -107,7 +106,7 @@ export async function handleConfirmHttpRequest(
     sendJson(res, 200, { ok: true, result, revision: ctx.runtime.revisionForWindow() });
     return true;
   } catch (err) {
-    sendJson(res, 400, toFailureAnswer(err, "Confirmation failed"));
+    sendFailure(res, err, "Confirmation failed");
     return true;
   }
 }

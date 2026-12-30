@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import {
@@ -294,7 +296,7 @@ export async function openSlackConversation(
   const users = [...new Set(personIds.map((id) => id.trim().toUpperCase()).filter(Boolean))].join(
     ",",
   );
-  if (users.length === 0) throw new Error("Choose at least one person.");
+  if (users.length === 0) throw new KnownFailure("Choose at least one person.");
   const attempts = await collectSlackTeamCandidates(
     session,
     options?.workspaceTeamId,

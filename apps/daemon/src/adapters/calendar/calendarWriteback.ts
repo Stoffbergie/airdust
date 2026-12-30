@@ -1,4 +1,5 @@
 import type { CalendarEventMutationInput } from "@airdust/contracts";
+import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { dropAttachedItems, moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import { mergeEventFields, resolveCalendarAccount } from "../../store/CalendarMutations.ts";
@@ -70,13 +71,13 @@ function loadStoredEvent(store: StoreDb, eventId: string): StoredEvent {
      WHERE id = ?`,
     eventId,
   );
-  if (row === undefined) throw new Error("This event is no longer in your calendar");
+  if (row === undefined) throw new KnownFailure("This event is no longer in your calendar");
   return row;
 }
 
 function loadEditableEvent(store: StoreDb, eventId: string): StoredEvent {
   const event = loadStoredEvent(store, eventId);
-  if (event.can_edit === 0) throw new Error("This event cannot be changed in Airdust");
+  if (event.can_edit === 0) throw new KnownFailure("This event cannot be changed in Airdust");
   return event;
 }
 
@@ -98,7 +99,7 @@ function locateOccurrence(event: StoredEvent): EventKitWritePayload {
 
 function toNativeCalendarId(accountId: string): string {
   if (!accountId.startsWith(NATIVE_ACCOUNT_PREFIX)) {
-    throw new Error("Choose a calendar for this event");
+    throw new KnownFailure("Choose a calendar for this event");
   }
   return accountId.slice(NATIVE_ACCOUNT_PREFIX.length);
 }
@@ -201,7 +202,7 @@ export class CalendarWriteback {
       locateOccurrence(loadStoredEvent(this.store, eventId)),
     );
     if (!result.ok) {
-      throw new Error(FAILURE_MESSAGES[result.error ?? ""] ?? "Calendar did not open");
+      throw toFailure(FAILURE_MESSAGES[result.error ?? ""], "Calendar did not open");
     }
   }
 
@@ -283,7 +284,7 @@ export class CalendarWriteback {
     },
   ): Promise<EventKitWriteResult> {
     if (!this.store.safety.allowCalendarChanges) {
-      throw new Error("Airdust is not allowed to change Apple Calendar yet");
+      throw new KnownFailure("Airdust is not allowed to change Apple Calendar yet");
     }
     const result = await this.execute(op, payload);
     if (result.ok && target.eventId !== undefined) {
@@ -293,8 +294,9 @@ export class CalendarWriteback {
     }
     await this.readBack(target.eventId, target.spans);
     if (!result.ok) {
-      throw new Error(
-        FAILURE_MESSAGES[result.error ?? ""] ?? "Apple Calendar did not accept this change",
+      throw toFailure(
+        FAILURE_MESSAGES[result.error ?? ""],
+        "Apple Calendar did not accept this change",
         { cause: result.error },
       );
     }

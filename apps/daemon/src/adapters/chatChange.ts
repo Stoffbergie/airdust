@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
+
 import { sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG, hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -9,7 +11,12 @@ import {
   findReachableChatConversation,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
-import { type ChatProblemKind, classifyChatProblem } from "./chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  didProviderAnswer,
+  isConnectionLost,
+} from "./chatProblem.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
@@ -107,20 +114,27 @@ export function findChatChangeTarget(
 
 /** A change that Teams or Slack does not take on this message. */
 export function toNotAllowedError(words: ChatChangeWords): Error {
-  return new Error(describeNotDone(words, REASONS.refused));
+  return new KnownFailure(describeNotDone(words, REASONS.refused));
+}
+
+/** Whether the answer of an app or the connection explains it, and not a fault of Airdust. */
+function isExplained(err: unknown): boolean {
+  return err instanceof KnownFailure || didProviderAnswer(err) || isConnectionLost(err);
 }
 
 /** Tells a change that was certainly not made from one whose answer got lost. */
 export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChangeWords): Error {
-  if (!store.allowSend) return new Error(words.sendingIsOff, { cause: err });
-  if (isChatChangeRefusal(err)) return err;
-  if (isChatEditRefusal(err)) return new Error(describeNotDone(words, err.message));
+  if (!store.allowSend) return new KnownFailure(words.sendingIsOff, { cause: err });
+  if (isChatChangeRefusal(err)) return new KnownFailure(err.message);
+  if (isChatEditRefusal(err)) return new KnownFailure(describeNotDone(words, err.message));
   const wasUnsent = isChatUnsentError(err);
-  const problem = classifyChatProblem(wasUnsent ? err.cause : err);
+  const cause = wasUnsent ? err.cause : err;
+  const problem = classifyChatProblem(cause);
   const mayBeSent = !wasUnsent && classifyChatSendError(err).status === "uncertain";
   const mayBeDone = problem === "unreachable" && mayBeSent;
   const isTooOld = isSlackApiError(err) && err.code === "edit_window_closed";
   const reason = isTooOld ? TOO_OLD : REASONS[problem];
   const message = mayBeDone ? words.mayNotBeDone : describeNotDone(words, reason);
-  return new Error(message, { cause: err });
+  const known = isExplained(cause) ? message : undefined;
+  return toFailure(known, message, { cause: err });
 }

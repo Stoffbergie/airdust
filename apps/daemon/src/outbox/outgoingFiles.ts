@@ -3,6 +3,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { IS_DISCARDED_SQL } from "../store/outboxMarks.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -100,7 +102,8 @@ export function copyRecentFile(
 ): OutgoingFile {
   const recent = listRecentFiles(store, dataDir, source.accountId);
   const file = recent.find(({ id }) => id === source.fileId);
-  if (file === undefined) throw new Error("This file is no longer available. Attach it again");
+  if (file === undefined)
+    throw new KnownFailure("This file is no longer available. Attach it again");
   const id = NodeCrypto.randomUUID();
   const directory = outgoingDir(dataDir);
   NodeFS.copyFileSync(NodePath.join(directory, file.id), NodePath.join(directory, id));
@@ -215,12 +218,12 @@ function assertFilesCanBeSent(dataDir: string, files: ReadonlyArray<OutgoingFile
   for (const file of files) {
     const path = NodePath.join(outgoingDir(dataDir), file.id);
     if (!NodeFS.existsSync(path)) {
-      throw new Error(`${file.name} is no longer available. Attach it again`);
+      throw new KnownFailure(`${file.name} is no longer available. Attach it again`);
     }
     totalBytes += NodeFS.statSync(path).size;
   }
   if (totalBytes > MAX_ATTACHMENT_BYTES) {
-    throw new Error("Attachments can be 20 MB together at most");
+    throw new KnownFailure("Attachments can be 20 MB together at most");
   }
 }
 
@@ -228,7 +231,7 @@ function assertFilesCanBeSent(dataDir: string, files: ReadonlyArray<OutgoingFile
 export function requireOutgoingFiles(dataDir: string, raw: unknown): Array<OutgoingFile> {
   const files = parseOutgoingFiles(raw);
   if (Array.isArray(raw) && files.length !== raw.length) {
-    throw new Error("An attachment is no longer available. Attach it again");
+    throw new KnownFailure("An attachment is no longer available. Attach it again");
   }
   assertFilesCanBeSent(dataDir, files);
   return files;

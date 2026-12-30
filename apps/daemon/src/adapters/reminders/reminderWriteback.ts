@@ -2,6 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ReminderChangeResult } from "@airdust/contracts";
+import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { findSentChatItemId } from "../../outbox/chatOutboxReconcile.ts";
 import { sqlGet } from "../../store/queryRows.ts";
@@ -55,7 +56,6 @@ const FAILURE_MESSAGES: Record<string, string> = {
   reminder_changed: "This reminder was changed in Apple Reminders. Check it and try again.",
   reminder_not_writable: "This list cannot be changed",
   helper_timeout: NO_ANSWER,
-  invalid_response: NO_ANSWER,
 };
 
 /** What a person asked for: a tick, another time, or both. */
@@ -70,10 +70,11 @@ interface ShownReminder {
   readonly title: string;
 }
 
-function toFailure(result: ReminderHelperResult): Error {
-  return new Error(
-    FAILURE_MESSAGES[result.error ?? ""] ?? "Apple Reminders did not accept this change",
-  );
+function toRefusal(result: ReminderHelperResult): Error {
+  const { error = "" } = result;
+  const isUnreadable = error === "invalid_response";
+  const fallback = isUnreadable ? NO_ANSWER : "Apple Reminders did not accept this change";
+  return toFailure(FAILURE_MESSAGES[error], fallback);
 }
 
 /**
@@ -103,7 +104,7 @@ export class ReminderWriteback {
       if (result.error === ACCESS_NOT_ASKED) return undefined;
       if (!result.ok || result.reminderId === undefined) {
         this.readFromDisk();
-        throw toFailure(result);
+        throw toRefusal(result);
       }
       const newId = result.reminderId;
       if (link !== undefined) {
@@ -133,7 +134,7 @@ export class ReminderWriteback {
       if (result.error === ACCESS_NOT_ASKED) return { state: "needs_access" };
       if (!result.ok) {
         this.readFromDisk();
-        throw toFailure(result);
+        throw toRefusal(result);
       }
       const isReadBack = () =>
         this.readRevision(shown.id) !== revisionBefore || this.isAlreadySo(shown.id, change);
@@ -160,7 +161,7 @@ export class ReminderWriteback {
     this.requireReminder(shown);
     const access = await readReminderAccess();
     if (access.error === ACCESS_NOT_ASKED) return "needs_access";
-    if (!access.ok) throw toFailure(access);
+    if (!access.ok) throw toRefusal(access);
     const copy = this.requireReminder(shown);
     this.store.transaction(() => {
       addReminderRemoval(this.store, {
@@ -189,7 +190,7 @@ export class ReminderWriteback {
   async askForAccess(): Promise<void> {
     this.requireAllowed();
     const result = await askForReminderAccess();
-    if (!result.ok) throw toFailure(result);
+    if (!result.ok) throw toRefusal(result);
   }
 
   dispose(): void {
@@ -204,18 +205,21 @@ export class ReminderWriteback {
 
   private requireAllowed(): void {
     if (!this.store.safety.allowReminderChanges) {
-      throw new Error("Airdust is not allowed to change Apple Reminders yet");
+      throw new KnownFailure("Airdust is not allowed to change Apple Reminders yet");
     }
   }
 
   /** Finds the reminder, and refuses when it is no longer the one the person was looking at. */
   private requireReminder(shown: ShownReminder): ReminddRecord {
     if (isMadeUpReminderId(shown.id)) {
-      throw new Error("Airdust cannot change this reminder yet. Change it in Apple Reminders");
+      throw new KnownFailure(
+        "Airdust cannot change this reminder yet. Change it in Apple Reminders",
+      );
     }
     const reminder = loadStoredReminder(this.store, shown.id);
-    if (reminder === undefined) throw new Error(FAILURE_MESSAGES["reminder_not_found"]);
-    if (reminder.title !== shown.title) throw new Error(FAILURE_MESSAGES["reminder_changed"]);
+    if (reminder === undefined) throw new KnownFailure(FAILURE_MESSAGES["reminder_not_found"]);
+    if (reminder.title !== shown.title)
+      throw new KnownFailure(FAILURE_MESSAGES["reminder_changed"]);
     return reminder;
   }
 
@@ -321,6 +325,6 @@ export class ReminderWriteback {
       expectedTitle: due.title,
     });
     const isGone = result.ok || result.error === "reminder_not_found";
-    return isGone ? undefined : toFailure(result).message;
+    return isGone ? undefined : toRefusal(result).message;
   }
 }

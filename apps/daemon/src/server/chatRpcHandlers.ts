@@ -29,7 +29,7 @@ import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
 import { CHAT_READ_RPC_HANDLERS } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { chatClock, optStr, str } from "./rpcHelpers.ts";
+import { chatClock, optStr, refuse, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -150,7 +150,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.openForEditing": (ctx, p) => readOwnChatMessage(ctx.store, str(p, "itemId")),
   "chat.editMessage": async (ctx, p) => {
     const { written = [] } = readMessageText(p);
-    if (written.length === 0) throw new Error("A message needs some text");
+    if (written.length === 0) refuse("A message needs some text");
     const original = readWritten(p["original"]) ?? [];
     await editOwnChatMessage(ctx.store, str(p, "itemId"), { original, written });
     return mutate(ctx);

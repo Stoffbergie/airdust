@@ -66,7 +66,11 @@ async function executeConfirmedAction(
     try {
       await Electron.systemPreferences.promptTouchID(reason);
     } catch {
-      return { ok: false, error: "Not confirmed on this Mac, so nothing was changed.", isKnown: true };
+      return {
+        ok: false,
+        error: "Not confirmed on this Mac, so nothing was changed.",
+        isKnown: true,
+      };
     }
   }
 
@@ -109,7 +113,11 @@ export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint 
       }
       const daemon = getDaemon();
       if (daemon === null) {
-        return { ok: false, error: "Airdust is still starting. Try again in a moment", isKnown: true };
+        return {
+          ok: false,
+          error: "Airdust is still starting. Try again in a moment",
+          isKnown: true,
+        };
       }
       inFlight = true;
       try {

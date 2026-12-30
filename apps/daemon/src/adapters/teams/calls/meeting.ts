@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { asRecord, asString } from "../../jsonValue.ts";
 
 /** Which meeting a request is about: by its place, by the code of a short link, or by both. */
@@ -48,7 +50,8 @@ export function locateMeeting(meeting: Meeting, found: Record<string, unknown>):
   const info = asRecord(found["meetingInfo"]);
   const threadId = asString(chat["threadId"]);
   const organizerId = asString(info["organizerId"]);
-  if (threadId === "" || organizerId === "") throw new Error("Teams did not find this meeting");
+  if (threadId === "" || organizerId === "")
+    throw new KnownFailure("Teams did not find this meeting");
   return {
     groupChat: { threadId, messageId: asString(chat["messageId"]) || NO_MESSAGE },
     meetingInfo: { tenantId: asString(info["tenantId"] ?? found["tenantId"]), organizerId },

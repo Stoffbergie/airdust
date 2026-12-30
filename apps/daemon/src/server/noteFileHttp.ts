@@ -83,13 +83,14 @@ export async function receiveNotePicture(
   try {
     const bytes = await readRequestBytes(req, MAX_PICTURE_BYTES);
     if (bytes === undefined) {
-      sendJson(res, 413, { ok: false, error: "A picture can be 20 MB at most." });
+      sendJson(res, 413, { ok: false, error: "A picture can be 20 MB at most.", isKnown: true });
       return;
     }
     if (readRasterPicture(bytes) === undefined) {
       sendJson(res, 415, {
         ok: false,
         error: "Only PNG, JPEG, GIF and WebP pictures can be added.",
+        isKnown: true,
       });
       return;
     }

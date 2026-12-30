@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { AgentCopyView, AgentCopyWay } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { queryAgents, queryGrantableAccounts } from "../store/AgentConnectionQueries.ts";
@@ -76,7 +77,7 @@ export function copyForAgent(
 ): AgentCopyView {
   const ids = askedIds.map((id) => toReadableId(store, id));
   const item = readChosen(store, ids);
-  if (item === undefined) throw new Error("This is no longer in Airdust");
+  if (item === undefined) throw new KnownFailure("This is no longer in Airdust");
   const automaticWay = canAnyAgentRead(store, item.accountId) ? "reference" : "context";
   const way = askedWay ?? automaticWay;
   const account = queryGrantableAccounts(store.db).find(({ id }) => id === item.accountId);
