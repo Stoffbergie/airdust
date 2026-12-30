@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { updateChatContainerMeta } from "../chatContainerMeta.ts";
@@ -64,7 +66,7 @@ async function openConversation(
     const people = readWhatsAppPeople(db, session);
     const id = people.idOf(givenId);
     if (!listKeptChatIds(db, people).has(toWhatsAppChatId(id))) return id;
-    throw new Error("This chat is locked or hidden in WhatsApp. Open it there.");
+    throw new KnownFailure("This chat is locked or hidden in WhatsApp. Open it there.");
   });
   const known = [...listWhatsAppChatsNow(store, session).values()].find(
     ({ listed }) => listed.container.identity.value === personId,

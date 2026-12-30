@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { SafetySwitches } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { heldStateSql } from "./heldState.ts";
@@ -75,7 +76,7 @@ export function updateSafetyPolicy(
 ): SafetySwitches {
   if (mode === "local-fixtures") {
     if (Object.values(readSwitches(patch, ALL_OFF)).includes(true)) {
-      throw new Error(SAMPLE_MODE_REFUSAL);
+      throw new KnownFailure(SAMPLE_MODE_REFUSAL);
     }
     store.setSafetyPolicy(ALL_OFF);
     return ALL_OFF;

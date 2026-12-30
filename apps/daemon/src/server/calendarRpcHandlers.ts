@@ -23,7 +23,7 @@ import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { findRelated } from "./findRelated.ts";
 import { MEETING_RPC_HANDLERS } from "./meetingRpcHandlers.ts";
-import { buildCalendarMutation, optStr, requireEvent, str } from "./rpcHelpers.ts";
+import { buildCalendarMutation, optStr, refuse, requireEvent, str } from "./rpcHelpers.ts";
 
 const decodeAttachedItems = Schema.decodeUnknownSync(Schema.Array(CalendarAttachedItem));
 
@@ -87,7 +87,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calendar.askOrganizer": askOrganizer,
   "calendar.takeBackAsk": takeBackAsk,
   "calendar.openEvent": async (ctx, p) => {
-    if (ctx.calendarWriteback === undefined) throw new Error("Sample events are not in Calendar");
+    if (ctx.calendarWriteback === undefined) refuse("Sample events are not in Calendar");
     await ctx.calendarWriteback.openInCalendar(str(p, "eventId"));
     return { ok: true };
   },
@@ -110,7 +110,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { ok: true, granted };
   },
   "calendar.setRsvp": (ctx, p) => {
-    if (ctx.mode !== "local-fixtures") throw new Error("Answer this invite in Calendar");
+    if (ctx.mode !== "local-fixtures") refuse("Answer this invite in Calendar");
     setCalendarRsvp(ctx.store, {
       inviteId: str(p, "inviteId"),
       status: str(p, "status", "pending") as RsvpStatus,

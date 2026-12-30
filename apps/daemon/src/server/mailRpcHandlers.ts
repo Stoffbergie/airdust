@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { prepareForward } from "../outbox/forwardMail.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import {
@@ -65,7 +67,9 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.restartApp": async (ctx) => {
     const isRestarted = await ctx.quietMail?.restart();
     if (isRestarted !== true)
-      throw new Error("Apple Mail was not restarted. It is no longer hidden, or is sending a mail");
+      throw new KnownFailure(
+        "Apple Mail was not restarted. It is no longer hidden, or is sending a mail",
+      );
     return { ok: true };
   },
   "mail.listFolder": (ctx, p) =>

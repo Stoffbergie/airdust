@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
@@ -36,7 +38,7 @@ const SQLITE_BUSY_OR_LOCKED = new Set([5, 6]);
 
 /** Refuses a change while sending is off, also when it was turned off a moment ago. */
 export function requireSendingOn(store: StoreDb): void {
-  if (!store.allowSend) throw new Error("Sending was turned off.");
+  if (!store.allowSend) throw new KnownFailure("Sending was turned off.");
 }
 
 function readCause(err: unknown): unknown {

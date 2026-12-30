@@ -64,6 +64,7 @@ export interface DesktopConfirmationResult {
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error?: string | undefined;
+  readonly isKnown?: boolean | undefined;
 }
 
 export interface DesktopPrinter {

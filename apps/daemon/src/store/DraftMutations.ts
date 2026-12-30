@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
@@ -71,7 +72,7 @@ export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): v
     options.inboxId,
   );
   if (row === undefined) {
-    throw new Error("This draft was already approved or discarded");
+    throw new KnownFailure("This draft was already approved or discarded");
   }
   const nextToJson = patchDraftRecipients(row, options.removeToEmail, options.addToRecipient);
   const nextWrittenJson = serializeClosingWritten(
@@ -100,13 +101,17 @@ export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): v
 }
 
 function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
-  if (row.inbox_state === "deleted") throw new Error("That draft was deleted");
-  if (row.is_agent_revoked === 1) throw new Error("The connection that wrote this was revoked");
+  if (row.inbox_state === "deleted") throw new KnownFailure("That draft was deleted");
+  if (row.is_agent_revoked === 1)
+    throw new KnownFailure("The connection that wrote this was revoked");
   if (row.kind === "mail") assertDraftRecipients(row);
   const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(row.claims_json, []);
-  if (claims.some(({ removed }) => !removed)) throw new Error("Remove the unverified claim first");
+  if (claims.some(({ removed }) => !removed))
+    throw new KnownFailure("Remove the unverified claim first");
   if (!takeBackUnsentMail(store, row.inbox_id)) {
-    throw new Error("This draft was approved before. Look in Unsent and in Sent for its mail");
+    throw new KnownFailure(
+      "This draft was approved before. Look in Unsent and in Sent for its mail",
+    );
   }
 }
 

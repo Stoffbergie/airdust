@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { SafetySwitches } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { sqlAll } from "../store/queryRows.ts";
 import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
@@ -60,7 +61,7 @@ const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
 
 function evaluateStartOverConfirmation(store: StoreDb): ConfirmationRequirement {
   if (store.macKeyProblem === undefined || store.macKeyProblem === "unreadable") {
-    throw new Error("Starting over is only possible when the key is gone");
+    throw new KnownFailure("Starting over is only possible when the key is gone");
   }
   const connections = sqlAll<{ readonly id: string }>(
     store.db,
@@ -80,7 +81,7 @@ function evaluateSafetyModeConfirmation(
   const wanted = Object.entries(SAFETY_PROMPTS).filter(([name]) => params[name] === true);
   const [first, ...others] = wanted;
   if (first === undefined) return { required: false };
-  if (mode === "local-fixtures") throw new Error(SAMPLE_MODE_REFUSAL);
+  if (mode === "local-fixtures") throw new KnownFailure(SAMPLE_MODE_REFUSAL);
   if (others.length > 0) throw new Error("Only one switch can be turned on at a time");
   const [name, reason] = first;
   return { required: true, reason, fingerprint: name };

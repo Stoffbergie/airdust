@@ -9,6 +9,7 @@ import type {
   MailMoveFolder,
 } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import {
@@ -149,7 +150,7 @@ export function readMailFolderItems(
   },
 ): Array<InboxItemView> {
   const found = findEnvelopeIndex(options.mailRoot);
-  if (found === undefined) throw new Error("Apple Mail cannot be read on this Mac.");
+  if (found === undefined) throw new KnownFailure("Apple Mail cannot be read on this Mac.");
   return withEnvelopeIndex(found.indexPath, (db) => {
     const mailboxes = readMailboxCatalog(db);
     const wanted = mailboxes.filter((mailbox) => matchesFolderQuery(mailbox, options));
@@ -202,7 +203,7 @@ export function readAccountMailboxes(
   people: ReadonlyArray<ThreadPerson>,
 ): AccountMailboxes {
   const found = findEnvelopeIndex();
-  if (found === undefined) throw new Error("Apple Mail cannot be read on this Mac");
+  if (found === undefined) throw new KnownFailure("Apple Mail cannot be read on this Mac");
   return withEnvelopeIndex(found.indexPath, (db) => ({
     mailboxes: readMailboxCatalog(db).filter((mailbox) => mailbox.accountId === accountId),
     familiar: readFamiliarPeople(db, people),

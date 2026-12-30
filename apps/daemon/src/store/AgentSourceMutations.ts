@@ -15,6 +15,7 @@ import {
   toAgentGroups,
   withoutLooseRights,
 } from "@airdust/shared/agentRights";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import {
@@ -44,7 +45,7 @@ function loadConnectionRow(store: StoreDb, agentId: string): NamedConnectionRow 
     agentId,
   );
   if (row === undefined) {
-    throw new Error("This connection no longer exists");
+    throw new KnownFailure("This connection no longer exists");
   }
   return row;
 }
@@ -68,7 +69,9 @@ function saveSignedConnection(
   change: { readonly rights?: AgentRights; readonly revoked?: boolean },
 ): void {
   if (!hasValidSignature(store, row)) {
-    throw new Error("This connection was changed outside Airdust. Connect the assistant again.");
+    throw new KnownFailure(
+      "This connection was changed outside Airdust. Connect the assistant again.",
+    );
   }
   const next: SignedConnectionRow = {
     ...row,
@@ -118,7 +121,7 @@ export function planAgentChange(
   const row = loadConnectionRow(store, agentId);
   const before = readSignedRights(row);
   if ("accountIds" in change && change.accountIds?.length === 0) {
-    throw new Error("Choose an account first");
+    throw new KnownFailure("Choose an account first");
   }
   if ("right" in change && change.enabled) requireGrantableAccounts(store.db, change.accountIds);
   if ("level" in change) {
@@ -127,7 +130,7 @@ export function planAgentChange(
   }
   const after = changeAgentRights(before, change, readAnswerableAccounts(store));
   if ("level" in change && after[change.level].length === 0 && change.level !== "read") {
-    throw new Error("Switch on an account with mail or chats first");
+    throw new KnownFailure("Switch on an account with mail or chats first");
   }
   return { row, before, after };
 }
@@ -164,7 +167,7 @@ export function disconnectAllAgents(store: StoreDb): void {
 export function removeAgent(store: StoreDb, agentId: string): void {
   store.transaction(() => {
     if (loadConnectionRow(store, agentId).revoked === 0) {
-      throw new Error("Revoke this connection before removing it");
+      throw new KnownFailure("Revoke this connection before removing it");
     }
     store.db.prepare(`DELETE FROM activity_log WHERE connection_id = ?`).run(agentId);
     store.db.prepare(`DELETE FROM connections WHERE id = ?`).run(agentId);
@@ -209,7 +212,7 @@ export function limitNewRights(
  */
 export function planAgentGrant(store: StoreDb, agentId: string, wanted: AgentRights) {
   const row = loadConnectionRow(store, agentId);
-  if (row.revoked === 1) throw new Error("This connection was revoked");
+  if (row.revoked === 1) throw new KnownFailure("This connection was revoked");
   const before = readSignedRights(row);
   const together = {
     read: [...before.read, ...wanted.read],

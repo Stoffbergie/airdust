@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
 import { callDaemonRpc, type DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
+import { readFailure } from "@airdust/shared/knownFailure";
 
 import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -60,7 +61,7 @@ async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
   });
   const payload = (await response.json()) as DaemonRpcEnvelope<AttachedFileItem>;
   if (!response.ok || payload.result === undefined) {
-    throw new Error(payload.error ?? `Could not attach ${file.name}`);
+    throw readFailure(payload, `Could not attach ${file.name}`);
   }
   return payload.result;
 }

@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 
@@ -67,7 +69,7 @@ export async function openTeamsConversation(
       personIds.map(toTeamsMri).filter((id) => id.length > 0 && id.toLowerCase() !== selfLower),
     ),
   ];
-  if (peerMris.length === 0) throw new Error("Choose at least one person.");
+  if (peerMris.length === 0) throw new KnownFailure("Choose at least one person.");
   const members = [
     { id: session.selfMri, role: "Admin" },
     ...peerMris.map((id) => ({ id, role: "Admin" })),

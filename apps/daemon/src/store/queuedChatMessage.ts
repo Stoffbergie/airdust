@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { readPlainText, toChatBlocks } from "@airdust/shared/writtenText";
 
 import type { ChatFilePlace } from "../adapters/chatMessage.ts";
@@ -177,7 +178,7 @@ function readQueuedChat(store: StoreDb, outboxId: string) {
   }>(store.db, `SELECT state, payload_json, created_at FROM outbox WHERE id = ?`, outboxId);
   const message = parseJsonSafe<QueuedChat | undefined>(row?.payload_json ?? "", undefined);
   if (row === undefined || message === undefined || !message.itemId.startsWith("msg-local-")) {
-    throw new Error("This message is no longer in Airdust");
+    throw new KnownFailure("This message is no longer in Airdust");
   }
   return { ...row, message };
 }

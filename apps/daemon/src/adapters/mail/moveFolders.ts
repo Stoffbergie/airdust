@@ -1,4 +1,5 @@
 import type { MailMoveFolder } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { MailTargetFolder } from "../../store/MailWritebackQueue.ts";
 import { type CatalogMailbox, isContainerMailbox, isGmailAccount } from "./mailboxCatalog.ts";
@@ -26,7 +27,7 @@ function readMovableAccount(
 ): AccountMailboxes {
   const account = readAccountMailboxes(accountId, people);
   if (isGmailAccount(account.mailboxes)) {
-    throw new Error(GMAIL_REFUSAL);
+    throw new KnownFailure(GMAIL_REFUSAL);
   }
   return account;
 }
@@ -51,7 +52,7 @@ export function readMoveFolders(
 
 function toTargetFolder(mailbox: CatalogMailbox | undefined): MailTargetFolder {
   if (mailbox === undefined || !isUserFolder(mailbox)) {
-    throw new Error("That folder is no longer in Apple Mail");
+    throw new KnownFailure("That folder is no longer in Apple Mail");
   }
   const path = folderPathInMail(mailbox);
   return { name: path.join(" / "), path, isNew: false };
@@ -66,14 +67,14 @@ export function findMoveFolder(accountId: string, folderId: string): MailTargetF
 /** Names a new folder of the account, or finds the one that has that name already. */
 export function nameMoveFolder(accountId: string, rawName: string): MailTargetFolder {
   const name = rawName.replace(/\s+/g, " ").trim();
-  if (name === "") throw new Error("Give the folder a name");
-  if (name.includes("/")) throw new Error("A folder name cannot have a slash in it");
-  if (name.length > MAX_NAME_LENGTH) throw new Error("That folder name is too long");
+  if (name === "") throw new KnownFailure("Give the folder a name");
+  if (name.includes("/")) throw new KnownFailure("A folder name cannot have a slash in it");
+  if (name.length > MAX_NAME_LENGTH) throw new KnownFailure("That folder name is too long");
   const wanted = name.normalize("NFC").toLowerCase();
   const existing = readMovableAccount(accountId, []).mailboxes.find(
     (mailbox) => folderPathInMail(mailbox).join("/").normalize("NFC").toLowerCase() === wanted,
   );
   if (existing === undefined) return { name, path: [name], isNew: true };
-  if (!isUserFolder(existing)) throw new Error(`Apple Mail uses ${name} for something else`);
+  if (!isUserFolder(existing)) throw new KnownFailure(`Apple Mail uses ${name} for something else`);
   return toTargetFolder(existing);
 }

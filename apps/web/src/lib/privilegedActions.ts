@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
 import type { AgentConnectResult } from "@airdust/contracts";
+import { readFailure } from "@airdust/shared/knownFailure";
 
 import type { RequestAnswer } from "./accessRequests.ts";
 import type { AgentRequest } from "./agentSetup.ts";
@@ -13,13 +14,13 @@ async function callPossiblyConfirmedRpc(
   params: Record<string, unknown>,
   requiresConfirmation: boolean,
 ): Promise<
-  { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: string }
+  { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly failure: Error }
 > {
   try {
     if (requiresConfirmation && isDesktopHost()) {
       const outcome = await confirmDesktopPrivilegedAction(method, params);
       if (!outcome.ok) {
-        return { ok: false, error: outcome.error ?? "Confirmation failed" };
+        return { ok: false, failure: readFailure(outcome, "Confirmation failed") };
       }
       void fetchDaemonHealth().catch(() => undefined);
       return { ok: true, result: outcome.result };
@@ -27,10 +28,8 @@ async function callPossiblyConfirmedRpc(
     const result = await callDaemonRpc<unknown>(method, params);
     return { ok: true, result };
   } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : `Action ${method} failed`,
-    };
+    const failure = err instanceof Error ? err : new Error(`Action ${method} failed`);
+    return { ok: false, failure };
   }
 }
 
@@ -50,7 +49,7 @@ export async function runPrivilegedAction(
     options.requiresConfirmation,
   );
   if (!res.ok) {
-    toast(res.error);
+    toast(res.failure.message);
     return false;
   }
   await ctx.refreshSnapshot();
@@ -77,7 +76,7 @@ export async function runApproveRequestAction(
   ctx.setSelectedAgentId(first.requestId);
   const res = await callPossiblyConfirmedRpc("agents.approveRequests", { answers }, true);
   if (!res.ok) {
-    toast(res.error);
+    toast(res.failure.message);
     return false;
   }
   const { agentIds } = res.result as { readonly agentIds: ReadonlyArray<string> };
@@ -95,7 +94,7 @@ export async function runConnectAgentAction(
 ): Promise<boolean> {
   const res = await callPossiblyConfirmedRpc("agents.connect", { ...request }, true);
   if (!res.ok) {
-    toast(res.error);
+    toast(res.failure.message);
     return false;
   }
   const minted = res.result as AgentConnectResult;

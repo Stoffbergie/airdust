@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG, hasQuotedThreads } from "../store/shownInChannel.ts";
@@ -9,7 +9,7 @@ import {
   findReachableChatConversation,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
-import { type ChatProblemKind, classifyChatProblem } from "./chatProblem.ts";
+import { type ChatProblemKind, classifyChatProblem, isExplained } from "./chatProblem.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
@@ -36,11 +36,7 @@ const IS_DELETED = "It was deleted.";
 const CHANNEL_IS_OFF = "This chat is turned off in Settings.";
 
 /** Keeps the words of a change that was not even tried. */
-class ChatChangeRefusal extends Schema.TaggedError<ChatChangeRefusal>()("ChatChangeRefusal", {
-  message: Schema.String,
-}) {}
-
-const isChatChangeRefusal = Schema.is(ChatChangeRefusal);
+class ChatChangeRefusal extends KnownFailure {}
 
 /** Says that something was not done and why, or only why when that is clear. */
 export function describeNotDone({ notDone }: ChatChangeWords, reason: string): string {
@@ -70,9 +66,8 @@ export function findChatChangeTarget(
   itemId: string,
   words: ChatChangeWords,
 ): ChatChangeTarget {
-  if (!store.allowSend) throw new ChatChangeRefusal({ message: words.sendingIsOff });
-  const refuse = (reason: string) =>
-    new ChatChangeRefusal({ message: describeNotDone(words, reason) });
+  if (!store.allowSend) throw new ChatChangeRefusal(words.sendingIsOff);
+  const refuse = (reason: string) => new ChatChangeRefusal(describeNotDone(words, reason));
   const message = sqlGet<{
     readonly account_id: string;
     readonly container_id: string;
@@ -107,20 +102,22 @@ export function findChatChangeTarget(
 
 /** A change that Teams or Slack does not take on this message. */
 export function toNotAllowedError(words: ChatChangeWords): Error {
-  return new Error(describeNotDone(words, REASONS.refused));
+  return new KnownFailure(describeNotDone(words, REASONS.refused));
 }
 
 /** Tells a change that was certainly not made from one whose answer got lost. */
 export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChangeWords): Error {
-  if (!store.allowSend) return new Error(words.sendingIsOff, { cause: err });
-  if (isChatChangeRefusal(err)) return err;
-  if (isChatEditRefusal(err)) return new Error(describeNotDone(words, err.message));
+  if (!store.allowSend) return new KnownFailure(words.sendingIsOff, { cause: err });
+  if (err instanceof ChatChangeRefusal) return err;
+  if (isChatEditRefusal(err)) return new KnownFailure(describeNotDone(words, err.message));
   const wasUnsent = isChatUnsentError(err);
-  const problem = classifyChatProblem(wasUnsent ? err.cause : err);
+  const cause = wasUnsent ? err.cause : err;
+  const problem = classifyChatProblem(cause);
   const mayBeSent = !wasUnsent && classifyChatSendError(err).status === "uncertain";
   const mayBeDone = problem === "unreachable" && mayBeSent;
   const isTooOld = isSlackApiError(err) && err.code === "edit_window_closed";
   const reason = isTooOld ? TOO_OLD : REASONS[problem];
   const message = mayBeDone ? words.mayNotBeDone : describeNotDone(words, reason);
-  return new Error(message, { cause: err });
+  const known = isExplained(cause) ? message : undefined;
+  return toFailure(known, message, { cause: err });
 }

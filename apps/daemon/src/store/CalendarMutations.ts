@@ -7,6 +7,7 @@ import type {
   NewCalendarRepeat,
   RsvpStatus,
 } from "@airdust/contracts";
+import { KnownFailure, requireThat } from "@airdust/shared/knownFailure";
 
 import { dropAttachedItems } from "./CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "./CalendarHorizonQuery.ts";
@@ -114,7 +115,7 @@ function loadEventFields(store: StoreDb, eventId: string): CalendarEventFields {
      FROM calendar_events WHERE id = ?`,
     eventId,
   );
-  if (row === undefined) throw new Error("This event is no longer in your calendar");
+  if (row === undefined) throw new KnownFailure("This event is no longer in your calendar");
   return {
     accountId: row.account_id,
     calendarId: row.calendar_id as CalendarTone,
@@ -147,8 +148,7 @@ export function resolveCalendarAccount(
      ORDER BY source ASC, is_personal ASC, seq ASC LIMIT 1`,
     accountId ?? null,
   );
-  if (account === undefined)
-    throw new Error("This calendar is switched off, gone or cannot be changed");
+  requireThat(account !== undefined, "This calendar is switched off, gone or cannot be changed");
   const ownTone = account.is_personal === 1 ? "personal" : "work";
   const calendarId = account.source === "teams" ? "teams" : ownTone;
   return { accountId: account.id, calendarId, calendarLabel: account.display_name };
@@ -190,8 +190,8 @@ export function mergeEventFields(
     ? resolveCalendarAccount(store, input.accountId)
     : { accountId: current.accountId };
   const merged = { ...current, ...given, ...calendar };
-  if (merged.title.trim() === "") throw new Error("Give the event a title");
-  if (!(merged.endAt >= merged.startAt)) throw new Error("The event has to end after it starts");
+  if (merged.title.trim() === "") throw new KnownFailure("Give the event a title");
+  requireThat(merged.endAt >= merged.startAt, "The event has to end after it starts");
   return {
     ...merged,
     title: merged.title.trim(),

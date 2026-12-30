@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnectionView, AgentRights, SourceKind } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { NO_RIGHTS, parseAgentRights } from "@airdust/shared/agentRights";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
 import { parseStoredIcon, readSuggestedIcon } from "./AgentIcons.ts";
@@ -113,13 +114,13 @@ export function requireGrantableAccounts(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
 ): Array<GrantableAccount> {
-  if (accountIds.length === 0) throw new Error("Choose an account first");
+  if (accountIds.length === 0) throw new KnownFailure("Choose an account first");
   const known = new Map(queryKnownAccounts(db).map((account) => [account.id, account]));
   const missingId = accountIds.find((id) => known.get(id)?.state !== "on");
   if (missingId !== undefined) {
     const name = known.get(missingId)?.name;
     const reason = name === undefined ? "One account is no longer set up" : `${name} is off`;
-    throw new Error(`${reason}, so nothing was changed`);
+    throw new KnownFailure(`${reason}, so nothing was changed`);
   }
   const wanted = new Set(accountIds);
   return [...known.values()].filter((account) => wanted.has(account.id));

@@ -3,6 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { asRecord, asString } from "../jsonValue.ts";
 import { parsePlist } from "../mail/plistFile.ts";
 import { probeFullDiskAccess } from "../permissionsProbe.ts";
@@ -89,7 +91,8 @@ export function readWhatsAppSession(): WhatsAppSession | undefined {
 
 /** Refuses before anything is touched, because macOS would ask the person about it. */
 export function requireWhatsAppAccess(): void {
-  if (!mayReadWhatsApp()) throw new Error("WhatsApp cannot be read without Full Disk Access.");
+  if (!mayReadWhatsApp())
+    throw new KnownFailure("WhatsApp cannot be read without Full Disk Access.");
 }
 
 /** Reads from the chats of this person, unless WhatsApp has those of somebody else by now. */
@@ -101,7 +104,7 @@ export function readWhatsAppChats<T>(
   const isSameAccount = readWhatsAppSession()?.accountId === accountId;
   return readWhatsAppDatabase(whatsAppChatsPath(), (db) => {
     if (!isSameAccount || readStoreIdFrom(db) !== storeId) {
-      throw new Error("WhatsApp is no longer signed in to this account.");
+      throw new KnownFailure("WhatsApp is no longer signed in to this account.");
     }
     return read(db);
   });

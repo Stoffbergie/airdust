@@ -10,6 +10,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
+    "@airdust/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

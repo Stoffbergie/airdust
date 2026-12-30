@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
 
 import { CalendarAttachedItem, type CalendarEventView } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
@@ -135,7 +136,7 @@ export function setAttachedItems(
     const kept = listKeptRows(store.db, uid);
     const hidden = kept.filter((row) => row.is_shown !== 1);
     if (items.length > Math.max(MAX_ITEMS, kept.length - hidden.length)) {
-      throw new Error("An event can keep 20 things at most");
+      throw new KnownFailure("An event can keep 20 things at most");
     }
     store.db.prepare(`DELETE FROM calendar_attached_items WHERE event_uid = ?`).run(uid);
     const insert = store.db.prepare(

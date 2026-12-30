@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 
 import type { WrittenText } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 import { requireMailAddresses, withoutAddresses } from "@airdust/shared/mailAddresses";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
@@ -61,7 +62,7 @@ export function assertDraftRecipients(row: ApprovableDraftRow): void {
     const entries = parseJsonSafe<Array<{ readonly email: string }>>(json, []);
     return requireMailAddresses(entries.map(({ email }) => email).join(", "));
   };
-  if (readAddresses(row.to_json).length === 0) throw new Error("Add at least one recipient");
+  if (readAddresses(row.to_json).length === 0) throw new KnownFailure("Add at least one recipient");
   readAddresses(row.cc_json);
 }
 
@@ -105,7 +106,7 @@ export function patchDraftRecipients(
   }
   if (addToRecipient !== undefined) {
     const added = requireMailAddresses(addToRecipient.email);
-    if (added.length === 0) throw new Error("Add at least one recipient");
+    if (added.length === 0) throw new KnownFailure("Add at least one recipient");
     const present = toList.map((r) => r.email);
     for (const { name, address } of withoutAddresses(added, present)) {
       const shownName = name || address;

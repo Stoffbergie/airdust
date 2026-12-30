@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import {
   CHANGED_IN_OUTBOX,
   DISCARDED_BEFORE,
@@ -96,10 +98,10 @@ export function sendOnce(
       .run(sendId, fingerprint, queued.outboxId);
     return queued;
   });
-  if (mail === "discarded") throw new Error(DISCARDED_BEFORE);
-  if (mail === "edited") throw new Error(CHANGED_IN_OUTBOX);
+  if (mail === "discarded") throw new KnownFailure(DISCARDED_BEFORE);
+  if (mail === "edited") throw new KnownFailure(CHANGED_IN_OUTBOX);
   if (mail === "replaced") {
-    throw new Error(
+    throw new KnownFailure(
       "An earlier version of this may have been sent already. This text is not sent yet",
     );
   }

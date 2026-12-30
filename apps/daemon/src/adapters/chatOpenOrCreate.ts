@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { OpenOrCreateChatResult } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import { readDirectMessageIds } from "../store/ChatMembersQuery.ts";
@@ -141,15 +142,15 @@ async function resolveCreatedConversation(
   if (ctx.mode !== "live") return { externalId: buildFixtureExternalId(personKeys) };
   const beforeAttempt = () => {
     if (account.source === "whatsapp") return;
-    if (!ctx.store.allowSend) throw new Error("Turn on sending first.");
+    if (!ctx.store.allowSend) throw new KnownFailure("Turn on sending first.");
     if (ctx.connectivity.isOffline() || areChatRequestsPaused()) {
-      throw new Error("You are offline right now.");
+      throw new KnownFailure("You are offline right now.");
     }
     readChatAccount(ctx.store, account.id);
   };
   beforeAttempt();
   if (driver?.openConversation === undefined) {
-    throw new Error("Sign in to this workspace before starting a new chat.");
+    throw new KnownFailure("Sign in to this workspace before starting a new chat.");
   }
   const teamHint =
     account.source === "slack"
@@ -182,7 +183,7 @@ async function findReusableGroupDm(
   personKeys: ReadonlyArray<string>,
 ): Promise<string | undefined> {
   if (account.source === "whatsapp") {
-    throw new Error("Choose the group by its name, or make it in WhatsApp first.");
+    throw new KnownFailure("Choose the group by its name, or make it in WhatsApp first.");
   }
   const driver = ctx.mode === "live" ? findChatDriver(ctx.store, account.id) : undefined;
   const selfKey = resolveAccountSelfKey(ctx.store, account, driver?.selfId);
@@ -223,10 +224,10 @@ export async function openOrCreateChat(
     return openExistingChannel(ctx.store, input.channelId);
   }
   const accountId = input.accountId ?? "";
-  if (accountId.length === 0) throw new Error("Choose a workspace for this chat.");
+  if (accountId.length === 0) throw new KnownFailure("Choose a workspace for this chat.");
   const account = readChatAccount(ctx.store, accountId);
   const personKeys = [...new Set(input.personIds.map(toPersonKey).filter(Boolean))];
-  if (personKeys.length === 0) throw new Error("Choose at least one person.");
+  if (personKeys.length === 0) throw new KnownFailure("Choose at least one person.");
   validatePersonKeys(ctx.store, ctx.mode, account, personKeys);
   const flightKey = `${account.id}\0${personKeys.toSorted().join(",")}`;
   const running = inFlightCreates.get(flightKey);

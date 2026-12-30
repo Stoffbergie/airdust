@@ -1,3 +1,5 @@
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { stageMailReply, validateMailRecipients } from "../store/InboxMutations.ts";
 import { type AuthoredMailThread, queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -31,7 +33,7 @@ export interface ReplyInput extends SignedMail, MessageText {
 /** Reads the conversation a reply is for, which also says the account it goes out from. */
 export function requireMailThread(store: StoreDb, inboxId: string): AuthoredMailThread {
   const thread = queryMailThreadDetail(store.db, inboxId);
-  if (thread === undefined) throw new Error("This message is no longer available");
+  if (thread === undefined) throw new KnownFailure("This message is no longer available");
   return thread;
 }
 

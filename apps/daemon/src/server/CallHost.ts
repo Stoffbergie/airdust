@@ -2,6 +2,7 @@
 import type * as NodeHttp from "node:http";
 
 import type { CallEvent } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { TeamsCall, type TeamsCallOptions } from "../adapters/teams/calls/TeamsCall.ts";
 import { ensureTeamsSession } from "../adapters/teams/teamsApi.ts";
@@ -58,7 +59,7 @@ class CallHost {
   ): TeamsCall {
     const hosted = this.require(callId);
     const identity = parseTeamsAccountId(accountId);
-    if (identity === undefined) throw new Error("This account cannot join calls");
+    if (identity === undefined) throw new KnownFailure("This account cannot join calls");
     const { tenantId, oid } = identity;
     hosted.teams = new TeamsCall({
       callId,
@@ -72,7 +73,7 @@ class CallHost {
 
   requireTeamsCall(callId: string): TeamsCall {
     const { teams } = this.require(callId);
-    if (teams === undefined) throw new Error("This call is over");
+    if (teams === undefined) throw new KnownFailure("This call is over");
     return teams;
   }
 
@@ -86,7 +87,7 @@ class CallHost {
   }
 
   private require(callId: string): HostedCall {
-    if (this.hosted?.callId !== callId) throw new Error("This call is over");
+    if (this.hosted?.callId !== callId) throw new KnownFailure("This call is over");
     return this.hosted;
   }
 }

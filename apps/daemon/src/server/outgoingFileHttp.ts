@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import { MAX_ATTACHMENT_BYTES, saveOutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readRequestBytes, sendJson } from "./httpHelpers.ts";
 
@@ -14,7 +16,11 @@ export async function receiveOutgoingFile(
   try {
     const bytes = await readRequestBytes(req, MAX_ATTACHMENT_BYTES);
     if (bytes === undefined) {
-      sendJson(res, 413, { ok: false, error: "Attachments can be 20 MB together at most" });
+      sendJson(res, 413, {
+        ok: false,
+        error: "Attachments can be 20 MB together at most",
+        isKnown: true,
+      });
       return;
     }
     const name = parsedUrl.searchParams.get("name") ?? "";
@@ -25,7 +31,6 @@ export async function receiveOutgoingFile(
     });
     sendJson(res, 200, { ok: true, result: file });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not save the file";
-    sendJson(res, 500, { ok: false, error: message });
+    sendJson(res, 500, toFailureAnswer(error, "Could not save the file"));
   }
 }

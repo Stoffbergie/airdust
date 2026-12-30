@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
 import { isSameIcon } from "@airdust/shared/agentIcon";
 import { isWidened, NO_RIGHTS } from "@airdust/shared/agentRights";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
   type GrantableAccount,
@@ -142,7 +143,7 @@ export class AccessRequests {
 
   requireWaiting(requestId: string): AccessRequest {
     const request = this.listWaiting().find(({ id }) => id === requestId);
-    if (request === undefined) throw new Error("This request does not wait any more");
+    if (request === undefined) throw new KnownFailure("This request does not wait any more");
     return request;
   }
 
