@@ -33,7 +33,10 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.findLinked": (ctx, p) => {
     const personEmail = optStr(p, "personEmail");
-    if (personEmail !== undefined) return queryTeamsChatWith(ctx.store.db, personEmail) ?? null;
+    if (personEmail !== undefined) {
+      const partner = { personEmail, tenantId: optStr(p, "tenantId") };
+      return queryTeamsChatWith(ctx.store.db, partner) ?? null;
+    }
     const place = { chatId: str(p, "chatId"), messageId: optStr(p, "messageId") };
     return queryLinkedTeamsChat(ctx.store.db, place) ?? null;
   },

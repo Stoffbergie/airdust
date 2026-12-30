@@ -1,6 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { sqlGet } from "./queryRows.ts";
+import type { TeamsChatPartner } from "@airdust/shared/teamsLinks";
+
+import { findDirectMessage } from "./ChatPersonQuery.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 
 /** Where Airdust shows the chat or message of a link. */
 export interface LinkedChat {
@@ -32,16 +35,23 @@ export function queryLinkedTeamsChat(
 }
 
 /** Finds the Teams chat with the person who has this address, in the accounts that are on. */
-export function queryTeamsChatWith(db: DatabaseSync, email: string): LinkedChat | undefined {
-  return sqlGet<LinkedChat>(
+export function queryTeamsChatWith(
+  db: DatabaseSync,
+  { personEmail, tenantId }: TeamsChatPartner,
+): LinkedChat | undefined {
+  const people = sqlAll<{ readonly account_id: string; readonly person_key: string }>(
     db,
-    `SELECT c.id AS channelId, NULL AS targetId, NULL AS threadParentId
-     FROM chat_people p
+    `SELECT p.account_id, p.person_key FROM chat_people p
      JOIN accounts a ON a.id = p.account_id AND a.enabled = 1 AND a.source = 'teams'
-     JOIN identity_endpoints e ON e.account_id = p.account_id AND e.value_norm = p.person_key
-     JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
-     WHERE p.email = ? COLLATE NOCASE
-     ORDER BY c.id LIMIT 1`,
-    email,
+     WHERE p.email = ?1 COLLATE NOCASE AND (?2 IS NULL OR a.id LIKE 'teams:' || ?2 || ':%')
+     ORDER BY p.account_id`,
+    personEmail,
+    tenantId ?? null,
   );
+  const channelId = people
+    .map((person) =>
+      findDirectMessage(db, { source: "teams", account_id: person.account_id }, person.person_key),
+    )
+    .find((id) => id !== undefined);
+  return channelId === undefined ? undefined : { channelId, targetId: null, threadParentId: null };
 }

@@ -152,7 +152,7 @@ function describeSelf(
 /** Teams names a person's older chat after the chat instead of after them. */
 function findOlderTeamsDm(
   db: DatabaseSync,
-  { source, account_id: accountId }: PersonRow,
+  { source, account_id: accountId }: Pick<PersonRow, "source" | "account_id">,
   personKey: string,
 ): string | undefined {
   if (source !== "teams") return undefined;
@@ -174,7 +174,11 @@ function isLeftOut(db: DatabaseSync, chatId: string): boolean {
 }
 
 /** Finds the chat with someone in the account they were mentioned in. */
-function findDirectMessage(db: DatabaseSync, row: PersonRow, personKey: string) {
+export function findDirectMessage(
+  db: DatabaseSync,
+  row: Pick<PersonRow, "source" | "account_id">,
+  personKey: string,
+): string | undefined {
   return (
     readDirectMessageIds(db, row.account_id).get(personKey) ?? findOlderTeamsDm(db, row, personKey)
   );
