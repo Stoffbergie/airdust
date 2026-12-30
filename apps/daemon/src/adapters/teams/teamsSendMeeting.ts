@@ -15,7 +15,6 @@ import {
   CreatePayload,
   type MeetingTarget,
 } from "../../store/meetingPayload.ts";
-import { isAnswerForSeries } from "../../store/MeetingQueries.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyChatSendError } from "../chatSendFailure.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -106,8 +105,7 @@ async function sendAnswer(send: MeetingSend, payload: AnswerPayload): Promise<st
   const isForSeries =
     payload.isForSeries === true &&
     asString(event.raw["eventType"]) === "Occurrence" &&
-    event.seriesId !== "" &&
-    isAnswerForSeries(send.store.db, target, send.outboxId);
+    event.seriesId !== "";
   const objectId = isForSeries ? event.seriesId : event.objectId;
   remember(send, "isForSeries", isForSeries);
   const comment = [payload.comment, proposed === undefined ? "" : describeProposal(proposed)]

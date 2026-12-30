@@ -24,7 +24,6 @@ import {
   isOnlyForCalendar,
   MAIL_MEETING_KINDS,
   MEETING_KINDS,
-  type MeetingTarget,
   NEW_MEETING_PREFIX,
   readSeriesUid,
 } from "./meetingPayload.ts";
@@ -169,48 +168,14 @@ export function findLastSend(
 }
 
 /**
- * Whether an answer can go to a whole series: nothing was said about any of its dates yet, and this
- * one is where the series put it. For an answer that is on its way only what was said before it
- * counts.
+ * Whether an answer goes to a whole series, as in Apple Calendar: this date has none yet and is
+ * where the series put it. A date that was answered by itself before does not change that.
  */
-export function isAnswerForSeries(
-  db: DatabaseSync,
-  event: Pick<MeetingTarget, "eventId" | "icalUid" | "seriesUid" | "isRecurring" | "rsvpStatus">,
-  answerId?: string,
-): boolean {
-  const isOpen = event.isRecurring && event.rsvpStatus === "pending";
-  if (!isOpen || isChangedOccurrence(event.icalUid)) return false;
-  const seriesUid = readSeriesUid(event);
-  if (seriesUid === "") return false;
-  const seriesMark = `${seriesUid}/rid=`;
-  const answeredDate = sqlGet(
-    db,
-    `SELECT 1 FROM calendar_events
-     WHERE id <> ? AND rsvp_status <> 'pending' AND instr(lower(ical_uid) || '/rid=', ?) = 1
-       AND account_id = (SELECT account_id FROM calendar_events WHERE id = ?)
-     UNION ALL
-     SELECT 1 FROM outbox
-     WHERE kind IN (?, ?) AND state NOT IN ('cancelled', 'failed')
-       AND json_extract(payload_json, '$.target.eventId') <> ?
-       AND json_extract(payload_json, '$.target.calendarAccountId') =
-         (SELECT account_id FROM calendar_events WHERE id = ?)
-       AND instr(lower(coalesce(json_extract(payload_json, '$.target.seriesUid'),
-         json_extract(payload_json, '$.target.icalUid'))) || '/rid=', ?) = 1
-       AND (? IS NULL OR (created_at, rowid) < (SELECT created_at, rowid FROM outbox WHERE id = ?))
-     LIMIT 1`,
-    event.eventId,
-    seriesMark,
-    event.eventId,
-    MEETING_KINDS.answer,
-    CALENDAR_ANSWER_KIND,
-    event.eventId,
-    event.eventId,
-    seriesMark,
-    answerId ?? null,
-    answerId ?? null,
-  );
-  return answeredDate === undefined;
-}
+const isAnswerForSeries = (event: CalendarEventView): boolean =>
+  event.isRecurring &&
+  event.rsvpStatus === "pending" &&
+  readSeriesUid(event) !== "" &&
+  !isChangedOccurrence(event.icalUid);
 
 /** Apple Calendar names no organiser while nobody else is invited. It is the person's own then. */
 export function readCalendarAddress(
@@ -247,7 +212,7 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
   return {
     teamsAccountId: account?.id,
     canAnswer,
-    isAnswerForSeries: canAnswer && isAnswerForSeries(db, { ...event, eventId: event.id }),
+    isAnswerForSeries: canAnswer && isAnswerForSeries(event),
     isAnswerUnknown: isAnswerUnknown(event),
     canChange: canSend && isOrganizer,
     lastSend: lastSend && describeSend(lastSend),
