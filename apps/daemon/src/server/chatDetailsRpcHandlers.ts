@@ -8,7 +8,7 @@ import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts
 import { queryChatMembers } from "../store/ChatMembersQuery.ts";
 import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
-import { queryLinkedTeamsChat } from "../store/LinkedChatQuery.ts";
+import { queryLinkedTeamsChat, queryTeamsChatWith } from "../store/LinkedChatQuery.ts";
 import { queryMessageEvents } from "../store/MessageEvents.ts";
 import { CALL_RPC_HANDLERS } from "./callRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -32,6 +32,8 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.getDetails": (ctx, p) =>
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.findLinked": (ctx, p) => {
+    const personEmail = optStr(p, "personEmail");
+    if (personEmail !== undefined) return queryTeamsChatWith(ctx.store.db, personEmail) ?? null;
     const place = { chatId: str(p, "chatId"), messageId: optStr(p, "messageId") };
     return queryLinkedTeamsChat(ctx.store.db, place) ?? null;
   },

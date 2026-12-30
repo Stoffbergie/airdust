@@ -1,7 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { TeamsPlace } from "@airdust/shared/teamsLinks";
-
 import { sqlGet } from "./queryRows.ts";
 
 /** Where Airdust shows the chat or message of a link. */
@@ -17,7 +15,7 @@ export interface LinkedChat {
  */
 export function queryLinkedTeamsChat(
   db: DatabaseSync,
-  { chatId, messageId }: TeamsPlace,
+  { chatId, messageId }: { readonly chatId: string; readonly messageId?: string | undefined },
 ): LinkedChat | undefined {
   return sqlGet<LinkedChat>(
     db,
@@ -30,5 +28,20 @@ export function queryLinkedTeamsChat(
      ORDER BY c.id LIMIT 1`,
     chatId,
     messageId ?? null,
+  );
+}
+
+/** Finds the Teams chat with the person who has this address, in the accounts that are on. */
+export function queryTeamsChatWith(db: DatabaseSync, email: string): LinkedChat | undefined {
+  return sqlGet<LinkedChat>(
+    db,
+    `SELECT c.id AS channelId, NULL AS targetId, NULL AS threadParentId
+     FROM chat_people p
+     JOIN accounts a ON a.id = p.account_id AND a.enabled = 1 AND a.source = 'teams'
+     JOIN identity_endpoints e ON e.account_id = p.account_id AND e.value_norm = p.person_key
+     JOIN containers c ON c.id = e.dm_id AND c.is_included = 1
+     WHERE p.email = ? COLLATE NOCASE
+     ORDER BY c.id LIMIT 1`,
+    email,
   );
 }
