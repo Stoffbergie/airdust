@@ -1,6 +1,7 @@
-import { readProgram } from "./macApp.ts";
+import { readAppProcess, readProgram } from "./macApp.ts";
 
 const LAUNCHER_TIMEOUT_MS = 25_000;
+const OPEN_TIMEOUT_MS = 20_000;
 
 const LAUNCHER_SOURCE = String.raw`
 ObjC.import("AppKit");
@@ -95,4 +96,17 @@ export async function askQuietLauncher(
 ): Promise<string | undefined> {
   const args = ["-l", "JavaScript", "-e", LAUNCHER_SOURCE, task, bundleId];
   return (await readProgram("/usr/bin/osascript", args, LAUNCHER_TIMEOUT_MS))?.trim();
+}
+
+/**
+ * Starts an app without a Dock icon, or hidden with one when that fails, and says whether macOS
+ * accepted that. One that came up all the same is not opened again, as that would show its icon.
+ */
+export async function startInBackground(appName: string, bundleId: string): Promise<boolean> {
+  const answer = await askQuietLauncher("start", bundleId);
+  if (answer !== undefined && !answer.startsWith("failed")) return true;
+  process.stderr.write(`[airdustd] ${appName} did not start quietly: ${answer ?? "no answer"}\n`);
+  if ((await readAppProcess(bundleId)).pid !== undefined) return true;
+  const args = ["-g", "-j", "-b", bundleId];
+  return (await readProgram("/usr/bin/open", args, OPEN_TIMEOUT_MS)) !== undefined;
 }

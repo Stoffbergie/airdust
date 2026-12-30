@@ -7,7 +7,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { watchApp } from "../appWatch.ts";
 import { areChatRequestsPaused } from "../chatReach.ts";
 import { readAppProcess, readProgram, setBackgroundPace, waitUntil } from "../macApp.ts";
-import { askQuietLauncher } from "../quietLauncher.ts";
+import { askQuietLauncher, startInBackground } from "../quietLauncher.ts";
 
 const BUNDLE_ID = "net.whatsapp.WhatsApp";
 const OPEN_TIMEOUT_MS = 20_000;
@@ -84,10 +84,7 @@ function changeWhatsApp<T>(run: () => Promise<T>): Promise<T> {
 /** Starts WhatsApp without a Dock icon, or hidden with one where macOS does not allow that. */
 async function startQuietly(): Promise<boolean> {
   if (await isWhatsAppOpen()) return true;
-  const answer = await askQuietLauncher("start", BUNDLE_ID);
-  if (answer === undefined || answer.startsWith("failed")) {
-    await readProgram("/usr/bin/open", ["-g", "-j", "-b", BUNDLE_ID], OPEN_TIMEOUT_MS);
-  }
+  if (!(await startInBackground("WhatsApp", BUNDLE_ID))) return false;
   if (!(await waitUntil(isWhatsAppOpen, START_WAIT_MS))) return false;
   await followPace();
   await NodeTimersPromises.setTimeout(SETTLE_MS);

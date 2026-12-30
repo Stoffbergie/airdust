@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { readProgram, waitUntil } from "../macApp.ts";
-import { askQuietLauncher } from "../quietLauncher.ts";
+import { waitUntil } from "../macApp.ts";
+import { startInBackground } from "../quietLauncher.ts";
 import { isMaildustRunning, isMailRunning, MAIL_BUNDLE_ID } from "./mailProcess.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "./mailScripting.ts";
 
@@ -12,18 +12,9 @@ const MAILDUST_RESTART_MS = 5000;
 
 let runningStart: Promise<boolean> | undefined;
 
-async function startMail(): Promise<boolean> {
-  const answer = await askQuietLauncher("start", MAIL_BUNDLE_ID);
-  if (answer !== undefined && !answer.startsWith("failed")) return true;
-  process.stderr.write(`[airdustd] Mail did not start quietly: ${answer ?? "no answer"}\n`);
-  if (await isMailRunning()) return true;
-  const args = ["-g", "-j", "-b", MAIL_BUNDLE_ID];
-  return (await readProgram("/usr/bin/open", args, START_TIMEOUT_MS)) !== undefined;
-}
-
 /** Starts Mail out of sight when it is closed, and says whether macOS accepted that. */
 export function startMailInBackground(): Promise<boolean> {
-  runningStart ??= startMail().finally(() => {
+  runningStart ??= startInBackground("Mail", MAIL_BUNDLE_ID).finally(() => {
     runningStart = undefined;
   });
   return runningStart;
