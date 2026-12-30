@@ -239,9 +239,9 @@ function findListingProblem(store: StoreDb, containerId: string): ChatProblemKin
     containerId,
   );
   if (account === undefined) return "unreachable";
-  if (isChatAccountPaused(account.id)) return "rate_limited";
   if (account.freshness === "reconnect_required") return "signed_out";
-  return account.freshness === "permission_required" ? "denied" : "unreachable";
+  if (account.freshness === "permission_required") return "denied";
+  return isChatAccountPaused(account.id) ? "rate_limited" : "unreachable";
 }
 
 /** Downloads messages from before the oldest one shown, and returns whether anything changed. */
