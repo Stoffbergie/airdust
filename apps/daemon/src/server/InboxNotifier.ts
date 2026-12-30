@@ -298,6 +298,7 @@ export class InboxNotifier {
     const { inboxId, channelId, threadParentId, isTimelineHidden } = this.inView;
     if (item.id === inboxId) return true;
     if (item.channelId === undefined || item.channelId !== channelId) return false;
+    if (item.kind === "agent") return true;
     const itemThreadId = readThreadParentId(item);
     if (itemThreadId === undefined) {
       return isTimelineHidden !== true || item.targetId === threadParentId;

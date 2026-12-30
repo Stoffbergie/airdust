@@ -238,6 +238,7 @@ interface DraftQueryRow {
   readonly claims_json: string;
   readonly attachments_json: string;
   readonly event_json: string | null;
+  readonly thread_parent_id: string | null;
 }
 
 /** Lists the files of a draft the way those of a message are listed. */
@@ -255,6 +256,9 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
   const rows = sqlAll<DraftQueryRow>(
     db,
     `SELECT d.*, ${IS_WRITER_REVOKED} AS is_agent_revoked,
+            coalesce(d.reply_json ->> '$.parentId', (
+              SELECT parent_item_id FROM items WHERE id = d.reply_json ->> '$.reaction.itemId'
+            )) AS thread_parent_id,
             CASE
               WHEN i.arrived_at IS NOT NULL AND i.arrived_at < d.updated_at THEN i.arrived_at
               ELSE d.updated_at
@@ -291,8 +295,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     subject: r.subject,
     channelId: r.channel_id ?? undefined,
     channelName: r.channel_name ?? undefined,
-    threadParentId: parseJsonSafe<{ readonly parentId?: string }>(r.reply_json ?? "{}", {})
-      .parentId,
+    threadParentId: r.thread_parent_id ?? undefined,
     toRecipients: parseJsonSafe<AgentDraftDetailView["toRecipients"]>(r.to_json, []),
     ccRecipients: parseJsonSafe<AgentDraftDetailView["ccRecipients"]>(r.cc_json, []),
     parentContext: parseJsonSafe<AgentDraftDetailView["parentContext"]>(

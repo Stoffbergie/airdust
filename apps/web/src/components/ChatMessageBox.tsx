@@ -101,15 +101,31 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
 }
 
 /**
+ * Whether the person writes something of their own although a draft waits. Once their box was in
+ * use it stays, so that nothing they press or type in it goes missing.
+ */
+function useOwnWriting({ channelId, parentId, messages, isLoading, boxRef }: ChatMessageBoxProps) {
+  const boxKey = chatDraftKey(channelId, parentId);
+  const reply = useSavedReply(boxKey);
+  const strandedEdit = useStrandedEdit(boxKey, messages);
+  const [wasUsed, setWasUsed] = useState(false);
+  const hasText = isStarted(reply) || reply.answered !== undefined;
+  const isWriting = wasUsed || hasText || (isLoading !== true && strandedEdit !== undefined);
+  const hadTextRef = useRef(hasText);
+  useEffect(() => {
+    if (hasText && !hadTextRef.current) boxRef.current?.focus();
+    hadTextRef.current = hasText;
+  }, [hasText, boxRef]);
+  return { isWriting, noteUse: () => setWasUsed(true) };
+}
+
+/**
  * Where a message for a conversation or a thread is written. What an agent drafted for it stands
  * there instead, and above it while the person writes something of their own.
  */
 export function ChatMessageBox(props: ChatMessageBoxProps) {
-  const { channelId, parentId } = props;
-  const waiting = useChatDraft(channelId, parentId);
-  const reply = useSavedReply(chatDraftKey(channelId, parentId));
-  const [hasFocus, setHasFocus] = useState(false);
-  const isWriting = hasFocus || isStarted(reply) || reply.answered !== undefined;
+  const waiting = useChatDraft(props.channelId, props.parentId);
+  const { isWriting, noteUse } = useOwnWriting(props);
   const showsOwnBox = waiting === undefined || isWriting;
   return (
     <>
@@ -123,7 +139,7 @@ export function ChatMessageBox(props: ChatMessageBoxProps) {
         />
       )}
       {showsOwnBox && (
-        <div onFocus={() => setHasFocus(true)} onBlur={() => setHasFocus(false)}>
+        <div onFocus={noteUse}>
           <OwnMessageBox {...props} />
         </div>
       )}

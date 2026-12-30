@@ -181,15 +181,16 @@ export function useInboxFeed(
   );
   const visibleInboxItems = useMemo(() => {
     const hasComeBack = (item: InboxItemView) => isPutAway(item) && openIds.has(item.id);
-    return orderForDisplay(listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item)));
-  }, [listed, leavingIds, openIds]);
+    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
+    return orderForDisplay(staying.map((item) => placeDraftRow(item, slices.drafts)));
+  }, [listed, leavingIds, openIds, slices.drafts]);
   const { selectedInboxItem, selectedKnowledgeItem } = useOpenItem(ui, {
     slices,
     items: visibleInboxItems,
     revision,
   });
   const placedItem = useMemo(
-    () => placeDraftRow(selectedInboxItem, slices.drafts),
+    () => selectedInboxItem && placeDraftRow(selectedInboxItem, slices.drafts),
     [selectedInboxItem, slices.drafts],
   );
   const { openItem, ...openThread } = useOpenInboxThread(placedItem);

@@ -67,6 +67,7 @@ function describeOpenedChat(ws: Workspace) {
 function describeDrafts(ws: Workspace) {
   return {
     drafts: ws.drafts,
+    openedId: ws.selectedInboxItem?.id,
     onUpdateDraft: ws.updateDraft,
     onDiscardDraft: ws.discardDraft,
     onApproveDraft: ws.approveDraft,
