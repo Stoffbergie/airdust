@@ -41,9 +41,7 @@ export function approveAccessRequests(
     const isReduced = isLessThanAsked(store, request, rights);
     return { request, rights, icon: readChosenIcon(answer), isReduced };
   });
-  return store.transaction(() => {
-    const agentIds = answers.map(({ request, ...given }) => grantRequest(store, request, given));
-    accessRequests.approve(answers);
-    return agentIds;
-  });
+  return accessRequests.approve(answers, () =>
+    answers.map(({ request, ...given }) => grantRequest(store, request, given)),
+  );
 }

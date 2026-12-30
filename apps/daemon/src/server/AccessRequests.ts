@@ -175,28 +175,37 @@ export class AccessRequests {
 
   /** Declines what still waits of what was asked in one go. */
   declineGroup(groupId: string): void {
-    this.settleGroups(new Set([groupId]), new Map());
+    this.keep(this.settleGroups(new Set([groupId]), new Map()));
   }
 
-  /** Approves these requests, and declines what was asked with them and has no answer. */
-  approve(answers: ReadonlyArray<ApprovedRequest>): void {
+  /**
+   * Approves these requests together with what they give, all of it or nothing, and declines what
+   * was asked with them and has no answer.
+   */
+  approve<Given>(answers: ReadonlyArray<ApprovedRequest>, give: () => Given): Given {
     const groupIds = new Set(answers.map(({ request }) => request.groupId));
     const approved = new Map(answers.map(({ request, isReduced }) => [request.id, isReduced]));
-    this.settleGroups(groupIds, approved);
+    const settled = this.settleGroups(groupIds, approved);
+    const given = this.store.transaction(() => {
+      const result = give();
+      saveSigned(this.store, KEPT_ID, settled);
+      return result;
+    });
+    this.requests = settled;
+    return given;
   }
 
-  /** Settles all of it in one write, so that a restart never finds half an answer. */
+  /** Answers what still waits in these groups. What is not approved is declined. */
   private settleGroups(
     groupIds: ReadonlySet<string>,
     isReducedById: ReadonlyMap<string, boolean>,
-  ): void {
-    const settled = this.readRecent().map((request): AccessRequest => {
+  ): ReadonlyArray<AccessRequest> {
+    return this.readRecent().map((request): AccessRequest => {
       if (request.state !== "waiting" || !groupIds.has(request.groupId)) return request;
       const isReduced = isReducedById.get(request.id);
       if (isReduced === undefined) return { ...request, state: "declined" };
       return { ...request, state: "approved", isReduced };
     });
-    this.keep(settled);
   }
 }
 

@@ -21,7 +21,7 @@ export function saveSigned(store: StoreDb, id: string, kept: object): void {
 
 /** Reads what was kept signed, or the fallback when anything but Airdust changed it. */
 export function loadSigned<Kept>(store: StoreDb, id: string, fallback: Kept): Kept {
-  const { text, mac } = loadKept<SignedText>(store, id, {});
+  const { text, mac } = loadKept<SignedText | null>(store, id, null) ?? {};
   if (typeof text !== "string" || typeof mac !== "string") return fallback;
   const isOwn = isSignedWith(store.requireMacSecret(), describeForSigning(id, text), mac);
   return isOwn ? parseJsonSafe<Kept>(text, fallback) : fallback;
