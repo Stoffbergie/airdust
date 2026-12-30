@@ -119,7 +119,8 @@ function takeWithinPace(
 /**
  * Asks whether people are there, as many as the account may ask about now. All questions share one
  * pace and one pause. A state nobody asked about stays unknown until the next time. Returns who was
- * asked about, or nobody when that broke off halfway.
+ * asked about. When that broke off it names only the first, so that another one is first next
+ * time.
  */
 export async function askPeoplePresence(
   driver: ChatDriver,
@@ -134,7 +135,7 @@ export async function askPeoplePresence(
     () => allowed,
     (err: unknown) => {
       pauseAfterProblem(accountId, err);
-      return [];
+      return allowed.slice(0, 1);
     },
   );
 }
