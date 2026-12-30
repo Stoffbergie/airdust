@@ -4,6 +4,7 @@ import { openInBrowser } from "./browserLink.ts";
 import { askBeforeLeavingCall } from "./leaveCallPrompt.ts";
 import { askForDevices } from "./mediaAccess.ts";
 import { dressPdfViewer } from "./pdfViewer.ts";
+import { restWhileUntouched } from "./restingWindow.ts";
 import { letPersonPickScreen } from "./screenPicker.ts";
 import { unloadWhatsAppPage } from "./whatsappPage.ts";
 
@@ -97,6 +98,7 @@ export function createMainWindow(options: {
   });
   lockDownWindow(win, options.appUrl);
   askBeforeLeavingCall(win);
+  restWhileUntouched(win);
   dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
