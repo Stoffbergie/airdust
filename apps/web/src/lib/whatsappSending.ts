@@ -11,6 +11,8 @@ const ADD_WITHIN_MS = 2 * 60_000;
 interface WhatsAppSending {
   /** Unknown until this Mac was looked at once. */
   readonly view: WhatsAppSendingView | undefined;
+  /** Grows with each look, so that a switch knows when it shows what this Mac says. */
+  readonly look: number;
   /** Shortcuts is open with the shortcut, for the person to add it. */
   readonly isAdding: boolean;
   /** It may still appear, also after the person came back without it. */
@@ -28,6 +30,7 @@ export function isWhatsApp(accountId: string | undefined): boolean {
 
 let sending: WhatsAppSending = {
   view: undefined,
+  look: 0,
   isAdding: false,
   isAwaited: false,
   hasFailed: false,
@@ -71,6 +74,7 @@ export async function lookAtWhatsAppSetup(): Promise<void> {
     const isMissing = !view.hasShortcut;
     change({
       view,
+      look: thisLook,
       isAdding: isAdding && isMissing,
       isAwaited: isAwaited && isMissing,
       hasFailed: hasFailed && isMissing,
