@@ -73,7 +73,10 @@ function sharesWidth(a: CalendarEventItem, b: CalendarEventItem): boolean {
  */
 function findCountedMeetings(events: ReadonlyArray<CalendarEventItem>, nowMs: number) {
   const attended = events.filter(
-    (ev) => isAttended(ev) && ev.rsvpStatus !== "proposed" && !isAllDayLike(ev),
+    (ev) =>
+      isAttended(ev) &&
+      !isAllDayLike(ev) &&
+      !(ev.rsvpStatus === "proposed" && ev.proposedSlotLabel !== undefined),
   );
   const minuteOf = (ms: number) => Math.floor(ms / 60_000);
   const now = minuteOf(nowMs);
