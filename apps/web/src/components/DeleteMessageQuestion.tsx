@@ -3,8 +3,8 @@ import { type RefObject, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import { focusOnShow } from "../lib/focusOnShow.ts";
+import { showFailure } from "../lib/notices.ts";
 import { useIsShownRef } from "../lib/useIsShownRef.ts";
-import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
 
 const NOTE_ACTION =
   "cursor-pointer font-semibold not-aria-disabled:hover:underline aria-disabled:cursor-default aria-disabled:opacity-45";
@@ -25,7 +25,7 @@ function useDeleteMessage(itemId: string, onDeleted: () => void) {
     } catch (err) {
       setIsBusy(false);
       if (isShownRef.current) setProblem(err instanceof Error ? err.message : NOT_DELETED);
-      else toastRpcError(err, NOT_DELETED);
+      else showFailure(err, NOT_DELETED);
     }
   };
   return { deleteMessage, isBusy, problem };

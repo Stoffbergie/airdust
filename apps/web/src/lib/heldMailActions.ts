@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
+import { showFailure, undoTime } from "./notices.ts";
 import {
   forgetMailDraftKey,
   isReminderCompleted,
@@ -15,8 +16,6 @@ import { endReplyUndo, keepReplyUndo } from "./replyUndo.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import type { LocalDraftEntry } from "./savedDraftEntries.ts";
 import type { CancelledMail, SavedEmail } from "./savedDrafts.ts";
-import { undoTime } from "./undoTime.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 /** Result returned by `outbox.cancel` for a queued mail or approved draft. */
@@ -234,7 +233,7 @@ async function openReminderReplyWithToast(
   try {
     await openUnsentReminderReply(ctx, draft);
   } catch (err) {
-    toastRpcError(err, "Could not open this message");
+    showFailure(err, "Could not open this message");
   }
 }
 
@@ -264,7 +263,7 @@ export function createHeldMailActions(
           toast(text, { ...undoTime(res.sendsAt), action: { label: "Cancel", onAction: undo } });
         }
       } catch (err) {
-        toastRpcError(err, "Could not send this message");
+        showFailure(err, "Could not send this message");
       }
       await refresh(inboxId);
     },
@@ -273,7 +272,7 @@ export function createHeldMailActions(
         await callDaemonRpc("outbox.sendNow", { outboxId });
         endReplyUndo(outboxId);
       } catch (err) {
-        toastRpcError(err, "Could not send this message now");
+        showFailure(err, "Could not send this message now");
       }
       await refresh(inboxId);
     },
@@ -287,7 +286,7 @@ export function createHeldMailActions(
           const taken = await takeOutToEdit(outboxId, { useRememberedBox: true });
           openInInbox = !openRestoredMail(ctx, taken, true, hasMovedOn) && !hasMovedOn();
         } catch (err) {
-          toastRpcError(err, "Could not open this message");
+          showFailure(err, "Could not open this message");
         }
         await refresh(inboxId);
         return openInInbox;

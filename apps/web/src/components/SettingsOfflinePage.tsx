@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { KeepRange, KeptDataView } from "@airdust/contracts";
 
-import { toastRpcError } from "../lib/workspaceActionHelpers.ts";
+import { showFailure } from "../lib/notices.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
@@ -102,7 +102,7 @@ async function commitKeptDataUpdate(
     }
   } catch (err) {
     if (isTrimChange && isLatest()) state.onWatchTrimChange(wasWatching);
-    toastRpcError(err, rpc.fallback);
+    showFailure(err, rpc.fallback);
   } finally {
     if (state.mountedRef.current) state.setBusy(false);
   }

@@ -22,7 +22,7 @@
   --hint-shadow: 0 calc(40 * var(--u)) calc(90 * var(--u)) calc(-10 * var(--u)) #000000;
   --glide: cubic-bezier(0.16, 1, 0.3, 1);
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--notices-height, 0px);
   z-index: 50;
   overflow: hidden;
   outline: none;

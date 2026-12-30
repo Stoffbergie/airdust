@@ -26,6 +26,8 @@ interface FeedbackState {
   /** Null while the panel is closed. What was written stays. */
   readonly page: FeedbackPage | null;
   readonly isOpening: boolean;
+  /** Opened from a dialog, so that it stands in front of that and not in its corner. */
+  readonly isOverDialog: boolean;
   readonly isBusy: boolean;
   /** Pictures that are still being read, for which sending waits. */
   readonly picturesToCome: number;
@@ -43,6 +45,7 @@ export const EMPTY_DRAFT: FeedbackDraft = { kind: "problem", text: "", pictures:
 let state: FeedbackState = {
   page: null,
   isOpening: false,
+  isOverDialog: false,
   isBusy: false,
   picturesToCome: 0,
   draft: EMPTY_DRAFT,

@@ -4,12 +4,14 @@ import { followDaemonRevisions } from "@airdust/client-runtime/daemonClient";
 import type { FeedbackReportView } from "@airdust/contracts";
 
 import {
+  closeFeedback,
   refreshReports,
   takeBackFeedback,
   writeFeedback,
 } from "../../lib/feedback/feedbackActions.ts";
 import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { ActionButton } from "../ui/action-button.tsx";
+import { OverlayShell } from "../ui/overlay-shell.tsx";
 import { FeedbackForm } from "./FeedbackForm.tsx";
 import { FeedbackNews } from "./FeedbackNews.tsx";
 import { FeedbackPanel } from "./FeedbackPanel.tsx";
@@ -85,9 +87,26 @@ function WaitingPage(props: { readonly report: FeedbackReportView; readonly isOf
   );
 }
 
-/** The feedback panel, and the look now and then at how earlier reports stand. */
-export function FeedbackHost(props: { readonly isOffline: boolean; readonly version: string }) {
+interface FeedbackHostProps {
+  readonly isOffline: boolean;
+  readonly version: string;
+}
+
+function CurrentPage(props: FeedbackHostProps) {
   const { page, trace, reports, shownId } = useFeedback();
+  const shown = reports.find(({ id }) => id === shownId);
+  if (page === "write") return <FeedbackForm />;
+  if (page === "trace" && trace !== null) return <SentPage trace={trace} />;
+  if (page === "sending") return <SendingPage />;
+  if (page === "sent") return <ThanksPage />;
+  if (shown === undefined) return null;
+  if (page === "waiting") return <WaitingPage report={shown} isOffline={props.isOffline} />;
+  return page === "news" ? <FeedbackNews report={shown} version={props.version} /> : null;
+}
+
+/** The feedback panel, and the look now and then at how earlier reports stand. */
+export function FeedbackHost(props: FeedbackHostProps) {
+  const { page, isOverDialog } = useFeedback();
   useEffect(() => {
     const look = () => void refreshReports(false);
     look();
@@ -98,12 +117,11 @@ export function FeedbackHost(props: { readonly isOffline: boolean; readonly vers
       window.clearInterval(timer);
     };
   }, []);
-  const shown = reports.find(({ id }) => id === shownId);
-  if (page === "write") return <FeedbackForm />;
-  if (page === "trace" && trace !== null) return <SentPage trace={trace} />;
-  if (page === "sending") return <SendingPage />;
-  if (page === "sent") return <ThanksPage />;
-  if (shown === undefined) return null;
-  if (page === "waiting") return <WaitingPage report={shown} isOffline={props.isOffline} />;
-  return page === "news" ? <FeedbackNews report={shown} version={props.version} /> : null;
+  if (page === null) return null;
+  if (!isOverDialog) return <CurrentPage {...props} />;
+  return (
+    <OverlayShell title="Feedback" widthClass="w-fit" onClose={closeFeedback}>
+      <CurrentPage {...props} />
+    </OverlayShell>
+  );
 }

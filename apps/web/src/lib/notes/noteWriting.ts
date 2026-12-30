@@ -4,7 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument, NoteFile } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure } from "../notices.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { MergedText, NoteText } from "./noteMerge.ts";
@@ -118,7 +118,7 @@ export class NoteWriting {
     const pictures = await Promise.all(
       files.map((file) =>
         uploadPicture(file).catch((error: unknown) => {
-          toastRpcError(error, "The picture could not be added.");
+          showFailure(error, "The picture could not be added.");
         }),
       ),
     );
@@ -146,7 +146,7 @@ export class NoteWriting {
           return;
         }
       } catch (error) {
-        toastRpcError(error, "The picture could not be saved to the note.");
+        showFailure(error, "The picture could not be saved to the note.");
         return;
       }
       const reopenedNow = openWritings.get(this.id);
@@ -175,7 +175,7 @@ export class NoteWriting {
     try {
       initial = await callDaemonRpc<NoteDocument | null>("notes.get", { id: this.id });
     } catch (error) {
-      toastRpcError(error, "The picture could not be saved to the note.");
+      showFailure(error, "The picture could not be saved to the note.");
       return;
     }
     if (initial === null) return;
@@ -198,7 +198,7 @@ export class NoteWriting {
         }
         current = outcome.conflict;
       } catch (error) {
-        toastRpcError(error, "The picture could not be saved to the note.");
+        showFailure(error, "The picture could not be saved to the note.");
         return;
       }
     }

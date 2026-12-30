@@ -152,6 +152,7 @@ export async function downloadAttachment(
   const response = await askForAttachment(url, daemon.uiToken, signal);
   if (!response.ok || response.body === null) {
     await response.body?.cancel();
+    if (response.status === 500) throw new Error("The attachment could not be read");
     return response.status === 403 ? "refused" : undefined;
   }
   const filename = readFilename(response);

@@ -11,9 +11,9 @@ import {
 } from "./chatDelivery.ts";
 import { toSentText } from "./draftText.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
+import { showFailure } from "./notices.ts";
 import type { SendReply } from "./sendReply.ts";
 import { isChatStored } from "./storedTexts.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
@@ -124,7 +124,7 @@ async function runChatSessionUnlock(
     );
     return true;
   } catch (err) {
-    toastRpcError(err, `Could not connect ${label}`);
+    showFailure(err, `Could not connect ${label}`);
     return false;
   }
 }
@@ -193,7 +193,7 @@ function tellNotSent(
   { onRefused, onFailed }: Pick<StageChatMessageInput, "onRefused" | "onFailed">,
 ): void {
   if (err instanceof Error && DETACHED_SEND_ERRORS.has(err.message)) onRefused?.();
-  if (onFailed === undefined) toastRpcError(err, NOT_SENT);
+  if (onFailed === undefined) showFailure(err, NOT_SENT);
   else onFailed(err instanceof Error ? err.message : NOT_SENT);
 }
 
@@ -238,7 +238,7 @@ export function createChatActions(ctx: WorkspaceActionContext) {
         try {
           await callDaemonRpc("chat.toggleReaction", { itemId, emoji });
         } catch (err) {
-          toastRpcError(err, "Failed to update reaction");
+          showFailure(err, "The reaction could not be changed");
         }
       })();
     },

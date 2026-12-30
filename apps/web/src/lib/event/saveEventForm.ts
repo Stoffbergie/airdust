@@ -3,9 +3,10 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingChangeInput, MeetingPerson, NewMeetingInput } from "@airdust/contracts";
 import { replaceNotes } from "@airdust/shared/calendarLinks";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure } from "../notices.ts";
 import type { CalendarEventItem, CalendarEventMutationInput } from "../workspaceTypes.ts";
 import { forgetRefusal } from "./eventChanges.ts";
 import {
@@ -195,7 +196,7 @@ async function saveMeeting(form: EventForm, options: SaveOptions): Promise<strin
       "meetings.takeBack",
       { outboxId: options.waitingChangeId },
     );
-    if (!isTakenBack) throw new Error("That change is already being sent");
+    if (!isTakenBack) throw new KnownFailure("That change is already being sent");
   }
   return event.id;
 }
@@ -227,7 +228,7 @@ async function keepAttached(
   try {
     await callDaemonRpc("calendar.setAttached", { eventId, items });
   } catch (err) {
-    toastRpcError(err, "The event is saved, but what you added to it was not kept");
+    showFailure(err, "The event is saved, but what you added to it was not kept");
   }
 }
 
@@ -244,7 +245,7 @@ export async function saveEventForm(form: EventForm, options: SaveOptions): Prom
     return true;
   } catch (err) {
     const notSaved = "The event could not be saved";
-    if (options.onFailed === undefined) toastRpcError(err, notSaved);
+    if (options.onFailed === undefined) showFailure(err, notSaved);
     else options.onFailed(err instanceof Error ? err.message : notSaved);
     return false;
   }

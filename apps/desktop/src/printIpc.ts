@@ -6,6 +6,8 @@ import * as NodeUtil from "node:util";
 
 import * as Electron from "electron";
 
+import { KnownFailure, toFailureAnswer } from "@airdust/shared/knownFailure";
+
 import { downloadAttachment, writeTempFile } from "./attachmentDownload.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
@@ -23,6 +25,11 @@ function isTimedOut(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && (error as { killed?: unknown }).killed === true
   );
+}
+
+/** Whether a command ran and said no, as opposed to one that never started. */
+function hasAnswered(error: unknown): boolean {
+  return error instanceof Error && "code" in error && typeof error.code === "number";
 }
 
 async function removeTempFiles(paths: ReadonlyArray<string>): Promise<void> {
@@ -167,7 +174,9 @@ async function sendToPrinter(paths: ReadonlyArray<string>, job: PrintJob): Promi
     ],
     { timeout: SUBMIT_WITHIN_MS },
   ).catch((error: unknown) => {
-    throw new Error(isTimedOut(error) ? TOOK_TOO_LONG : "That printer did not take it");
+    if (isTimedOut(error)) throw new KnownFailure(TOOK_TOO_LONG);
+    if (hasAnswered(error)) throw new KnownFailure("That printer did not take it");
+    throw error;
   });
 }
 
@@ -175,7 +184,7 @@ async function downloadForPrint(
   daemon: DaemonEndpoint | null,
   file: AttachmentRef,
 ): Promise<string> {
-  if (daemon === null) throw new Error("The attachments cannot be read right now");
+  if (daemon === null) throw new KnownFailure("The attachments cannot be read right now");
   const downloaded = await downloadAttachment(daemon, file, {
     signal: AbortSignal.timeout(DOWNLOAD_WITHIN_MS),
     onProgress: () => undefined,
@@ -183,7 +192,7 @@ async function downloadForPrint(
     throw new Error("An attachment could not be read");
   });
   if (downloaded === undefined || downloaded === "refused") {
-    throw new Error("An attachment is not downloaded yet");
+    throw new KnownFailure("An attachment is not downloaded yet");
   }
   return downloaded.filePath;
 }
@@ -214,7 +223,7 @@ export function registerPrintIpcHandlers(args: {
       await print(raw, args.getDaemon);
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Could not print" };
+      return toFailureAnswer(error, "Could not print");
     }
   });
 }

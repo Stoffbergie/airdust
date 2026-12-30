@@ -4,7 +4,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { NoteDocument } from "@airdust/contracts";
 
-import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { showFailure } from "../notices.ts";
 import type { WorkspaceActionContext } from "../workspaceActions.ts";
 import type { NoteText } from "./noteMerge.ts";
 import { runWhileHeld } from "./noteSaver.ts";
@@ -32,7 +32,7 @@ export function createNoteActions(
         await ctx.refreshSnapshot();
         if (!isStale()) ctx.openNote(id);
       } catch (error) {
-        toastRpcError(error, "The note could not be made.");
+        showFailure(error, "The note could not be made.");
       }
     },
     mailNote: (noteId: string, note: NoteText) =>
@@ -58,13 +58,13 @@ export async function editCopy(noteId: string, onOpenNote: (noteId: string) => v
       description: missingFiles.join(", "),
     });
   } catch (error) {
-    toastRpcError(error, "This note could not be copied.");
+    showFailure(error, "This note could not be copied.");
   }
 }
 
 export function flagNote(noteId: string, isFlagged: boolean): void {
   callDaemonRpc("notes.setFlag", { id: noteId, isFlagged }).catch((error: unknown) => {
-    toastRpcError(error, "The flag could not be changed.");
+    showFailure(error, "The flag could not be changed.");
   });
 }
 
@@ -78,7 +78,7 @@ export async function readNote(
     if (note !== null && (note.isMissing !== true || note.blocks.length > 0)) return note;
     if (options?.silent !== true) toast("The text of this note is not on this Mac yet.");
   } catch (error) {
-    if (options?.silent !== true) toastRpcError(error, "This note could not be read.");
+    if (options?.silent !== true) showFailure(error, "This note could not be read.");
   }
   return undefined;
 }
@@ -86,7 +86,7 @@ export async function readNote(
 /** Opens an Apple note in Apple Notes. */
 export function openInNotes(noteId: string): void {
   callDaemonRpc("notes.openInNotes", { id: noteId }).catch((error: unknown) => {
-    toastRpcError(error, "Apple Notes could not be opened.");
+    showFailure(error, "Apple Notes could not be opened.");
   });
 }
 
@@ -101,7 +101,7 @@ async function restoreNote(
     onRestored?.();
     onOpenNote(noteId);
   } catch (error) {
-    toastRpcError(error, "The note could not be brought back.");
+    showFailure(error, "The note could not be brought back.");
   }
 }
 
@@ -131,7 +131,7 @@ export async function deleteNote(
       });
       return true;
     } catch (error) {
-      toastRpcError(error, "The note could not be deleted.");
+      showFailure(error, "The note could not be deleted.");
       return false;
     }
   });

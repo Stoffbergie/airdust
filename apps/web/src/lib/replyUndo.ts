@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import { toast } from "@ui-sdk/react/toast";
 
-import { undoTime } from "./undoTime.ts";
+import { undoTime } from "./notices.ts";
 
 const UNDO_MS = 8_000;
 const TIME_TO_APPEAR_MS = 400;

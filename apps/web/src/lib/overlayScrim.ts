@@ -35,6 +35,11 @@ function findFrontDialog(): Element {
   );
 }
 
+/** Whether a dialog covers the app. */
+export function isDialogOpen(): boolean {
+  return findFrontDialog() !== document.body;
+}
+
 /** Announces a dialog that dims the app itself, for whoever follows the one in front. */
 export function useOwnBackdrop(): void {
   useLayoutEffect(() => {

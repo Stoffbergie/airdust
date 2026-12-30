@@ -1,4 +1,5 @@
 import type { NotifyingApp } from "@airdust/contracts";
+import { KnownFailure, readFailure } from "@airdust/shared/knownFailure";
 
 import type { Appearance } from "./workspaceTypes.ts";
 
@@ -119,7 +120,11 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
-  readonly print: (job: DesktopPrintJob) => Promise<{ ok: boolean; error?: string | undefined }>;
+  readonly print: (job: DesktopPrintJob) => Promise<{
+    readonly ok: boolean;
+    readonly error?: string | undefined;
+    readonly isKnown?: boolean | undefined;
+  }>;
 }
 
 declare global {
@@ -299,8 +304,10 @@ export async function listDesktopPrinters(): Promise<ReadonlyArray<DesktopPrinte
 
 /** Prints a page and files on a printer of this Mac. */
 export async function printOnDesktop(job: DesktopPrintJob): Promise<void> {
-  const result = await desktopBridge()?.print(job);
-  if (result?.ok !== true) throw new Error(result?.error ?? "Printing needs the Mac app");
+  const bridge = desktopBridge();
+  if (bridge === undefined) throw new KnownFailure("Printing needs the Mac app");
+  const result = await bridge.print(job);
+  if (!result.ok) throw readFailure(result, "Could not print");
 }
 
 /** Whether WhatsApp can be linked to this app, which a browser cannot do. */

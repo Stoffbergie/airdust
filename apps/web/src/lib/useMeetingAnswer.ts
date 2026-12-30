@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingAnswer, MeetingView } from "@airdust/contracts";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 interface LoadedMeeting {
   readonly eventId: string;
@@ -69,7 +70,7 @@ async function takeBackMeeting(outboxId: string, refusalMessage: string): Promis
   const result = await callDaemonRpc<{ readonly isTakenBack: boolean }>("meetings.takeBack", {
     outboxId,
   });
-  if (!result.isTakenBack) throw new Error(refusalMessage);
+  if (!result.isTakenBack) throw new KnownFailure(refusalMessage);
 }
 
 async function callMeetingAnswer(

@@ -1,4 +1,3 @@
-import { toast } from "@ui-sdk/react/toast";
 import {
   type Dispatch,
   type RefObject,
@@ -11,6 +10,8 @@ import {
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatSourceId, ConfiguredSourceId, SourcePartView } from "@airdust/contracts";
+
+import { showFailure } from "./notices.ts";
 
 type PartedSource = ChatSourceId | "notes" | "reminders";
 
@@ -36,10 +37,6 @@ interface PartToggleRefs {
   readonly savedSeqRef: RefObject<number>;
   readonly fetchSeqRef: RefObject<number>;
   readonly setLoaded: Dispatch<SetStateAction<LoadedPartsState>>;
-}
-
-function showFailure(error: unknown): void {
-  toast(error instanceof Error ? error.message : "This could not be changed");
 }
 
 function applyPendingToggles(
@@ -97,7 +94,7 @@ async function commitPartToggle(
     );
     return true;
   } catch (error: unknown) {
-    showFailure(error);
+    showFailure(error, "This could not be changed");
     if (activeSourceRef.current !== sourceId || pendingRef.current.get(partId)?.seq !== seq) {
       return false;
     }
@@ -284,7 +281,7 @@ export async function setSourceOn(
     await callDaemonRpc("sources.setEnabled", { sourceId, enabled });
     return true;
   } catch (error: unknown) {
-    showFailure(error);
+    showFailure(error, "This could not be changed");
     return false;
   }
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { BackOnlineView as BackOnlineData } from "@airdust/contracts";
 
-import { toastRpcError } from "./workspaceActionHelpers.ts";
+import { showFailure } from "./notices.ts";
 
 type SummaryState =
   | { readonly status: "loading"; readonly data: null }
@@ -78,7 +78,7 @@ export function useDismissBackOnline(options: {
       try {
         await callDaemonRpc("network.forgetTimeAway", { backAt: untilMs });
       } catch (err) {
-        toastRpcError(err, "Could not dismiss Back online");
+        showFailure(err, "Could not dismiss Back online");
         if (mountedRef.current) setDismissing(false);
         return;
       }

@@ -46,7 +46,11 @@ export function PaneDialog(props: {
       title={props.label}
       onClose={props.isBusy === true ? () => undefined : props.onClose}
       widthClass={hasSide ? "w-[892px]" : "w-[560px]"}
-      heightClass={hasSide ? "h-[min(612px,calc(100vh-32px))]" : "h-fit max-h-[calc(100vh-32px)]"}
+      heightClass={
+        hasSide
+          ? "h-[min(612px,calc(100vh-32px))]"
+          : "h-fit max-h-[calc(100vh-var(--notices-height,0px)-32px)]"
+      }
     >
       <form
         className={`grid min-h-0 flex-1 ${hasSide ? sideColumns : "grid-cols-1 grid-rows-[minmax(0,1fr)]"}`}

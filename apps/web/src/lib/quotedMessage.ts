@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { QuotedMessageView } from "@airdust/contracts";
 
+import { showFailure } from "./notices.ts";
 import type { ChatVisit } from "./useChatLoader.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
 /** How long a second click may take, which selects a word instead. */
@@ -49,7 +49,7 @@ async function openQuotedMessage(
         : "This message is much further back. Click again to look further.",
     );
   } catch (err) {
-    if (isWanted()) toastRpcError(err, "Could not reach this message");
+    if (isWanted()) showFailure(err, "Could not reach this message");
   }
 }
 

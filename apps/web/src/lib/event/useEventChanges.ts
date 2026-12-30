@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { type EventForm, startEventForm } from "./eventForm.ts";
@@ -15,7 +16,7 @@ async function saveChange(
   options: { readonly useUtc: boolean; readonly onFailed: (reason: string) => void },
 ): Promise<string> {
   const event = await callDaemonRpc<CalendarEventItem | null>("calendar.getEvent", { eventId });
-  if (event === null) throw new Error("This event is no longer in your calendar");
+  if (event === null) throw new KnownFailure("This event is no longer in your calendar");
   let savedId = eventId;
   const form = { ...startEventForm({ kind: "existing", event }, options.useUtc), ...change };
   await saveEventForm(form, {

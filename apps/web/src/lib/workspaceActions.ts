@@ -30,17 +30,16 @@ import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts
 import type { ChosenFolder } from "./moveFolders.ts";
 import { createNetworkActions } from "./networkActions.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
+import { showFailure, undoTime } from "./notices.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { ReplyMode, SavedEmail } from "./savedDrafts.ts";
-import { undoTime } from "./undoTime.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
   runRpcWithToast,
-  toastRpcError,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
@@ -184,7 +183,7 @@ async function cancelStagedReply(
     toastCancelOutcome(res, isInView, placed?.kind === "email" && movedBeforeOpen);
     return restored && !alreadyOpened && !hasMovedOn();
   } catch (err) {
-    toastRpcError(err, "Failed to cancel staged message");
+    showFailure(err, "The message could not be taken back");
     offerReplyUndo(outboxId);
     return false;
   }
@@ -210,7 +209,7 @@ async function runStageMailReply(
     }
     return true;
   } catch (err) {
-    toastRpcError(err, "Failed to stage mail reply");
+    showFailure(err, "The reply was not sent");
     return false;
   }
 }
@@ -233,14 +232,19 @@ async function runStageNewMail(
     });
     return true;
   } catch (err) {
-    toastRpcError(err, "Failed to stage email");
+    showFailure(err, "The mail was not sent");
     return false;
   }
 }
 
 async function toggleFlag(ctx: WorkspaceActionContext, id: string): Promise<void> {
   const item = ctx.findItem(id);
-  const store = () => runRpcWithToast(ctx, { method: "inbox.flag", params: { id } });
+  const store = () =>
+    runRpcWithToast(ctx, {
+      method: "inbox.flag",
+      failure: "The flag could not be changed",
+      params: { id },
+    });
   if (item === null || item === undefined) await store();
   else await changeMark(item, { name: "flagged", isOn: !readMarkedItem(item).flagged }, store);
 }
@@ -256,7 +260,11 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     restoreToInbox: (id: string) =>
       void (ctx.isListed(id)
         ? restoreInboxItem(ctx, id)
-        : runRpcWithToast(ctx, { method: "inbox.undo", params: { id } })),
+        : runRpcWithToast(ctx, {
+            method: "inbox.undo",
+            failure: "That could not be undone",
+            params: { id },
+          })),
     toggleFlag: (id: string) => void toggleFlag(ctx, id),
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
