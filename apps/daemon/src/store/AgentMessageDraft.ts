@@ -1,6 +1,5 @@
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { isKnownCorrespondent } from "../outbox/agentSendPolicy.ts";
 import { isTooLong } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
@@ -39,7 +38,6 @@ export type DraftMessageOutcome =
         | "notAllowedHere"
         | "whichAccount"
         | "alreadyWaiting"
-        | "unknownRecipient"
         | "noSubject"
         | "subjectInChat"
         | "tooLong";
@@ -138,9 +136,6 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   const account = findSendingAccount(store, request);
   if (typeof account === "string") return { ok: false, problem: account };
   if (subject === "") return { ok: false, problem: "noSubject" };
-  if (!receivers.every(({ address }) => isKnownCorrespondent(store, account.id, address))) {
-    return { ok: false, problem: "unknownRecipient" };
-  }
   const to = receivers.map(({ address }) => address).join(", ");
   const toJson = describeRecipients(receivers, "b");
   const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(

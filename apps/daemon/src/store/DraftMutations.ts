@@ -73,12 +73,7 @@ export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): v
   if (row === undefined) {
     throw new Error("This draft was already approved or discarded");
   }
-  const nextToJson = patchDraftRecipients(
-    store,
-    row,
-    options.removeToEmail,
-    options.addToRecipient,
-  );
+  const nextToJson = patchDraftRecipients(row, options.removeToEmail, options.addToRecipient);
   const nextWrittenJson = serializeClosingWritten(
     row.closing_written_json,
     options.closingText,

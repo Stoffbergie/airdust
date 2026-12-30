@@ -15,19 +15,19 @@ const SENDING = "send-replies";
 const MAIL_ACCOUNT = "mail:";
 
 /** What a connection may do when its signed record does not say otherwise. */
-export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [], sendPolicy: "known-only" };
+export const NO_RIGHTS: AgentRights = { read: [], draft: [], write: [] };
 
 /** Whether a connection can answer what people write in an app. Airdust only reads WhatsApp. */
 export function canAnswerFrom(source: SourceKind): boolean {
   return source === "mail" || (isChatSource(source) && source !== "whatsapp");
 }
 
-/** Takes away every right that a lower level does not give, and a wider choice without a use. */
+/** Takes away every right that a lower level does not give. */
 export function withoutLooseRights(rights: AgentRights): AgentRights {
   const read = [...new Set(rights.read)];
   const draft = read.filter((id) => rights.draft.includes(id));
   const write = draft.filter((id) => rights.write.includes(id));
-  return { read, draft, write, sendPolicy: write.length > 0 ? rights.sendPolicy : "known-only" };
+  return { read, draft, write };
 }
 
 function listAccounts(groups: ReadonlyArray<string>, right: string): Array<string> {
@@ -39,7 +39,6 @@ function listAccounts(groups: ReadonlyArray<string>, right: string): Array<strin
 export function parseAgentRights(signed: {
   readonly accountIds: ReadonlyArray<string>;
   readonly groups: ReadonlyArray<string>;
-  readonly sendPolicy: string;
 }): AgentRights {
   const { accountIds, groups } = signed;
   if (!groups.includes(READING)) return NO_RIGHTS;
@@ -50,7 +49,6 @@ export function parseAgentRights(signed: {
     read: accountIds,
     draft: [...listAccounts(groups, DRAFTING), ...fromBefore],
     write: listAccounts(groups, SENDING),
-    sendPolicy: signed.sendPolicy === "any" ? "any" : "known-only",
   });
 }
 
@@ -119,9 +117,6 @@ export function changeAgentRights(
         : setLevelIn(rights, { level, accountIds }, canAnswer),
     );
   }
-  if ("sendPolicy" in change) {
-    return withoutLooseRights({ ...rights, sendPolicy: change.sendPolicy });
-  }
   const { right, accountIds, enabled } = change;
   const others = rights[right].filter((id) => !accountIds.includes(id));
   const usable = right === "read" ? accountIds : accountIds.filter(canAnswer);
@@ -130,23 +125,5 @@ export function changeAgentRights(
 
 /** Whether rights hold anything that they did not before, which the owner has to confirm. */
 export function isWidened(before: AgentRights, after: AgentRights): boolean {
-  if (after.sendPolicy === "any" && before.sendPolicy !== "any") return true;
   return AGENT_LEVELS.some((level) => after[level].some((id) => !before[level].includes(id)));
-}
-
-/** Whether an id is that of a Teams or Slack account, also when it is not set up any more. */
-function isChatAccount(accountId: string): boolean {
-  return isChatSource(accountId.split(":", 1)[0]);
-}
-
-/** Says who gets what a connection sends by itself. In a chat that is everybody in it. */
-export function describeReceivers({ write, sendPolicy }: AgentRights): string {
-  const isWide = sendPolicy === "any";
-  const byMail = isWide ? "to anyone who wrote to you" : "to people you know";
-  const inChats = isWide ? "in any chat" : "in chats you wrote in before";
-  const ways = [
-    ...(write.every(isChatAccount) ? [] : [byMail]),
-    ...(write.some(isChatAccount) ? [inChats] : []),
-  ];
-  return ways.join(" and ");
 }

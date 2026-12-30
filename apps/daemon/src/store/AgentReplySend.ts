@@ -35,7 +35,7 @@ export function sendAgentReply(
     const draft = createAgentReplyDraft(store, {
       ...reply,
       allowedIds: rights.write,
-      sendPolicy: rights.sendPolicy,
+      isSentUnseen: true,
     });
     if (!draft.ok) return draft;
     const queued = stageApproveAgentDraft(store, draft.id, { sign, isSentByAgent: true });

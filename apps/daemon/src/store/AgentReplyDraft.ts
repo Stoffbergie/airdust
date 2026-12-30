@@ -1,10 +1,9 @@
 // @effect-diagnostics globalDate:off
-import type { AgentSendPolicy, AvatarTint, MailReplyTargets } from "@airdust/contracts";
+import type { AvatarTint, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { isKnownCorrespondent, mayAnswerByItself } from "../outbox/agentSendPolicy.ts";
 import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { createAgentChatDraft } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
@@ -192,27 +191,8 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
   });
 }
 
-/** Whether a reply may go to these people. One that nobody looks at also depends on the sender. */
-function areAllowed(
-  store: StoreDb,
-  reply: {
-    readonly sendPolicy: AgentSendPolicy | undefined;
-    readonly accountId: string;
-    readonly sender: string;
-    readonly recipients: ReadonlyArray<MailAddress>;
-  },
-): boolean {
-  const { sendPolicy, accountId, sender } = reply;
-  const addresses = reply.recipients.map(({ address }) => address);
-  return sendPolicy === undefined
-    ? addresses.every((address) => isKnownCorrespondent(store, accountId, address))
-    : [sender, ...addresses].every((address) =>
-        mayAnswerByItself(store, sendPolicy, accountId, address),
-      );
-}
-
 function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
-  const { connectionId, accountIds, itemId, text, sendPolicy } = request;
+  const { connectionId, accountIds, itemId, text } = request;
   const mail = findMailToAnswer(store, accountIds, itemId);
   const answered = mail && readAnsweredMessage(store, mail);
   if (mail === undefined || answered === undefined) {
@@ -233,8 +213,6 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
   if (targets === undefined || recipients.length === 0)
     return { ok: false, problem: "noRecipient" };
   const sender = answered.senderEmail;
-  if (!areAllowed(store, { sendPolicy, accountId: mail.accountId, sender, recipients }))
-    return { ok: false, problem: "unknownRecipient" };
   const threading = queryReplyThreading(store, answered.id, mail.subject);
   const subject = toReplySubject(threading.subject);
   const link: DraftReplyLink = {

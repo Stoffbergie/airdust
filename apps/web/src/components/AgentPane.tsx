@@ -10,7 +10,6 @@ import { formatPastTime } from "../lib/pastTime.ts";
 import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentActivity } from "./AgentActivity.tsx";
 import { AgentReach } from "./AgentReach.tsx";
-import { SendingRules } from "./SendingRules.tsx";
 import { SuggestedIcon } from "./SuggestedIcon.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -93,27 +92,20 @@ function Rights(props: {
   const { rights } = agent;
   const { title, detail } = summarizeReach(rights, groups);
   return (
-    <>
-      <section className="mt-8 first:mt-0">
-        <h3 className="text-[20px] leading-[26px] font-[650] tracking-[-0.015em] text-ink">
-          {agent.revoked ? "Has no access now" : title}
-        </h3>
-        <p className="mt-1 mb-2 text-[14px] leading-5 text-ink-muted">
-          {agent.revoked ? "Does nothing until you restore its access." : detail}
-        </p>
-        <AgentReach
-          rights={rights}
-          groups={groups}
-          isDisabled={!canChangeAccess(agent)}
-          onChange={onChange}
-        />
-      </section>
-      {rights.write.length > 0 && (
-        <PaneSection heading="When it sends">
-          <SendingRules rights={rights} isDisabled={!canChangeAccess(agent)} onChange={onChange} />
-        </PaneSection>
-      )}
-    </>
+    <section className="mt-8 first:mt-0">
+      <h3 className="text-[20px] leading-[26px] font-[650] tracking-[-0.015em] text-ink">
+        {agent.revoked ? "Has no access now" : title}
+      </h3>
+      <p className="mt-1 mb-2 text-[14px] leading-5 text-ink-muted">
+        {agent.revoked ? "Does nothing until you restore its access." : detail}
+      </p>
+      <AgentReach
+        rights={rights}
+        groups={groups}
+        isDisabled={!canChangeAccess(agent)}
+        onChange={onChange}
+      />
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { AgentRights } from "@airdust/contracts";
-import { describeReceivers, isWidened } from "@airdust/shared/agentRights";
+import { isWidened } from "@airdust/shared/agentRights";
 
 import {
   type GrantableAccount,
@@ -62,10 +62,9 @@ function describeDrafting(store: StoreDb, accountIds: ReadonlyArray<string>): st
   return `write drafts for you in ${nameAccounts(store, accountIds)}`;
 }
 
-/** Says in full that a connection sends by itself, from which accounts and to whom. */
+/** Says that a connection sends by itself, from which accounts and to whom. */
 function describeSending(store: StoreDb, rights: AgentRights): string {
-  const senders = nameAccounts(store, rights.write);
-  return `send answers by itself from ${senders} ${describeReceivers(rights)}`;
+  return `send answers by itself from ${nameAccounts(store, rights.write)} to anyone`;
 }
 
 /** Says everything a connection gets, for one that is new or comes back. */
@@ -90,10 +89,8 @@ function describeWidening(
   const added = (right: "read" | "draft" | "write") =>
     after[right].filter((id) => !before[right].includes(id));
   const draftOnly = added("draft").filter((id) => !after.write.includes(id));
-  const isSentWider = after.sendPolicy === "any" && before.sendPolicy !== "any";
-  const isSendingMore = added("write").length > 0 || isSentWider;
   const abilities = [
-    ...(isSendingMore ? [describeSending(store, after)] : []),
+    ...(added("write").length > 0 ? [describeSending(store, after)] : []),
     ...(draftOnly.length > 0 ? [describeDrafting(store, draftOnly)] : []),
     ...(added("read").length > 0 ? [`read ${nameAccounts(store, added("read"))}`] : []),
   ];
@@ -185,11 +182,10 @@ export function evaluateSetRevoked(
     readonly name: string;
     readonly account_ids_json: string;
     readonly groups_json: string;
-    readonly send_policy: string;
     readonly revoked: number;
   }>(
     store.db,
-    `SELECT name, account_ids_json, groups_json, send_policy, revoked FROM connections WHERE id = ?`,
+    `SELECT name, account_ids_json, groups_json, revoked FROM connections WHERE id = ?`,
     agentId,
   );
   if (conn === undefined || conn.revoked === 0) {

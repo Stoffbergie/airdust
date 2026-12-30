@@ -44,25 +44,17 @@ export type AgentKeyProblem = typeof AgentKeyProblem.Type;
 export const AgentLevel = Schema.Literals(["read", "draft", "write"]);
 export type AgentLevel = typeof AgentLevel.Type;
 
-/**
- * Who a connection may answer by itself: people the owner wrote to before, or anyone who wrote to
- * them.
- */
-export const AgentSendPolicy = Schema.Literals(["known-only", "any"]);
-export type AgentSendPolicy = typeof AgentSendPolicy.Type;
-
 /** The accounts a connection reads, those it may write drafts in, and those it may send from. */
 export const AgentRights = Schema.Struct({
   read: Schema.Array(Schema.String),
   draft: Schema.Array(Schema.String),
   write: Schema.Array(Schema.String),
-  sendPolicy: AgentSendPolicy,
 });
 export type AgentRights = typeof AgentRights.Type;
 
 /**
- * One change to that: another level, for some accounts or else as a whole, a right on some
- * accounts, or who may be answered.
+ * One change to that: another level, for some accounts or else as a whole, or a right on some
+ * accounts.
  */
 export const AgentChange = Schema.Union([
   Schema.Struct({
@@ -74,7 +66,6 @@ export const AgentChange = Schema.Union([
     accountIds: Schema.Array(Schema.String),
     enabled: Schema.Boolean,
   }),
-  Schema.Struct({ sendPolicy: AgentSendPolicy }),
 ]);
 export type AgentChange = typeof AgentChange.Type;
 

@@ -49,11 +49,16 @@ function loadConnectionRow(store: StoreDb, agentId: string): NamedConnectionRow 
   return row;
 }
 
+/**
+ * Said who a connection could answer by itself. It decides nothing any more, but signatures cover
+ * it, and an older version reads this as its narrowest choice.
+ */
+const UNUSED_SEND_POLICY = "known-only";
+
 function toSignedColumns(rights: AgentRights) {
   return {
     account_ids_json: JSON.stringify(rights.read),
     groups_json: JSON.stringify(toAgentGroups(rights)),
-    send_policy: rights.sendPolicy,
   };
 }
 
@@ -195,7 +200,6 @@ export function limitNewRights(
     read: readable.filter((id) => wanted.read.includes(id)),
     draft: wanted.draft.filter((id) => before.draft.includes(id) || canAnswer(id)),
     write: wanted.write.filter((id) => before.write.includes(id) || canAnswer(id)),
-    sendPolicy: wanted.sendPolicy,
   });
 }
 
@@ -211,7 +215,6 @@ export function planAgentGrant(store: StoreDb, agentId: string, wanted: AgentRig
     read: [...before.read, ...wanted.read],
     draft: [...before.draft, ...wanted.draft],
     write: [...before.write, ...wanted.write],
-    sendPolicy: before.sendPolicy,
   };
   return { row, before, after: limitNewRights(store, together, before) };
 }
@@ -252,7 +255,7 @@ export function addAgent(
     tokenHash: options.tokenHash,
     accountIdsJson: signed.account_ids_json,
     groupsJson: signed.groups_json,
-    sendPolicy: signed.send_policy,
+    sendPolicy: UNUSED_SEND_POLICY,
     revoked: 0,
     authGeneration: 1,
   };

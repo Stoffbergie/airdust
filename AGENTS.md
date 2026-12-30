@@ -24,7 +24,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 ## Non-negotiable invariants
 
 - **Never damage real mail, chat, or calendar data during development.** Linux development runs in fake mode (`AIRDUST_MODE=fake`). Never send real emails/messages, mutate real mailboxes/calendars, or write inside `~/Library/Mail` during development or verification.
-- **Fail-closed local access.** Omitted `accountIds` means zero accounts (never "all"). Omitted `groups` means `["read"]`. Omitted `sendPolicy` means `"known-only"`. Out-of-scope handles return `notFound` without naming foreign accounts.
+- **Fail-closed local access.** Omitted `accountIds` means zero accounts (never "all"). Omitted `groups` means `["read"]`. Out-of-scope handles return `notFound` without naming foreign accounts.
 - **No unscoped database handles in `localAccess`.** Every handler in `apps/daemon/src/localAccess/` queries through `ScopedDb` provided by `ScopeGuard`, enforced by Oxlint (`scripts/lint/architectureOverrides.ts`).
 - **Daemon-only token minting.** CLI tools never write connection records directly to disk; `airdust connect` only keeps the token it was given. New tokens and widened scopes are minted only by `airdustd` after human confirmation and protected with a Keychain-backed MAC.
 - **Never ship `ELECTRON_RUN_AS_NODE=1`.** `Airdust.app` disables the Electron `RunAsNode` fuse; `airdustd` ships as a signed standalone Node single-executable managed via `SMAppService`.

@@ -15,7 +15,6 @@ import {
 } from "../adapters/mail/mailIdentity.ts";
 import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
-import { isKnownCorrespondent } from "../outbox/agentSendPolicy.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import type { DraftReplyLink } from "./AgentReplyDraft.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -86,22 +85,8 @@ export function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
   };
 }
 
-function assertAllowedRecipient(store: StoreDb, row: EditableDraftRow, address: string): void {
-  if (row.kind !== "mail" || row.agent_id === "local-user") return;
-  const conn = sqlGet<{ readonly send_policy: string }>(
-    store.db,
-    `SELECT send_policy FROM connections WHERE id = ?`,
-    row.agent_id,
-  );
-  if ((conn?.send_policy ?? "known-only") !== "known-only") return;
-  if (!isKnownCorrespondent(store, row.account_id, address)) {
-    throw new Error("A connection can only write to people you had mail with before.");
-  }
-}
-
-/** Applies a To-recipient removal or addition to a pending agent draft, checking send policy. */
+/** Applies a To-recipient removal or addition to a pending agent draft. */
 export function patchDraftRecipients(
-  store: StoreDb,
   row: EditableDraftRow,
   removeToEmail?: string,
   addToRecipient?: { readonly name: string; readonly email: string },
@@ -123,7 +108,6 @@ export function patchDraftRecipients(
     if (added.length === 0) throw new Error("Add at least one recipient");
     const present = toList.map((r) => r.email);
     for (const { name, address } of withoutAddresses(added, present)) {
-      assertAllowedRecipient(store, row, address);
       const shownName = name || address;
       const initials = shownName.slice(0, 2).toUpperCase();
       toList.push({

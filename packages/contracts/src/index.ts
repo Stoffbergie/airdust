@@ -31,7 +31,6 @@ export {
   AgentKeyProblem,
   AgentLevel,
   AgentRights,
-  AgentSendPolicy,
   DraftCitationView,
   DraftClaimView,
 } from "./agents.ts";

@@ -10,7 +10,6 @@ import { startReading, summarizeReach } from "../lib/agentReach.ts";
 import { type AgentRequest, ASSISTANT_CLIENTS } from "../lib/agentSetup.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { AgentReach } from "./AgentReach.tsx";
-import { SendingRules } from "./SendingRules.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
 import { PaneDialog } from "./ui/pane-dialog.tsx";
@@ -57,7 +56,6 @@ export function ConnectAgentDialog(props: {
         accountIds: rights.read,
         draftIds: rights.draft,
         sendIds: rights.write,
-        sendPolicy: rights.sendPolicy,
       });
     } finally {
       setIsBusy(false);
@@ -98,7 +96,6 @@ export function ConnectAgentDialog(props: {
         </h3>
         <p className="mb-1 text-[13.5px] leading-5 text-ink-muted">{detail}</p>
         <AgentReach rights={rights} groups={groups} isDisabled={false} onChange={change} />
-        {rights.write.length > 0 && <SendingRules rights={rights} onChange={change} />}
       </section>
     </PaneDialog>
   );
