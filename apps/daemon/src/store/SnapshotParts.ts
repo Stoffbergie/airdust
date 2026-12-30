@@ -34,6 +34,8 @@ interface PartValidity {
   readonly reads: TableReads;
   /** The rows that the part was made from, when it can be read by row. */
   readonly list?: ReadonlyArray<ListRow>;
+  /** What the rows show that is not in the store. */
+  readonly outside?: string | undefined;
   readonly readAtMs: number;
   readonly changesAtMs: number;
 }
@@ -124,13 +126,15 @@ export class SnapshotParts {
     const { inputs, list, changesAtMs } = part;
     const before = this.kept.get(name);
     const now = { inputKey: JSON.stringify(inputs), nowMs };
-    if (before !== undefined && this.isStillTrue(before, now)) {
+    const outside = list.outside?.now;
+    if (before !== undefined && before.outside === outside && this.isStillTrue(before, now)) {
       return before.value as WorkspaceSnapshot[Name];
     }
     const { rows, reads } = this.readRows(before, now, list);
     const value = list.show(rows);
     return this.keep(name, value, {
       list: rows,
+      outside,
       inputs: now.inputKey,
       reads,
       readAtMs: nowMs,
@@ -144,7 +148,7 @@ export class SnapshotParts {
     list: TrackedList<Row, unknown>,
   ): { readonly rows: ReadonlyArray<Row>; readonly reads: TableReads } {
     if (before !== undefined && this.isStillTrue(before, now, list.tables)) {
-      const since = { changes: this.changes, reads: before.reads };
+      const since = { changes: this.changes, reads: before.reads, outside: before.outside };
       const rows = refreshList(before.list as ReadonlyArray<Row>, list, since);
       if (rows !== undefined) return { rows, reads: this.changes.countAgain(before.reads) };
     }

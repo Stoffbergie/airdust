@@ -63,7 +63,10 @@ function readElements() {
       const app = findApp();
       return app && $.AXUIElementCreateApplication(app.processIdentifier);
     },
-    isHidden: () => Boolean(findApp().isHidden),
+    /** One without a Dock icon is out of sight too, and gets a window in sight with a link. */
+    isHidden: () =>
+      Boolean(findApp().isHidden) ||
+      Number(findApp().activationPolicy) !== Number($.NSApplicationActivationPolicyRegular),
     hide: () => findApp().hide,
     readFront: () => workspace.frontmostApplication,
     isWhatsAppInFront: () => Boolean(findApp() && findApp().isActive),

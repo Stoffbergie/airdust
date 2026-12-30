@@ -121,6 +121,7 @@ export async function listSlackConversations(
     })),
     isComplete: !isCut && directory.warnings.length === 0,
     isCut,
+    isPartRefused: directory.warnings.length > 0,
     mayLackNews: isOtherLayerActivity(session, activity),
     protectedExternalIds: readProtectedSlackExternalIds(
       session,

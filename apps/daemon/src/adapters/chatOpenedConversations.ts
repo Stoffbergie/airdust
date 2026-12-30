@@ -21,7 +21,7 @@ const reachable = new Map<string, ReachableChatConversation>();
 /** By conversation, since when an opened thread waits for it. */
 const awaited = new Map<string, number>();
 /** By then the list was read, and does not have the conversation. */
-const LISTED_WITHIN_MS = 60_000;
+const LISTED_WITHIN_MS = 10 * 60_000;
 let lastOpened = { containerId: "", atMs: 0 };
 let firstListingUntilMs = 0;
 
@@ -46,7 +46,7 @@ export function isChatConversationAwaited(containerId: string): boolean {
   return awaited.has(containerId);
 }
 
-/** Finds a conversation of an account that a thread opened just now waits for. */
+/** Finds a conversation of an account that a thread opened lately waits for. */
 export function findAwaitedChatOf(accountId: string): string | undefined {
   const sinceMs = Date.now() - LISTED_WITHIN_MS;
   const found = [...awaited].find(
