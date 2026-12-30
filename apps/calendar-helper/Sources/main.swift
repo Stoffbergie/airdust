@@ -75,6 +75,8 @@ struct WriteEventRequest: Decodable {
     let reminderMinutes: Int?
     let noReminder: Bool?
     let repeats: String?
+    let answer: String?
+    let isForSeries: Bool?
 }
 
 struct WriteEventResponse: Encodable {
@@ -408,6 +410,48 @@ func openInCalendar(_ event: EKEvent) -> Bool {
     return NSWorkspace.shared.open(url)
 }
 
+private let answerStatuses: [String: EKParticipantStatus] = [
+    "accepted": .accepted,
+    "maybe": .tentative,
+    "declined": .declined,
+]
+
+/// Every date of a series, past ones too. macOS refuses an answer for "this and later dates", and
+/// has no public name for this one.
+private let everyDate = EKSpan(rawValue: 4) ?? .thisEvent
+
+/// Answers an invite in its calendar, which tells the organiser. macOS has this for its own Calendar
+/// and describes it nowhere, so it is only used where the event has it and allows it.
+func answerInvite(store: EKEventStore, event: EKEvent, req: WriteEventRequest) {
+    guard let status = answerStatuses[req.answer ?? ""] else {
+        writeFailure("invalid_request_json")
+        return
+    }
+    let needed = ["setParticipationStatus:", "allowsParticipationStatusModifications"]
+    guard needed.allSatisfy({ event.responds(to: NSSelectorFromString($0)) }),
+          event.value(forKey: "allowsParticipationStatusModifications") as? Bool == true
+    else {
+        writeFailure("calendar_not_answerable")
+        return
+    }
+    event.setValue(status.rawValue, forKey: "participationStatus")
+    let span = req.isForSeries == true ? everyDate : .thisEvent
+    do {
+        try store.save(event, span: span, commit: true)
+        printJson(WriteEventResponse(
+            ok: true,
+            error: nil,
+            providerEventId: event.eventIdentifier,
+            icalUid: nil,
+            calendarId: event.calendar.calendarIdentifier,
+            calendarTitle: event.calendar.title,
+            occurrenceKey: nil
+        ))
+    } catch {
+        writeFailure("eventkit_save_failed")
+    }
+}
+
 func writeFailure(_ code: String) {
     printJson(WriteEventResponse(
         ok: false,
@@ -476,6 +520,10 @@ func runEventCommand(mode: String) {
         ))
         return
     }
+    if mode == "--answer" {
+        answerInvite(store: store, event: ev, req: req)
+        return
+    }
     guard ev.calendar.allowsContentModifications else {
         writeFailure("calendar_not_writable")
         return
@@ -532,7 +580,7 @@ func dateArgument(_ name: String, defaultDaysFromNow: Double) -> Date {
 }
 
 let args = CommandLine.arguments
-if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(args[1]) {
+if args.count >= 2 && ["--create", "--update", "--delete", "--open", "--answer"].contains(args[1]) {
     runEventCommand(mode: args[1])
 } else if args.count >= 2 && ["--reminder-create", "--reminder-update", "--reminder-delete"].contains(args[1]) {
     runReminderCommand(mode: args[1])

@@ -110,6 +110,7 @@ export function sendAgain(outboxId: string): Promise<boolean> {
   return attempt(async () => {
     const queued = await callDaemonRpc<QueuedSend>("meetings.sendAgain", { outboxId });
     if (queued.state === "confirmed") tell("It did go out");
+    else if (queued.state === "failed") tell("It did not go out");
     else announceSend(queued, "Sending again…");
   }, "It could not be sent");
 }

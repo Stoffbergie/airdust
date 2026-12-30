@@ -66,7 +66,10 @@ function describeSendStatus(send: MeetingSendView): string {
   }
   if (send.state === "sending") return `Sending ${answer}…`;
   if (send.state === "held") return `Not sent ${answer}, sending is off`;
-  if (send.state === "uncertain") return `Could not confirm whether Teams got ${answer}`;
+  if (send.state === "uncertain") {
+    const target = send.isOnlyInCalendar === true ? "your calendar" : "Teams";
+    return `Could not confirm whether ${target} got ${answer}`;
+  }
   if (send.problem === undefined) return `Could not send ${answer}`;
   return `Could not send ${answer}: ${PROBLEM_REASON[send.problem]}`;
 }
@@ -84,8 +87,7 @@ function summarizeStatus(control: MeetingAnswerControl): StatusSummary | undefin
   const send = control.meeting?.lastSend;
   const unsettled = send?.kind === "answer" && send.state !== "sent" ? send : undefined;
   if (control.failure === undefined && unsettled === undefined) return undefined;
-  const canAnswer =
-    control.meeting?.canAnswer === true && control.meeting.teamsAccountId !== undefined;
+  const canAnswer = control.meeting?.canAnswer === true;
   return {
     message:
       control.failure?.text ?? (unsettled === undefined ? "" : describeSendStatus(unsettled)),

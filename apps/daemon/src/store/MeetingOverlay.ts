@@ -10,11 +10,12 @@ import { classifyCalendarTone } from "../adapters/calendar/eventKitProjection.ts
 import type { CalendarRowSql } from "./CalendarQueries.ts";
 import { loadMailGuests } from "./mailMeetingOverlay.ts";
 import {
-  AnswerPayload,
+  type AnswerPayload,
   CancelPayload,
   CATCH_UP_MS,
   type ChangePayload,
   CreatePayload,
+  isAnswer,
   isChange,
   isChangedOccurrence,
   isMove,
@@ -27,7 +28,6 @@ import {
 } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
-const isAnswer = Schema.is(AnswerPayload);
 const isCancel = Schema.is(CancelPayload);
 const isCreate = Schema.is(CreatePayload);
 

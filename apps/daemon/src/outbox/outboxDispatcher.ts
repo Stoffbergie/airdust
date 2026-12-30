@@ -15,6 +15,8 @@ import {
   type MeetingCalendar,
   removeCancelledEvents,
   saveInCalendar,
+  isLeftToCalendar,
+  saveAnswer,
 } from "./makeCalendarEvent.ts";
 import type { OutboxLane } from "./outboxLanes.ts";
 import {
@@ -98,8 +100,11 @@ async function deliverSingleClaimedRow(
         }));
     return sender(next.request);
   }
-  if (row.kind.startsWith("teams_meeting_"))
-    return sendTeamsMeeting(store, row, watchPermission(store, row, options.isOffline));
+  if (row.kind.startsWith("teams_meeting_")) {
+    const findRefusal = watchPermission(store, row, options.isOffline);
+    const sent = await sendTeamsMeeting(store, row, findRefusal);
+    return isLeftToCalendar(row, sent) ? saveAnswer(store, row, options.calendar) : sent;
+  }
   if (isCalendarEvent(row)) return saveInCalendar(store, row, options.calendar);
   const isChat = CHAT_KINDS.has(row.kind);
   return isChat

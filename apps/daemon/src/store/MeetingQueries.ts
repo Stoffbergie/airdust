@@ -10,19 +10,20 @@ import {
   type MeetingSendView,
   type MeetingView,
 } from "@airdust/contracts";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
-  AnswerPayload,
+  CALENDAR_ANSWER_KIND,
   CALENDAR_EVENT_KIND,
   IS_MEETING_SQL,
+  isAnswer,
   isChangedOccurrence,
   isMailMeeting,
   isOnlyForCalendar,
   MAIL_MEETING_KINDS,
   MEETING_KINDS,
-  type MeetingTarget,
   NEW_MEETING_PREFIX,
   readSeriesUid,
 } from "./meetingPayload.ts";
@@ -53,6 +54,7 @@ const SEND_STATES: Record<string, MeetingSendState> = {
 };
 const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MEETING_KINDS.answer]: "answer",
+  [CALENDAR_ANSWER_KIND]: "answer",
   [MEETING_KINDS.create]: "create",
   [MAIL_MEETING_KINDS.create]: "create",
   [CALENDAR_EVENT_KIND]: "create",
@@ -60,7 +62,6 @@ const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MAIL_MEETING_KINDS.cancel]: "cancel",
 };
 const isMeetingProblem = Schema.is(MeetingProblem);
-const isAnswerPayload = Schema.is(AnswerPayload);
 
 const normalize = (address: string) => address.trim().toLowerCase();
 
@@ -118,7 +119,7 @@ export function readNewEventProblem(
 
 function describeSend(row: MeetingOutboxRow): MeetingSendView {
   const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
-  const answer = isAnswerPayload(payload) ? payload : undefined;
+  const answer = isAnswer(payload) ? payload : undefined;
   return {
     outboxId: row.id,
     kind: SENT_KINDS[row.kind] ?? "change",
@@ -133,11 +134,14 @@ function describeSend(row: MeetingOutboxRow): MeetingSendView {
   };
 }
 
-/** The newest thing sent for an event that was not taken back. */
+/**
+ * The newest thing sent for an event that was not taken back. The dates of a series share a UID, so
+ * an answer for one of them is not found for another.
+ */
 export function findLastSend(
   db: DatabaseSync,
   eventId: string,
-  match?: Pick<CalendarEventView, "accountId" | "icalUid">,
+  match?: Pick<CalendarEventView, "accountId" | "icalUid" | "startAt">,
 ): MeetingOutboxRow | undefined {
   const byId = sqlGet<MeetingOutboxRow>(
     db,
@@ -160,54 +164,25 @@ export function findLastSend(
          json_extract(payload_json, '$.made.icalUid'),
          json_extract(payload_json, '$.target.icalUid')
        )) = lower(?)
+       AND (json_extract(payload_json, '$.answer') IS NULL
+         OR json_extract(payload_json, '$.isForSeries') = 1
+         OR json_extract(payload_json, '$.target.startAt') = ?)
      ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     match.accountId,
     match.icalUid,
+    match.startAt,
   );
 }
 
 /**
- * Whether an answer can go to a whole series: nothing was said about any of its dates yet, and this
- * one is where the series put it. For an answer that is on its way only what was said before it
- * counts.
+ * Whether an answer goes to a whole series, as in Apple Calendar: this date has none yet and is
+ * where the series put it. A date that was answered by itself before does not change that.
  */
-export function isAnswerForSeries(
-  db: DatabaseSync,
-  event: Pick<MeetingTarget, "eventId" | "icalUid" | "seriesUid" | "isRecurring" | "rsvpStatus">,
-  answerId?: string,
-): boolean {
-  const isOpen = event.isRecurring && event.rsvpStatus === "pending";
-  if (!isOpen || isChangedOccurrence(event.icalUid)) return false;
-  const seriesUid = readSeriesUid(event);
-  if (seriesUid === "") return false;
-  const seriesMark = `${seriesUid}/rid=`;
-  const answeredDate = sqlGet(
-    db,
-    `SELECT 1 FROM calendar_events
-     WHERE id <> ? AND rsvp_status <> 'pending' AND instr(lower(ical_uid) || '/rid=', ?) = 1
-       AND account_id = (SELECT account_id FROM calendar_events WHERE id = ?)
-     UNION ALL
-     SELECT 1 FROM outbox
-     WHERE kind = ? AND state NOT IN ('cancelled', 'failed')
-       AND json_extract(payload_json, '$.target.eventId') <> ?
-       AND json_extract(payload_json, '$.target.calendarAccountId') =
-         (SELECT account_id FROM calendar_events WHERE id = ?)
-       AND instr(lower(coalesce(json_extract(payload_json, '$.target.seriesUid'),
-         json_extract(payload_json, '$.target.icalUid'))) || '/rid=', ?) = 1
-       AND (? IS NULL OR (created_at, rowid) < (SELECT created_at, rowid FROM outbox WHERE id = ?))
-     LIMIT 1`,
-    event.eventId,
-    seriesMark,
-    event.eventId,
-    MEETING_KINDS.answer,
-    event.eventId,
-    event.eventId,
-    seriesMark,
-    answerId ?? null,
-    answerId ?? null,
-  );
-  return answeredDate === undefined;
-}
+const isAnswerForSeries = (event: CalendarEventView): boolean =>
+  event.isRecurring &&
+  event.rsvpStatus === "pending" &&
+  readSeriesUid(event) !== "" &&
+  !isChangedOccurrence(event.icalUid);
 
 /** Apple Calendar names no organiser while nobody else is invited. It is the person's own then. */
 export function readCalendarAddress(
@@ -220,19 +195,42 @@ export function readCalendarAddress(
   )?.address;
 }
 
-/** What can be done with an event through Teams, and what became of the last thing that was sent. */
+/** Whether the calendar itself can take an answer. Apple Calendar still refuses some of them. */
+const isInviteInCalendar = (event: CalendarEventView, organizer: string): boolean =>
+  event.id.startsWith("ek-") &&
+  !event.canEdit &&
+  organizer !== "" &&
+  event.attendees.some(({ role }) => role === "You");
+
+/** Whether the answer is not known. A yes that Teams took is, also when Apple never hears of it. */
+function hasUnknownAnswer(event: CalendarEventView, send: MeetingOutboxRow | undefined): boolean {
+  if (!isAnswerUnknown(event)) return false;
+  if (send?.kind !== MEETING_KINDS.answer || send.state !== "confirmed") return true;
+  const payload = parseJsonSafe<unknown>(send.payload_json, undefined);
+  if (!isAnswer(payload) || payload.answer !== "accepted") return true;
+  const { target, isForSeries = false } = payload;
+  return !isForSeries && (target.eventId !== event.id || target.startAt !== event.startAt);
+}
+
+/**
+ * What can be done with an event through Teams or its own calendar, and what became of the last
+ * thing that was sent.
+ */
 export function queryMeeting(db: DatabaseSync, event: CalendarEventView): MeetingView {
   const organizer = event.organizerEmail ?? readCalendarAddress(db, event) ?? "";
   const own = readOwnAddress({ ...event, organizerEmail: organizer });
   const account = findTeamsAccount(listTeamsAccounts(db), own);
   const isOrganizer = normalize(organizer) === own;
   const lastSend = findLastSend(db, event.id, event);
-  const canSend = account !== undefined && !event.isCancelled && event.isUnsent !== true;
-  const canAnswer = canSend && !isOrganizer && !event.past;
+  const isOpen = !event.isCancelled && event.isUnsent !== true;
+  const canSend = account !== undefined && isOpen;
+  const isAnswerable = account !== undefined || isInviteInCalendar(event, organizer);
+  const canAnswer = isAnswerable && isOpen && !isOrganizer && !event.past;
   return {
     teamsAccountId: account?.id,
     canAnswer,
-    isAnswerForSeries: canAnswer && isAnswerForSeries(db, { ...event, eventId: event.id }),
+    isAnswerForSeries: canAnswer && isAnswerForSeries(event),
+    isAnswerUnknown: hasUnknownAnswer(event, lastSend),
     canChange: canSend && isOrganizer,
     lastSend: lastSend && describeSend(lastSend),
   };

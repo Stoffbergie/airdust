@@ -1,4 +1,4 @@
-import type { CalendarEventMutationInput } from "@airdust/contracts";
+import type { CalendarEventMutationInput, MeetingAnswer } from "@airdust/contracts";
 import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { dropAttachedItems, moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
@@ -36,15 +36,29 @@ const FAILURE_MESSAGES: Record<string, string> = {
   calendar_access_not_asked:
     "Airdust does not have access to your calendar yet. Click Allow Calendar Access in Settings to turn it on.",
   calendar_not_writable: "This calendar is gone or cannot be changed",
+  calendar_not_answerable: "Answer this invite in Calendar",
   event_not_found: "This event is no longer in Apple Calendar",
   helper_timeout: "Apple Calendar did not answer in time. Check the event before you try again.",
 };
+
+function throwRefusal({ ok, error }: EventKitWriteResult): void {
+  if (ok) return;
+  throw toFailure(FAILURE_MESSAGES[error ?? ""], "Apple Calendar did not accept this change", {
+    cause: error,
+  });
+}
 
 /** An event after it was saved. */
 export interface SavedEvent {
   /** Which one it now is, when Apple Calendar already shows it. */
   readonly eventId?: string | undefined;
   readonly icalUid?: string | undefined;
+}
+
+export interface InviteAnswer {
+  readonly eventId: string;
+  readonly answer: MeetingAnswer;
+  readonly isForSeries: boolean;
 }
 
 interface StoredEvent {
@@ -194,6 +208,14 @@ export class CalendarWriteback {
     });
   }
 
+  /** Answers an invite in its own calendar, which tells the organiser. */
+  answer(invite: InviteAnswer, beforeSaving: () => void): Promise<void> {
+    return this.enqueue(() => {
+      beforeSaving();
+      return this.answerNow(invite);
+    });
+  }
+
   remove(eventId: string): Promise<void> {
     return this.enqueue(() => this.removeNow(eventId));
   }
@@ -202,7 +224,7 @@ export class CalendarWriteback {
     return this.enqueue(() => this.discardKeptEditNow(eventId));
   }
 
-  /** Shows an event in Calendar.app, the only place macOS lets an invite be answered. */
+  /** Shows an event in Calendar.app, for what Airdust cannot do with it. */
   async openInCalendar(eventId: string): Promise<void> {
     const result = await this.execute(
       "open",
@@ -253,6 +275,14 @@ export class CalendarWriteback {
     return savedEvent;
   }
 
+  private async answerNow({ eventId, answer, isForSeries }: InviteAnswer): Promise<void> {
+    const event = loadStoredEvent(this.store, eventId);
+    const payload = { ...locateOccurrence(event), answer, isForSeries };
+    const result = await this.execute("answer", payload);
+    await this.readBack(eventId, [{ fromMs: event.start_at, toMs: event.end_at }]);
+    throwRefusal(result);
+  }
+
   private async removeNow(eventId: string): Promise<void> {
     if (eventId.startsWith(LOCAL_EVENT_PREFIX)) {
       dropAttachedItems(this.store.db, eventId);
@@ -300,13 +330,7 @@ export class CalendarWriteback {
       forgetLocalCopy(this.store, target.eventId);
     }
     await this.readBack(target.eventId, target.spans);
-    if (!result.ok) {
-      throw toFailure(
-        FAILURE_MESSAGES[result.error ?? ""],
-        "Apple Calendar did not accept this change",
-        { cause: result.error },
-      );
-    }
+    throwRefusal(result);
     return result;
   }
 }

@@ -27,6 +27,7 @@
     "./mailRecipients": "./src/mailRecipients.ts",
     "./notifyingApps": "./src/notifyingApps.ts",
     "./noteText": "./src/noteText.ts",
+    "./ownAnswer": "./src/ownAnswer.ts",
     "./pageLinks": "./src/pageLinks.ts",
     "./senderVisual": "./src/senderVisual.ts",
     "./teamsLinks": "./src/teamsLinks.ts",

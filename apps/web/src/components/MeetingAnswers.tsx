@@ -19,16 +19,15 @@ type AnswerMode = "choices" | "calendar" | "none";
 function resolveAnswerMode(
   horizon: RsvpHorizonView,
   isLive: boolean,
-  control: MeetingAnswerControl,
+  { meeting }: MeetingAnswerControl,
+  mayAnswerInCalendar: boolean,
 ): AnswerMode {
   if (!isLive) {
     if (horizon.rsvpCapability === "calendar_handoff") return "calendar";
     return horizon.rsvpCapability === "teams_native" ? "choices" : "none";
   }
-  const { meeting } = control;
-  if (meeting !== undefined && meeting.canAnswer && meeting.teamsAccountId !== undefined) {
-    return "choices";
-  }
+  const goesOut = meeting?.teamsAccountId !== undefined || mayAnswerInCalendar;
+  if (meeting?.canAnswer === true && goesOut) return "choices";
   return horizon.rsvpCapability === "calendar_handoff" ? "calendar" : "none";
 }
 
@@ -56,17 +55,23 @@ function pickLiveAnswer(
   control.answer(choice);
 }
 
-/** Answer controls for a meeting invite: in place through Teams when certain, else Calendar. */
+function AnswerNote({ text }: { readonly text: string }) {
+  return <span className="text-[12px] leading-4 text-ink-muted">{text}</span>;
+}
+
+/** Answer controls for a meeting invite: in place when Airdust can send it, else in Calendar. */
 export function MeetingAnswers(props: {
   readonly horizon: RsvpHorizonView;
   readonly isLive: boolean;
   readonly rsvpStatus: RsvpStatus;
   readonly control: MeetingAnswerControl;
+  /** Whether sending and calendar changes are on, which an answer without Teams needs. */
+  readonly mayAnswerInCalendar: boolean;
   readonly onChangeRsvp: (status: RsvpStatus) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
 }) {
   const { horizon, isLive, rsvpStatus, control } = props;
-  const mode = resolveAnswerMode(horizon, isLive, control);
+  const mode = resolveAnswerMode(horizon, isLive, control, props.mayAnswerInCalendar);
   if (mode === "none") return null;
   if (mode === "calendar") {
     return (
@@ -84,8 +89,10 @@ export function MeetingAnswers(props: {
     isLive &&
     (control.isBusy || lastAnswer?.state === "sending" || lastAnswer?.state === "uncertain");
   const isPendingSend = lastAnswer?.state === "waiting" || lastAnswer?.state === "sending";
-  const activeStatus = isLive && isPendingSend ? (lastAnswer.answer ?? rsvpStatus) : rsvpStatus;
-  const isForSeries = isLive && control.meeting?.isAnswerForSeries === true;
+  const meeting = isLive ? control.meeting : undefined;
+  const knownStatus = meeting?.isAnswerUnknown === true ? undefined : rsvpStatus;
+  const activeStatus = isPendingSend ? (lastAnswer.answer ?? knownStatus) : knownStatus;
+  const isForSeries = meeting?.isAnswerForSeries === true;
 
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
@@ -117,9 +124,8 @@ export function MeetingAnswers(props: {
           );
         })}
       </div>
-      {isForSeries && (
-        <span className="text-[12px] leading-4 text-ink-muted">Answers whole series</span>
-      )}
+      {isForSeries && <AnswerNote text="Answers whole series" />}
+      {activeStatus === undefined && <AnswerNote text="Your answer is not known" />}
     </div>
   );
 }

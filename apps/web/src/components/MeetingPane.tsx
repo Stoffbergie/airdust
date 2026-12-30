@@ -108,6 +108,7 @@ function MeetingBody(props: ReadMeetingProps) {
           isLive={isLive}
           rsvpStatus={currentRsvp}
           control={answerControl}
+          mayAnswerInCalendar={props.allowSend && props.allowCalendarChanges}
           onChangeRsvp={props.onChangeRsvp}
           onAnswerInCalendar={props.onAnswerInCalendar}
         />

@@ -1,5 +1,6 @@
 import type { CalendarAttachedItem, MeetingAnswer } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
+import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import { nameCalendars } from "../../lib/calendarNames.ts";
 import { openCallLobby } from "../../lib/callLobby.ts";
@@ -56,6 +57,7 @@ export function EventPanelRows(props: RowsProps) {
           event={event}
           chosen={chosen}
           isForSeries={isAnswerForSeries}
+          isUnknown={isAnswerUnknown(event) && view.meeting?.isAnswerUnknown !== false}
           disabled={isBusy}
           onAnswer={props.onAnswer}
           onAnswerInCalendar={props.onAnswerInCalendar}

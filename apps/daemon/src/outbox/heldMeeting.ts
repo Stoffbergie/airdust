@@ -7,6 +7,7 @@ import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import {
+  CALENDAR_ANSWER_KIND,
   CALENDAR_CHANGE_KIND,
   CreatePayload,
   IS_MEETING_SQL,
@@ -16,6 +17,7 @@ import {
 import { requireMeetingSwitches } from "../store/meetingQueue.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleUncertainAnswer } from "./answerInCalendar.ts";
 import { settleUncertainChange } from "./changeCalendarEvent.ts";
 import { settleMeetingMail } from "./mailMeetingResult.ts";
 import { findLookalikes, finishSavedLocal } from "./makeCalendarEvent.ts";
@@ -78,6 +80,10 @@ export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTaken
  */
 function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
+  if (held.kind === CALENDAR_ANSWER_KIND) {
+    settleUncertainAnswer(store, { id: outboxId, accountId: held.account_id }, payload);
+    return;
+  }
   if (held.kind === CALENDAR_CHANGE_KIND) {
     settleUncertainChange(store, { id: outboxId, accountId: held.account_id }, payload);
     return;
