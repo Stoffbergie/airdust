@@ -36,6 +36,8 @@ const CLEAR_CALENDAR_REFUSALS = new Set([
   "calendar_access_not_asked",
   "calendar_not_writable",
   "event_not_found",
+  "helper_missing",
+  "helper_spawn_failed",
 ]);
 
 const describeError = (error: unknown): string =>
