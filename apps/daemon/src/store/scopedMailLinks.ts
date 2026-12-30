@@ -3,6 +3,7 @@ import { decodeEntities, htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 const LINK_LIMIT = 20;
 const WEB_LINK =
   /<a\s(?:(?:[^>"]|"[^"]*")*\s)?href="(https?:[^"]*)"(?:[^>"]|"[^"]*")*>([\s\S]*?)<\/a>/gi;
+const LINK_ADDRESS = /\bhref="((?:https?|mailto):[^"]*)"/i;
 const ADDRESS_END = /^(?:$|[\s<>()[\]"']|[.,;:!?](?:$|[\s<>()[\]"']))/;
 const MARK = /\uE000(\d+)\uE001/g;
 
@@ -77,4 +78,15 @@ export function listMailLinks(
   if (links.length === 0) return {};
   const left = links.length - LINK_LIMIT;
   return { links: links.slice(0, LINK_LIMIT), ...(left > 0 && { moreLinks: left }) };
+}
+
+/** Whether a mail has a link to end a subscription, by its words or its address. */
+export function hasUnsubscribeLink(html: string): boolean {
+  const [, ...startsWithLink] = html.split(/<a\s/i);
+  return startsWithLink.some((part) => {
+    const [link = ""] = part.split(/<\/a>/i, 1);
+    const address = LINK_ADDRESS.exec(link)?.[1];
+    const words = link.slice(link.indexOf(">"));
+    return address !== undefined && /unsubscribe/i.test(`${address} ${words}`);
+  });
 }

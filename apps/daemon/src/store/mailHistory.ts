@@ -84,3 +84,13 @@ export function withoutHistory(text: string, subject: string): string {
   if (isEmpty || own.some((line) => FORWARD_MARK.test(line))) return text;
   return own.join("\n").trimEnd();
 }
+
+const withoutSpaces = (text: string) => text.replaceAll(/\s+/g, "");
+
+/** Whether a mail answers another one or passes one on, so that it can repeat what others wrote. */
+export function repeatsOtherMail(text: string, subject: string): boolean {
+  const hasMark = text.split("\n").some((line) => FORWARD_MARK.test(line.trim()));
+  const hasPrefix = FORWARD_SUBJECT.test(subject) || REPLY_SUBJECT.test(subject);
+  const hasQuote = withoutSpaces(withoutHistory(text, subject)) !== withoutSpaces(text);
+  return hasMark || hasPrefix || hasQuote;
+}
