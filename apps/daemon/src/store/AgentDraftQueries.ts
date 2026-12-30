@@ -282,7 +282,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     inboxId: r.inbox_id,
     draftRef: r.draft_ref,
     kind: r.kind as AgentDraftDetailView["kind"],
-    event: describeDraftEvent(db, { calendarId: r.account_id, eventJson: r.event_json }),
+    event: describeDraftEvent(db, r),
     accountId: r.account_id,
     accountAddress: r.account_address,
     agentId: r.agent_id,

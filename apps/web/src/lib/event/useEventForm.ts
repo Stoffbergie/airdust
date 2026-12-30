@@ -9,7 +9,7 @@ import type { EventForm, EventFormTarget, EventPerson } from "./eventForm.ts";
 import { collectPeople, toFirstName } from "./eventPeople.ts";
 import { type FormState, readPeopleAgain, startFormState } from "./formState.ts";
 import { listGoodTimes, type PersonTimes } from "./freeTimes.ts";
-import { findInviter, findMailSender, hasCall, isForOthers } from "./inviter.ts";
+import { findInviter, findMissingChoice, hasCall, isForOthers } from "./inviter.ts";
 import {
   collectRoomEmails,
   filterPlacesForCompany,
@@ -100,8 +100,8 @@ function checkForm(
     readonly repeat: boolean;
     readonly unbookableRoom: EventForm["place"];
     readonly isMeeting: boolean;
-    /** Whether the person still has to say which account invites the people. */
-    readonly isSenderMissing: boolean;
+    /** What the person still has to choose before people are invited. */
+    readonly missingChoice: ReturnType<typeof findMissingChoice>;
     readonly isLoaded: boolean;
     readonly read: FormState["read"];
     readonly context: Pick<EventFormContext, "allowSend" | "nowMs" | "useUtc">;
@@ -114,7 +114,7 @@ function checkForm(
     isRepeatingMeeting,
     newBlocks.isPastMeeting,
     needsSend,
-    can.isSenderMissing,
+    can.missingChoice !== undefined,
     newBlocks.uninvited.length > 0,
     Boolean(newBlocks.unbookableRoom),
   ];
@@ -124,7 +124,7 @@ function checkForm(
     isRepeatingMeeting,
     ...newBlocks,
     needsSend,
-    isSenderMissing: can.isSenderMissing,
+    missingChoice: can.missingChoice,
     canSave,
   };
 }
@@ -166,7 +166,7 @@ function chooseCalendar(
   const isInviting = ({ id }: AccountSummary) =>
     setup.calendars.some((calendar) => calendar.calendarAccountId === id);
   const calendar = calendars.find(isInviting) ?? calendars[0];
-  return { ...form, accountId: calendar?.id ?? "" };
+  return { ...form, accountId: calendar?.id ?? "", isCalendarChosen: false };
 }
 
 interface SurroundingsOptions {
@@ -238,12 +238,12 @@ function useFormAvailability(
   target: EventFormTarget,
   state: FormState,
   around: ReturnType<typeof useFormSurroundings>,
-  options: { readonly context: EventFormContext },
+  options: { readonly context: EventFormContext; readonly isCalendarMissing: boolean },
 ) {
   const { form, busyDateKeys, inviter } = around;
   const { nowMs, useUtc, revision } = options.context;
   const hasTeams = inviter.teamsAccountId !== undefined;
-  const watched = hasTeams ? form.people : [];
+  const watched = hasTeams && !options.isCalendarMissing ? form.people : [];
   const rooms = collectRoomEmails(hasTeams, around.places, form.place);
   const told = useBusyTimes({
     teamsAccountId: inviter.teamsAccountId,
@@ -287,9 +287,10 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
     todayKey,
     useUtc,
   });
-  const availability = useFormAvailability(target, state, around, { context });
+  const missingChoice = findMissingChoice(target, form, { inviter, setup });
+  const isCalendarMissing = missingChoice === "calendar";
+  const availability = useFormAvailability(target, state, around, { context, isCalendarMissing });
   const withCall = hasCall(state, inviter, context);
-  const guests = canInvite ? form.people : [];
   const isMeeting =
     canInvite && isForOthers(target, form, { hasTeams: availability.hasTeams, withCall });
 
@@ -301,7 +302,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
     setMonthKey,
     todayKey,
     canInvite,
-    guests,
+    guests: canInvite ? form.people : [],
     busyDays: new Set(events.map(({ dateKey }) => dateKey)),
     withCall,
     isMeeting,
@@ -310,10 +311,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
       repeat: inviter.canRepeat,
       unbookableRoom: findUnbookableRoom(form.place, availability.hasTeams, inviter.companyAddress),
       isMeeting,
-      isSenderMissing:
-        guests.length > 0 &&
-        inviter.mail !== undefined &&
-        findMailSender(form, inviter) === undefined,
+      missingChoice,
       isLoaded: setup !== undefined,
       read: state.read,
       context,

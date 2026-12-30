@@ -59,18 +59,13 @@ function readGuests(people: string): ReadonlyArray<MailAddress> | undefined {
 }
 
 /**
- * Takes an account the connection may write from, when the calendar leaves a choice. Nothing when
- * nobody looks at it first and it is not clear which account is meant.
+ * Takes the account that invites from the calendar, or the only one of several that the connection
+ * may write from. Otherwise it is not clear which one is meant, and the person chooses.
  */
-function chooseSender(
-  route: InviteRoute,
-  { allowedIds, isSentUnseen }: EventRequest,
-): string | undefined {
-  if (route.kind === "teams") return route.accountId;
+function findSender(route: InviteRoute, { allowedIds }: EventRequest): string | undefined {
+  if (route.kind === "teams" || route.choices.length === 0) return route.accountId;
   const allowed = route.choices.filter((id) => allowedIds.includes(id));
-  const isClear = route.choices.length <= 1 || allowed.length === 1;
-  if (isSentUnseen === true && !isClear) return undefined;
-  return allowed[0] ?? route.accountId;
+  return allowed.length === 1 ? allowed[0] : undefined;
 }
 
 function readAddress(store: StoreDb, accountId: string | undefined): string {
@@ -82,7 +77,10 @@ function readAddress(store: StoreDb, accountId: string | undefined): string {
   return account?.address ?? "";
 }
 
-/** Finds the same event of a connection that still waits, for one that lost the answer. */
+/**
+ * Finds the same event of a connection that still waits, for one that lost the answer. It is the
+ * same one when the person chose another account to invite from meanwhile.
+ */
 export function findWaiting(
   store: StoreDb,
   request: Pick<EventRequest, "connectionId" | "calendarId" | "title" | "notes">,
@@ -92,7 +90,8 @@ export function findWaiting(
     store.db,
     `SELECT d.inbox_id AS id FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
      WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
-       AND d.closing_text = ? AND d.to_json = ? AND d.event_json = ?
+       AND d.closing_text = ? AND d.to_json = ?
+       AND json_remove(d.event_json, '$.senderId') = json_remove(?, '$.senderId')
        AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed') LIMIT 1`,
     request.connectionId,
     request.calendarId,
@@ -169,8 +168,10 @@ function planInvite(store: StoreDb, request: EventRequest): EventInvite | EventP
   if (route === undefined) {
     return asked.length > 0 ? "noInvites" : { senderAddress: "", guests: [] };
   }
-  const senderId = chooseSender(route, request);
-  if (senderId === undefined && asked.length > 0) return "whichSender";
+  const senderId = findSender(route, request);
+  if (senderId === undefined && asked.length > 0 && request.isSentUnseen === true) {
+    return "whichSender";
+  }
   const senderAddress = readAddress(store, senderId);
   return {
     senderAddress,

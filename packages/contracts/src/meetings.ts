@@ -169,6 +169,7 @@ export const MailCalendarView = Schema.Struct({
   calendarAccountId: Schema.String,
   /** The mail account that sends. With several to choose from only the one used last. */
   mailAccountId: Schema.String,
+  address: Schema.String,
   /** The accounts to choose from when the calendar has none of its own, and otherwise none. */
   choices: Schema.Array(Schema.Struct({ mailAccountId: Schema.String, address: Schema.String })),
 });

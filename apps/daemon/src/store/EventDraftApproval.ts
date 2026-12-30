@@ -79,9 +79,12 @@ function stageAddedEvent(
   );
   const { senderId, ...details } = event;
   const route = findInviteRoute(store.db, row.account_id);
+  if (guests.length > 0 && route !== undefined && senderId === undefined) {
+    throw new KnownFailure("Choose who to invite from first");
+  }
   if (guests.length > 0 && (senderId === undefined || !canInviteFrom(route, senderId))) {
     throw new KnownFailure(
-      "This calendar cannot invite people from the address shown here. Ask for the event again.",
+      "This calendar cannot invite people from this account now. Ask for the event again.",
     );
   }
   return stageNewEvent(store, {

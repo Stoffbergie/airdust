@@ -71,8 +71,10 @@ export function EventPeekFields(props: {
           calendars={nameCalendars(accounts).filter((account) =>
             isNew ? isWritableCalendar(account) : account.id === form.accountId,
           )}
-          chosenId={form.accountId}
-          onChange={isNew ? (accountId) => change({ accountId }) : undefined}
+          chosenId={view.missingChoice === "calendar" ? "" : form.accountId}
+          onChange={
+            isNew ? (accountId) => change({ accountId, isCalendarChosen: true }) : undefined
+          }
         />
         <EventReminderChoices
           reminderMinutes={form.reminderMinutes}

@@ -93,7 +93,8 @@ export function useDraftApproval(options: DraftApprovalOptions) {
   const [otherSaves] = useState(() => new Map<string, Promise<boolean>>());
   const save = (patch: DraftPatch) => {
     const saving = onUpdateDraft(patch);
-    if (patch.closingText === undefined) otherSaves.set(JSON.stringify(patch), saving);
+    const change = patch.senderId === undefined ? JSON.stringify(patch) : "sender";
+    if (patch.closingText === undefined) otherSaves.set(change, saving);
     else textSave.current = saving;
   };
   const changeWritten = (next: WrittenText) => {
@@ -148,6 +149,10 @@ export function findApprovalProblem(
   if (draft === undefined) return "This draft is no longer waiting for approval";
   if (draft.isAgentRevoked) return "The connection that wrote this was revoked";
   if (hasUnverifiedClaim) return "Remove unverified claim to enable approval";
+  const { senders, senderId } = draft.event ?? {};
+  const isSenderKnown =
+    senders === undefined || senders.some(({ mailAccountId }) => mailAccountId === senderId);
+  if (!isSenderKnown) return "Choose who to invite from";
   const hasRecipient = draft.toRecipients.some(({ email }) => email.trim().length > 0);
   return draft.kind !== "mail" || hasRecipient ? undefined : "Add a recipient to approve";
 }
