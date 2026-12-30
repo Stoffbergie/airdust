@@ -5,15 +5,18 @@ import { onBackOnline } from "./usePictureFailure.ts";
 
 const RETRY_AFTER_MS = [1000, 5000, 20_000];
 const LATER_RETRY_MS = 60_000;
-/** What the daemon answers for a file that is empty or not there, or that no window can show. */
-const REFUSED = new Set([403, 404, 415, 416]);
+/** What the daemon answers for a file that is not there, or that no window can show. */
+const REFUSED = new Set([403, 404, 415]);
+/** The answer for an empty file, and now and then for one whose server had trouble. */
+const NOTHING_THERE = 416;
 
 /** Whether a file cannot be shown for good. One that can be read gets a second try first. */
 async function isUnshowable(src: string, isSecondTry: boolean): Promise<boolean> {
   try {
     const res = await fetch(src, { headers: { range: "bytes=0-0" } });
     await res.body?.cancel();
-    return REFUSED.has(res.status) || (res.ok && isSecondTry);
+    const wasAnswered = res.ok || res.status === NOTHING_THERE;
+    return REFUSED.has(res.status) || (wasAnswered && isSecondTry);
   } catch {
     return false;
   }
