@@ -3,7 +3,7 @@ import type { WrittenSpan, WrittenText } from "@airdust/contracts";
 type Style = Omit<WrittenSpan, "text">;
 
 const IN_BRACKETS = String.raw`\((?:\([^()\s]*\)|[^()\s])*\)`;
-const URL = String.raw`(?:https?:\/\/|mailto:)(?:${IN_BRACKETS}|[^()\s])+`;
+const URL = String.raw`(?:https?:\/\/|mailto:)(?:${IN_BRACKETS}|(?!\]\()[^)\s])+`;
 /** The label and address of a link, inside which a mark does not end what is around it. */
 const ANY_LINK = String.raw`\[[^[\]\n]+\]\(${URL}\)`;
 const LINK = String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL})\)`;
@@ -43,8 +43,9 @@ function readSpans(text: string, style: Style): ReadonlyArray<WrittenSpan> {
 export function readMarkdown(text: string): WrittenText {
   let openFence = "";
   return text.split(/\r\n?|\n/).map((line) => {
-    const fence = /^(`{3,})[^`]*$/.exec(line)?.[1] ?? "";
-    const isFence = fence !== "" && fence.length >= openFence.length;
+    const [, fence = "", language = ""] = /^(`{3,})([^`]*)$/.exec(line) ?? [];
+    const isEnd = fence.length >= openFence.length && language.trim() === "";
+    const isFence = fence !== "" && (openFence === "" || isEnd);
     const isCode = isFence || openFence !== "";
     if (isFence) openFence = openFence === "" ? fence : "";
     if (isCode) return { kind: "text", spans: line === "" ? [] : [{ text: line }] };
