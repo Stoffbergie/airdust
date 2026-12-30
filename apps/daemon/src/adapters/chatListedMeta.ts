@@ -1,4 +1,6 @@
-import { sqlGet } from "../store/queryRows.ts";
+import type { ChatSourceId } from "@airdust/contracts";
+
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
@@ -6,25 +8,23 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ListedChatConversation } from "./chatDriver.ts";
-import { readAssumedReadMs } from "./chatInboxProjection.ts";
+import { readAssumedReadMs, readConnectedAtMs } from "./chatInboxProjection.ts";
 import { markOldRepliesRead } from "./chatReadMarks.ts";
 
 /**
- * The moment from which every message comes in. What was stored before Teams was set so is not
- * news. Of a conversation that is new here, only what was not read in Teams is.
+ * The moment from which every message comes in. What was there before Teams was set so is not news.
+ * Of a conversation that is new here, what was not read in Teams is, if they want unread messages
+ * from before the source was connected.
  */
 function readNotifiesAllFromMs(
   store: StoreDb,
-  containerId: string,
+  source: ChatSourceId,
   { known, readUpToMs }: { readonly known: ChatContainerMeta; readonly readUpToMs: number },
 ): number {
-  if (known.providerNotifiesAllFromMs !== undefined) return known.providerNotifiesAllFromMs;
-  const newest = sqlGet<{ readonly ms: number | null }>(
-    store.db,
-    `SELECT MAX(created_at) AS ms FROM items WHERE container_id = ?`,
-    containerId,
-  );
-  return newest?.ms ?? readUpToMs;
+  const knownFromMs = known.providerNotifiesAllFromMs ?? known.latestMs;
+  if (knownFromMs !== undefined) return knownFromMs;
+  if (querySourceConfigs(store.db)[source].startMode === "unread") return readUpToMs;
+  return Math.max(readUpToMs, readConnectedAtMs(store, source));
 }
 
 /** Remembers what the provider's list says of a conversation, and returns what was known before. */
@@ -45,7 +45,7 @@ export function storeListedMeta(
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
     providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
     providerNotifiesAllFromMs: listed.notifiesAll
-      ? readNotifiesAllFromMs(store, containerId, {
+      ? readNotifiesAllFromMs(store, listed.container.source, {
           known,
           readUpToMs: readUpToMs ?? assumedReadMs,
         })

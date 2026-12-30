@@ -1,9 +1,5 @@
 import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
-import {
-  COMES_TO_INBOX_SQL,
-  readChosenReach,
-  readDefaultNotifyReach,
-} from "../store/chatNotify.ts";
+import { COMES_TO_INBOX_SQL, comesToInbox, readDefaultNotifyRule } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
 import {
@@ -150,11 +146,10 @@ export function listArrivingReplies(
   messages: ReadonlyArray<ParsedChatMessage>,
 ): ReadonlyArray<string> {
   const { notify } = readChatContainerMeta(store, target.containerId);
-  const defaultReach = readDefaultNotifyReach(store.db, target.containerId);
-  const bringsEverything = readChosenReach(notify, defaultReach) === "everything";
+  const defaultRule = readDefaultNotifyRule(store.db, target.containerId);
   const ids = messages
     .filter((message) => message.parentExternalId !== undefined)
-    .filter((message) => message.isMention || bringsEverything)
+    .filter((message) => message.isMention || comesToInbox(message, notify, defaultRule))
     .map((message) => buildChatMessageId(target, message.externalId));
   if (ids.length === 0) return ids;
   const known = sqlAll<{ readonly id: string }>(
