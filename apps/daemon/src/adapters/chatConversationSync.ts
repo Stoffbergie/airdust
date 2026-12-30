@@ -124,7 +124,7 @@ export function storeListedConversation(
   const isShownAgain = showListedChatContainer(store, containerId);
   const containerChanged = upsertChatContainer(store, container) || isShownAgain;
   if (containerChanged) refreshChatInboxRow(store, containerId);
-  const { known, hasNewReach } = storeListedMeta(store, containerId, listed);
+  const { known, hasNewReach } = storeListedMeta(store, containerId, listed, isShownAgain);
   const { readUpToMs = 0 } = listed;
   const hasReadFurther = readUpToMs > (known.providerReadMs ?? 0);
   const repliesChanged = hasReadFurther && markProviderReadReplies(store, containerId, readUpToMs);

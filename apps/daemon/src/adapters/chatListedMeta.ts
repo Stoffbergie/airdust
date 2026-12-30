@@ -22,44 +22,67 @@ function readNewestStoredMs(store: StoreDb, containerId: string): number | undef
   return newest?.ms ?? undefined;
 }
 
+interface ListedReach {
+  readonly listed: ListedChatConversation;
+  readonly known: ChatContainerMeta;
+  readonly readUpToMs: number;
+  /** Undefined while the provider did not say. */
+  readonly isMuted: boolean | undefined;
+  /** Whether the person left it before and is in it again. */
+  readonly isBack: boolean;
+}
+
 /**
- * Reads the moments after which more than mentions comes in by default. What was there before that
- * began is not news, nor is what came while it was muted. Of a conversation that is new here, what
+ * Reads up to where a conversation holds no news when more begins to come in. What was there before
+ * that is not news, nor is what came while it was muted. Of a conversation that is new here, what
  * was not read in its own app is, if they want unread messages from before the source was
- * connected. When that app does not say what was read, nothing that is there already is.
+ * connected.
  */
-function readReachStarts(
+function readNoNewsMs(
   store: StoreDb,
   containerId: string,
-  {
-    listed,
-    known,
-    readUpToMs,
-    isMuted,
-  }: {
-    readonly listed: ListedChatConversation;
-    readonly known: ChatContainerMeta;
-    readonly readUpToMs: number;
-    readonly isMuted: boolean;
-  },
-): ReachStarts {
-  const { source, kind } = listed.container;
-  const readNowMs = () => {
-    const newestMs = Math.max(known.latestMs ?? 0, readNewestStoredMs(store, containerId) ?? 0);
-    if (known.providerMuted === true) return Math.max(newestMs, listed.latestMs);
-    if (newestMs > 0) return newestMs;
-    if (!listed.readUpToMs) return listed.latestMs || Date.now();
-    if (querySourceConfigs(store.db)[source].startMode === "unread") return readUpToMs;
-    return Math.max(readUpToMs, readConnectedAtMs(store, source));
-  };
-  const readStart = (isOn: boolean, knownMs: number | undefined) =>
-    isOn ? (knownMs ?? readNowMs()) : undefined;
+  { listed, known, readUpToMs }: ListedReach,
+): number {
+  const { source } = listed.container;
+  const newestMs = Math.max(known.latestMs ?? 0, readNewestStoredMs(store, containerId) ?? 0);
+  if (known.providerMuted === true) return Math.max(newestMs, listed.latestMs || Date.now());
+  if (newestMs > 0) return newestMs;
+  if (querySourceConfigs(store.db)[source].startMode === "unread") return readUpToMs;
+  return Math.max(readUpToMs, readConnectedAtMs(store, source));
+}
+
+/**
+ * Reads the same for the posts of a channel. Those from before the person joined it are not news
+ * either, which only its app can tell. When that does not say what was read of a channel that is
+ * new here and has something newer than the connection, nothing that is there is news.
+ */
+function readNoNewPostsMs(store: StoreDb, containerId: string, reach: ListedReach): number {
+  const { listed, known, isBack } = reach;
+  const listedMs = listed.latestMs || Date.now();
+  if (isBack) return listedMs;
+  const isJoined =
+    !listed.readUpToMs &&
+    known.latestMs === undefined &&
+    listedMs > readConnectedAtMs(store, listed.container.source);
+  if (isJoined && readNewestStoredMs(store, containerId) === undefined) return listedMs;
+  return readNoNewsMs(store, containerId, reach);
+}
+
+/** Reads the moments after which more than mentions comes in by default. */
+function readReachStarts(store: StoreDb, containerId: string, reach: ListedReach): ReachStarts {
+  const { listed, known, isMuted, isBack } = reach;
+  const knownPostsMs = isBack ? undefined : known.postsFromMs;
+  const bringsPosts =
+    listed.container.kind === "channel" &&
+    (isMuted === false || (isMuted === undefined && knownPostsMs !== undefined));
   return {
-    providerNotifiesAllFromMs: readStart(
-      listed.notifiesAll === true,
-      known.providerNotifiesAllFromMs,
-    ),
-    postsFromMs: readStart(kind === "channel" && !isMuted, known.postsFromMs),
+    providerNotifiesAllFromMs:
+      listed.notifiesAll === true
+        ? (known.providerNotifiesAllFromMs ?? readNoNewsMs(store, containerId, reach))
+        : undefined,
+    postsFromMs: bringsPosts
+      ? (knownPostsMs ?? readNoNewPostsMs(store, containerId, reach))
+      : undefined,
   };
 }
 
@@ -76,12 +99,13 @@ export function storeListedMeta(
   store: StoreDb,
   containerId: string,
   listed: ListedChatConversation,
+  isBack: boolean,
 ): { readonly known: ChatContainerMeta; readonly hasNewReach: boolean } {
   const known = readChatContainerMeta(store, containerId);
   const { readUpToMs, lookedAtMs } = listed;
   const assumedReadMs =
     known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId);
-  const isMuted = listed.isMuted ?? known.providerMuted ?? false;
+  const isMuted = listed.isMuted ?? known.providerMuted;
   const next = {
     workspaceTeamId: listed.workspaceTeamId,
     latestMs: listed.latestMs || known.latestMs,
@@ -94,6 +118,7 @@ export function storeListedMeta(
       known,
       readUpToMs: readUpToMs ?? assumedReadMs,
       isMuted,
+      isBack,
     }),
     assumedReadMs,
   };
