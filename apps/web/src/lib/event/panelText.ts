@@ -93,29 +93,34 @@ export function describeTrouble(send: MeetingSendView | undefined): SendTrouble 
   return send.isOnlyInCalendar === true ? describeCalendarTrouble(send) : describeSendTrouble(send);
 }
 
-/** The same for an event that nobody is invited to. */
+const CALENDAR_RESULTS: Partial<Record<MeetingSendView["kind"], readonly [string, string]>> = {
+  answer: ["Your answer", "saved"],
+  change: ["The event", "changed"],
+};
+
+/** The same for what only goes into the calendar. */
 function describeCalendarTrouble({
   kind,
   state,
   problem,
 }: MeetingSendView): SendTrouble | undefined {
-  const done = kind === "change" ? "changed" : "added";
+  const [thing, done] = CALENDAR_RESULTS[kind] ?? ["The event", "added"];
   if (state === "uncertain") {
     return {
-      text: `The event may not have been ${done}`,
+      text: `${thing} may not have been ${done}`,
       retryLabel: "Check again",
       offersCalendar: true,
     };
   }
   if (state === "waiting" && problem === "offline") {
-    return { text: `The event is ${done} when you’re online`, offersCalendar: false };
+    return { text: `${thing} is ${done} when you’re online`, offersCalendar: false };
   }
   if (state !== "held" && state !== "failed") return undefined;
   const isFinal = problem !== undefined && FINAL_PROBLEMS.has(problem);
   return {
-    text: `The event was not ${done}, because ${nameEventProblem(problem)}`,
+    text: `${thing} was not ${done}, because ${nameEventProblem(problem)}`,
     retryLabel: isFinal ? undefined : "Try again",
-    offersCalendar: isFinal,
+    offersCalendar: isFinal || kind === "answer",
   };
 }
 

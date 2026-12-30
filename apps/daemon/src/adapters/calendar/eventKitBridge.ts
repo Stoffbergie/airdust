@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import type { CalendarRepeat, NewCalendarRepeat } from "@airdust/contracts";
+import type { CalendarRepeat, MeetingAnswer, NewCalendarRepeat } from "@airdust/contracts";
 
 import { runMacHelper } from "../macHelper.ts";
 
@@ -172,7 +172,7 @@ export interface EventKitWriteResult {
 }
 
 /** What the helper can do with one event. */
-export type EventKitCommand = "create" | "update" | "delete" | "open";
+export type EventKitCommand = "create" | "update" | "delete" | "open" | "answer";
 
 /** Input payload delivered over stdin JSON to `airdust-calendar-helper` write subcommands. */
 export interface EventKitWritePayload {
@@ -191,9 +191,12 @@ export interface EventKitWritePayload {
   readonly reminderMinutes?: number | undefined;
   readonly noReminder?: boolean | undefined;
   readonly repeats?: NewCalendarRepeat | undefined;
+  readonly answer?: MeetingAnswer | undefined;
+  /** Whether an answer counts for every date of a series. */
+  readonly isForSeries?: boolean | undefined;
 }
 
-/** Creates, changes or deletes an event, or shows it in Calendar.app. */
+/** Creates, changes, answers or deletes an event, or shows it in Calendar.app. */
 export function runEventKitCommandAsync(
   helperPath: string | undefined,
   op: EventKitCommand,

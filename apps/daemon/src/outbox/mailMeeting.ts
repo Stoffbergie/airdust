@@ -22,13 +22,9 @@ import {
 } from "../store/meetingPayload.ts";
 import { rememberInRow } from "../store/meetingQueue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { describeCalendarError, refuse } from "./calendarOutcome.ts";
 import { describeMeetingMail } from "./mailMeetingText.ts";
-import {
-  describeCalendarError,
-  makeEvent,
-  type MeetingCalendar,
-  refuse,
-} from "./makeCalendarEvent.ts";
+import { makeEvent, type MeetingCalendar } from "./makeCalendarEvent.ts";
 import type {
   ClaimedOutboxRow,
   NormalizedMailPayload,

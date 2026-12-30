@@ -1,5 +1,3 @@
-import * as Schema from "effect/Schema";
-
 import type {
   CalendarEventView,
   MeetingAnswer,
@@ -11,7 +9,14 @@ import type {
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { copyHiddenAttachedItems } from "./CalendarAttachedItems.ts";
-import { AnswerPayload, isMove, MEETING_KINDS, NEW_MEETING_PREFIX } from "./meetingPayload.ts";
+import {
+  type AnswerPayload,
+  CALENDAR_ANSWER_KIND,
+  isAnswer,
+  isMove,
+  MEETING_KINDS,
+  NEW_MEETING_PREFIX,
+} from "./meetingPayload.ts";
 import { findLastSend, queryMeeting, queryMeetingCalendars } from "./MeetingQueries.ts";
 import {
   describeTarget,
@@ -25,7 +30,6 @@ import {
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-const isAnswerPayload = Schema.is(AnswerPayload);
 const ANSWER_SUMMARIES = {
   accepted: "Going to",
   maybe: "Maybe going to",
@@ -40,8 +44,7 @@ function findSameAnswer(
 ): QueuedMeeting | undefined {
   const last = findLastSend(store.db, event.id);
   const payload = parseJsonSafe<unknown>(last?.payload_json ?? "", undefined);
-  if (last === undefined || !isAnswerPayload(payload) || payload.answer !== answer)
-    return undefined;
+  if (last === undefined || !isAnswer(payload) || payload.answer !== answer) return undefined;
   const stillCounts =
     last.state === "dispatching" || (last.state === "confirmed" && event.rsvpStatus === answer);
   return stillCounts ? { outboxId: last.id, state: last.state } : undefined;
@@ -67,17 +70,20 @@ export function stageMeetingAnswer(
   const queued = findQueuedMeeting(store, input.sendId);
   if (queued !== undefined) return queued;
   const { teamsAccountId, canAnswer, isAnswerForSeries } = queryMeeting(store.db, event);
-  if (teamsAccountId === undefined || !canAnswer)
-    throw new KnownFailure("Answer this invite in Calendar");
+  if (!canAnswer) throw new KnownFailure("Answer this invite in Calendar");
   const { answer, comment = "" } = input;
   const proposed = readProposal(input);
   const isPlain = proposed === undefined && comment.trim() === "";
+  if (teamsAccountId === undefined && !isPlain) {
+    throw new KnownFailure("This calendar only takes a yes, a maybe or a no");
+  }
   const same = isPlain ? findSameAnswer(store, event, answer) : undefined;
   if (same !== undefined) return same;
   return queue(store, {
     sendId: input.sendId,
-    senderId: teamsAccountId,
-    kind: MEETING_KINDS.answer,
+    senderId: teamsAccountId ?? event.accountId,
+    kind: teamsAccountId === undefined ? CALENDAR_ANSWER_KIND : MEETING_KINDS.answer,
+    replaces: [MEETING_KINDS.answer, CALENDAR_ANSWER_KIND],
     summary: `${ANSWER_SUMMARIES[answer]} ${event.title}`,
     eventId: event.id,
     payload: {

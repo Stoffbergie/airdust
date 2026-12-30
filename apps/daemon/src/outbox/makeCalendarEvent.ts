@@ -9,6 +9,7 @@ import { deleteLocalCalendarEvent } from "../store/CalendarMutations.ts";
 import { findStoredEvent } from "../store/CalendarQueries.ts";
 import { forgetMailMeeting } from "../store/MailMeetings.ts";
 import {
+  CALENDAR_ANSWER_KIND,
   CALENDAR_CHANGE_KIND,
   CreatePayload,
   END_OF_DAY_MARGIN_MS,
@@ -19,43 +20,19 @@ import {
 import { rememberInRow } from "../store/meetingQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { answerInCalendar } from "./answerInCalendar.ts";
+import { describeCalendarError, refuse } from "./calendarOutcome.ts";
 import { findChangeObstacle, findChangeTarget } from "./changeCalendarEvent.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { findRefusal } from "./sendPermission.ts";
 
 /** The changes to Apple Calendar that go with an invite. */
-export type MeetingCalendar = Pick<CalendarWriteback, "save" | "remove">;
+export type MeetingCalendar = Pick<CalendarWriteback, "save" | "remove" | "answer">;
 
 const isCreate = Schema.is(CreatePayload);
 
 /** How long a cancelled event is still tried to be taken out of the calendar. */
 const REMOVE_WITHIN_MS = 2 * 86_400_000;
-
-export const refuse = (reason: string): OutboxDeliveryOutcome => ({
-  status: "failed",
-  reason: `error:${reason}`,
-});
-
-const CLEAR_CALENDAR_REFUSALS = new Set([
-  "calendar_permission_denied",
-  "calendar_access_not_asked",
-  "calendar_not_writable",
-  "event_not_found",
-  "helper_missing",
-  "helper_spawn_failed",
-]);
-
-const describeError = (error: unknown): string =>
-  error instanceof Error && typeof error.cause === "string" ? error.cause : "";
-
-/** Whether Apple Calendar said no, or Airdust foresaw a problem before it asked. */
-function isClearRefusal(error: unknown): boolean {
-  const cause = describeError(error);
-  return cause === "" ? error instanceof KnownFailure : CLEAR_CALENDAR_REFUSALS.has(cause);
-}
-
-export const describeCalendarError = (error: unknown): OutboxDeliveryOutcome =>
-  isClearRefusal(error) ? refuse("calendar") : { status: "uncertain", reason: "error:calendar" };
 
 /** Remembers that the calendar has the event, so that it is never made a second time. */
 export function finishSavedLocal(
@@ -134,7 +111,7 @@ export async function makeEvent(
   }
 }
 
-/** Whether a row only adds or changes an event, with nobody to tell. */
+/** Whether a row only goes to the calendar, with nobody for Airdust to tell. */
 export const isCalendarEvent = ({ kind }: ClaimedOutboxRow): boolean => isOnlyForCalendar(kind);
 
 /** Changes the event in the calendar, unless that was forbidden while it waited. */
@@ -168,7 +145,7 @@ async function changeInCalendar(
   }
 }
 
-/** Saves an event that nobody else is in, so there is nothing to send after it. */
+/** Saves what only the calendar has to know, so there is nothing to send after it. */
 export async function saveInCalendar(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -176,6 +153,7 @@ export async function saveInCalendar(
 ): Promise<OutboxDeliveryOutcome> {
   if (!store.safety.allowCalendarChanges) return refuse("calendar_changes_off");
   if (calendar === undefined) return refuse("calendar");
+  if (row.kind === CALENDAR_ANSWER_KIND) return answerInCalendar(store, row, calendar);
   if (row.kind === CALENDAR_CHANGE_KIND) return changeInCalendar(store, row, calendar);
   if (!isCreate(row.payload)) return refuse("refused");
   const event = await makeEvent(store, row, { payload: row.payload, calendar });

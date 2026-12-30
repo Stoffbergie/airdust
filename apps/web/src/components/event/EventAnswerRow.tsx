@@ -27,10 +27,7 @@ function describeGivenAnswer(event: CalendarEventItem): string {
   return isUnknown ? "Your answer is not known" : GIVEN_ANSWERS[event.rsvpStatus];
 }
 
-/**
- * The answer of the reader. Without `onAnswer` it can only be given in Calendar, because macOS lets
- * no other app answer an invite.
- */
+/** The answer of the reader. Without `onAnswer` it can only be given in Calendar. */
 export function EventAnswerRow(props: {
   readonly event: CalendarEventItem;
   /** What was chosen but did not arrive yet. */

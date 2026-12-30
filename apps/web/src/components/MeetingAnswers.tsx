@@ -25,10 +25,7 @@ function resolveAnswerMode(
     if (horizon.rsvpCapability === "calendar_handoff") return "calendar";
     return horizon.rsvpCapability === "teams_native" ? "choices" : "none";
   }
-  const { meeting } = control;
-  if (meeting !== undefined && meeting.canAnswer && meeting.teamsAccountId !== undefined) {
-    return "choices";
-  }
+  if (control.meeting?.canAnswer === true) return "choices";
   return horizon.rsvpCapability === "calendar_handoff" ? "calendar" : "none";
 }
 
@@ -56,7 +53,7 @@ function pickLiveAnswer(
   control.answer(choice);
 }
 
-/** Answer controls for a meeting invite: in place through Teams when certain, else Calendar. */
+/** Answer controls for a meeting invite: in place when Airdust can send it, else in Calendar. */
 export function MeetingAnswers(props: {
   readonly horizon: RsvpHorizonView;
   readonly isLive: boolean;

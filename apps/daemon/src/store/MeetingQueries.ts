@@ -14,9 +14,10 @@ import {
 import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
-  AnswerPayload,
+  CALENDAR_ANSWER_KIND,
   CALENDAR_EVENT_KIND,
   IS_MEETING_SQL,
+  isAnswer,
   isChangedOccurrence,
   isMailMeeting,
   isOnlyForCalendar,
@@ -53,6 +54,7 @@ const SEND_STATES: Record<string, MeetingSendState> = {
 };
 const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MEETING_KINDS.answer]: "answer",
+  [CALENDAR_ANSWER_KIND]: "answer",
   [MEETING_KINDS.create]: "create",
   [MAIL_MEETING_KINDS.create]: "create",
   [CALENDAR_EVENT_KIND]: "create",
@@ -60,7 +62,6 @@ const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MAIL_MEETING_KINDS.cancel]: "cancel",
 };
 const isMeetingProblem = Schema.is(MeetingProblem);
-const isAnswerPayload = Schema.is(AnswerPayload);
 
 const normalize = (address: string) => address.trim().toLowerCase();
 
@@ -118,7 +119,7 @@ export function readNewEventProblem(
 
 function describeSend(row: MeetingOutboxRow): MeetingSendView {
   const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
-  const answer = isAnswerPayload(payload) ? payload : undefined;
+  const answer = isAnswer(payload) ? payload : undefined;
   return {
     outboxId: row.id,
     kind: SENT_KINDS[row.kind] ?? "change",
@@ -188,7 +189,7 @@ export function isAnswerForSeries(
        AND account_id = (SELECT account_id FROM calendar_events WHERE id = ?)
      UNION ALL
      SELECT 1 FROM outbox
-     WHERE kind = ? AND state NOT IN ('cancelled', 'failed')
+     WHERE kind IN (?, ?) AND state NOT IN ('cancelled', 'failed')
        AND json_extract(payload_json, '$.target.eventId') <> ?
        AND json_extract(payload_json, '$.target.calendarAccountId') =
          (SELECT account_id FROM calendar_events WHERE id = ?)
@@ -200,6 +201,7 @@ export function isAnswerForSeries(
     seriesMark,
     event.eventId,
     MEETING_KINDS.answer,
+    CALENDAR_ANSWER_KIND,
     event.eventId,
     event.eventId,
     seriesMark,
@@ -220,15 +222,26 @@ export function readCalendarAddress(
   )?.address;
 }
 
-/** What can be done with an event through Teams, and what became of the last thing that was sent. */
+/** Whether the calendar itself can take an answer. Apple Calendar still refuses some of them. */
+const isInviteInCalendar = (event: CalendarEventView, organizer: string): boolean =>
+  event.id.startsWith("ek-") &&
+  organizer !== "" &&
+  event.attendees.some(({ role }) => role === "You");
+
+/**
+ * What can be done with an event through Teams or its own calendar, and what became of the last
+ * thing that was sent.
+ */
 export function queryMeeting(db: DatabaseSync, event: CalendarEventView): MeetingView {
   const organizer = event.organizerEmail ?? readCalendarAddress(db, event) ?? "";
   const own = readOwnAddress({ ...event, organizerEmail: organizer });
   const account = findTeamsAccount(listTeamsAccounts(db), own);
   const isOrganizer = normalize(organizer) === own;
   const lastSend = findLastSend(db, event.id, event);
-  const canSend = account !== undefined && !event.isCancelled && event.isUnsent !== true;
-  const canAnswer = canSend && !isOrganizer && !event.past;
+  const isOpen = !event.isCancelled && event.isUnsent !== true;
+  const canSend = account !== undefined && isOpen;
+  const isAnswerable = account !== undefined || isInviteInCalendar(event, organizer);
+  const canAnswer = isAnswerable && isOpen && !isOrganizer && !event.past;
   return {
     teamsAccountId: account?.id,
     canAnswer,

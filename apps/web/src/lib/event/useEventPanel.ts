@@ -212,6 +212,10 @@ const canAnswerEvent = (
   !hasUncertainAnswer(meeting) &&
   (allowSend || isSampleInvite(event));
 
+/** Only Teams passes on another time. */
+const canAskForTime = (canAnswer: boolean, meeting: MeetingView | undefined) =>
+  canAnswer && meeting?.teamsAccountId !== undefined;
+
 const ACTIVE_SEND_STATES = new Set(["waiting", "sending", "uncertain", "held"]);
 
 const hasActiveSend = (meeting: MeetingView | undefined) =>
@@ -266,7 +270,7 @@ function readPowers(
     /** Whether a change goes through Teams or the mail, because others hear about it. */
     isMeeting,
     /** Whether another time can be saved, or asked for. */
-    canMove: isOpenEvent(event) && (canChange || canAnswer),
+    canMove: isOpenEvent(event) && (canChange || canAskForTime(canAnswer, meeting)),
   };
 }
 

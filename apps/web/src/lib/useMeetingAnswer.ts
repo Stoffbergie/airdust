@@ -37,10 +37,6 @@ function formatSendKey(meeting: MeetingView | undefined, switchesKey: string): s
   return `${meeting?.lastSend?.outboxId ?? ""}:${meeting?.lastSend?.state ?? ""}:${switchesKey}`;
 }
 
-function isEligibleToAnswer(meeting: MeetingView | undefined): boolean {
-  return meeting !== undefined && meeting.canAnswer && meeting.teamsAccountId !== undefined;
-}
-
 function useLoadedMeeting(eventId: string, revision: number, isLive: boolean) {
   const [loaded, setLoaded] = useState<LoadedMeeting | undefined>();
 
@@ -141,7 +137,7 @@ function useMeetingRunner(params: {
   return { isBusy, failure, runAction };
 }
 
-/** Reads whether an invite can be answered through Teams and sends, takes back, or retries it. */
+/** Reads whether an invite can be answered here and sends, takes back, or retries it. */
 export function useMeetingAnswer(
   eventId: string,
   revision: number,
@@ -163,7 +159,7 @@ export function useMeetingAnswer(
     isBusy,
     failure,
     answer: (choice, replaceOutboxId) => {
-      if (isEligibleToAnswer(meeting)) {
+      if (meeting?.canAnswer === true) {
         runAction(
           () => callMeetingAnswer(eventId, choice, replaceOutboxId),
           "Could not send your answer",
@@ -176,7 +172,7 @@ export function useMeetingAnswer(
         "Could not take back your answer",
       ),
     sendAgain: (outboxId) => {
-      if (isEligibleToAnswer(meeting)) {
+      if (meeting?.canAnswer === true) {
         runAction(
           () => callDaemonRpc("meetings.sendAgain", { outboxId }),
           "Could not send your answer again",
