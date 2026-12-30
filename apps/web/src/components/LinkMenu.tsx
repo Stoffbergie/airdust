@@ -2,8 +2,9 @@ import { ExternalLink, Link } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { copyLink } from "../lib/copyLink.ts";
+import type { PointedLink } from "../lib/desktopHost.ts";
 import { dismissOpenMenus } from "../lib/dismissMenus.ts";
-import { type PointedLink, watchLinkMenus } from "../lib/linkMenu.ts";
+import { watchLinkMenus } from "../lib/linkMenu.ts";
 import { readMailtoLink } from "../lib/mailtoLink.ts";
 import { openLink } from "../lib/openLink.ts";
 import { ContextMenu } from "./ui/context-menu.tsx";
