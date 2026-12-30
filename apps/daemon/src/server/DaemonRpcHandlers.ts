@@ -119,7 +119,9 @@ export async function dispatchDaemonRpc(
   method: string,
   params: Record<string, unknown>,
 ): Promise<unknown> {
-  if (method.startsWith("feedback.")) return answerRpc(ctx, method, params);
+  if (method.startsWith("feedback.") || method === "window.noteUse") {
+    return answerRpc(ctx, method, params);
+  }
   const isKnown = Object.hasOwn(RPC_TABLE, method) || METHODS_WITHOUT_HANDLER.has(method);
   return recordRun({ kind: "ask", name: isKnown ? method : "other", params }, () =>
     answerRpc(ctx, method, params),

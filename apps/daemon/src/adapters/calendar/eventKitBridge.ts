@@ -6,9 +6,11 @@ import * as NodeURL from "node:url";
 
 import type { CalendarRepeat, MeetingAnswer, NewCalendarRepeat } from "@airdust/contracts";
 
-import { runMacHelper } from "../macHelper.ts";
+import { setBackgroundPace } from "../macApp.ts";
+import { runMacHelper, stopHelperOnShutdown } from "../macHelper.ts";
 
 const READ_TIMEOUT_MS = 15_000;
+const LONG_READ_TIMEOUT_MS = 60_000;
 const WRITE_TIMEOUT_MS = 15_000;
 const ASK_TIMEOUT_MS = 45_000;
 const MAX_READ_BYTES = 128 * 1024 * 1024;
@@ -126,22 +128,25 @@ export function resolveCalendarHelperPath(): string {
   );
 }
 
-/** Reads every calendar, and the events inside a window. Never brings up the question of macOS. */
-export function readEventKitEventsAsync(window: {
-  readonly fromMs: number;
-  readonly toMs: number;
-}): Promise<EventKitReadResult> {
+/**
+ * Reads every calendar, and the events inside a window. Never brings up the question of macOS. One
+ * that can take long is read on the efficiency cores, which takes about a tenth of the energy.
+ */
+export function readEventKitEventsAsync(
+  window: { readonly fromMs: number; readonly toMs: number },
+  { canTakeLong = false } = {},
+): Promise<EventKitReadResult> {
   const helperPath = resolveCalendarHelperPath();
   if (process.platform !== "darwin" || !NodeFS.existsSync(helperPath)) {
     return Promise.resolve({ ok: false, calendars: [], events: [] });
   }
   return new Promise((resolve) => {
-    NodeChildProcess.execFile(
+    const helper = NodeChildProcess.execFile(
       helperPath,
       ["--from", String(window.fromMs), "--to", String(window.toMs)],
       {
         encoding: "utf8",
-        timeout: READ_TIMEOUT_MS,
+        timeout: canTakeLong ? LONG_READ_TIMEOUT_MS : READ_TIMEOUT_MS,
         killSignal: "SIGKILL",
         maxBuffer: MAX_READ_BYTES,
       },
@@ -157,6 +162,8 @@ export function readEventKitEventsAsync(window: {
         }
       },
     );
+    if (canTakeLong) stopHelperOnShutdown(helper);
+    if (canTakeLong && helper.pid !== undefined) void setBackgroundPace(helper.pid, true);
   });
 }
 

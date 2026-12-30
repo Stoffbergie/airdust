@@ -28,7 +28,6 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "search.answer": "You asked a question in search",
   "search.preview": "You looked at a result in search",
   "workspace.snapshot": "The window looked for changes",
-  "window.noteUse": "The window told whether you use it",
   archive: "Asked Apple Mail to archive {item}",
   trash: "Asked Apple Mail to delete {item}",
   folder: "Asked Apple Mail to move {item}",
@@ -39,7 +38,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
 };
 
 const OPENING_QUESTIONS = new Set(["mail.getDetail", "chat.getStream", "calendar.getEvent"]);
-const BACKGROUND_QUESTIONS = new Set(["workspace.snapshot", "calendar.listDays", "window.noteUse"]);
+const BACKGROUND_QUESTIONS = new Set(["workspace.snapshot", "calendar.listDays"]);
 
 const REASONS: Readonly<Record<TraceReason, string>> = {
   timeout: "no answer",

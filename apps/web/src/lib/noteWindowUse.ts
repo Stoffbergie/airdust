@@ -1,12 +1,23 @@
 // @effect-diagnostics globalTimers:off
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
-const UNUSED_AFTER_MS = 60_000;
-const CHECK_EVERY_MS = 15_000;
+/** Long enough for what a click or a key asks for. */
+const USED_FOR_MS = 1500;
+/** A window that opens or comes back asks for a lot before anyone touches it. */
+const OPENS_WITHIN_MS = 5000;
 const TELL_AGAIN_MS = 5 * 60_000;
 const TRY_AGAIN_MS = 5000;
-/** A pointer over the window or a key comes before what it asks for, so the daemon is ready then. */
-const TOUCHES = ["pointermove", "pointerdown", "wheel", "keydown", "focus"] as const;
+
+const EDITING_KEYS = new Set(["ArrowLeft", "ArrowRight", "Backspace", "Delete", "Shift"]);
+
+/** Whether a key only writes text in a message, which asks the daemon for nothing. */
+function isWriting({ key, target, metaKey, ctrlKey }: KeyboardEvent): boolean {
+  const isMessage = target instanceof HTMLElement && target.isContentEditable;
+  if (!isMessage && !(target instanceof HTMLTextAreaElement)) return false;
+  const opensPeople = key === "@";
+  const isCharacter = key.length === 1 && !opensPeople && !metaKey && !ctrlKey;
+  return isCharacter || EDITING_KEYS.has(key);
+}
 
 async function tellDaemon(isUsed: boolean): Promise<boolean> {
   try {
@@ -18,36 +29,48 @@ async function tellDaemon(isUsed: boolean): Promise<boolean> {
 }
 
 /**
- * Tells the daemon when someone starts using the window and when nobody did for a while, so that it
- * can work slower and use less power meanwhile. A window that just opened counts as used. Says now
- * and then that nobody does, as a daemon that restarted takes the window for a new one.
+ * Has the daemon hurry for a moment after each click and key and when the window is back, and tells
+ * it when that is over. In between it is quick enough for reading and scrolling at a tenth of the
+ * energy. Says now and then that nothing is asked, as a daemon that restarted takes the window for
+ * a new one.
  */
 export function noteWindowUse(): () => void {
-  let touchedAtMs = performance.now();
+  let usedUntilMs = performance.now() + OPENS_WITHIN_MS;
   let isUsed = true;
-  let toldAtMs = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const checkAtEnd = () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, Math.max(0, usedUntilMs - performance.now()));
+  };
+  const check = () => {
+    if (performance.now() < usedUntilMs) {
+      checkAtEnd();
+      return;
+    }
+    isUsed = false;
+    void tellDaemon(false);
+    timer = setTimeout(check, TELL_AGAIN_MS);
+  };
   const noteTouch = () => {
-    touchedAtMs = performance.now();
+    usedUntilMs = Math.max(usedUntilMs, performance.now() + USED_FOR_MS);
     if (isUsed) return;
     isUsed = true;
+    checkAtEnd();
     void tellDaemon(true).then((isTold) => {
       if (!isTold) setTimeout(() => (isUsed = false), TRY_AGAIN_MS);
     });
   };
-  const check = () => {
-    const nowMs = performance.now();
-    if (nowMs - touchedAtMs < UNUSED_AFTER_MS) return;
-    if (!isUsed && nowMs - toldAtMs < TELL_AGAIN_MS) return;
-    isUsed = false;
-    toldAtMs = nowMs;
-    void tellDaemon(false);
+  const noteKey = (event: KeyboardEvent) => {
+    if (!isWriting(event)) noteTouch();
   };
-  const timer = setInterval(check, CHECK_EVERY_MS);
-  for (const touch of TOUCHES) {
-    window.addEventListener(touch, noteTouch, { capture: true, passive: true });
-  }
+  checkAtEnd();
+  window.addEventListener("focus", noteTouch);
+  window.addEventListener("pointerdown", noteTouch, { capture: true, passive: true });
+  window.addEventListener("keydown", noteKey, { capture: true, passive: true });
   return () => {
-    clearInterval(timer);
-    for (const touch of TOUCHES) window.removeEventListener(touch, noteTouch, { capture: true });
+    clearTimeout(timer);
+    window.removeEventListener("focus", noteTouch);
+    window.removeEventListener("pointerdown", noteTouch, { capture: true });
+    window.removeEventListener("keydown", noteKey, { capture: true });
   };
 }
