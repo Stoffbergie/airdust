@@ -79,6 +79,24 @@ export function describeDate(ms: number, clock: Clock): string {
   return `${String(day)} ${monthName}`;
 }
 
+/** Slack has no busy dot, so there an emoji says it. */
+function describeMeeting({ source, busyUntilMs }: OwnPresenceAccount, clock: Clock): string {
+  if (busyUntilMs === undefined) return "Busy";
+  const words = `In a meeting until ${describeEnd(busyUntilMs, clock)}`;
+  return source === "slack" ? `📅 ${words}` : words;
+}
+
+/** The dot others see. In Slack someone is only there or not. */
+export function findDot({
+  source,
+  shows,
+  isWaiting,
+  isThere,
+}: OwnPresenceAccount): OwnPresenceAccount["shows"] {
+  if (isWaiting || !isThere) return "offline";
+  return source === "slack" ? "online" : shows;
+}
+
 /** What others see on one account, in a few words. */
 export function describeShown(
   account: OwnPresenceAccount,
@@ -92,13 +110,11 @@ export function describeShown(
     case "offline":
       return "Offline";
     case "outOfOffice":
-      return "Out of office";
+      return account.source === "slack" ? "🌴 Out of office" : "Out of office";
     case "status":
       return `${view.status?.emoji ?? ""} ${view.status?.text ?? ""}`.trim();
     case "busy":
-      return account.busyUntilMs === undefined
-        ? "Busy"
-        : `In a meeting until ${describeEnd(account.busyUntilMs, clock)}`;
+      return describeMeeting(account, clock);
   }
 }
 

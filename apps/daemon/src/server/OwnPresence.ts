@@ -13,28 +13,21 @@ import type {
 import { isChatAccountPaused, noteChatProblem } from "../adapters/chatReach.ts";
 import { isDesktopAppOpen } from "../adapters/desktopApp.ts";
 import { isMacOpen } from "../adapters/macPresence.ts";
+import { OWN_PRESENCE_APPS, type OwnPresenceApp } from "../adapters/ownPresenceApps.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import {
-  readTeamsOwnPresence,
-  setTeamsOutOfOffice,
-  setTeamsStatus,
-  tellTeamsGone,
-  tellTeamsOnline,
-} from "../adapters/teams/teamsOwnPresence.ts";
-import { isTeamsSessionUnlocked } from "../adapters/teams/tokenStore.ts";
 import { readOwnFace } from "../store/ownFace.ts";
 import { OwnPresenceChoices, type ShownAccount } from "../store/ownPresenceChoices.ts";
-import { findMeetingEndMs, type OwnPresenceState } from "../store/ownPresenceState.ts";
+import type { OwnPresenceState, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const LOOK_EVERY_MS = 60_000;
-/** Right after a start Teams is not signed in yet, and until then the owner looks offline. */
+/** Right after a start no app is signed in yet, and until then the owner looks offline. */
 const LOOK_FOR_SIGN_IN_EVERY_MS = 3000;
-/** Teams takes someone as gone when it hears nothing for some minutes. */
+/** An app takes someone as gone when it hears nothing for some minutes. */
 const TELL_ONLINE_EVERY_MS = 2 * 60_000;
 const GONE_AFTER_MS = 5 * 60_000;
-/** How long quitting waits to say goodbye. Teams also finds out by itself. */
+/** How long quitting waits to say goodbye. The apps also find out by themselves. */
 const GOODBYE_MS = 2000;
 
 interface OwnPresenceOptions {
@@ -46,10 +39,14 @@ interface OwnPresenceOptions {
   readonly onChanged: () => void;
 }
 
+function findApp(accountId: string): OwnPresenceApp {
+  return OWN_PRESENCE_APPS[accountId.startsWith("slack:") ? "slack" : "teams"];
+}
+
 /**
  * Shows others on each account whether the owner is there: online while this Mac is open, busy with
- * a status the owner set, or out of office. Teams itself adds the meetings of its own calendar, so
- * a meeting never reaches another account.
+ * a status the owner set, or out of office. A meeting only shows on the account whose calendar has
+ * it.
  */
 export class OwnPresence {
   private readonly options: OwnPresenceOptions;
@@ -57,6 +54,9 @@ export class OwnPresence {
   private readonly endpointId = NodeCrypto.randomUUID();
   /** By account, when it was last told that this Mac is there. */
   private readonly onlineToldAtMs = new Map<string, number>();
+  /** Accounts that show a status the owner set in the app itself, instead of a meeting. */
+  private readonly keepsOwn = new Set<string>();
+  private readonly askedIdentity = new Set<string>();
   /** By account, when it was last asked to show this Mac, until it knows that this Mac is gone. */
   private readonly askedAtMs = new Map<string, number>();
   private readonly asking = new Map<string, Promise<void>>();
@@ -69,12 +69,17 @@ export class OwnPresence {
 
   constructor(options: OwnPresenceOptions) {
     this.options = options;
-    this.choices = new OwnPresenceChoices(options);
+    this.choices = new OwnPresenceChoices({
+      ...options,
+      isSignedIn: (id) => findApp(id).isSignedIn(id),
+    });
   }
 
   start(): void {
     void this.follow();
-    const isWaitingForSignIn = !isTeamsSessionUnlocked() && this.choices.listAccounts().length > 0;
+    const accounts = this.choices.listAccounts();
+    const isWaitingForSignIn =
+      accounts.length > 0 && !accounts.some(({ id }) => findApp(id).isSignedIn(id));
     const waitMs = isWaitingForSignIn ? LOOK_FOR_SIGN_IN_EVERY_MS : LOOK_EVERY_MS;
     this.timer = setTimeout(() => this.start(), waitMs).unref();
   }
@@ -112,31 +117,43 @@ export class OwnPresence {
     return {
       face: readOwnFace(this.options.store.db, accountIds),
       status: state.status,
-      outOfOffice: state.outOfOffice,
+      outOfOffice: this.choices.describeAway(state),
       accounts: accounts.map((account) => this.describe(account, state)),
     };
   }
 
   private describe(account: ShownAccount, state: OwnPresenceState): OwnPresenceAccount {
-    const { store, mode, nowMs } = this.options;
-    const { id: accountId, label, address } = account;
-    const shows = this.findShown(accountId, state);
+    const { id: accountId, source, label, address } = account;
+    const shows = this.findShown(account, state);
+    const givesWay =
+      this.keepsOwn.has(accountId) &&
+      this.choices.findWantedStatus(account, state)?.isMeeting === true;
     const isWaiting =
-      mode === "live" &&
-      (this.choices.isUntold("toldStatus", accountId, state) ||
-        this.choices.isUntold("toldOutOfOffice", accountId, state));
-    const busyUntilMs = shows === "busy" ? findMeetingEndMs(store.db, address, nowMs()) : undefined;
-    return { accountId, source: "teams", label, address, shows, busyUntilMs, isWaiting };
+      this.options.mode === "live" && !givesWay && this.choices.isUntold(account, state);
+    const isThere = this.options.mode === "local-fixtures" || this.isThere(accountId);
+    const busyUntilMs = shows === "busy" ? this.choices.findMeeting(account)?.untilMs : undefined;
+    return { accountId, source, label, address, shows, busyUntilMs, isWaiting, isThere };
   }
 
-  private findShown(accountId: string, state: OwnPresenceState): OwnPresenceAccount["shows"] {
+  private findShown(account: ShownAccount, state: OwnPresenceState): OwnPresenceAccount["shows"] {
+    const accountId = account.id;
     if (state.status !== undefined) return "status";
     if (this.choices.isAway(accountId, state)) return "outOfOffice";
     if (this.options.mode === "local-fixtures") return "online";
-    const toldAtMs = this.onlineToldAtMs.get(accountId) ?? 0;
+    if (account.source === "slack" && this.showsMeeting(account)) return "busy";
+    if (!this.isThere(accountId)) return "offline";
     const seen = this.seen.get(accountId);
-    if (Date.now() - toldAtMs > GONE_AFTER_MS || seen === "offline") return "offline";
     return seen === "busy" || seen === "meeting" ? "busy" : "online";
+  }
+
+  /** Slack only shows a meeting as a status, which stays there while the owner is offline. */
+  private showsMeeting(account: ShownAccount): boolean {
+    return !this.keepsOwn.has(account.id) && this.choices.findMeeting(account) !== undefined;
+  }
+
+  private isThere(accountId: string): boolean {
+    const toldAtMs = this.onlineToldAtMs.get(accountId) ?? 0;
+    return Date.now() - toldAtMs <= GONE_AFTER_MS && this.seen.get(accountId) !== "offline";
   }
 
   private change(change: Partial<Pick<OwnPresenceState, "status" | "outOfOffice">>): void {
@@ -148,7 +165,7 @@ export class OwnPresence {
   /** Looked at before every request, because each one before it takes a while. */
   private canReach(accountId: string): boolean {
     const isOff = this.isStopped || this.options.isOffline();
-    return !isOff && isTeamsSessionUnlocked() && !isChatAccountPaused(accountId);
+    return !isOff && findApp(accountId).isSignedIn(accountId) && !isChatAccountPaused(accountId);
   }
 
   /** Brings the accounts up to date, and once more when something changed meanwhile. */
@@ -169,28 +186,36 @@ export class OwnPresence {
   private async followOnce(): Promise<void> {
     const before = JSON.stringify(this.view());
     const dataDir = NodePath.dirname(this.options.store.dbPath);
-    const shownIds = this.choices.listAccounts().map(({ id }) => id);
+    const accounts = this.choices.listAccounts();
+    const shownIds = accounts.map(({ id }) => id);
     const { timesLeft } = this;
     const isOpen = shownIds.length > 0 && isDesktopAppOpen(dataDir) && (await isMacOpen());
     const isThere = () => isOpen && timesLeft === this.timesLeft;
     const goneIds = [...this.askedAtMs.keys()].filter(
-      (id) => !isThere() || this.options.isOffline() || !shownIds.includes(id),
+      (id) =>
+        !isThere() ||
+        this.options.isOffline() ||
+        !shownIds.includes(id) ||
+        !findApp(id).isSignedIn(id),
     );
     await Promise.all(goneIds.map((id) => this.tellGone(id)));
     await Promise.all([
-      ...shownIds.map((id) => this.followAccount(id, isThere)),
+      ...accounts.map((account) => this.followAccount(account, isThere)),
       ...this.choices.listLeftIds().map((id) => this.takeBack(id)),
     ]);
     if (JSON.stringify(this.view()) !== before) this.options.onChanged();
   }
 
-  private async followAccount(accountId: string, isThere: () => boolean): Promise<void> {
+  private async followAccount(shown: ShownAccount, isThere: () => boolean): Promise<void> {
+    const accountId = shown.id;
+    const find = () => this.choices.listAccounts().find(({ id }) => id === accountId) ?? shown;
     const isShown = () => this.choices.listAccounts().some(({ id }) => id === accountId);
     const steps = [
       () => (isThere() ? this.tellOnline(accountId) : undefined),
-      () => this.tellStatus(accountId, this.choices.read().status),
-      () => this.tellAway(accountId, this.choices.findWantedAway(accountId, this.choices.read())),
+      () => this.tellStatus(accountId, this.choices.findWantedStatus(find(), this.choices.read())),
+      () => this.tellAway(accountId, this.choices.findWantedAway(shown, this.choices.read())),
       () => (isThere() ? this.lookHowShown(accountId) : undefined),
+      () => this.learnIdentity(accountId),
     ];
     await this.runSteps(accountId, steps, isShown);
   }
@@ -209,14 +234,14 @@ export class OwnPresence {
     steps: ReadonlyArray<() => Promise<void> | undefined>,
     isWanted: () => boolean,
   ): Promise<void> {
-    try {
-      for (const step of steps) {
-        if (!this.canReach(accountId) || !isWanted()) return;
+    for (const step of steps) {
+      if (!this.canReach(accountId) || !isWanted()) return;
+      try {
         await step();
+      } catch (err) {
+        noteChatProblem(accountId, err);
+        reportSyncError("own-presence", err);
       }
-    } catch (err) {
-      noteChatProblem(accountId, err);
-      reportSyncError("own-presence", err);
     }
   }
 
@@ -225,7 +250,7 @@ export class OwnPresence {
     if (Date.now() - toldAtMs < TELL_ONLINE_EVERY_MS - LOOK_EVERY_MS / 2) return;
     const { timesLeft } = this;
     this.askedAtMs.set(accountId, Date.now());
-    const asking = tellTeamsOnline(accountId, this.endpointId);
+    const asking = findApp(accountId).tellOnline(accountId, this.endpointId);
     this.asking.set(accountId, asking);
     await asking;
     if (timesLeft === this.timesLeft) this.onlineToldAtMs.set(accountId, Date.now());
@@ -235,37 +260,65 @@ export class OwnPresence {
   private async tellGone(accountId: string): Promise<void> {
     this.onlineToldAtMs.delete(accountId);
     this.seen.delete(accountId);
+    const app = findApp(accountId);
+    app.hangUp?.(accountId);
     const askedAtMs = this.askedAtMs.get(accountId) ?? 0;
     if (Date.now() - askedAtMs > GONE_AFTER_MS) this.askedAtMs.delete(accountId);
-    if (this.options.isOffline()) return;
+    if (this.options.isOffline() || !app.isSignedIn(accountId)) return;
     await this.asking.get(accountId)?.catch(() => undefined);
+    app.hangUp?.(accountId);
+    if (isChatAccountPaused(accountId)) return;
     try {
-      await tellTeamsGone(accountId, this.endpointId);
-    } catch {
+      await app.tellGone?.(accountId, this.endpointId);
+    } catch (err) {
+      noteChatProblem(accountId, err);
       return;
     }
     if (this.askedAtMs.get(accountId) === askedAtMs) this.askedAtMs.delete(accountId);
   }
 
-  private async lookHowShown(accountId: string): Promise<void> {
-    if (this.choices.read().status !== undefined || !this.options.isWindowOpen()) return;
-    const seen = await readTeamsOwnPresence(accountId);
-    if (seen !== undefined) this.seen.set(accountId, seen);
+  /** Asks until it is answered once in a run, as this hardly ever changes. */
+  private async learnIdentity(accountId: string): Promise<void> {
+    if (this.askedIdentity.has(accountId)) return;
+    this.choices.noteIdentity(accountId, await findApp(accountId).readIdentity(accountId));
+    this.askedIdentity.add(accountId);
   }
 
-  private async tellStatus(accountId: string, wanted: OwnStatus | undefined): Promise<void> {
+  /** While a status is on Teams is always busy, which only says that the owner is there. */
+  private async lookHowShown(accountId: string): Promise<void> {
+    if (!this.options.isWindowOpen()) return;
+    const seen = await findApp(accountId).readShown(accountId);
+    if (seen === undefined) return;
+    const isCovered = this.choices.read().status !== undefined && seen !== "offline";
+    this.seen.set(accountId, isCovered ? "online" : seen);
+  }
+
+  private async tellStatus(accountId: string, wanted: StatusLine | undefined): Promise<void> {
     const kind = "toldStatus";
-    if (this.choices.read()[kind][accountId] === JSON.stringify(wanted)) return;
-    await this.choices.tell({ kind, accountId }, wanted, () => setTeamsStatus(accountId, wanted));
+    if (this.choices.isTold({ kind, accountId }, wanted)) {
+      this.choices.takeOverTold({ kind, accountId });
+      this.keepsOwn.delete(accountId);
+      return;
+    }
+    const toldLines = this.choices.readToldStatus(accountId);
+    await this.choices.tell({ kind, accountId }, wanted, async () => {
+      const isShown = await findApp(accountId).setStatus(accountId, wanted, toldLines);
+      if (isShown) this.keepsOwn.delete(accountId);
+      else this.keepsOwn.add(accountId);
+      return isShown;
+    });
   }
 
   private async tellAway(accountId: string, wanted: OutOfOffice | undefined): Promise<void> {
     const kind = "toldOutOfOffice";
-    if (this.choices.read()[kind][accountId] === JSON.stringify(wanted)) return;
+    if (this.choices.isTold({ kind, accountId }, wanted)) return;
     if (wanted !== undefined && !this.choices.canReply()) return;
+    const { setOutOfOffice } = findApp(accountId);
+    if (setOutOfOffice === undefined) return;
     const before = this.choices.readToldAway(accountId);
-    await this.choices.tell({ kind, accountId }, wanted, () =>
-      setTeamsOutOfOffice(accountId, wanted, before),
-    );
+    await this.choices.tell({ kind, accountId }, wanted, async () => {
+      await setOutOfOffice(accountId, wanted, before);
+      return true;
+    });
   }
 }

@@ -10,6 +10,14 @@ import { sqlGet } from "./queryRows.ts";
 const ROW_ID = "system:own-presence";
 const STATE_ID = "state";
 
+const OwnIdentity = Schema.Struct({
+  /** The name of the company. */
+  name: Schema.String,
+  /** The mail address, which leads to the calendar. */
+  address: Schema.optional(Schema.String),
+});
+export type OwnIdentity = typeof OwnIdentity.Type;
+
 const OwnPresenceState = Schema.Struct({
   status: Schema.optional(OwnStatus),
   outOfOffice: Schema.optional(OutOfOffice),
@@ -17,9 +25,18 @@ const OwnPresenceState = Schema.Struct({
   toldStatus: Schema.Record(Schema.String, Schema.String),
   /** The same for the time away. */
   toldOutOfOffice: Schema.Record(Schema.String, Schema.String),
+  /** By account, what the app itself says of it. */
+  identities: Schema.optional(Schema.Record(Schema.String, OwnIdentity)),
 });
 /** What the owner chose to show, and which accounts know. */
 export type OwnPresenceState = typeof OwnPresenceState.Type;
+
+/** A status as one account shows it, which can also say what is in its calendar. */
+export interface StatusLine extends OwnStatus {
+  readonly isMeeting?: true;
+  /** What whoever writes gets, while the owner is out of office. */
+  readonly reply?: string;
+}
 
 const decodeState = Schema.decodeUnknownSync(Schema.fromJsonString(OwnPresenceState));
 
@@ -57,8 +74,8 @@ export function findMeetingEndMs(
     db,
     `SELECT MAX(e.end_at) AS endAt
      FROM calendar_events e
-     JOIN accounts a ON a.id = e.account_id AND a.source = 'calendar'
-     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0 AND e.is_cancelled = 0
+     JOIN accounts a ON a.id = e.account_id AND a.source = 'calendar' AND a.enabled = 1
+     WHERE lower(a.display_name) = lower(?) AND e.is_all_day = 0 AND e.is_cancelled = 0 AND e.is_free = 0
        AND e.start_at <= ? AND e.end_at > ? AND e.rsvp_status != 'declined'`,
     address,
     nowMs,

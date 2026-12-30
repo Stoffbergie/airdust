@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { OwnPresenceView } from "@airdust/contracts";
+import type { OwnPresenceAccount, OwnPresenceView } from "@airdust/contracts";
 
 import {
   addDays,
@@ -47,6 +47,16 @@ function startDraft({ outOfOffice, accounts }: OwnPresenceView, clock: Clock): A
   };
 }
 
+/** When a day starts. One that was not changed keeps its moment, also in another time zone. */
+function momentOf(dateKey: string, savedMs: number | undefined, clock: Clock): number {
+  const isSaved = savedMs !== undefined && toDateKey(savedMs, clock.useUtc) === dateKey;
+  return isSaved ? savedMs : toInstant({ dateKey, minutes: 0 }, clock);
+}
+
+function describeReach(source: OwnPresenceAccount["source"], address: string): string {
+  return source === "slack" ? "Slack" : `Teams, and mail to ${address}`;
+}
+
 function writeMessage(backDay: string, today: string): string {
   return `I’m away until ${formatDayName(backDay, today)} and won’t read this before then.`;
 }
@@ -75,7 +85,7 @@ function AccountChoices(props: {
               <span className="min-w-0 flex-1 leading-[18px]">
                 <span className="block truncate text-[14px] font-medium">{label}</span>
                 <span className="block truncate text-[12.5px] text-ink-muted" title={address}>
-                  {isOn ? `Teams, and mail to ${address}` : "Stays as it is"}
+                  {isOn ? describeReach(source, address) : "Stays as it is"}
                 </span>
               </span>
               <ToggleSwitch
@@ -140,12 +150,14 @@ export function OutOfOfficeDialog(props: {
   const message = draft.message ?? writeMessage(backDay, today);
   const canSave = message.trim() !== "" && chosen.length > 0 && backDay > today;
   const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
-  const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
+  const fromMs = momentOf(firstDay, view.outOfOffice?.fromMs, clock);
+  const backMs = momentOf(backDay, view.outOfOffice?.backMs, clock);
+  const statusEndMs = view.status?.untilMs ?? Infinity;
   const save = async () => {
     if (!canSave) return;
     const isSaved = await setOutOfOffice({
-      fromMs: startOf(firstDay),
-      backMs: startOf(backDay),
+      fromMs,
+      backMs,
       message: message.trim(),
       accountIds: chosen.map(({ accountId }) => accountId),
     });
@@ -163,6 +175,8 @@ export function OutOfOfficeDialog(props: {
       side={
         <OutOfOfficePreview
           accounts={chosen}
+          status={statusEndMs > fromMs ? view.status : undefined}
+          isStatusOverFirst={statusEndMs < backMs}
           backDay={backDay}
           message={message}
           onClose={onClose}

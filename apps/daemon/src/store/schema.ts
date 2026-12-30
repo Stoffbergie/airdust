@@ -67,6 +67,7 @@ const ADDED_COLUMNS = [
   { table: "connections", column: "suggested_icon_json", type: "TEXT" },
   { table: "calendar_events", column: "can_edit", type: "INTEGER NOT NULL DEFAULT 1" },
   { table: "calendar_events", column: "is_cancelled", type: "INTEGER NOT NULL DEFAULT 0" },
+  { table: "calendar_events", column: "is_free", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "calendar_events", column: "changed_at", type: "INTEGER" },
   { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "calendar_events", column: "repeats", type: "TEXT" },

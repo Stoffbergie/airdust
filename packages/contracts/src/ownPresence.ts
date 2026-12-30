@@ -32,6 +32,8 @@ export const OwnPresenceAccount = Schema.Struct({
   busyUntilMs: Schema.optional(Schema.Number),
   /** Whether the app of this account was not told yet of what the owner changed. */
   isWaiting: Schema.Boolean,
+  /** Whether this Mac shows the owner as there. A status also stays while it does not. */
+  isThere: Schema.Boolean,
 });
 export type OwnPresenceAccount = typeof OwnPresenceAccount.Type;
 
