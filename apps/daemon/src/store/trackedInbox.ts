@@ -9,8 +9,9 @@ import {
   readInboxIds,
   readInboxRows,
 } from "./InboxQueries.ts";
+import { describeAllPresence } from "./peoplePresence.ts";
 import { sqlAll } from "./queryRows.ts";
-import { CHAT_LIST_TABLES, findTouchedChats } from "./trackedChatLists.ts";
+import { CHAT_LIST_TABLES, findChatsOfPresence, findTouchedChats } from "./trackedChatLists.ts";
 import type { ChangesByTable, ListRow, TrackedList } from "./trackedList.ts";
 
 const INBOX_TABLES = [...CHAT_LIST_TABLES, "local_triage_intent"] as const;
@@ -34,6 +35,15 @@ function findTouchedRows(
   return [...new Set([...(inboxItems?.ids ?? []), ...(triage?.ids ?? []), ...relatedIds])];
 }
 
+/** Finds the inbox rows of the one-to-one chats with people whose state changed. */
+function findRowsOfPresence(db: DatabaseSync, before: string): ReadonlyArray<string> {
+  return sqlAll<ListRow>(
+    db,
+    `SELECT id FROM inbox_items WHERE channel_id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(findChatsOfPresence(db, before)),
+  ).map(({ id }) => id);
+}
+
 /** Tells how to read the inbox of some accounts, all of it or only what changed. */
 export function trackInboxItems(
   db: DatabaseSync,
@@ -51,6 +61,10 @@ export function trackInboxItems(
   return {
     tables: INBOX_TABLES,
     findTouched: (changes) => findTouchedRows(db, changes),
+    outside: {
+      now: describeAllPresence(),
+      findTouched: (before) => findRowsOfPresence(db, before),
+    },
     readRows: (ids) => readInboxRows(db, listed, ids),
     readPlace: ({ cameAt }) => cameAt,
     readTieBreak: ({ item }) => item.arrivedAt,

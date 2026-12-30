@@ -4,6 +4,7 @@ import type { ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
+import { describeAllPresence, listPresenceChanges } from "./peoplePresence.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { ChangesByTable, TrackedList } from "./trackedList.ts";
 
@@ -41,6 +42,19 @@ export function findTouchedChats(
   return [...new Set(ids)];
 }
 
+/** Finds the one-to-one chats with the people whose state differs from an earlier text of it. */
+export function findChatsOfPresence(db: DatabaseSync, before: string): ReadonlyArray<string> {
+  const changed = listPresenceChanges(before, describeAllPresence());
+  if (changed.length === 0) return [];
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT DISTINCT dm_id AS id FROM identity_endpoints
+     WHERE dm_id IS NOT NULL AND account_id || ' ' || lower(value_norm) IN
+       (SELECT value FROM json_each(?))`,
+    JSON.stringify(changed),
+  ).map(({ id }) => id);
+}
+
 /** Tells how to read the channels and the direct messages, all of them or only what changed. */
 export function trackChatLists(
   db: DatabaseSync,
@@ -61,6 +75,10 @@ export function trackChatLists(
     directMessages: {
       tables: CHAT_LIST_TABLES,
       findTouched,
+      outside: {
+        now: describeAllPresence(),
+        findTouched: (before) => findChatsOfPresence(db, before),
+      },
       readRows: (ids) => queryDirectMessages(db, clock, ids),
       readPlace: (chat) => chat.lastMessage.atMs,
       show: (chats) => chats,
