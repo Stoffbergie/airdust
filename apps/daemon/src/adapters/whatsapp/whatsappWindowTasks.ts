@@ -213,25 +213,34 @@ function react(window, chat, { messageId, emoji, isOn }) {
   else pickReaction(emoji);
   ax.wait(0.6);
 }
-function markRead() {
-  ax.wait(0.8);
-  const item = findMenuItem("mark_as_read");
-  if (item) ax.act(item, "AXPress");
+/**
+ * Marks an unread conversation read from the list, where the first action of its own does that.
+ * Unlike opening it, this works while WhatsApp is out of sight, and it stays there.
+ */
+function markRead({ chat }) {
+  requireFree();
+  const window = (ax.app() && findWindow()) || refuse("whatsapp_no_window");
+  if (chat.hasNamesake) refuse("whatsapp_same_name");
+  const { row, pages } = findInList(window, chat);
+  const action = ax.actions(row).find((name) => name.startsWith("Name:"));
+  const isMarked = action !== undefined && ax.act(row, action);
   ax.wait(0.5);
+  pageBack(window, pages);
+  if (!isMarked) refuse("whatsapp_not_offered");
 }
 
 const TASKS = {
   file: (window, chat, task) => sendFile(window, chat, task.path),
   answer,
   react,
-  read: markRead,
 };
 
 function perform(task) {
   if (task.kind === "ask") return { isAllowed: ax.isAllowed(task.isAsking) };
   if (!ax.isAllowed(false)) return { reason: "whatsapp_no_access", mayBeSent };
   try {
-    inChat(task, (window) => TASKS[task.kind](window, task.chat, task));
+    if (task.kind === "read") markRead(task);
+    else inChat(task, (window) => TASKS[task.kind](window, task.chat, task));
     return { mayBeSent };
   } catch (error) {
     const reason = error instanceof Refusal ? error.message : "whatsapp_window_changed";

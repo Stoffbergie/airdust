@@ -1,4 +1,4 @@
-import { sqlAll } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { TEMPLATE } from "./whatsappAttachments.ts";
 import { findPeerId, type WhatsAppChat } from "./whatsappChats.ts";
@@ -26,6 +26,8 @@ export interface WindowChat {
   readonly isSelf: boolean;
   /** Whether another conversation has the same name. */
   readonly hasNamesake: boolean;
+  /** What others are called whose name starts with this one. */
+  readonly longerNames: ReadonlyArray<string>;
   /** Names that several conversations have, so that they cannot be found again in the list. */
   readonly sharedNames: ReadonlyArray<string>;
   /** Newest first, with the words of those that have any. */
@@ -80,6 +82,16 @@ function listSharedNames(sessions: ReadonlyArray<NamedSession>): ReadonlyArray<s
   return [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
 }
 
+function listLongerNames(
+  sessions: ReadonlyArray<NamedSession>,
+  name: string,
+): ReadonlyArray<string> {
+  const start = toShownName(name);
+  return sessions
+    .map((session) => session.name)
+    .filter((other) => other !== start && other.startsWith(start));
+}
+
 /** Only letters and digits, because signs become looks in what is read from a message. */
 function toLetters(text: string): string {
   return text.normalize("NFC").replaceAll(/[^\p{L}\p{N}]+/gu, "");
@@ -105,6 +117,19 @@ function toReader(
 ): WhatsAppMessageReader {
   const people = readWhatsAppPeople(db, session);
   return { db, people, session, sessionKeys: known?.sessionKeys ?? [] };
+}
+
+/** Whether WhatsApp counts something in a conversation as unread. */
+export function isUnreadThere(session: WhatsAppSession, { known }: PlaceInWhatsApp): boolean {
+  const unread = readWhatsAppChats(session, (db) =>
+    sqlGet(
+      db,
+      `SELECT 1 FROM ZWACHATSESSION
+       WHERE Z_PK IN (SELECT value FROM json_each(?)) AND COALESCE(ZUNREADCOUNT, 0) <> 0`,
+      JSON.stringify(known?.sessionKeys ?? []),
+    ),
+  );
+  return unread !== undefined;
 }
 
 /** Goes a page further than the message to reach, because the ones around it show which it is. */
@@ -152,6 +177,7 @@ export function describeWindowChat(
       phone: (describePhone(peerId) ?? "").replace("+", ""),
       isSelf: peerId === session.selfId,
       hasNamesake: namesakes.length > 0,
+      longerNames: listLongerNames(sessions, names[0] ?? ""),
       sharedNames: listSharedNames(sessions),
       messages: readBackTo(reader, reachesId)
         .map(({ externalId, bodyText, createdAtMs }) => ({

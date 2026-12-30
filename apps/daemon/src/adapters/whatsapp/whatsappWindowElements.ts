@@ -11,6 +11,7 @@ function readElements() {
   ObjC.bindFunction("AXUIElementCopyAttributeValue", ["int", ["id", "id", "id*"]]);
   ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
   ObjC.bindFunction("AXUIElementPerformAction", ["int", ["id", "id"]]);
+  ObjC.bindFunction("AXUIElementCopyActionNames", ["int", ["id", "id*"]]);
   ObjC.bindFunction("AXIsProcessTrustedWithOptions", ["bool", ["id"]]);
   ObjC.bindFunction("CGSessionCopyCurrentDictionary", ["id", []]);
   ObjC.bindFunction("CGEventSourceSecondsSinceLastEventType", ["double", ["int", "unsigned int"]]);
@@ -36,6 +37,11 @@ function readElements() {
       list.push(values.objectAtIndex(index));
     }
     return list;
+  }
+  function readActions(element) {
+    const names = Ref();
+    const error = $.AXUIElementCopyActionNames(element, names);
+    return error === 0 ? toList(names[0]).map((name) => name.js) : [];
   }
   function sendKey(key, isDown, modifiers) {
     const event = $.CGEventCreateKeyboardEvent($(), key, isDown);
@@ -87,6 +93,7 @@ function readElements() {
     },
     set: (element, attribute, value) =>
       $.AXUIElementSetAttributeValue(element, $(attribute), $(value)) === 0,
+    actions: readActions,
     act: (element, action) => $.AXUIElementPerformAction(element, $(action)) === 0,
     isSame: (one, other) => Boolean(one.isEqual(other)),
     keepClipboard: () =>
