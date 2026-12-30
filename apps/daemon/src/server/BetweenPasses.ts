@@ -26,8 +26,10 @@ interface BetweenPassesOptions {
 interface SourceReaders extends Omit<LocalReaders, "readWhatsApp"> {
   /** Reads these chat apps again, or all of them. */
   readonly refreshChat: (sources?: ReadonlyArray<ChatSourceId>) => Promise<void>;
-  /** Whether someone looks or wants to be told. */
+  /** Whether every pass counts. */
   readonly isWatched: () => boolean;
+  /** Whether notifications are on and someone is at the Mac. */
+  readonly canBeTold: () => boolean;
   readonly isWindowOpen: () => boolean;
   readonly onChatChanged: () => void;
 }
@@ -46,14 +48,15 @@ export class BetweenPasses {
   }
 
   start(readers: SourceReaders): void {
-    const { refreshChat, isWatched, isWindowOpen, onChatChanged } = readers;
+    const { refreshChat, isWatched, canBeTold, isWindowOpen, onChatChanged } = readers;
     this.stopKeepingTeams = keepTeamsSignedIn({ ...this.options, refreshChat });
     const readWhatsApp = () => refreshChat(["whatsapp"]);
     this.localNews = new LocalNews(listLocalSources({ ...readers, readWhatsApp }), isWatched);
     this.meetings = new MeetingWatch({ ...this.options, isWindowOpen });
     this.meetings.start();
     const { store } = this.options;
-    this.teamsNews = new TeamsNews({ store, isWindowOpen, refreshChat, onChatChanged });
+    const wantsNewsAtOnce = () => isWindowOpen() || canBeTold();
+    this.teamsNews = new TeamsNews({ store, wantsNewsAtOnce, refreshChat, onChatChanged });
     this.teamsNews.start();
     this.slackTimer = setInterval(() => {
       if (isWindowOpen()) void this.lookForSlackNews(onChatChanged);
