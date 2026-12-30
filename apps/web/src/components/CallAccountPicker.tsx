@@ -4,22 +4,39 @@ import type { AccountSummary } from "@airdust/contracts";
 
 import { CallDevicePicker } from "./CallDevicePicker.tsx";
 
-/** Chooses whom to join as. Only shown when nothing says which of several accounts is meant. */
+const COMPANY_ID_LENGTH = 8;
+
+/** Names an account by what sets it apart, which is only its id for one address in two companies. */
+function nameAccount(account: AccountSummary, accounts: ReadonlyArray<AccountSummary>): string {
+  const { id, address, label } = account;
+  const others = accounts.filter((other) => other.id !== id);
+  if (address !== "" && others.every((other) => other.address !== address)) return address;
+  if (others.every((other) => other.label !== label)) return label;
+  const [, company = id] = id.split(":");
+  return `${label} (${company.slice(0, COMPANY_ID_LENGTH)})`;
+}
+
+/**
+ * Chooses whom to join as. Shown whenever there are several accounts, with nobody chosen when it is
+ * not certain which one is meant.
+ */
 export function CallAccountPicker(props: {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly chosen: AccountSummary | undefined;
   readonly onChoose: (accountId: string) => void;
 }) {
-  const choices = props.accounts.map(({ id, address, label }) => {
-    const isOnlyOne = props.accounts.every((other) => other.id === id || other.address !== address);
-    return { id, name: isOnlyOne && address !== "" ? address : label };
-  });
+  const choices = props.accounts.map((account) => ({
+    id: account.id,
+    name: nameAccount(account, props.accounts),
+  }));
   return (
     <CallDevicePicker
-      label="Join as"
+      label={props.chosen === undefined ? "Choose who to join as" : "Join as"}
       Icon={CircleUserRound}
-      devices={{ choices, usual: choices[0] }}
+      devices={{ choices, usual: undefined }}
       chosenId={props.chosen?.id}
+      isWide
+      isUnanswered={props.chosen === undefined}
       onChoose={(account) => props.onChoose(account.id)}
     />
   );
