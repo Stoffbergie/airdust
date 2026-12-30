@@ -14,6 +14,7 @@ export {
   SourceKind,
   SourcePartView,
   SourceStatusSummary,
+  MacAppState,
   WhatsAppSendingView,
 } from "./accounts.ts";
 export {
@@ -176,7 +177,6 @@ export {
 } from "./search.ts";
 export { SearchPreviewView } from "./searchPreview.ts";
 export {
-  AppleMailState,
   DaemonPushEvent,
   DaemonRpcRequest,
   NetworkView,

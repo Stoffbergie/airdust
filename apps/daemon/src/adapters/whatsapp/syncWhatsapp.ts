@@ -11,7 +11,7 @@ import {
 } from "../chatSourceSync.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { type AddedNames, forgetAddedNames, readAddedNames } from "./addedNames.ts";
-import { keepWhatsAppOpen } from "./whatsappApp.ts";
+import { keepWhatsAppOpen, stopFollowingWhatsApp } from "./whatsappApp.ts";
 import { createWhatsAppDriver } from "./whatsappDriver.ts";
 import {
   forgetWhatsAppStore,
@@ -23,7 +23,6 @@ import {
 } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { forgetWhatsAppChats } from "./whatsappListing.ts";
-import { stopGivingPageJobs } from "./whatsappPage.ts";
 import { forgetWatchedMessages } from "./whatsappPages.ts";
 import {
   forgetWhatsAppContacts,
@@ -61,12 +60,12 @@ export function isWhatsAppUnlocked(): boolean {
 export function lockWhatsApp(): void {
   isWanted = false;
   savedAddressBook = undefined;
+  stopFollowingWhatsApp();
   forgetWhatsAppChats();
   forgetWatchedMessages();
   forgetWhatsAppContacts();
   forgetAddedNames();
   forgetWhatsAppStore();
-  stopGivingPageJobs();
 }
 
 /** Finds who is signed in, or why that is not known. */

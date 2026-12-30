@@ -3,12 +3,16 @@ import { useEffect, useSyncExternalStore } from "react";
 import { callDaemonRpc, followDaemonRevisions } from "@airdust/client-runtime/daemonClient";
 import type { WhatsAppSendingView } from "@airdust/contracts";
 
+import { showFailure } from "./notices.ts";
+
 const LOOK_AGAIN_MS = 1500;
 const ADD_WITHIN_MS = 2 * 60_000;
 
 interface WhatsAppSending {
   /** Unknown until this Mac was looked at once. */
   readonly view: WhatsAppSendingView | undefined;
+  /** Grows with each look, so that a switch knows when it shows what this Mac says. */
+  readonly look: number;
   /** Shortcuts is open with the shortcut, for the person to add it. */
   readonly isAdding: boolean;
   /** It may still appear, also after the person came back without it. */
@@ -19,14 +23,6 @@ interface WhatsAppSending {
   readonly windowProblem: "refused" | "failed" | undefined;
 }
 
-/** Whether a text can go out from this Mac to a chat that is there already. */
-export function maySendTexts(
-  { hasShortcut, isLinked }: WhatsAppSendingView,
-  isFirst = false,
-): boolean {
-  return hasShortcut || (isLinked && !isFirst);
-}
-
 /** Whether messages of an account go out with WhatsApp. */
 export function isWhatsApp(accountId: string | undefined): boolean {
   return accountId?.startsWith("whatsapp:") === true;
@@ -34,6 +30,7 @@ export function isWhatsApp(accountId: string | undefined): boolean {
 
 let sending: WhatsAppSending = {
   view: undefined,
+  look: 0,
   isAdding: false,
   isAwaited: false,
   hasFailed: false,
@@ -77,10 +74,11 @@ export async function lookAtWhatsAppSetup(): Promise<void> {
     const isMissing = !view.hasShortcut;
     change({
       view,
+      look: thisLook,
       isAdding: isAdding && isMissing,
       isAwaited: isAwaited && isMissing,
       hasFailed: hasFailed && isMissing,
-      windowProblem: view.hasWindowAccess ? undefined : windowProblem,
+      windowProblem: view.mayUseWindow ? undefined : windowProblem,
     });
   } catch {
     change({ isAdding: false });
@@ -88,22 +86,13 @@ export async function lookAtWhatsAppSetup(): Promise<void> {
   }
 }
 
-/** Shows at once that WhatsApp was linked, before the page tells the daemon that it is there. */
-export async function noteWhatsAppLinked(): Promise<void> {
-  if (sending.view === undefined) await lookAtWhatsAppSetup();
-  if (sending.view === undefined) return;
-  latestLook += 1;
-  shownLook = latestLook;
-  change({ view: { ...sending.view, isLinked: true, mayUseWindow: true } });
-}
-
 /** What a message is made of, as far as that decides what has to be set up for it. */
 export interface WhatsAppMessageParts {
   readonly hasText: boolean;
   readonly hasFiles: boolean;
   readonly isAnswer: boolean;
-  /** Whether nothing was written in the chat yet, which only the shortcut can begin. */
-  readonly isFirst: boolean;
+  /** It quotes what it answers when this Mac can, and goes out as a plain text otherwise. */
+  readonly mayQuote?: boolean | undefined;
 }
 
 /**
@@ -112,30 +101,28 @@ export interface WhatsAppMessageParts {
  */
 export function findMissingWhatsAppSetup(
   accountId: string | undefined,
-  { hasText, hasFiles, isAnswer, isFirst }: WhatsAppMessageParts,
+  { hasText, hasFiles, isAnswer, mayQuote }: WhatsAppMessageParts,
 ): "shortcut" | "window" | "look" | undefined {
   const { view } = sending;
   if (!isWhatsApp(accountId)) return undefined;
   const needsWindow = hasFiles || isAnswer;
   if (view === undefined) return needsWindow ? "look" : undefined;
   if (needsWindow && !view.mayUseWindow) return "window";
-  return hasText && !isAnswer && !maySendTexts(view, isFirst) ? "shortcut" : undefined;
+  const isQuoted = isAnswer || (mayQuote === true && view.mayUseWindow);
+  return hasText && !isQuoted && !view.hasShortcut ? "shortcut" : undefined;
 }
 
 /** Finds out whether a text can go out from an account whose chats were not opened yet. */
-export async function checkWhatsAppSetup(
-  accountId: string | undefined,
-  isFirst = false,
-): Promise<boolean> {
+export async function checkWhatsAppSetup(accountId: string | undefined): Promise<boolean> {
   if (isWhatsApp(accountId)) await lookAtWhatsAppSetup();
-  const text = { hasText: true, hasFiles: false, isAnswer: false, isFirst };
+  const text = { hasText: true, hasFiles: false, isAnswer: false };
   return findMissingWhatsAppSetup(accountId, text) !== undefined;
 }
 
 /** Looks when a box opens only while something is missing, as each look starts two programs. */
 async function lookForMissing(): Promise<void> {
   const { view } = sending;
-  if (view === undefined || !maySendTexts(view) || !view.mayUseWindow) await lookAtWhatsAppSetup();
+  if (view === undefined || !view.hasShortcut || !view.mayUseWindow) await lookAtWhatsAppSetup();
 }
 
 /**
@@ -176,13 +163,25 @@ export async function allowWhatsAppWindow(): Promise<boolean> {
     if (sending.view !== undefined) {
       latestLook += 1;
       shownLook = latestLook;
-      const mayUseWindow = isAllowed || sending.view.mayUseWindow;
-      change({ view: { ...sending.view, mayUseWindow, hasWindowAccess: isAllowed } });
+      change({ view: { ...sending.view, mayUseWindow: isAllowed } });
     }
     if (!isAllowed) change({ windowProblem: "refused" });
     return isAllowed;
   } catch {
     change({ windowProblem: "failed" });
+    return false;
+  }
+}
+
+/** Opens WhatsApp with its Dock icon, or has it run in the background without one. */
+export async function showWhatsAppInDock(isShown: boolean): Promise<boolean> {
+  try {
+    await callDaemonRpc("whatsapp.setAppShown", { isShown });
+    await lookAtWhatsAppSetup();
+    return true;
+  } catch (error) {
+    showFailure(error, "WhatsApp could not be shown or hidden");
+    await lookAtWhatsAppSetup();
     return false;
   }
 }

@@ -28,7 +28,7 @@ function findChatId({ everyone, people, way }: ChatPlace): string | undefined {
 }
 
 /** Whether these people have no chat yet. */
-export function beginsChat(place: ChatPlace): boolean {
+function beginsChat(place: ChatPlace): boolean {
   return findChatId(place) === undefined;
 }
 

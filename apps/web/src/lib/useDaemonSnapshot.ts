@@ -27,8 +27,8 @@ const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
 const CLOCK_RELOAD_MS = 60_000;
 const NO_REVISION = -1;
-/** How long what is on screen can stay as it is while the daemon has no news. */
-const READ_ALL_AGAIN_MS = 5 * 60_000 - CLOCK_RELOAD_MS / 2;
+/** What is on screen is read again at each of these marks of the clock, when most events end. */
+const READ_ALL_EVERY_MS = 5 * 60_000;
 
 /** A snapshot with the tags the daemon knows its parts by. */
 interface HeldSnapshot {
@@ -43,14 +43,15 @@ interface LoadedSnapshot {
   readonly revision: number;
   /** Goes up when everything else on screen has to be read again too. */
   readonly loadCount: number;
-  readonly countedAtMs: number;
+  /** The mark of the clock when that last went up. */
+  readonly countedAtMark: number;
 }
 
 const NOTHING_LOADED: LoadedSnapshot = {
   snapshot: null,
   revision: NO_REVISION,
   loadCount: 0,
-  countedAtMs: 0,
+  countedAtMark: 0,
 };
 
 /** What differs in each snapshot, or says only what the daemon is doing. */
@@ -69,10 +70,10 @@ function takeSnapshot(
   { snapshot, revision }: HeldSnapshot,
   nowMs: number,
 ): LoadedSnapshot {
-  const isRecent = nowMs - before.countedAtMs < READ_ALL_AGAIN_MS;
-  if (before.revision === revision && isRecent && isSameContent(before.snapshot, snapshot))
-    return { ...before, snapshot };
-  return { snapshot, revision, loadCount: before.loadCount + 1, countedAtMs: nowMs };
+  const mark = Math.floor(nowMs / READ_ALL_EVERY_MS);
+  const isNothingNew = before.revision === revision && before.countedAtMark === mark;
+  if (isNothingNew && isSameContent(before.snapshot, snapshot)) return { ...before, snapshot };
+  return { snapshot, revision, loadCount: before.loadCount + 1, countedAtMark: mark };
 }
 
 interface RevisionLoaderOptions {

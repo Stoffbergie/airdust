@@ -2,7 +2,7 @@ import type { DustPlace } from "./dustBall.ts";
 import type { FirstRunStep } from "./firstRun.ts";
 
 /** How many steps the welcome counts. */
-export const STEP_COUNT = 7;
+export const STEP_COUNT = 6;
 const SYNC_STARTS_AT = 0.72;
 
 interface StepScene {
@@ -19,10 +19,9 @@ const SCENES: Readonly<Record<FirstRunStep, StepScene>> = {
   switch: { dot: 1, gathered: 0.52, place: BESIDE },
   calendar: { dot: 2, gathered: 0.6, place: BESIDE },
   found: { dot: 3, gathered: 0.66, place: { x: 0.5, y: 1350, from: "top", radius: 640 } },
-  whatsapp: { dot: 4, gathered: 0.68, place: BESIDE },
-  notify: { dot: 5, gathered: 0.7, place: BESIDE },
-  look: { dot: 6, gathered: SYNC_STARTS_AT, place: { x: 0.84, y: 0, from: "middle", radius: 410 } },
-  sync: { dot: 7, gathered: SYNC_STARTS_AT, place: { x: 0.5, y: 1290, from: "top", radius: 660 } },
+  notify: { dot: 4, gathered: 0.7, place: BESIDE },
+  look: { dot: 5, gathered: SYNC_STARTS_AT, place: { x: 0.84, y: 0, from: "middle", radius: 410 } },
+  sync: { dot: 6, gathered: SYNC_STARTS_AT, place: { x: 0.5, y: 1290, from: "top", radius: 660 } },
   clear: { dot: 0, gathered: 1, place: { x: 0.5, y: 1050, from: "top", radius: 660 } },
 };
 

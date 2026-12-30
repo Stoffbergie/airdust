@@ -48,7 +48,7 @@ It uses the apps and sign-ins you already have. There is no Airdust account, and
 | Calendar, Notes and Reminders | Nothing extra, Airdust reads the ones from Apple  |
 | WhatsApp                      | The Mac app, signed in, and one shortcut to reply |
 
-New WhatsApp messages come in while its app is running, so Airdust starts it again in the background when it is closed. Link WhatsApp once with your phone, and Airdust sends everything through that. The shortcut sends texts without the link, or to somebody new. Without the link, files, reactions, replies to one message and marking a chat as read need Accessibility access.
+New WhatsApp messages come in while its app is running, so Airdust starts it again in the background when it is closed. You add one shortcut to send texts. Files, reactions, replies to one message and marking a chat as read need Accessibility access.
 
 Airdust is independent. Apple, Microsoft, Slack and WhatsApp did not make it or check it. If your company limits which apps you may use, ask them first.
 
