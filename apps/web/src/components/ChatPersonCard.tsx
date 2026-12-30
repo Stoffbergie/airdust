@@ -222,7 +222,7 @@ export function ChatPersonCard(props: {
   const openCall =
     card.callUrl !== undefined && person !== null
       ? () => {
-          setIsCalling(true);
+          setIsCalling(person.callAccountId !== undefined);
           setIsOpen(false);
           startPersonCall({ person, name: card.name, avatarUrl: card.avatarUrl });
         }

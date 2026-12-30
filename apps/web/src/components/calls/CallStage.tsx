@@ -1,6 +1,6 @@
 import type { CallPersonView } from "@airdust/contracts";
 
-import { isRinging, type LiveCall } from "../../lib/calls/callState.ts";
+import { isRinging, isSomeoneElse, type LiveCall } from "../../lib/calls/callState.ts";
 import { fitTiles, type Size } from "../../lib/calls/fitTiles.ts";
 import { useElementSize } from "../../lib/calls/useElementSize.ts";
 import { usePickedCameras } from "../../lib/calls/usePickedCameras.ts";
@@ -63,7 +63,8 @@ function listCallee(call: LiveCall): ReadonlyArray<CallPersonView> {
   const { callee } = call.request;
   if (callee === undefined || call.status !== "joining") return [];
   const { id, displayName: name, avatarUrl } = callee;
-  const silent = { isMuted: false, hasCamera: false, isSharing: false, soundIds: [] };
+  const isMuted = call.people.find(isSomeoneElse)?.isMuted ?? false;
+  const silent = { isMuted, hasCamera: false, isSharing: false, soundIds: [] };
   return [{ id, name, avatarUrl, isSelf: false, isOtherDevice: false, ...silent }];
 }
 
