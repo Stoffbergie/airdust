@@ -36,8 +36,13 @@ export interface DeviceChoice {
   readonly problem?: MediaProblem;
 }
 
+/** Whether someone is not the reader, on this or another device. */
+export function isSomeoneElse({ isSelf, isOtherDevice }: CallPersonView): boolean {
+  return !isSelf && !isOtherDevice;
+}
+
 /** Whether someone is called who has not come yet. */
 export function isRinging({ request, status, people }: LiveCall): boolean {
   if (request.callee === undefined || status !== "joining") return false;
-  return !people.some(({ isSelf, isOtherDevice }) => !isSelf && !isOtherDevice);
+  return !people.some(isSomeoneElse);
 }

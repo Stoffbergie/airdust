@@ -200,6 +200,7 @@ export class TeamsCall {
 
   /** Without what this holds back the call cannot go on, so the window ends it and says why. */
   private readonly requireAllowed = (): void => {
+    if (this.isOver) throw new Error("The call was left");
     try {
       this.options.requireAllowed();
     } catch (error) {
@@ -268,7 +269,7 @@ export class TeamsCall {
     const problem = this.outgoing?.explainEnding(body);
     if (problem === undefined && event === NOT_COMING) return;
     logCall(`Teams ended it, ${describeCodes(body)}`);
-    if (!this.isAnswered && this.giveUpPictures(body)) return;
+    if (event !== NOT_COMING && !this.isAnswered && this.giveUpPictures(body)) return;
     if (problem !== undefined) return this.hangUp({ kind: "failed", problem });
     this.close();
     this.options.emit({ kind: "ended" });
@@ -278,8 +279,8 @@ export class TeamsCall {
   private giveUpPictures(reason: unknown): boolean {
     if (!this.ownSdp.includes("m=video") || !isOfferRefused(reason)) return false;
     logCall("Teams does not take the offer with pictures");
-    this.close();
-    this.options.emit({ kind: "refused" });
+    const leaving = this.outgoing === undefined ? this.close() : this.leave();
+    void Promise.resolve(leaving).finally(() => this.options.emit({ kind: "refused" }));
     return true;
   }
 

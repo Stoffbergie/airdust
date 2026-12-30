@@ -10,6 +10,7 @@ import type {
 } from "@airdust/contracts";
 
 import type { MediaProblem } from "../useMediaInput.ts";
+import { isSomeoneElse } from "./callState.ts";
 import { ConnectionLines } from "./ConnectionLines.ts";
 import { createPeer } from "./createPeer.ts";
 import { Microphone } from "./Microphone.ts";
@@ -104,12 +105,15 @@ export class CallConnection {
   private startTimer: number | undefined;
   private isToldMuted: boolean | undefined;
   private isWaiting = false;
+  /** Whether someone who is called has not come yet. */
+  private isRinging: boolean;
   /** Teams can tell who is in the call before there is a connection. */
   private hasViewers = true;
   private isClosed = false;
 
   constructor(request: CallRequest, listener: CallListener) {
     this.request = request;
+    this.isRinging = request.callee !== undefined;
     this.listener = listener;
     const { isMicrophoneOn, microphoneId } = request;
     this.microphone = new Microphone(isMicrophoneOn, microphoneId, {
@@ -232,8 +236,15 @@ export class CallConnection {
   private expectSound(): void {
     window.clearTimeout(this.startTimer);
     if (this.isClosed || this.isWaiting || this.peer?.connectionState === "connected") return;
-    const limitMs = this.request.callee === undefined ? START_LIMIT_MS : RING_LIMIT_MS;
+    const limitMs = this.isRinging ? RING_LIMIT_MS : START_LIMIT_MS;
     this.startTimer = window.setTimeout(() => this.lose("no sound came"), limitMs);
+  }
+
+  /** Once someone who is called has come, their sound has to come as fast as in a meeting. */
+  private noteAnswer(people: ReadonlyArray<CallPersonView>): void {
+    if (!this.isRinging || !people.some(isSomeoneElse)) return;
+    this.isRinging = false;
+    this.expectSound();
   }
 
   /** Being let in can take as long as it takes. Only after that does the sound have to come. */
@@ -290,6 +301,7 @@ export class CallConnection {
 
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") {
+      this.noteAnswer(event.people);
       this.listener.onPeople(event.people);
       this.hasViewers = event.hasViewers;
       await this.tryPicture(() => this.sent?.sendTo(event.hasViewers));

@@ -67,9 +67,7 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
       readPersonPictureUrl(ctx.store.db, accountId, personId);
     const call = callHost.openTeamsCall(callId, accountId, { findPicture, requireAllowed });
     logCall("starts");
-    return {
-      relays: await logCallFailure("prepare", () => call.prepare(target)),
-    };
+    return { relays: await logCallFailure("prepare", () => call.prepare(target)) };
   },
   "calls.join": async (_ctx, p) => {
     const { callId, sdp, isMuted } = decodeJoin(p);

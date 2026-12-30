@@ -19,19 +19,21 @@ import { CallTime } from "./CallTime.tsx";
 
 const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[14px] font-semibold";
 
+function describeFailure({ request, joinedAtMs }: LiveCall): string {
+  const isPerson = request.callee !== undefined;
+  if (joinedAtMs !== undefined) return "You are no longer in this call";
+  return isPerson ? "The call did not go through" : "Airdust could not join this call";
+}
+
 /** What is left to do when Airdust itself cannot join: again, or in the Teams app. */
 function FailedCall({ call }: { readonly call: LiveCall }) {
-  const { lobby, request, problem, isMicrophoneOn, joinedAtMs } = call;
+  const { lobby, request, problem, isMicrophoneOn } = call;
   const isPerson = request.callee !== undefined;
-  const lostOrRefused =
-    joinedAtMs === undefined
-      ? "Airdust could not join this call"
-      : "You are no longer in this call";
   return (
     <div role="alert" className="flex flex-col items-center gap-5 text-center">
       <p className="text-[15px] text-ink">
-        {isPerson ? problem : lostOrRefused}
-        {!isPerson && <span className="mt-1 block text-[13px] text-ink-muted">{problem}</span>}
+        {describeFailure(call)}
+        <span className="mt-1 block text-[13px] text-ink-muted">{problem}</span>
       </p>
       <div className="flex gap-2">
         <button

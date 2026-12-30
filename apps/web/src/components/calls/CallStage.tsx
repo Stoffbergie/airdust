@@ -44,7 +44,7 @@ function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
     return "You are sharing your entire screen";
   }
   if (isRinging(call)) return "Calling…";
-  if (call.status === "joining") return "Joining…";
+  if (call.status === "joining") return call.request.callee ? "Connecting…" : "Joining…";
   if (call.status === "waiting") return "Waiting for someone to let you in";
   if (!hasOthers) return "Nobody else is here yet";
   return call.request.isSoundOnly === true ? describeSoundOnly(call) : undefined;
@@ -58,10 +58,10 @@ function findOwnWindow({ screen, sharedThing }: LiveCall): MediaStream | undefin
   return sharedThing === "window" ? screen.stream : undefined;
 }
 
-/** Whoever is called is shown at once, also before they come. */
+/** Whoever is called is shown at once, also before they come and their sound does. */
 function listCallee(call: LiveCall): ReadonlyArray<CallPersonView> {
   const { callee } = call.request;
-  if (callee === undefined || !isRinging(call)) return [];
+  if (callee === undefined || call.status !== "joining") return [];
   const { id, displayName: name, avatarUrl } = callee;
   const silent = { isMuted: false, hasCamera: false, isSharing: false, soundIds: [] };
   return [{ id, name, avatarUrl, isSelf: false, isOtherDevice: false, ...silent }];

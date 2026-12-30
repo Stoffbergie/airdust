@@ -275,14 +275,21 @@ export async function startCall(lobby: LobbyCall, request: CallRequest): Promise
   if (problem !== undefined) fail(problem);
 }
 
+/** Goes back to the call that went on while something else was on screen. */
+export function showCall(): void {
+  if (liveCall === null) return;
+  change({ nextCallee: undefined });
+  openCallLobby(liveCall.lobby);
+}
+
 /** Calls someone at once. A call that is going on is not left for it, but brought up. */
 export function callPerson(request: CallRequest, name: string): void {
   const lobby = { title: name, joinUrl: request.joinUrl };
-  const isBusy = liveCall !== null && liveCall.status !== "failed";
-  if (isBusy && liveCall !== null) {
-    const isSame = liveCall.request.joinUrl === request.joinUrl;
+  const call = liveCall;
+  if (call !== null && call.status !== "failed") {
+    const isSame = call.request.callee?.id === request.callee?.id;
     change({ nextCallee: isSame ? undefined : name });
-    openCallLobby(liveCall.lobby);
+    openCallLobby(call.lobby);
     return;
   }
   openCallLobby(lobby);

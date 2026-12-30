@@ -1,5 +1,5 @@
 import { Calendar, Clock, MessageCircle } from "lucide-react";
-import { type MouseEvent, type ReactElement, useContext } from "react";
+import { type MouseEvent, type ReactElement, useContext, useState } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
@@ -190,6 +190,8 @@ export function ChatPersonCard(props: {
     revision: ctx.revision,
   });
   const card = resolvePersonCard(person, fallback);
+  /** The call then has the focus, so the card that closes must not take it back. */
+  const [isCalling, setIsCalling] = useState(false);
   const openChat = async (mention: Element) => {
     const found = person ?? (await readChatPerson(ctx.channelId, personId, ctx.revision));
     const go = found === null ? undefined : findWayToChat(found, ctx);
@@ -220,6 +222,7 @@ export function ChatPersonCard(props: {
   const openCall =
     card.callUrl !== undefined && person !== null
       ? () => {
+          setIsCalling(true);
           setIsOpen(false);
           startPersonCall({ person, name: card.name, avatarUrl: card.avatarUrl });
         }
@@ -230,9 +233,12 @@ export function ChatPersonCard(props: {
       label={card.name}
       trigger={props.trigger}
       isOpen={isOpen}
-      onOpenChange={setIsOpen}
+      onOpenChange={(isOpening) => {
+        if (isOpening) setIsCalling(false);
+        setIsOpen(isOpening);
+      }}
       openOnHover
-      returnsFocus={!isReplaced}
+      returnsFocus={!isReplaced && !isCalling}
       onTriggerClick={handleClick}
       onTriggerPointerEnter={prefetch}
       onTriggerFocus={prefetch}

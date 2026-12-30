@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off
 import type { CallPersonView } from "@airdust/contracts";
 
-import { asRecord } from "../../jsonValue.ts";
+import { findCodes } from "./callLog.ts";
 import type { Meeting } from "./meeting.ts";
 
 /** Teams itself stops ringing well before this. */
@@ -22,27 +22,16 @@ export function canCallPerson(personId: string): boolean {
   return PERSON_RE.test(personId);
 }
 
-/** Finds the numbers Teams gives as the reason, wherever in its message they are. */
-function findReason(message: unknown): Record<string, unknown> | undefined {
-  if (Array.isArray(message)) return message.map(findReason).find((found) => found !== undefined);
-  const record = asRecord(message);
-  if (typeof record["code"] === "number") return record;
-  return Object.values(record)
-    .filter((value) => typeof value === "object")
-    .map(findReason)
-    .find((found) => found !== undefined);
-}
-
 /** Says why nobody took the call. */
 function describeEnding(message: Record<string, unknown>): string {
-  const { code, subCode } = findReason(message) ?? {};
+  const { code, subCode } = findCodes(message) ?? {};
   const isAny = (...known: ReadonlyArray<number>) =>
     known.some((number) => number === code || number === subCode);
   if (isAny(603, 10_603)) return "Declined";
   if (isAny(408, 10_408, 10_486)) return "No answer";
   if (isAny(486)) return "Busy in another call";
   if (isAny(480)) return "Not available right now";
-  return "The call did not go through";
+  return "Teams ended it";
 }
 
 /** Calling one person: from the ringing until they are in the call, and until they leave it. */
