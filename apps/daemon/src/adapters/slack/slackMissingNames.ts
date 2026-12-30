@@ -4,7 +4,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 import { decodeLosslessBlob } from "../../store/blobCodec.ts";
 import { FROM_APP_FLAG, FROM_WORKFLOW_FLAG } from "../../store/chatAuthorId.ts";
 import { sqlAll } from "../../store/queryRows.ts";
-import { MENTION_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
+import { MENTION_FLAG, SELF_FLAG, UNNAMED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { isEveryoneMentionHeard } from "../chatEveryoneMention.ts";
 import { projectLateMention } from "../chatLateMention.ts";
@@ -49,11 +49,20 @@ function readSource(row: StoredSlackMessage): SlackBodySource {
   return { text: asString(text), richText, attachments, mayBeFrom: sender };
 }
 
+/** The flags of a message an app posted, once a person turned out to have written it. */
+function toPersonFlags(flagsMask: number, isSelf: boolean): number {
+  return (flagsMask & ~(FROM_APP_FLAG | FROM_WORKFLOW_FLAG)) | (isSelf ? SELF_FLAG : 0);
+}
+
 /**
  * Reads who wrote a message now. One an app posted is a person's after all when Slack says so, and
  * else that of the app's own account, unless it has a picture of its own.
  */
-function readSender(teamId: string, row: StoredSlackMessage, mayBeFrom?: string) {
+function readSender(
+  { teamId, userId }: SlackWorkspaceSession,
+  row: StoredSlackMessage,
+  mayBeFrom?: string,
+) {
   const isPerson = mayBeFrom === undefined ? undefined : readIsSlackPerson(teamId, mayBeFrom);
   const isFromPerson = isPerson === true;
   const keepsId = isPerson === undefined || (!isPerson && hasOwnSlackFace(row.senderSubjectId));
@@ -64,7 +73,9 @@ function readSender(teamId: string, row: StoredSlackMessage, mayBeFrom?: string)
   return {
     senderSubjectId,
     senderName: name ?? row.senderName,
-    flagsMask: isFromPerson ? row.flagsMask & ~(FROM_APP_FLAG | FROM_WORKFLOW_FLAG) : row.flagsMask,
+    flagsMask: isFromPerson
+      ? toPersonFlags(row.flagsMask, senderSubjectId === userId)
+      : row.flagsMask,
     unknown: name === undefined ? [nameId] : [],
   };
 }
@@ -119,7 +130,7 @@ function nameMessage(
   const { mayBeFrom } = source;
   const isSettled = mayBeFrom === undefined || readIsSlackPerson(teamId, mayBeFrom) !== undefined;
   const unsettled = isSettled ? undefined : mayBeFrom;
-  const { senderSubjectId, senderName, ...sender } = readSender(teamId, row, mayBeFrom);
+  const { senderSubjectId, senderName, ...sender } = readSender(session, row, mayBeFrom);
   const userGroup = (id: string) => readSlackUserGroup(accountId, id);
   const isUnknown = (id: string) => (userName(id) ?? userGroup(id)) === undefined;
   const unknown = [...sender.unknown, ...listSlackNamed(source).filter(isUnknown)];
