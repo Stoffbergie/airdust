@@ -8,6 +8,7 @@ import { followOpenedLinks } from "./desktopHost.ts";
 import { answerCall, findToldCall } from "./incomingCall.ts";
 import { readMailtoLink } from "./mailtoLink.ts";
 import { readNoteAddress } from "./notes/noteAddress.ts";
+import { followOpenedPlaces } from "./placeOpener.ts";
 import { newDraftId, type SavedEmail, saveEmail } from "./savedDrafts.ts";
 import { findOpenAccount, pickMailSenderId, type ShownMail } from "./useEmailDraft.ts";
 import type { JumpTo, NoteSummaryView } from "./workspaceTypes.ts";
@@ -30,33 +31,35 @@ function hasChat(
   return [...channels, ...directMessages].some(({ id }) => id === chatId);
 }
 
+interface LinkWorkspace extends ShownMail {
+  readonly snapshot: WorkspaceSnapshot | null;
+  readonly reloadSnapshot: () => Promise<void>;
+  readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
+  readonly navigateTo: JumpTo;
+  readonly setActiveModal: (modal: null) => void;
+  readonly closeCompose: () => void;
+  readonly openCompose: (email: SavedEmail, options: { readonly keepActiveEvent: boolean }) => void;
+  readonly setOpenNoteId: (noteId: string) => void;
+}
+
+/** Closes what lies over the window and shows a mail, chat, event, reminder or request. */
+async function showPlace(ws: LinkWorkspace, place: ItemPlace): Promise<void> {
+  const { source, targetId, channelId, threadParentId } = place;
+  ws.setActiveModal(null);
+  ws.closeCompose();
+  const isNewChat =
+    channelId !== undefined && ws.snapshot !== null && !hasChat(ws.snapshot, channelId);
+  if (isNewChat || source === "agents") await ws.reloadSnapshot();
+  ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
+}
+
 /** Opens what is clicked in a notification or in another app, as soon as there is a workspace. */
-export function useOpenedLinks(
-  ws: ShownMail & {
-    readonly snapshot: WorkspaceSnapshot | null;
-    readonly reloadSnapshot: () => Promise<void>;
-    readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
-    readonly navigateTo: JumpTo;
-    readonly setActiveModal: (modal: null) => void;
-    readonly closeCompose: () => void;
-    readonly openCompose: (
-      email: SavedEmail,
-      options: { readonly keepActiveEvent: boolean },
-    ) => void;
-    readonly setOpenNoteId: (noteId: string) => void;
-  },
-): void {
+export function useOpenedLinks(ws: LinkWorkspace): void {
   const isReady = ws.snapshot !== null;
   const openNote = (noteId: string) => {
     const isListed = ws.libraryNotes.some((note) => note.id === noteId);
     ws.navigateTo(isListed ? "notes" : "inbox", noteId);
     if (isListed) ws.setOpenNoteId(noteId);
-  };
-  const openPlace = async ({ source, targetId, channelId, threadParentId }: ItemPlace) => {
-    const isNewChat =
-      channelId !== undefined && ws.snapshot !== null && !hasChat(ws.snapshot, channelId);
-    if (isNewChat || source === "agents") await ws.reloadSnapshot();
-    ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
   };
   const openCall = async (callId: string) => {
     await ws.reloadSnapshot();
@@ -76,17 +79,22 @@ export function useOpenedLinks(
       writeEmail(email);
       return;
     }
+    const place = readItemLink(link);
+    if (place !== undefined) {
+      void showPlace(ws, place);
+      return;
+    }
     const noteId = readNoteAddress(link);
     const callId = readCallLink(link);
-    const place = readItemLink(link);
-    const isKnown = noteId !== undefined || callId !== undefined || place !== undefined;
+    const isKnown = noteId !== undefined || callId !== undefined;
     if (!isKnown && link !== INBOX_LINK) return;
     ws.setActiveModal(null);
     ws.closeCompose();
     if (noteId !== undefined) openNote(noteId);
     else if (callId !== undefined) void openCall(callId);
-    else if (place === undefined) ws.navigateTo("inbox");
-    else void openPlace(place);
+    else ws.navigateTo("inbox");
   });
+  const openHere = useEffectEvent((place: ItemPlace) => void showPlace(ws, place));
   useEffect(() => (isReady ? followOpenedLinks(open) : undefined), [isReady]);
+  useEffect(() => followOpenedPlaces((place) => openHere(place)), []);
 }

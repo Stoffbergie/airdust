@@ -18,7 +18,10 @@ function findAppAddress(link: string): string | undefined {
   return `slack://channel?team=${teamId}&id=${channelId}`;
 }
 
-/** Opens a call in the app of Teams or Slack, or in the browser when this Mac does not have it. */
+/**
+ * Opens a call, chat or message in the app of Teams or Slack, or in the browser when this Mac does
+ * not have it.
+ */
 export function openInCallApp(link: string): void {
   const address = findAppAddress(link);
   const isInstalled =
