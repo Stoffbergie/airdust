@@ -1,6 +1,6 @@
-import type { ChatSourceId } from "@airdust/contracts";
-
+// @effect-diagnostics globalDate:off
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
@@ -11,45 +11,115 @@ import type { ListedChatConversation } from "./chatDriver.ts";
 import { readAssumedReadMs, readConnectedAtMs } from "./chatInboxProjection.ts";
 import { markOldRepliesRead } from "./chatReadMarks.ts";
 
+type ReachStarts = Pick<ChatContainerMeta, "providerNotifiesAllFromMs" | "postsFromMs">;
+
+function readNewestStoredMs(store: StoreDb, containerId: string): number | undefined {
+  const newest = sqlGet<{ readonly ms: number | null }>(
+    store.db,
+    `SELECT MAX(created_at) AS ms FROM items WHERE container_id = ?`,
+    containerId,
+  );
+  return newest?.ms ?? undefined;
+}
+
+interface ListedReach {
+  readonly listed: ListedChatConversation;
+  readonly known: ChatContainerMeta;
+  readonly readUpToMs: number;
+  /** Undefined while the provider did not say. */
+  readonly isMuted: boolean | undefined;
+  /** Whether the person left it before and is in it again. */
+  readonly isBack: boolean;
+}
+
 /**
- * The moment from which every message comes in. What was there before Teams was set so is not news.
- * Of a conversation that is new here, what was not read in Teams is, if they want unread messages
- * from before the source was connected.
+ * Reads up to where a conversation holds no news when more begins to come in. What was there before
+ * that is not news, nor is what came while it was muted. Of a conversation that is new here, what
+ * was not read in its own app is, if they want unread messages from before the source was
+ * connected.
  */
-function readNotifiesAllFromMs(
+function readNoNewsMs(
   store: StoreDb,
-  source: ChatSourceId,
-  { known, readUpToMs }: { readonly known: ChatContainerMeta; readonly readUpToMs: number },
+  containerId: string,
+  { listed, known, readUpToMs }: ListedReach,
 ): number {
-  const knownFromMs = known.providerNotifiesAllFromMs ?? known.latestMs;
-  if (knownFromMs !== undefined) return knownFromMs;
+  const { source } = listed.container;
+  const newestMs = Math.max(known.latestMs ?? 0, readNewestStoredMs(store, containerId) ?? 0);
+  if (known.providerMuted === true) return Math.max(newestMs, listed.latestMs || Date.now());
+  if (newestMs > 0) return newestMs;
   if (querySourceConfigs(store.db)[source].startMode === "unread") return readUpToMs;
   return Math.max(readUpToMs, readConnectedAtMs(store, source));
 }
 
-/** Remembers what the provider's list says of a conversation, and returns what was known before. */
+/**
+ * Reads the same for the posts of a channel. Those from before the person joined it are not news
+ * either, which only its app can tell. When that does not say what was read of a channel that is
+ * new here and has something newer than the connection, nothing that is there is news.
+ */
+function readNoNewPostsMs(store: StoreDb, containerId: string, reach: ListedReach): number {
+  const { listed, known, isBack } = reach;
+  const listedMs = listed.latestMs || Date.now();
+  if (isBack) return listedMs;
+  const isJoined =
+    !listed.readUpToMs &&
+    known.latestMs === undefined &&
+    listedMs > readConnectedAtMs(store, listed.container.source);
+  if (isJoined && readNewestStoredMs(store, containerId) === undefined) return listedMs;
+  return readNoNewsMs(store, containerId, reach);
+}
+
+/** Reads the moments after which more than mentions comes in by default. */
+function readReachStarts(store: StoreDb, containerId: string, reach: ListedReach): ReachStarts {
+  const { listed, known, isMuted, isBack } = reach;
+  const knownPostsMs = isBack ? undefined : known.postsFromMs;
+  const bringsPosts =
+    listed.container.kind === "channel" &&
+    (isMuted === false || (isMuted === undefined && knownPostsMs !== undefined));
+  return {
+    providerNotifiesAllFromMs:
+      listed.notifiesAll === true
+        ? (known.providerNotifiesAllFromMs ?? readNoNewsMs(store, containerId, reach))
+        : undefined,
+    postsFromMs: bringsPosts
+      ? (knownPostsMs ?? readNoNewPostsMs(store, containerId, reach))
+      : undefined,
+  };
+}
+
+function hasSameReach(a: ReachStarts, b: ReachStarts): boolean {
+  const isSame = (key: keyof ReachStarts) => (a[key] === undefined) === (b[key] === undefined);
+  return isSame("providerNotifiesAllFromMs") && isSame("postsFromMs");
+}
+
+/**
+ * Remembers what the provider's list says of a conversation. Returns what was known before, and
+ * whether other messages than until now come in by default.
+ */
 export function storeListedMeta(
   store: StoreDb,
   containerId: string,
   listed: ListedChatConversation,
-): ChatContainerMeta {
+  isBack: boolean,
+): { readonly known: ChatContainerMeta; readonly hasNewReach: boolean } {
   const known = readChatContainerMeta(store, containerId);
   const { readUpToMs, lookedAtMs } = listed;
   const assumedReadMs =
     known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId);
+  const isMuted = listed.isMuted ?? known.providerMuted;
   const next = {
     workspaceTeamId: listed.workspaceTeamId,
     latestMs: listed.latestMs || known.latestMs,
     providerReadMs: readUpToMs ?? known.providerReadMs,
     providerLookedAtMs: readUpToMs === undefined ? known.providerLookedAtMs : lookedAtMs,
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
-    providerMuted: listed.isMuted === undefined ? known.providerMuted : listed.isMuted || undefined,
-    providerNotifiesAllFromMs: listed.notifiesAll
-      ? readNotifiesAllFromMs(store, listed.container.source, {
-          known,
-          readUpToMs: readUpToMs ?? assumedReadMs,
-        })
-      : undefined,
+    providerMuted: isMuted || undefined,
+    ...readReachStarts(store, containerId, {
+      listed,
+      known,
+      readUpToMs: readUpToMs ?? assumedReadMs,
+      isMuted,
+      isBack,
+    }),
     assumedReadMs,
   };
   const keys = Object.keys(next) as ReadonlyArray<keyof typeof next>;
@@ -57,5 +127,5 @@ export function storeListedMeta(
     updateChatContainerMeta(store, containerId, next);
   }
   if (known.assumedReadMs === undefined) markOldRepliesRead(store, containerId);
-  return known;
+  return { known, hasNewReach: !hasSameReach(known, next) };
 }
