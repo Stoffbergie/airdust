@@ -124,18 +124,14 @@ export function storeListedConversation(
   const isShownAgain = showListedChatContainer(store, containerId);
   const containerChanged = upsertChatContainer(store, container) || isShownAgain;
   if (containerChanged) refreshChatInboxRow(store, containerId);
-  const known = storeListedMeta(store, containerId, listed);
+  const { known, hasNewReach } = storeListedMeta(store, containerId, listed);
   const { readUpToMs = 0 } = listed;
   const hasReadFurther = readUpToMs > (known.providerReadMs ?? 0);
   const repliesChanged = hasReadFurther && markProviderReadReplies(store, containerId, readUpToMs);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
   const unreadChanged = refreshChatUnread(store, containerId, isBehind);
   const inboxChanged = removeUnwantedInboxMessage(store, containerId);
-  const notifiedOfAll = known.providerNotifiesAllFromMs !== undefined;
-  const notifyChanged = notifiedOfAll !== (listed.notifiesAll === true);
-  return [containerChanged, repliesChanged, unreadChanged, inboxChanged, notifyChanged].some(
-    Boolean,
-  );
+  return [containerChanged, repliesChanged, unreadChanged, inboxChanged, hasNewReach].some(Boolean);
 }
 
 interface ProjectToInboxArgs {

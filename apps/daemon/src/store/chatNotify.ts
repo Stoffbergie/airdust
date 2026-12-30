@@ -28,13 +28,14 @@ export function hasChosenReach({ quietFor, isReachChosen }: ChatNotifyChoice): b
   return quietFor === undefined || isReachChosen === true;
 }
 
-type DefaultNotifyReach = "everything" | "mentions";
+type DefaultNotifyReach = "everything" | "posts" | "mentions";
 
-/** What a conversation brings in unless told otherwise. */
+/** What a conversation brings in unless told otherwise. Mentions always come in. */
 export interface DefaultNotifyRule {
-  readonly reach: DefaultNotifyReach;
-  /** Older messages only come in when they mention the person. */
-  readonly fromMs: number;
+  /** Later messages all come in. Infinity where not all do. */
+  readonly everythingFromMs: number;
+  /** Later posts come in. Infinity where they do not. */
+  readonly postsFromMs: number;
 }
 
 /**
@@ -47,24 +48,38 @@ const EVERYTHING_FROM_SQL = `CASE
   WHEN ${IS_GROUP_SQL} THEN c.meta_json ->> '$.smallGroupFromMs'
   ELSE 0 END`;
 
+/** SQL for the moment after which posts come in from conversation `c` unless told otherwise. */
+const POSTS_FROM_SQL = `IIF(c.kind = 'channel', c.meta_json ->> '$.postsFromMs', NULL)`;
+
 /**
  * Reads what a conversation brings into the inbox by itself: everything from a direct message or a
- * group of a few people that is not muted, or from a channel set to all new messages in Teams, and
- * otherwise only mentions.
+ * group of a few people that is not muted, or from a channel set to all new messages in Teams, the
+ * posts of any other channel that is not muted, and otherwise only mentions.
  */
 export function readDefaultNotifyRule(db: DatabaseSync, containerId: string): DefaultNotifyRule {
-  const row = sqlGet<{ readonly from_ms: number | null }>(
+  const row = sqlGet<{
+    readonly everything_from_ms: number | null;
+    readonly posts_from_ms: number | null;
+  }>(
     db,
-    `SELECT ${EVERYTHING_FROM_SQL} AS from_ms FROM containers c WHERE c.id = ?`,
+    `SELECT ${EVERYTHING_FROM_SQL} AS everything_from_ms, ${POSTS_FROM_SQL} AS posts_from_ms
+     FROM containers c WHERE c.id = ?`,
     containerId,
   );
-  const fromMs = row?.from_ms ?? undefined;
-  return fromMs === undefined ? { reach: "mentions", fromMs: 0 } : { reach: "everything", fromMs };
+  return {
+    everythingFromMs: row?.everything_from_ms ?? Infinity,
+    postsFromMs: row?.posts_from_ms ?? Infinity,
+  };
+}
+
+function readDefaultReachAt(rule: DefaultNotifyRule, writtenAtMs: number): DefaultNotifyReach {
+  if (writtenAtMs > rule.everythingFromMs) return "everything";
+  return writtenAtMs > rule.postsFromMs ? "posts" : "mentions";
 }
 
 /** Reads what a conversation brings in by itself from now on. */
 export function readDefaultNotifyReach(db: DatabaseSync, containerId: string): DefaultNotifyReach {
-  return readDefaultNotifyRule(db, containerId).reach;
+  return readDefaultReachAt(readDefaultNotifyRule(db, containerId), Number.MAX_VALUE);
 }
 
 /**
@@ -97,8 +112,7 @@ export function comesToInbox(
       ? choice.before
       : choice;
   const { fromMs = 0 } = rule ?? {};
-  const defaultReach = message.createdAtMs > defaultRule.fromMs ? defaultRule.reach : "mentions";
-  const reach = readChosenReach(rule, defaultReach);
+  const reach = readChosenReach(rule, readDefaultReachAt(defaultRule, message.createdAtMs));
   if (message.createdAtMs <= fromMs || reach === "nothing") return false;
   return reach === "everything" || message.isMention || (reach === "posts" && message.isPost);
 }
@@ -107,13 +121,13 @@ type ChoicePath = "$.notify" | "$.notify.before";
 
 /** What a choice brings in from conversation `c` for a message of the moment `writtenAt`. */
 function buildReachSql(choice: ChoicePath, writtenAt: string): string {
-  const defaultReach = `IIF(${writtenAt} > ${EVERYTHING_FROM_SQL}, 'everything', 'mentions')`;
+  const defaultReach = `CASE WHEN ${writtenAt} > ${EVERYTHING_FROM_SQL} THEN 'everything'
+    WHEN ${writtenAt} > ${POSTS_FROM_SQL} THEN 'posts' ELSE 'mentions' END`;
   const isOldDefault = `c.meta_json ->> '${choice}.reach' = 'everything'
     AND c.meta_json ->> '${choice}.quietFor' IS NOT NULL
     AND c.meta_json ->> '${choice}.before' IS NULL`;
   const isDefault = `(${isOldDefault} OR c.meta_json ->> '${choice}.isReachChosen' IS 0)`;
-  return `IIF(${isDefault}, ${defaultReach},
-    IFNULL(c.meta_json ->> '${choice}.reach', ${defaultReach}))`;
+  return `IFNULL(IIF(${isDefault}, NULL, c.meta_json ->> '${choice}.reach'), ${defaultReach})`;
 }
 
 /** SQL that is true for a message `i` that a person wrote, and not only in a thread. */
