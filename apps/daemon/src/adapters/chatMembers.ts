@@ -2,6 +2,7 @@
 import { saveChatMembers } from "../store/chatPeople.ts";
 import { isGroupChat } from "../store/groupChat.ts";
 import { DAY_MS, sqlGet } from "../store/queryRows.ts";
+import { SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatContainerMeta,
@@ -16,22 +17,22 @@ import { noteChatProblem } from "./chatReach.ts";
 /** Up to this many others in a group, all they write comes in, as from one person. */
 const MOST_OTHERS_IN_SMALL_GROUP = 4;
 const ASK_AGAIN_AFTER_MS = 2 * 60_000;
-const OWN_FLAG = 8;
+const MOST_TRIES = 5;
 
 interface ChatOfDriver {
   readonly driver: ChatDriver;
   readonly listed: ListedChatConversation;
 }
 
-/** When a group was last asked for its size in vain, so that it is not asked at every look. */
-const failedAtMs = new Map<string, number>();
+/** Groups that were asked for their size in vain, so that they are not asked at every look. */
+const failures = new Map<string, { readonly atMs: number; readonly count: number }>();
 
 /** Reads when somebody else wrote the newest stored message. */
 function readNewestStoredMs(store: StoreDb, containerId: string): number {
   const row = sqlGet<{ readonly ms: number | null }>(
     store.db,
     `SELECT MAX(created_at) AS ms FROM items
-     WHERE container_id = ? AND (flags_mask & ${String(OWN_FLAG)}) = 0`,
+     WHERE container_id = ? AND (flags_mask & ${String(SELF_FLAG)}) = 0`,
     containerId,
   );
   return row?.ms ?? 0;
@@ -101,6 +102,16 @@ export async function readChatMembers(
   return hasMoved;
 }
 
+/** Remembers from when messages count as new, to ask for the size again a few more times. */
+function noteFailedAsk(store: StoreDb, containerId: string, isRefused: boolean): void {
+  const count = (failures.get(containerId)?.count ?? 0) + 1;
+  failures.set(containerId, { atMs: Date.now(), count });
+  if (isRefused || readChatContainerMeta(store, containerId).isGroupSizeKnown === true) return;
+  const sizeWantedFromMs =
+    count < MOST_TRIES ? readSmallGroupFromMs(store, containerId) : undefined;
+  updateChatContainerMeta(store, containerId, { sizeWantedFromMs });
+}
+
 /**
  * Finds out whether a group is one of a few people, before its new messages are stored. Asks for
  * its members at most once a day, when something new was written. When that fails it is asked again
@@ -117,16 +128,13 @@ export async function noteGroupSize(
   const { completeToMs = 0, isGroupSizeKnown, ...meta } = readChatContainerMeta(store, containerId);
   const hasNews = page.messages.some(({ createdAtMs }) => createdAtMs > completeToMs);
   if (!hasNews && meta.sizeWantedFromMs === undefined) return;
-  if (Date.now() - (failedAtMs.get(containerId) ?? 0) < ASK_AGAIN_AFTER_MS) return;
+  if (Date.now() - (failures.get(containerId)?.atMs ?? 0) < ASK_AGAIN_AFTER_MS) return;
   try {
     await readChatMembers(store, { driver, listed }, isGroupSizeKnown === true ? DAY_MS : 0);
-    failedAtMs.delete(containerId);
+    failures.delete(containerId);
   } catch (err) {
     const problem = noteChatProblem(accountId, err);
     if (problem === "rate_limited") throw err;
-    failedAtMs.set(containerId, Date.now());
-    if (problem === "refused" || isGroupSizeKnown === true) return;
-    const sizeWantedFromMs = readSmallGroupFromMs(store, containerId);
-    updateChatContainerMeta(store, containerId, { sizeWantedFromMs });
+    noteFailedAsk(store, containerId, problem === "refused");
   }
 }

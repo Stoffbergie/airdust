@@ -86,8 +86,8 @@ export async function syncChatConversation(
     await noteGroupSize(store, { driver, listed }, page);
     if (!checkStillOn()) return NOTHING_READ;
     const changed = storeNewestChatPage(store, driver, { listed, page });
-    noteThreadsLeft(containerId, page.hasMoreThreads === true);
-    const { completeFromMs } = readChatContainerMeta(store, containerId);
+    const { completeFromMs, sizeWantedFromMs } = readChatContainerMeta(store, containerId);
+    noteThreadsLeft(containerId, page.hasMoreThreads === true || sizeWantedFromMs !== undefined);
     return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
