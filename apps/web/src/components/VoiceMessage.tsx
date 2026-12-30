@@ -8,6 +8,7 @@ import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
+import { useSoundLoudness } from "../lib/soundLoudness.ts";
 import { IconButton } from "./ui/icon-button.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 
@@ -84,13 +85,14 @@ function VoiceFileActions(props: { readonly itemId: string; readonly sound: Atta
   );
 }
 
-/** A voice message or other sound. Nothing of it is read before it is played. */
+/** A voice message or other sound. */
 export function VoiceMessage(props: {
   readonly itemId: string;
   readonly sound: AttachmentView;
   readonly onNotShown: (fileId: string) => void;
 }) {
   const { itemId, sound } = props;
+  const playerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const playTokenRef = useRef<number | undefined>(undefined);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -99,6 +101,8 @@ export function VoiceMessage(props: {
   const [atMs, setAtMs] = useState(0);
   const [foundMs, setFoundMs] = useState(0);
   const durationMs = sound.durationMs ?? foundMs;
+  const url = toFileUrl(itemId, sound.id, "whole");
+  const waveform = useSoundLoudness(url, sound, playerRef);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -126,10 +130,13 @@ export function VoiceMessage(props: {
   };
 
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-ink-muted tabular-nums">
+    <div
+      ref={playerRef}
+      className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-ink-muted tabular-nums"
+    >
       <audio
         ref={audioRef}
-        src={toFileUrl(itemId, sound.id, "whole")}
+        src={url}
         preload="none"
         onPlay={(event) => {
           const token = playTokenRef.current;
@@ -161,7 +168,7 @@ export function VoiceMessage(props: {
           <Play size={15} strokeWidth={0} fill="currentColor" className="ml-0.5" />
         )}
       </button>
-      <VoiceBars waveform={sound.waveform} atMs={atMs} durationMs={durationMs} onSeek={seek} />
+      <VoiceBars waveform={waveform} atMs={atMs} durationMs={durationMs} onSeek={seek} />
       {durationMs > 0 && <span>{formatPlayTime(hasStarted || isPlaying ? atMs : durationMs)}</span>}
       <button
         type="button"
