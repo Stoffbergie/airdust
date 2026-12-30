@@ -306,6 +306,7 @@ fn usage() -> String {
          calendar [from] [to]\n                    \
          List events, for the next seven days unless dates are given\n  \
          draft <id> <text> Write a reply to a mail or chat that waits for your approval\n  \
+         edit <id> <text>  Put another text in a draft of yours that still waits\n  \
          message <to> <text> [subject] [account]\n                    \
          Write a new mail or chat message that waits for your approval\n  \
          reply <id> <text> Send a reply to a mail or chat, if this token may, after one minute\n  \
@@ -326,7 +327,7 @@ fn usage() -> String {
          read leaves out repeated and very long text of mails. --full gives all of it.\n\
          --profile is the connection that connect made. Without it the token is read from --token\n\
          or AIRDUST_TOKEN.\n\
-         With draft, message, reply and send, these options go before the command.",
+         With draft, edit, message, reply and send, these options go before the command.",
         format_banner()
     )
 }
@@ -337,6 +338,7 @@ fn exit_with(message: &str, code: i32) -> ! {
 }
 
 const DRAFT_COMMAND: &str = "draft";
+const EDIT_COMMAND: &str = "edit";
 const REPLY_COMMAND: &str = "reply";
 const MESSAGE_COMMAND: &str = "message";
 const SEND_COMMAND: &str = "send";
@@ -346,7 +348,14 @@ const CONNECTION_OPTIONS: [&str; 3] = ["--socket", "--token", "--profile"];
 
 /// Everything after these commands is what to write, so options go before them.
 fn takes_text(command: &str) -> bool {
-    [DRAFT_COMMAND, REPLY_COMMAND, MESSAGE_COMMAND, SEND_COMMAND].contains(&command)
+    [
+        DRAFT_COMMAND,
+        EDIT_COMMAND,
+        REPLY_COMMAND,
+        MESSAGE_COMMAND,
+        SEND_COMMAND,
+    ]
+    .contains(&command)
 }
 
 fn asks_for_version(args: &[String]) -> bool {
@@ -461,11 +470,11 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
             "calendar.list",
             json!({ "from": operand(0), "to": operand(1) }),
         ),
-        DRAFT_COMMAND | REPLY_COMMAND => (
-            if command == DRAFT_COMMAND {
-                "drafts.reply"
-            } else {
-                "replies.send"
+        DRAFT_COMMAND | EDIT_COMMAND | REPLY_COMMAND => (
+            match command {
+                DRAFT_COMMAND => "drafts.reply",
+                EDIT_COMMAND => "drafts.edit",
+                _ => "replies.send",
             },
             json!({ "id": operand(0), "text": operands.get(1..).unwrap_or_default().join(" ") }),
         ),

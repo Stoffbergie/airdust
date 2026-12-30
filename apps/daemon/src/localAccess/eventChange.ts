@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { removeJoinText } from "@airdust/shared/calendarLinks";
 
+import type { DraftEdit } from "../store/AgentDraftEdit.ts";
 import type { EventChange } from "../store/AgentEventChange.ts";
 import {
   type ChangeableEvent,
@@ -46,17 +47,25 @@ const NOT_HERE = forbid(
   "You may only read this calendar. Ask for draft or write with request_access",
 );
 
-const has = (params: CallArguments, key: string) => (params[key] ?? undefined) !== undefined;
+/** Whether an argument was given, also when it is empty. */
+export const has = (params: CallArguments, key: string) => (params[key] ?? undefined) !== undefined;
 
-const readLine = (params: CallArguments, key: string) =>
+/** Reads text for one line. */
+export const readLine = (params: CallArguments, key: string) =>
   readExactText(params, key).replace(/\s+/g, " ").trim();
 
+/** What an event has now, in the calendar or in a draft. */
+type EventNow = Pick<
+  ChangeableEvent,
+  "title" | "notes" | "startAt" | "endAt" | "isAllDay" | "locationName"
+>;
+
 /** Gives the start of the last day of an event of whole days. */
-const readLastDay = ({ startAt, endAt }: Pick<ChangeableEvent, "startAt" | "endAt">) =>
+const readLastDay = ({ startAt, endAt }: Pick<EventNow, "startAt" | "endAt">) =>
   new Date(Math.max(startAt, endAt - 1)).setHours(0, 0, 0, 0);
 
 /** Finds the last day of an event that is on as many days as before from its new first day. */
-function moveLastDay(startAt: number, before: ChangeableEvent): number {
+function moveLastDay(startAt: number, before: EventNow): number {
   const first = new Date(before.startAt).setHours(0, 0, 0, 0);
   const daysAfterFirst = Math.round((readLastDay(before) - first) / DAY_MS);
   const last = new Date(startAt);
@@ -64,7 +73,7 @@ function moveLastDay(startAt: number, before: ChangeableEvent): number {
 }
 
 /** Reads whether the event is for whole days from now on, or nothing when no time is given. */
-function readIsAllDay(params: CallArguments, before: ChangeableEvent): boolean | undefined {
+function readIsAllDay(params: CallArguments, before: EventNow): boolean | undefined {
   const given = [readText(params, "start"), readText(params, "end")].filter((text) => text !== "");
   if (given.length === 0) return undefined;
   const isAllDay = given.every((text) => DAY_RE.test(text));
@@ -80,7 +89,7 @@ function readIsAllDay(params: CallArguments, before: ChangeableEvent): boolean |
 }
 
 /** Reads the new times. When only the start is given, the event lasts as long as before. */
-function readNewTimes(params: CallArguments, before: ChangeableEvent) {
+function readNewTimes(params: CallArguments, before: EventNow) {
   const startAt = readDate(params, "start") ?? before.startAt;
   const end = readDate(params, "end");
   const isAllDay = readIsAllDay(params, before);
@@ -95,13 +104,12 @@ function readNewTimes(params: CallArguments, before: ChangeableEvent) {
 }
 
 /** Completes what the connection gave with what the event has now. */
-function readChange(params: CallArguments, before: ChangeableEvent): EventChange {
+function readChange(params: CallArguments, before: EventNow): Omit<EventChange, "before"> {
   const isRenamed = has(params, "subject");
   const title = isRenamed ? readLine(params, "subject") : before.title;
   const { startAt, endAt, isAllDay } = readNewTimes(params, before);
   if (isRenamed && title === "") throw new ArgumentError("An event cannot be without a title");
   return {
-    before,
     title,
     notes: has(params, "text")
       ? requireShort(removeJoinText(readExactText(params, "text").replace(/\r\n?/g, "\n")).trim())
@@ -115,13 +123,23 @@ function readChange(params: CallArguments, before: ChangeableEvent): EventChange
   };
 }
 
+/** Reads what changes in the event of a draft. Notes that are not given keep their formatting. */
+export function readEventEdit(params: CallArguments, now: EventNow): DraftEdit {
+  const { title, notes, event } = readChange(params, now);
+  const isMoved = !isSameTime(event, now);
+  if (isMoved && event.endAt <= Date.now()) {
+    throw new ArgumentError("This time has passed already");
+  }
+  return { subject: title, event, message: has(params, "text") ? { text: notes } : undefined };
+}
+
 /** Reads the event and what changes in it, or says why the connection cannot change it. */
 function readAsked(scoped: ScopedDb, params: CallArguments) {
   const before = scoped.calendar.findChangeable(readId(params, "the event to change"));
   if (typeof before === "string") return UNCHANGEABLE[before];
   if (scoped.levelIn(before.calendarId) === "read") return NOT_HERE;
   const calendar = scoped.accounts.find(({ id }) => id === before.calendarId);
-  return { ok: true, calendar, change: readChange(params, before) } as const;
+  return { ok: true, calendar, change: { before, ...readChange(params, before) } } as const;
 }
 
 /** Leaves a change to an event waiting for the person. Only what is given changes. */

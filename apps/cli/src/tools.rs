@@ -21,9 +21,18 @@ fn describe(name: &str, description: &str, annotations: Value, properties: Value
 
 /// Describes how to write for the person, with sending by itself only when that is allowed.
 fn describe_act(can_send: bool) -> Value {
-    let mut kinds = vec!["reply", "new", "react", "event", "change_event", "status", "withdraw"];
+    let mut kinds = vec![
+        "reply",
+        "new",
+        "react",
+        "event",
+        "change_event",
+        "edit",
+        "status",
+        "withdraw",
+    ];
     let mut description =
-        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. Nobody is invited before that"
+        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. edit changes a draft of yours that still waits. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);
@@ -43,7 +52,7 @@ fn describe_act(can_send: bool) -> Value {
         annotations,
         json!({
             "do": { "type": "string", "enum": kinds },
-            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses. For event and send_event: mail addresses to invite, if any. For change_event: the event, of which only what you give changes"),
+            "on": text("Id to answer or react to, or of your message. For new and send_new: a chat or mail addresses. For event and send_event: mail addresses to invite, if any. For change_event: the event, of which only what you give changes. For edit: your draft, the same way, with the whole new text"),
             "text": text("**bold**, _italic_, <u>underline</u>, [words](https://...) and lines that start with - or 1. (lists) or > (quote) go out formatted. <@Ann Lee> mentions somebody in the Teams or Slack chat. For events: plain notes, which take the place of the old ones"),
             "files": {
                 "type": "array",
@@ -123,6 +132,7 @@ pub fn find_call(tool: &str, arguments: &Value) -> Result<Call, String> {
         "draft_message" => "drafts.message",
         "draft_event" => "drafts.event",
         "change_event" => "drafts.eventChange",
+        "edit_draft" => "drafts.edit",
         "send_reply" => "replies.send",
         "send_event" => "events.send",
         "message_status" => "messages.status",
@@ -163,6 +173,11 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
             "id",
             &["text", "subject", "start", "end", "place"],
         ),
+        Some("edit") => (
+            "drafts.edit",
+            "id",
+            &["text", "files", "subject", "start", "end", "place"],
+        ),
         Some("send_event") => ("events.send", "to", &EVENT_FIELDS),
         Some("new") => (
             "drafts.message",
@@ -178,7 +193,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("send_react") => ("reactions.send", "id", &["emoji", "remove"]),
         _ => {
             return Err(
-                "do has to be reply, new, react, event, change_event, status, withdraw, send, send_new, send_react or send_event"
+                "do has to be reply, new, react, event, change_event, edit, status, withdraw, send, send_new, send_react or send_event"
                     .to_string(),
             );
         }

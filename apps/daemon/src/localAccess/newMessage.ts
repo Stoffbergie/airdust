@@ -11,7 +11,8 @@ export const GOES_OUT_SOON = "goes out in one minute, unless the person or you s
 const PROBLEMS = {
   notFound: "to has to be a mail address, or the id of a chat",
   whichAccount: "Say in account which mail account to write from. look accounts gives their names",
-  alreadyWaiting: "Your message there is still waiting for the person to look at it",
+  alreadyWaiting:
+    "Your message there is still waiting for the person to look at it. Change that one with edit",
   alreadySent:
     "You sent exactly this there today, or the person stopped it. Nothing was sent again",
   answerGoingOut: "Your answer there goes out within a minute. Send this after it",

@@ -3,6 +3,13 @@ import type { MeetingProblem } from "@airdust/contracts";
 
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
+import {
+  type DraftEdit,
+  type DraftEditOutcome,
+  editWaitingDraft,
+  readWaitingDraft,
+  type WaitingDraft,
+} from "./AgentDraftEdit.ts";
 import type { AgentText } from "./agentDraftRow.ts";
 import {
   createAgentEventChange,
@@ -111,6 +118,9 @@ export interface ScopedMessages {
   /** A message this connection wrote, and what became of it. */
   read(id: string): OwnMessage | undefined;
   withdraw(id: string): WithdrawOutcome | undefined;
+  /** A draft of this connection to change, while it waits. */
+  findWaiting(id: string): WaitingDraft | "notWaiting" | undefined;
+  edit(draft: WaitingDraft, edit: DraftEdit): DraftEditOutcome;
 }
 
 interface OwnMessageRow {
@@ -254,5 +264,12 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
     },
     read: (id) => readOwnMessage(store, { ...grant, id }),
     withdraw: (id) => withdrawOwnMessage(store, { ...grant, id }),
+    findWaiting: (id) => {
+      const message = readOwnMessage(store, { ...grant, id });
+      if (message === undefined) return undefined;
+      if (message.state !== "waiting") return "notWaiting";
+      return readWaitingDraft(store, id) ?? "notWaiting";
+    },
+    edit: (draft, edit) => editWaitingDraft(store, draft, { edit, allowedIds: rights.draft }),
   };
 }
