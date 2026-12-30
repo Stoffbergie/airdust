@@ -21,7 +21,8 @@ import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedConversations.ts";
 import {
   containerIdOf,
-  hasNewActivity,
+  hasNewsLeft,
+  knowsNews,
   noteConversationChecked,
   noteRefusedConversation,
   noteThreadsLeft,
@@ -53,6 +54,8 @@ export interface ChatAccountSyncResult {
   readonly problem?: ChatProblemKind | undefined;
   /** Whether nothing new was left for the next pass. */
   readonly isComplete?: boolean | undefined;
+  /** Whether that is all of the account, and the provider did not refuse to list a part. */
+  readonly isWhole?: boolean | undefined;
 }
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
@@ -95,18 +98,6 @@ export async function syncChatConversation(
     noteThreadsLeft(containerId, false);
     return NOTHING_READ;
   }
-}
-
-/** Whether something happened in a conversation that was not read, as it failed or time was up. */
-function hasNewsLeft(
-  store: StoreDb,
-  metas: ChatMetas,
-  conversations: ReadonlyArray<ListedChatConversation>,
-): boolean {
-  return conversations.some(
-    (listed) =>
-      hasNewActivity(metas, listed) && isChatContainerIncluded(store, containerIdOf(listed)),
-  );
 }
 
 /**
@@ -243,15 +234,17 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
 function describePass(
   store: StoreDb,
   metas: ChatMetas,
-  { conversations, isCut = false }: ChatListing,
+  listing: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
-  const canTell =
-    conversations.length === 0 ||
-    conversations.some(({ activityKey }) => activityKey !== undefined);
+  const { conversations, isCut = false, isPartRefused = false } = listing;
   const isComplete =
-    !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
-  return { changed: progress.changed, problem: describeFailures(progress), isComplete };
+    !isCut &&
+    knowsNews(store, listing) &&
+    progress.failed === 0 &&
+    !hasNewsLeft(store, metas, conversations);
+  const problem = describeFailures(progress);
+  return { changed: progress.changed, problem, isComplete, isWhole: isComplete && !isPartRefused };
 }
 
 /** Completes the unread messages of one channel. */
@@ -302,7 +295,9 @@ export async function syncChatAccount(
     const { accountId } = driver;
     const isLimited = hasRequestLimit(driver);
     const plan = planPass(accountId, isLimited, listing.newsKey);
-    if (plan.hasNoNews && !isAwaited) return { changed: false, isComplete: true };
+    if (plan.hasNoNews && !isAwaited) {
+      return { changed: false, isComplete: true, isWhole: listing.isPartRefused !== true };
+    }
     const { isFullPass, onDownload } = plan;
     const pass = { ...options, progress, isFullPass };
     progress.changed = isAwaited;
