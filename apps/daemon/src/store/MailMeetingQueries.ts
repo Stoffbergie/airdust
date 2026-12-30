@@ -84,17 +84,29 @@ export function queryMailCalendars(db: DatabaseSync): Array<MailCalendarView> {
   });
 }
 
-/** Finds the account that mails the people of a calendar, and lets the person choose when it can. */
+function findMailCalendar(
+  db: DatabaseSync,
+  calendarAccountId: string,
+): MailCalendarView | undefined {
+  return queryMailCalendars(db).find(
+    (candidate) => candidate.calendarAccountId === calendarAccountId,
+  );
+}
+
+/**
+ * Finds the account that mails the people of a calendar. When several can, the person has to have
+ * chosen one: it is never guessed.
+ */
 export function findMailSender(
   db: DatabaseSync,
   calendarAccountId: string,
   chosenId?: string,
 ): string | undefined {
-  const calendar = queryMailCalendars(db).find(
-    (candidate) => candidate.calendarAccountId === calendarAccountId,
-  );
+  const calendar = findMailCalendar(db, calendarAccountId);
   if (calendar === undefined) return undefined;
-  if (chosenId === undefined) return calendar.mailAccountId;
+  if (chosenId === undefined) {
+    return calendar.choices.length === 0 ? calendar.mailAccountId : undefined;
+  }
   if (calendar.choices.length === 0) {
     return calendar.mailAccountId === chosenId ? chosenId : undefined;
   }
@@ -122,7 +134,7 @@ function findEventSender(
     return { mailAccountId: trackedId, canChange: isEnabled };
   }
   const isAlone = event.attendees.length === 0 && (event.organizerEmail ?? "") === "";
-  const senderId = isAlone ? findMailSender(db, event.accountId) : undefined;
+  const senderId = isAlone ? findMailCalendar(db, event.accountId)?.mailAccountId : undefined;
   return { mailAccountId: senderId, canChange: senderId !== undefined };
 }
 

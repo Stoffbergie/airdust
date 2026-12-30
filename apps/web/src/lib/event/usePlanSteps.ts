@@ -5,6 +5,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import type { EventForm, EventFormTarget } from "./eventForm.ts";
 import type { EventFormApp } from "./eventFormApp.ts";
+import { findMailSender } from "./inviter.ts";
 import { rememberCalendar } from "./newEvent.ts";
 import { saveEventForm } from "./saveEventForm.ts";
 import type { EventFormView } from "./useEventForm.ts";
@@ -61,7 +62,7 @@ export function usePlanSteps(options: {
       isNew: true,
       sendId,
       isMeeting: view.isMeeting,
-      mailAccountId: view.inviter.mail?.mailAccountId,
+      mailAccountId: findMailSender(form, view.inviter),
       withCall: view.withCall,
       useUtc: app.context.useUtc,
       onSavedEventId: setAddedId,

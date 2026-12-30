@@ -135,20 +135,20 @@ function resolveChangeSender(
   chosenId: string | undefined,
 ): string {
   const known = requireSender(store, event);
-  if (chosenId === undefined) return known;
   const last = findLastSend(store.db, event.id, event);
   const hadMailAttempt =
     findMailMeeting(store.db, event) !== undefined ||
     (last !== undefined && isMailMeeting(last.kind));
   const isFirstInvite = listShownGuests(event).length === 0 && !hadMailAttempt;
   if (!isFirstInvite) {
-    if (chosenId !== known)
+    if (chosenId !== undefined && chosenId !== known)
       throw new KnownFailure("The chosen mail account is no longer available");
     return known;
   }
   const chosen = findMailSender(store.db, event.accountId, chosenId);
-  if (chosen === undefined)
-    throw new KnownFailure("The chosen mail account is no longer available");
+  if (chosen === undefined) {
+    throw new KnownFailure("Choose a mail account to invite people with");
+  }
   return chosen;
 }
 

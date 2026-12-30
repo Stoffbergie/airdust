@@ -9,7 +9,7 @@ import type { EventForm, EventFormTarget, EventPerson } from "./eventForm.ts";
 import { collectPeople, toFirstName } from "./eventPeople.ts";
 import { type FormState, readPeopleAgain, startFormState } from "./formState.ts";
 import { listGoodTimes, type PersonTimes } from "./freeTimes.ts";
-import { findInviter, hasCall, isForOthers } from "./inviter.ts";
+import { findInviter, findMailSender, hasCall, isForOthers } from "./inviter.ts";
 import {
   collectRoomEmails,
   filterPlacesForCompany,
@@ -100,6 +100,8 @@ function checkForm(
     readonly repeat: boolean;
     readonly unbookableRoom: EventForm["place"];
     readonly isMeeting: boolean;
+    /** Whether the person still has to say which account invites the people. */
+    readonly isSenderMissing: boolean;
     readonly isLoaded: boolean;
     readonly read: FormState["read"];
     readonly context: Pick<EventFormContext, "allowSend" | "nowMs" | "useUtc">;
@@ -112,6 +114,7 @@ function checkForm(
     isRepeatingMeeting,
     newBlocks.isPastMeeting,
     needsSend,
+    can.isSenderMissing,
     newBlocks.uninvited.length > 0,
     Boolean(newBlocks.unbookableRoom),
   ];
@@ -121,6 +124,7 @@ function checkForm(
     isRepeatingMeeting,
     ...newBlocks,
     needsSend,
+    isSenderMissing: can.isSenderMissing,
     canSave,
   };
 }
@@ -285,6 +289,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
   });
   const availability = useFormAvailability(target, state, around, { context });
   const withCall = hasCall(state, inviter, context);
+  const guests = canInvite ? form.people : [];
   const isMeeting =
     canInvite && isForOthers(target, form, { hasTeams: availability.hasTeams, withCall });
 
@@ -296,7 +301,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
     setMonthKey,
     todayKey,
     canInvite,
-    guests: canInvite ? form.people : [],
+    guests,
     busyDays: new Set(events.map(({ dateKey }) => dateKey)),
     withCall,
     isMeeting,
@@ -305,6 +310,10 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
       repeat: inviter.canRepeat,
       unbookableRoom: findUnbookableRoom(form.place, availability.hasTeams, inviter.companyAddress),
       isMeeting,
+      isSenderMissing:
+        guests.length > 0 &&
+        inviter.mail !== undefined &&
+        findMailSender(form, inviter) === undefined,
       isLoaded: setup !== undefined,
       read: state.read,
       context,

@@ -42,6 +42,15 @@ function findMailCalendar(
   return { calendarAccountId: accountId, mailAccountId, choices };
 }
 
+/** The account that mails the invites. Nothing while the person still has to choose one. */
+export function findMailSender(
+  { mailAccountId }: Pick<EventForm, "mailAccountId">,
+  { mail }: Inviter,
+): string | undefined {
+  if (mail?.choices.length === 0) return mail.mailAccountId;
+  return mail?.choices.find((choice) => choice.mailAccountId === mailAccountId)?.mailAccountId;
+}
+
 /** Finds how the people of an event are invited, once it is known what the calendars can do. */
 export function findInviter(
   target: EventFormTarget,

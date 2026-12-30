@@ -5,6 +5,7 @@ import type { MailCalendarView } from "@airdust/contracts";
 import { toFirstName } from "../../lib/event/eventPeople.ts";
 import { addPerson, changeForm, removePerson } from "../../lib/event/formState.ts";
 import { moveStartTo } from "../../lib/event/formTimes.ts";
+import { findMailSender } from "../../lib/event/inviter.ts";
 import type { EventFormView } from "../../lib/event/useEventForm.ts";
 import { sayNames } from "../../lib/event/verdict.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
@@ -30,9 +31,11 @@ function SenderChoice(props: {
         trigger={
           <button
             type="button"
-            className="inline-flex h-8 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-1 text-[13.5px] text-ink-muted hover:text-ink aria-expanded:text-ink"
+            className={`inline-flex h-8 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[10px] text-[13.5px] ${chosen === undefined ? "bg-soft px-2.5 text-ink hover:bg-ink/10" : "px-1 text-ink-muted hover:text-ink aria-expanded:text-ink"}`}
           >
-            <span className="truncate">{`Invite from ${chosen?.address ?? ""}`}</span>
+            <span className="truncate">
+              {chosen === undefined ? "Choose who to invite from" : `Invite from ${chosen.address}`}
+            </span>
             <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
           </button>
         }
@@ -97,7 +100,7 @@ export function EventInviteField(props: {
       {view.guests.length > 0 && choices.length > 0 && (
         <SenderChoice
           choices={choices}
-          chosenId={state.form.mailAccountId ?? view.inviter.mail?.mailAccountId}
+          chosenId={findMailSender(state.form, view.inviter)}
           onChoose={(mailAccountId) =>
             setState((current) => changeForm(current, { mailAccountId }))
           }
