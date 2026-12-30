@@ -2,13 +2,13 @@ import { useContext, useMemo, useRef } from "react";
 
 import type { ChatBodyBlock, QuotedMessageView } from "@airdust/contracts";
 
-import { toDateKey } from "../lib/calendarDates.ts";
 import {
   ChatMessageContext,
   ChatMessageNotesContext,
   ChatPersonContext,
 } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { namesDayOrClock, readOwnWords } from "../lib/chatTimeParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
 import { isOnlyCardLink, listLinkCards } from "../lib/messageLinkCards.ts";
@@ -33,8 +33,10 @@ function ChatBlock(props: {
   readonly block: ChatBodyBlock;
   readonly isEdited: boolean;
   readonly markerLength: number | undefined;
-  /** The day it was sent, which "tomorrow" in its text is counted from. */
-  readonly sentKey: string;
+  /** When it was sent, which "tomorrow" in its text is counted from. */
+  readonly sentAt: number;
+  readonly isOnlyText: boolean;
+  readonly ownWords: string;
   readonly isAnswered: boolean;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenQuoted: OpenQuoted;
@@ -72,12 +74,22 @@ function ChatBlock(props: {
       <ChatText
         spans={spans}
         markerLength={props.markerLength}
-        sentKey={props.sentKey}
+        sentAt={props.sentAt}
+        isOnlyText={props.isOnlyText}
+        ownWords={props.ownWords}
         suffix={props.isEdited ? <EditedLabel /> : null}
         onOpenChannel={props.onOpenChannel}
       />
     </div>
   );
+}
+
+/** Whether one text says all there is, and no message it answers may be about another day or clock. */
+function saysItAlone({ id, parentId = id, hasHiddenAnswer, blocks }: ChatEntry): boolean {
+  if (parentId !== id || hasHiddenAnswer === true) return false;
+  const own = blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures");
+  const quotes = blocks.filter(({ kind }) => kind === "quote");
+  return own.length === 1 && !quotes.some(({ spans }) => namesDayOrClock(spans));
 }
 
 /** Text, quotes, code, links and files of one Teams or Slack message. */
@@ -100,6 +112,8 @@ export function ChatMessageContent(props: {
   const isCardEnough = props.isAsSent !== true && isOnlyCardLink(msg, cards);
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
   const lastBlock = msg.blocks.at(-1);
+  const isOnlyText = saysItAlone(msg);
+  const ownWords = readOwnWords(msg.blocks);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
@@ -118,7 +132,9 @@ export function ChatMessageContent(props: {
                 block={block}
                 isEdited={block === editedText}
                 markerLength={readMarkerLengthBefore(blocks, index)}
-                sentKey={toDateKey(msg.createdAt, false)}
+                sentAt={msg.createdAt}
+                isOnlyText={isOnlyText}
+                ownWords={ownWords}
                 isAnswered={index === 0 && msg.answersReply === true}
                 onOpenChannel={props.onOpenChannel}
                 onOpenQuoted={props.onOpenQuoted}

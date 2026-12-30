@@ -29,13 +29,15 @@
     "./tidyMessage": "./src/tidyMessage.ts",
     "./mapLinks": "./src/mapLinks.ts",
     "./messageTimes": "./src/messageTimes.ts",
+    "./namedClock": "./src/namedClock.ts",
     "./timeInText": "./src/timeInText.ts",
     "./traceFailure": "./src/traceFailure.ts",
     "./webAddressNames": "./src/webAddressNames.ts",
     "./webLinks": "./src/webLinks.ts",
     "./whatsappPage": "./src/whatsappPage.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
-    "./writtenText": "./src/writtenText.ts"
+    "./writtenText": "./src/writtenText.ts",
+    "./zoneClock": "./src/zoneClock.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

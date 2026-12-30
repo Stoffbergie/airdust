@@ -232,11 +232,18 @@ export function ChatText(props: {
   readonly suffix?: ReactNode;
   /** The longest marker of the list above, when the text may go on with its last entry. */
   readonly markerLength?: number | undefined;
-  /** The day it was sent. With it, a day and time in the text can be added to the calendar. */
-  readonly sentKey?: string | undefined;
+  /** When it was sent. With it, a day and time in the text can be added to the calendar. */
+  readonly sentAt?: number | undefined;
+  /** Whether the message has no other text, apart from what it quotes. */
+  readonly isOnlyText?: boolean | undefined;
+  /** All the words of the message, as these can be a part of them. */
+  readonly ownWords?: string | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const parts = splitChatText(props.spans, props.markerLength !== undefined);
+  const isWholeMessage =
+    props.isOnlyText === true && parts.length === 1 && parts[0]?.kind === "paragraph";
+  const sent = { sentAt: props.sentAt, isWholeMessage, ownWords: props.ownWords ?? "" };
   const entryStart = LIST_START_PX + markerWidth(props.markerLength ?? 1);
   const renderWords = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(groupLinks(spans), textLength).map(({ key, part }) => {
@@ -246,7 +253,7 @@ export function ChatText(props: {
       return <ChatSpan key={key} span={first} onOpenChannel={props.onOpenChannel} />;
     });
   const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
-    keyByOffset(splitAtTimes(spans, props.sentKey), ({ spans }) => textLength(spans)).map(
+    keyByOffset(splitAtTimes(spans, sent), ({ spans }) => textLength(spans)).map(
       ({ key, part: { time, spans: words } }) =>
         time === undefined ? (
           <Fragment key={key}>{renderWords(words)}</Fragment>

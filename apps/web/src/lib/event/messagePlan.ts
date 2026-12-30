@@ -14,8 +14,10 @@ const HOUR_MINUTES = 60;
 const SHORT_MAP_LINK = /^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\//;
 
 /** Names a time in a message the same way whatever the clock of this Mac says later. */
-export function toSaidTime({ dateKey, startMinute }: MessageTime): string {
-  return `${dateKey} ${formatMinute(startMinute)}`;
+export function toSaidTime(time: MessageTime): string {
+  const { dateKey, startMinute } = time.said ?? time;
+  const day = `${dateKey} ${formatMinute(startMinute)}`;
+  return time.said === undefined ? day : `${day} ${time.said.timeZone}`;
 }
 
 /** The start and the end of a plan. Without an end it takes an hour. */
