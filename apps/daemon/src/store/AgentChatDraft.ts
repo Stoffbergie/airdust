@@ -1,8 +1,9 @@
 // @effect-diagnostics globalDate:off
 import type { ChatSourceId, WrittenText } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
+import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { toWhatsAppWritten } from "../adapters/whatsapp/whatsappWritten.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
@@ -44,6 +45,13 @@ export function isTooLong(source: ChatSourceId, { text, written }: AgentText): b
   }
 }
 
+/** Gives a message the way it arrives in a chat, so that this is what the person approves. */
+export function toArrivingText(source: ChatSourceId, message: AgentText): AgentText {
+  if (source !== "whatsapp" || message.written === undefined) return message;
+  const written = toWhatsAppWritten(message.written);
+  return { text: toPlainText(written), written };
+}
+
 /** Has a reply to a chat message wait for the person, on behalf of a connection. */
 export function createAgentChatDraft(
   store: StoreDb,
@@ -52,7 +60,8 @@ export function createAgentChatDraft(
 ): DraftReplyOutcome {
   const { accountId, channelId, parentId, answered, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
-  if (isTooLong(chat.source, request)) return { ok: false, problem: "tooLong" };
+  const message = toArrivingText(chat.source, request);
+  if (isTooLong(chat.source, message)) return { ok: false, problem: "tooLong" };
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
@@ -62,8 +71,8 @@ export function createAgentChatDraft(
     accountId,
     accountAddress: chat.accountAddress,
     subject,
-    text: request.text,
-    written: request.written,
+    text: message.text,
+    written: message.written,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),

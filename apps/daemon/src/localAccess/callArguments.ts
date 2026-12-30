@@ -39,11 +39,12 @@ export function readText(params: CallArguments, key: string): string {
 /** Reads what a reply or message says, and how the marks in it have it look. */
 export function readMessageText(params: CallArguments): AgentText {
   const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
-  if (text.trim() === "") throw new ArgumentError("Give the text of the message");
   if (text.length > MAX_MESSAGE_LENGTH) {
     throw new ArgumentError("This message is too long. Keep it under 50,000 characters");
   }
   const written = readMarkdown(text);
+  const hasWords = written.some(({ spans }) => spans.some((span) => span.text.trim() !== ""));
+  if (!hasWords) throw new ArgumentError("Give the text of the message");
   if (isPlainWritten(written)) return { text };
   return { text: toPlainText(written, { withAddresses: true }), written };
 }

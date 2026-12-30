@@ -66,6 +66,22 @@ function toMarkedLine(line: Spans): string {
     .join("");
 }
 
+/**
+ * Leaves out of a message what WhatsApp cannot show, so that it can be looked at the way it
+ * arrives: nothing is underlined, and the address of a link stands behind its words.
+ */
+export function toWhatsAppWritten(written: WrittenText): WrittenText {
+  return written.map((line) => ({
+    ...line,
+    spans: groupNeighbours(line.spans, ({ href }) => href).flatMap((part) => {
+      const href = part[0]?.href;
+      const words = part.map(({ text, bold, italic }) => ({ text, bold, italic }));
+      const hasAddress = href === undefined || joinText(part) === href;
+      return hasAddress ? words : [...words, { text: ` (${href})` }];
+    }),
+  }));
+}
+
 /** Writes a message with the signs WhatsApp itself uses for bold, italic, lists and quotes. */
 export function toWhatsAppText(written: WrittenText): string {
   return written
