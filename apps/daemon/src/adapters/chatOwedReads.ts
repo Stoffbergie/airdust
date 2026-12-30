@@ -26,6 +26,8 @@ interface ReadHere {
   /** The id of the conversation for what is not in a thread. */
   readonly threadId: string;
   readonly newest: ChatPosition;
+  /** For a mark that was kept, which may be dropped or set anew while it is on its way. */
+  readonly isRetry?: boolean;
 }
 
 function setOwedRead(
@@ -40,9 +42,10 @@ function setOwedRead(
 
 /** Keeps a read mark for a later sync or drops it, unless a newer one took its place. */
 function finishOwedRead(store: StoreDb, read: ReadHere, isStillOwed: boolean): void {
-  const { containerId, threadId, newest } = read;
+  const { containerId, threadId, newest, isRetry = false } = read;
   const known = readChatContainerMeta(store, containerId).owedReads?.[threadId];
-  if (known === undefined && !isStillOwed) return;
+  if (known === undefined && (isRetry || !isStillOwed)) return;
+  if (isRetry && known !== undefined && known.dueAtMs > Date.now()) return;
   if (known !== undefined && known.newest.ms > newest.ms) return;
   setOwedRead(store, read, isStillOwed ? { newest, dueAtMs: 0 } : undefined);
 }
@@ -94,7 +97,8 @@ export async function sendOwedReads(
     for (const threadId of Object.keys(owedReads)) {
       const owed = readChatContainerMeta(store, containerId).owedReads?.[threadId];
       if (owed === undefined || owed.dueAtMs > Date.now()) continue;
-      await tellProviderRead(store, { containerId, threadId, newest: owed.newest }, onStored);
+      const read = { containerId, threadId, newest: owed.newest, isRetry: true };
+      await tellProviderRead(store, read, onStored);
     }
   }
 }
