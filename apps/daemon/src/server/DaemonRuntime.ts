@@ -1,9 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodePath from "node:path";
 
-import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
-import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
@@ -17,6 +15,7 @@ import type { HandedFile } from "./agentUploads.ts";
 import { Connectivity } from "./Connectivity.ts";
 import { dispatchDaemonRpc, finishRunningReads } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
+import { type LiveWriters, makeLiveWriters } from "./liveWriters.ts";
 import { LocalAgentCalls } from "./LocalAgentCalls.ts";
 import { WritebackCoordinator } from "./WritebackCoordinator.ts";
 
@@ -57,8 +56,7 @@ export class DaemonRuntime {
   readonly connectivity: Connectivity;
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
-  private readonly calendarWriteback: CalendarWriteback | undefined;
-  private readonly reminderWriteback: ReminderWriteback | undefined;
+  private readonly writers: LiveWriters | undefined;
 
   constructor(options: DaemonRuntimeOptions) {
     this.dataDir = options.dataDir;
@@ -100,15 +98,13 @@ export class DaemonRuntime {
         isWindowOpen: options.isWindowOpen ?? (() => false),
       });
       this.liveSync = liveSync;
-      this.calendarWriteback = new CalendarWriteback({
+      this.writers = makeLiveWriters({
         store: this.store,
+        dataDir: this.dataDir,
         readBack: (eventId, spans) => liveSync.calendar.readAfterWrite(eventId, spans),
-      });
-      this.writeback.calendar = this.calendarWriteback;
-      this.reminderWriteback = new ReminderWriteback({
-        store: this.store,
         onNotify: () => this.notifyListeners(),
       });
+      this.writeback.calendar = this.writers.calendar;
     } else {
       this.syncFixtures();
     }
@@ -139,6 +135,7 @@ export class DaemonRuntime {
     removeDeletedNotes(this.store, this.dataDir);
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
+    this.writers?.voice.start();
     this.writeback.quietMail?.start();
     this.connectivity.ownPresence.start();
   }
@@ -151,6 +148,7 @@ export class DaemonRuntime {
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
   stopLiveSync(): void {
     this.liveSync?.stop();
+    this.writers?.voice.stop();
   }
 
   /** Resolves once what was read is told, so that a shutdown does not lose it. */
@@ -218,6 +216,7 @@ export class DaemonRuntime {
     const revision = this.revisionForWindow();
     for (const listener of this.listeners) listener(revision);
     this.liveSync?.notifiers.noteChange(this.accessRequests);
+    this.writers?.voice.noteChange();
   }
 
   get accessRequests() {
@@ -266,8 +265,9 @@ export class DaemonRuntime {
         notifier: this.liveSync?.notifiers.inbox,
         replies: this.liveSync?.notifiers.replies,
         calls: this.liveSync?.notifiers.calls,
-        calendarWriteback: this.calendarWriteback,
-        reminderWriteback: this.reminderWriteback,
+        voice: this.writers?.voice,
+        calendarWriteback: this.writers?.calendar,
+        reminderWriteback: this.writers?.reminders,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onSendNow: () => void this.writeback.runOutboxTick(),
         onKeptDataChanged: () => this.liveSync?.restartTrimming(),
@@ -314,7 +314,7 @@ export class DaemonRuntime {
     this.forgetWaitingChatNews();
     this.agentCalls.dispose();
     this.writeback.dispose();
-    this.reminderWriteback?.dispose();
+    this.writers?.reminders.dispose();
     this.searchLane.close();
     this.store.close();
   }

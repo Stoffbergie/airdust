@@ -1,7 +1,9 @@
 // @effect-diagnostics globalFetch:off nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
+import * as NodePath from "node:path";
 
 import type { ChatFileRequest } from "../chatDriver.ts";
+import { VOICE_MESSAGE } from "../chatFileNames.ts";
 import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
@@ -40,10 +42,17 @@ function readPlace(file: Record<string, unknown>): ChatFilePlace {
   };
 }
 
+/** Slack names a recording after what it is made with, so it gets the name others have. */
+function readName(file: Record<string, unknown>): string {
+  const name = asString(file["name"]) || asString(file["title"]) || "File";
+  if (file["subtype"] !== "slack_audio") return name;
+  return `${VOICE_MESSAGE}${NodePath.extname(name) || ".m4a"}`;
+}
+
 function readFile(file: Record<string, unknown>): ParsedChatFile {
   return {
     externalId: asString(file["id"]),
-    name: asString(file["name"]) || asString(file["title"]) || "File",
+    name: readName(file),
     mimeType: asString(file["mimetype"]) || "application/octet-stream",
     sizeBytes: Number(file["size"] ?? 0) || 0,
     place: readPlace(file),

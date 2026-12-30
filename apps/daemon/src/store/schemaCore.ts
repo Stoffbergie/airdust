@@ -162,6 +162,14 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS idx_att_item ON attachments(item_id);
 CREATE INDEX IF NOT EXISTS idx_att_container ON attachments(container_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_att_sound ON attachments(created_at) WHERE mime_type GLOB 'audio/*';
+
+CREATE TABLE IF NOT EXISTS voice_texts (
+  file_id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_voice_item ON voice_texts(item_id);
 
 CREATE TABLE IF NOT EXISTS person_pictures (
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

@@ -1,17 +1,20 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { chatBodyToSearchText } from "../adapters/chatBody.ts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { indexAccountFtsItem, resetLastInsertRowid } from "./StoreFtsHelpers.ts";
+import { readChatSearchText } from "./voiceWords.ts";
 
 const ITEMS_PER_PASS = 200;
 const NOT_IN_MAIL_FILE = `q.item_rowid NOT IN (SELECT rowid FROM items WHERE body_ref IS NOT NULL)`;
 
 interface QueuedItemRow {
+  readonly id: string;
   readonly rowid: number;
   readonly account_id: string;
   readonly sender_name: string;
@@ -24,7 +27,7 @@ interface QueuedItemRow {
   readonly rich_ir_blob: Uint8Array | null;
 }
 
-function readStoredBody(row: QueuedItemRow): string | undefined {
+function readStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefined {
   if (row.body_ref !== null) {
     const parsed = readMessageFile(row.body_ref, row.global_key);
     if (parsed === undefined) return undefined;
@@ -36,14 +39,14 @@ function readStoredBody(row: QueuedItemRow): string | undefined {
     readonly text?: string;
     readonly blocks?: ReadonlyArray<ChatBodyBlock>;
   };
-  if (stored.blocks !== undefined) return chatBodyToSearchText(stored.blocks);
+  if (stored.blocks !== undefined) return readChatSearchText(db, row.id, { blocks: stored.blocks });
   return stored.text ?? row.snippet;
 }
 
 /** An item that cannot be read keeps the entry it has, so it never holds up the others. */
-function tryReadStoredBody(row: QueuedItemRow): string | undefined {
+function tryReadStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefined {
   try {
-    return readStoredBody(row);
+    return readStoredBody(db, row);
   } catch {
     return undefined;
   }
@@ -68,7 +71,7 @@ export function reindexQueuedItems(
   if (oldestQueued === undefined) return;
   const rows = sqlAll<QueuedItemRow>(
     store.db,
-    `SELECT i.rowid, i.account_id, i.sender_name, i.sender_email, i.subject, i.snippet,
+    `SELECT i.rowid, i.id, i.account_id, i.sender_name, i.sender_email, i.subject, i.snippet,
             i.body_ref, i.global_key, b.rich_codec, b.rich_ir_blob
      FROM search_reindex_queue q
      JOIN items i ON i.rowid = q.item_rowid
@@ -79,7 +82,7 @@ export function reindexQueuedItems(
   store.transaction(() => {
     for (const row of rows) {
       const seq = store.getAccountSeq(row.account_id);
-      const bodyText = tryReadStoredBody(row);
+      const bodyText = tryReadStoredBody(store.db, row);
       if (seq === undefined || bodyText === undefined) continue;
       indexAccountFtsItem(store.db, {
         seq,
