@@ -114,16 +114,17 @@ function joinWords({ spans }: WrittenLine): string {
   return spans.map(({ text }) => text).join("");
 }
 
+function countInSpans({ spans }: WrittenLine): number {
+  return spans.reduce((total, { text }) => total + findMentions(text).length, 0);
+}
+
 function hasMentions(lines: WrittenText): boolean {
-  return lines.some((line) => findMentions(joinWords(line)).length > 0);
+  return lines.some((line) => countInSpans(line) > 0 || findMentions(joinWords(line)).length > 0);
 }
 
 /** Whether a bold or other mark stands inside `<@Name>`, which splits it. */
 function hasSplitMentions(lines: WrittenText): boolean {
-  return lines.some((line) => {
-    const inSpans = line.spans.flatMap(({ text }) => findMentions(text));
-    return findMentions(joinWords(line)).length !== inSpans.length;
-  });
+  return lines.some((line) => findMentions(joinWords(line)).length > countInSpans(line));
 }
 
 /** Tells of each line whether it is code, in which nobody is named. */
