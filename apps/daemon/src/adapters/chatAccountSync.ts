@@ -243,12 +243,13 @@ function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind 
 function describePass(
   store: StoreDb,
   metas: ChatMetas,
-  { conversations, isCut = false }: ChatListing,
+  { conversations, isCut = false, mayLackNews = false }: ChatListing,
   progress: ChatPassProgress,
 ): ChatAccountSyncResult {
+  const isKnown = ({ activityKey }: ListedChatConversation) => activityKey !== undefined;
   const canTell =
     conversations.length === 0 ||
-    conversations.some(({ activityKey }) => activityKey !== undefined);
+    (mayLackNews ? conversations.every(isKnown) : conversations.some(isKnown));
   const isComplete =
     !isCut && canTell && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
   return { changed: progress.changed, problem: describeFailures(progress), isComplete };

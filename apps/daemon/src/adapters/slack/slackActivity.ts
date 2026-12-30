@@ -47,7 +47,7 @@ function readActivity(
 }
 
 /** How long what one layer of a company's Slack answered can stand in for another. */
-const OTHER_LAYER_COUNTS_MS = 10 * 60_000;
+const OTHER_LAYER_COUNTS_MS = 2 * 60_000;
 
 export type SlackActivityMap = ReadonlyMap<string, SlackConversationActivity>;
 
@@ -56,6 +56,7 @@ const activityByPerson = new Map<
   string,
   { readonly accountId: string; readonly activity: SlackActivityMap; readonly atMs: number }
 >();
+const answeredFor = new WeakMap<SlackActivityMap, string>();
 
 function toPersonKey({ enterpriseId, userId }: SlackWorkspaceSession): string | undefined {
   return enterpriseId === undefined ? undefined : `${enterpriseId}:${userId}`;
@@ -64,24 +65,23 @@ function toPersonKey({ enterpriseId, userId }: SlackWorkspaceSession): string | 
 function rememberActivity(session: SlackWorkspaceSession, activity: SlackActivityMap): void {
   const key = toPersonKey(session);
   const { accountId } = session;
+  answeredFor.set(activity, accountId);
   if (key !== undefined) activityByPerson.set(key, { accountId, activity, atMs: Date.now() });
 }
 
 /** Whether this is what another layer said, which can leave conversations out and be a bit old. */
 export function isOtherLayerActivity(
-  session: SlackWorkspaceSession,
+  { accountId }: SlackWorkspaceSession,
   activity: SlackActivityMap | undefined,
 ): boolean {
-  const known = activityByPerson.get(toPersonKey(session) ?? "");
-  return (
-    known !== undefined && known.activity === activity && known.accountId !== session.accountId
-  );
+  return activity !== undefined && answeredFor.get(activity) !== accountId;
 }
 
 /** What another layer said about the same conversations, as this one does not allow the request. */
 function readOtherLayerActivity(session: SlackWorkspaceSession): SlackActivityMap | undefined {
   const known = activityByPerson.get(toPersonKey(session) ?? "");
-  if (known === undefined || Date.now() - known.atMs > OTHER_LAYER_COUNTS_MS) return undefined;
+  if (known === undefined || known.accountId === session.accountId) return undefined;
+  if (Date.now() - known.atMs > OTHER_LAYER_COUNTS_MS) return undefined;
   return known.activity;
 }
 
