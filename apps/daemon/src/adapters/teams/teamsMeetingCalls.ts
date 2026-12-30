@@ -32,16 +32,16 @@ const isRefusal = ({ operation, status }: TeamsApiError) =>
  * Reads from the newest messages in the chat of a meeting whether its last call began and ended,
  * unless that is further back.
  */
-function readMeetingCall({ rows, olderUrl }: TeamsRows): MeetingCallLook {
+function readMeetingCall({ rows, olderUrl }: TeamsRows, seenIn: string): MeetingCallLook {
   const calls = rows
     .filter((row) => row["messagetype"] === CALL_MESSAGE)
     .map((row) => ({ atMs: readTeamsMessageMs(row), content: asString(row["content"]) }))
     .toSorted((a, b) => b.atMs - a.atMs);
   const [last] = calls;
-  if (last === undefined) return olderUrl === "" ? {} : "further-back";
+  if (last === undefined) return olderUrl === "" ? { seenIn } : "further-back";
   const isOver = last.content.includes(ENDED);
   const lastStart = calls.find(({ content }) => !content.includes(ENDED));
-  return { startedAtMs: lastStart?.atMs, endedAtMs: isOver ? last.atMs : undefined };
+  return { startedAtMs: lastStart?.atMs, endedAtMs: isOver ? last.atMs : undefined, seenIn };
 }
 
 /** Lists who can be asked about a meeting: whoever could tell before goes first. */
@@ -76,7 +76,7 @@ export async function lookAtMeetingCall(
     try {
       const page = await fetchTeamsRows(await ensureTeamsSession(tenantId, oid), threadId);
       readers.set(threadId, accountId);
-      return readMeetingCall(page);
+      return readMeetingCall(page, accountId);
     } catch (err) {
       noteChatProblem(accountId, err);
       if (isTeamsApiError(err) && isRefusal(err)) refusals += 1;

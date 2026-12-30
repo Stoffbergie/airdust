@@ -4,6 +4,7 @@ import {
   readEntryBody,
   readEntryTexts,
   readEntryText,
+  writeCallState,
 } from "./entryLines.ts";
 import { joinParts, oneLine, writeDay, writeTime } from "./plainLines.ts";
 import { type TextPart, writeTextPart } from "./textPart.ts";
@@ -39,12 +40,14 @@ function writeGuests(event: Entry): ReadonlyArray<string> {
 
 function writeEvent(event: Entry, { now }: Reader): ReadonlyArray<string> {
   const isCancelled = event["cancelled"] === true;
-  const link = readEntryText(event, "joinUrl") || readEntryText(event, "link");
+  const joinUrl = readEntryText(event, "joinUrl");
+  const canBeOn = joinUrl !== "" && !isCancelled && event["allDay"] !== true;
   return [
     writeWhen(event, now) + (isCancelled ? " (cancelled)" : ""),
+    writeLabelled("Call", canBeOn ? writeCallState(event, now) : ""),
     writeLabelled("Calendar", readEntryText(event, "calendar")),
     writeLabelled("Place", readEntryText(event, "location")),
-    writeLabelled("Join", isCancelled ? "" : link),
+    writeLabelled("Join", isCancelled ? "" : joinUrl || readEntryText(event, "link")),
     writeLabelled("Organizer", readEntryText(event, "organizer")),
     writeLabelled("Your answer", readEntryText(event, "myResponse")),
     ...writeGuests(event),

@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { ScopedCall } from "../../store/meetingCalls.ts";
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { joinParts, oneLine, quote, writeDay, writeTime } from "./plainLines.ts";
 
@@ -23,6 +24,11 @@ export interface Reader {
 export function readEntryText(entry: Entry, key: string): string {
   const value = entry[key];
   return typeof value === "string" ? oneLine(value) : "";
+}
+
+/** Reads what is known of the call of a meeting. */
+export function readCall(event: Entry): ScopedCall | undefined {
+  return event["call"] as ScopedCall | undefined;
 }
 
 /** Gives the id of what an entry is about. Of a chat that is one message, as the entry moves on. */
@@ -101,6 +107,16 @@ function writeHours(start: string, end: string, day: string): string {
   return `${writeTime(start, day)} to ${writeTime(end, day)}`;
 }
 
+/** Says whether a meeting is on: by its call when that was seen, or else by its times. */
+export function writeCallState(event: Entry, now: string): string {
+  const { onSince, endedAt } = readCall(event) ?? {};
+  if (onSince !== undefined) return `on since ${writeTime(onSince, now)}`;
+  if (endedAt !== undefined) return `ended ${writeTime(endedAt, now)}`;
+  const [start, end] = [readEntryText(event, "start"), readEntryText(event, "end")];
+  if (isLater(start, now) || !isLater(end, now)) return "";
+  return readCall(event) === undefined ? "should be on now" : "nobody has started it yet";
+}
+
 /**
  * Writes when a meeting is and what it is called, with what is out of the ordinary about it. Only
  * says what day it is on when that is not the given one.
@@ -111,12 +127,11 @@ export function writeMeeting(event: Entry, { scoped, now }: Reader, day = now): 
   const lastDay = readEntryText(event, "lastDay");
   const days = lastDay > start ? `all day until ${writeDay(lastDay, now)}` : "all day";
   const time = isAllDay ? days : writeHours(start, end, day);
-  const isOn = isLater(end, now) && !isLater(start, now);
   const isCancelled = event["cancelled"] === true;
   const answer = readEntryText(event, "myResponse");
   const id = scoped.shortenId("event", readEntryText(event, "id"));
   return withNotes(`${id} ${time} ${readEntryText(event, "title")}`, [
-    !isAllDay && !isCancelled && isOn ? "should be on now" : "",
+    isAllDay || isCancelled ? "" : writeCallState(event, now),
     isCancelled ? "cancelled" : "",
     answer === "" || answer === "accepted" ? "" : `your answer: ${answer}`,
     event["joinUrl"] === undefined ? readEntryText(event, "location") : "online",

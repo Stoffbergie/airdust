@@ -5,6 +5,7 @@ import {
   type Entry,
   type Reader,
   isLater,
+  readCall,
   readEntryId,
   readEntryText,
   shortenEntryId,
@@ -67,9 +68,10 @@ function writeSection(
     .join("\n");
 }
 
-/** Whether an event is not over. One that lasts all day has only the days it is on. */
+/** Whether an event is not over. A call can go on, and all day has only the days it is on. */
 function isStillToCome(event: Entry, now: string): boolean {
   const end = readEntryText(event, "end");
+  if (readCall(event)?.onSince !== undefined) return true;
   return event["allDay"] === true ? end >= now.slice(0, 10) : isLater(end, now);
 }
 

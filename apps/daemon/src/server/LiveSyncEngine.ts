@@ -67,7 +67,7 @@ export class LiveSyncEngine {
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = { ...options, isWindowOpen: () => options.isWindowOpen() && !this.pace.isAway };
-    this.pace = new SyncPace({ isWatched: () => this.isWatched(), onBack: () => this.catchUp() });
+    this.pace = new SyncPace({ isWatched: () => this.isWatched(), catchUp: () => this.catchUp() });
     this.betweenPasses = new BetweenPasses(options);
     this.notifiers = new Notifiers(options, () => this.calendar.knowsInvites);
     this.heldChats = options.intervalMs > 0 ? listUnreadSignIns() : new Set();
@@ -195,10 +195,10 @@ export class LiveSyncEngine {
   }
 
   /** Brings this Mac's sources up to date for an assistant, or says which may not be. */
-  async catchUpForReader(): Promise<string | undefined> {
-    if (this.pace.isBehind()) this.catchUp();
-    this.pace.noteReader();
-    return this.health.describeOutdated(this.options.store, await this.pace.waitForCatchUp());
+  async catchUpForReader(options: { seesCalls: boolean }): Promise<string | undefined> {
+    const lateFromMs = await this.pace.catchUpForReader();
+    if (options.seesCalls) await this.betweenPasses.lookAtMeetings();
+    return this.health.describeOutdated(this.options.store, lateFromMs);
   }
 
   private syncWhenDue(): void {
@@ -321,10 +321,9 @@ export class LiveSyncEngine {
       this.calendar.permission,
       String(this.calendar.isInitialImportPending),
       ...this.health.failingSources(),
-    ];
-    const summary = problems.join(" ");
-    if (summary === this.notifiedProblems || this.stopped) return;
-    this.notifiedProblems = summary;
+    ].join(" ");
+    if (problems === this.notifiedProblems || this.stopped) return;
+    this.notifiedProblems = problems;
     this.options.onChanged();
   }
 

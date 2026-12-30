@@ -161,17 +161,18 @@ function readMeetingsWith(
 ): { readonly next: ReadonlyArray<Described>; readonly last: ReadonlyArray<Described> } {
   const meetings = listScopedMeetingsWith(db, accountIds, {
     range: toRecentRange(nowMs),
+    nowMs,
     isThem: (one) =>
       email === undefined
         ? one.email === "" && foldText(one.name) === foldText(name)
         : one.email.toLowerCase() === email.toLowerCase(),
   });
-  const { next = [], last = [] } = Object.groupBy(meetings, ({ endMs }) =>
-    endMs > nowMs ? "next" : "last",
+  const { next = [], last = [] } = Object.groupBy(meetings, ({ isOver }) =>
+    isOver ? "last" : "next",
   );
   return {
     next: next.map(({ meeting }) => meeting),
-    last: last.toReversed().map(({ meeting }) => meeting),
+    last: last.toSorted((a, b) => b.endMs - a.endMs).map(({ meeting }) => meeting),
   };
 }
 

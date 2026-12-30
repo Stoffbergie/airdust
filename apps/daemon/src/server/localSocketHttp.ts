@@ -9,9 +9,9 @@ import { readJsonBody, sendJson } from "./httpHelpers.ts";
 const OWN_MESSAGE_CALLS: ReadonlySet<string> = new Set(["messages.status", "messages.withdraw"]);
 
 /** Asking for access needs nothing read, and must not tell what is read. */
-async function readFor(runtime: DaemonRuntime, method: string) {
+async function readFor(runtime: DaemonRuntime, method: string, token: string) {
   if (isAccessCall(method) || OWN_MESSAGE_CALLS.has(method)) return undefined;
-  return runtime.catchUpForReader();
+  return runtime.catchUpForReader(token);
 }
 
 async function handleLocalCallRequest(
@@ -30,7 +30,7 @@ async function handleLocalCallRequest(
       !Array.isArray(body["params"])
         ? (body["params"] as Record<string, unknown>)
         : {};
-    const note = await readFor(runtime, method);
+    const note = await readFor(runtime, method, token);
     const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
     const notes = outcome.ok ? [note, outcome.note].filter((part) => part !== undefined) : [];
     const answer = notes.length > 0 ? { ...outcome, note: notes.join(" ") } : outcome;

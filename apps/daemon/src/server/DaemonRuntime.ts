@@ -272,8 +272,8 @@ export class DaemonRuntime {
   }
 
   /** Resolves once an assistant can be given what is on this Mac now, or with what may be old. */
-  async catchUpForReader(): Promise<string | undefined> {
-    return this.liveSync?.catchUpForReader();
+  async catchUpForReader(token: string): Promise<string | undefined> {
+    return this.liveSync?.catchUpForReader({ seesCalls: this.agentCalls.seesCalls(token) });
   }
 
   lastReadAtMs(account: GrantableAccount): number | undefined {
