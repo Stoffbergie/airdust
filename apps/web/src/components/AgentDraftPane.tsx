@@ -104,7 +104,7 @@ export function AgentDraftPane({
         ) : (
           <>
             {draft.event !== undefined && (
-              <DraftEvent event={draft.event} fixedNowMs={fixedNowMs} />
+              <DraftEvent draft={draft} event={draft.event} fixedNowMs={fixedNowMs} />
             )}
             <DraftConversationEntry
               inboxId={item.id}

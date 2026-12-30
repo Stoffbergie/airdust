@@ -101,6 +101,7 @@ export function describeOutboxReason(
 
 /** The event is saved, but the person can have removed it since, so this only says what was done. */
 function describeUnsentInvites(item: OutboxItemView, detailed: boolean): string {
+  if (item.isEventChange === true) return "Changed in your calendar";
   if (item.people.length === 0) return "Added to your calendar";
   if (item.state === "uncertain") {
     return detailed
@@ -117,10 +118,11 @@ function describeEventStatus(item: OutboxItemView, detailed: boolean): string {
     return REASON_LABELS[item.reason ?? ""] ?? STATE_LABELS[item.state] ?? "Queued to send";
   }
   if (item.isInCalendar === true) return describeUnsentInvites(item, detailed);
+  const done = item.isEventChange === true ? "changed" : "added";
   if (item.state === "uncertain") {
-    return detailed ? "May have been added. Look in your calendar first" : "May have been added";
+    return `May have been ${done}${detailed ? ". Look in your calendar first" : ""}`;
   }
-  return detailed ? `Not added, because ${nameEventProblem(item.reason)}` : "Not added";
+  return `Not ${done}${detailed ? `, because ${nameEventProblem(item.reason)}` : ""}`;
 }
 
 /** Says what something in the queue waits for, when that is more than its turn. */
