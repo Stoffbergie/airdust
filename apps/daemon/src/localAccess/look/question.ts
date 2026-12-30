@@ -54,6 +54,8 @@ export interface Question {
   /** The name of the chat it has to be in. */
   readonly chat: string | undefined;
   readonly hasLink: boolean;
+  /** Whether it is a mail that has to have a file. */
+  readonly hasFile?: boolean | undefined;
   /** What type of file it has to be, such as pdf. */
   readonly fileType?: string | undefined;
   /** What state it has to be in, such as unread. */

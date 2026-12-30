@@ -175,14 +175,14 @@ function isOnlyTime({ words, hasLink, from, person, chat }: Question): boolean {
 async function search(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { question } = asked;
   const { scoped } = reader;
-  const { from, kind, hasLink, fileType, skip } = question;
+  const { from, kind, hasLink, hasFile, fileType, skip } = question;
   const places = findPlaces(question, asked.nowMs, reader);
   const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
   const find = async (query: string, time: TimeRange | undefined, offset = skip) => {
     const range = time ?? (query === "" ? always : undefined);
     const page = { offset, limit: RESULTS };
     const leavesOutEvents = asked.isBesideMeetings || isToSomeone(question) || hasLink;
-    const limits = { from, kind, ...places, hasLink, fileType, range, leavesOutEvents };
+    const limits = { from, kind, ...places, hasLink, hasFile, fileType, range, leavesOutEvents };
     const request = { query, ...limits, page };
     scoped.recordUse(describeSearch(request, question));
     return scoped.search(request);
@@ -197,9 +197,21 @@ async function search(asked: SearchedQuestion, reader: Reader): Promise<string> 
   return older && `Nothing from the time you gave, so this is from any time.\n${older}`;
 }
 
+/** Searches for files by name, and when none is found for mail with files, by all that is in it. */
+async function searchFiles(asked: SearchedQuestion, reader: Reader): Promise<string> {
+  const files = await search(asked, reader);
+  if (files !== "") return files;
+  const fromStart = { ...asked, question: { ...asked.question, skip: 0 } };
+  if (asked.question.skip > 0 && (await search(fromStart, reader)) !== "") return "";
+  const question = { ...asked.question, kind: "mail", hasFile: true } as const;
+  const mails = await search({ ...asked, question }, reader);
+  return mails && `No file has such a name. Mail with files:\n${mails}`;
+}
+
 /** Searches for what someone wrote when that is asked, or else for all that was asked. */
 async function searchWhoWrote(asked: SearchedQuestion, reader: Reader): Promise<string> {
   const { words, times, from, person } = asked.question;
+  if (asked.question.kind === "file") return searchFiles(asked, reader);
   const canBeAsked = times.length > 0 && (from ?? person) === undefined;
   const wrote = canBeAsked ? readWhoWrote(words) : undefined;
   if (wrote === undefined) return search(asked, reader);

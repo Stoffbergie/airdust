@@ -96,6 +96,18 @@ function buildPeopleCondition(db: DatabaseSync, { people, mine }: SearchNarrowin
     OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
 }
 
+/**
+ * SQL that is true for a message `m` with a file, of the type asked for if any. A picture does not
+ * count by itself, as Apple Mail lists those of signatures too.
+ */
+function buildFileCondition(db: DatabaseSync, { hasFile, fileType }: SearchNarrowing): string {
+  if (hasFile !== true) return "TRUE";
+  if (!hasTable(db, "attachments")) return "FALSE";
+  const isPicture = ["png", "gif", "jpg", "jpeg"].map((type) => `name LIKE '%.${type}'`);
+  const isWanted = fileType === undefined ? `NOT (${isPicture.join(" OR ")})` : "name LIKE :file";
+  return `m.ROWID IN (SELECT message FROM attachments WHERE ${isWanted})`;
+}
+
 /** SQL that is true for a message `m` from the time and with the people a search is limited to. */
 function buildNarrowing(db: DatabaseSync, narrowing: SearchNarrowing | undefined): string {
   if (narrowing === undefined) return "TRUE";
@@ -103,6 +115,7 @@ function buildNarrowing(db: DatabaseSync, narrowing: SearchNarrowing | undefined
     buildRangeCondition(RECEIVED_MS, narrowing.ranges),
     buildSenderCondition(narrowing),
     buildPeopleCondition(db, narrowing),
+    buildFileCondition(db, narrowing),
   ].join(" AND ");
 }
 
@@ -242,7 +255,7 @@ function* findMatchingRowIds(
   query: MailSearchQuery,
   match: TermMatch,
 ): Generator<number> {
-  const { sender = [], mine, people } = query.narrowing ?? {};
+  const { sender = [], mine, people, fileType } = query.narrowing ?? {};
   const address = readComparableAddress(query.narrowing);
   const senderWords = sender.map((term, index) => [
     `sender${String(index)}`,
@@ -263,6 +276,7 @@ function* findMatchingRowIds(
   const rows = statement.iterate({
     ...match.params,
     ...Object.fromEntries(senderParams),
+    ...(fileType !== undefined && { file: `%.${fileType}%` }),
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
     ...(people !== undefined && {
       people: JSON.stringify(people.addresses),

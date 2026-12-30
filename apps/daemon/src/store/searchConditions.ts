@@ -30,6 +30,8 @@ export interface SearchNarrowing {
   readonly people?: SearchedPeople | undefined;
   /** Whether it has to have a link, which starts with a word that is searched for as well. */
   readonly hasLink?: boolean | undefined;
+  /** Whether it has to have a file, of that type if one is given. */
+  readonly hasFile?: boolean | undefined;
   /** How the name of a file has to end, or start to end: `doc` also stands for `docx`. */
   readonly fileType?: string | undefined;
   /** The times it can be from, or nothing for any time. */
@@ -130,6 +132,17 @@ function limitToLinks(hasLink: boolean | undefined): ItemLimit {
   };
 }
 
+/** Leaves out what has no file, or none of the type asked for. A picture in the text is none. */
+function limitToFiles({ hasFile, fileType = "" }: SearchNarrowing): ItemLimit {
+  if (hasFile !== true) return NO_LIMIT;
+  return {
+    sql: `AND EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = i.id
+      AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
+      AND a.filename LIKE '%.' || ? || '%')`,
+    params: [fileType],
+  };
+}
+
 /** Leaves out files that are not from these people. Whom a mail went to is not known here. */
 export function limitFiles(ctx: Pick<SearchContext, "narrowing">): ItemLimit {
   const { people, mine, chatIds, fileType } = ctx.narrowing ?? {};
@@ -154,5 +167,6 @@ export function limitItems({ narrowing }: Pick<SearchContext, "narrowing">): Ite
     limitToPeople(narrowing?.people),
     limitToChats(narrowing?.chatIds),
     limitToLinks(narrowing?.hasLink),
+    narrowing === undefined ? NO_LIMIT : limitToFiles(narrowing),
   ]);
 }
