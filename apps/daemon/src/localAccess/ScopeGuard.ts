@@ -13,7 +13,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftEvent } from "./newEvent.ts";
+import { draftEvent, sendEvent } from "./newEvent.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -154,6 +154,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   "messages.send": sendMessage,
   "reactions.send": sendReaction,
+  "events.send": sendEvent,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -213,6 +214,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.message": ["to", "subject", "text", "account", "files"],
   "drafts.reaction": ["id", "emoji", "remove"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
+  "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text", "files"],
   "messages.send": ["to", "subject", "text", "account", "files"],
   "reactions.send": ["id", "emoji", "remove"],

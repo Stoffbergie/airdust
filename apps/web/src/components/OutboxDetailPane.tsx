@@ -196,7 +196,7 @@ async function runOutboxPrimaryAction(props: OutboxDetailPaneProps): Promise<voi
     else await props.onTryNow();
     return;
   }
-  await sendFromOutbox(props.item.id, () => props.onCancelOutbox(props.item));
+  await sendFromOutbox(props.item, () => props.onCancelOutbox(props.item));
 }
 
 /** Right-hand detail panel for an Outbox item with in-place editing, Discard, and Send/Try again. */

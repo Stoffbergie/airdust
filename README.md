@@ -72,7 +72,7 @@ The one thing that does reach us is feedback you choose to send from the app. Th
 
 ## For assistants and scripts
 
-Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. You choose for each connection whether it can read, also write drafts for you to approve, or also send by itself, to anyone. You get a minute to stop each message it sends. Reading is the default, and Airdust asks you to confirm before a connection works. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
+Airdust comes with a command line tool and an MCP server, so an assistant such as Claude or Codex can look things up in the accounts you pick. You choose for each connection whether it can read, also write drafts and calendar events for you to approve, or also send messages and invites by itself, to anyone. You get a minute to stop each one. Reading is the default, and Airdust asks you to confirm before a connection works. What an assistant reads goes to the company behind it. How the limits work is in [Architecture](docs/ARCHITECTURE.md).
 
 ## Build it yourself
 

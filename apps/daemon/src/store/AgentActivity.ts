@@ -15,6 +15,16 @@ const UNDERWAY = new Set(["pending_undo", "dispatching", "uncertain"]);
 /** What a connection did when it left a draft. Its line stays, also when the draft is then read. */
 export const WROTE_A_DRAFT = "Wrote a draft";
 
+/**
+ * What a connection did when its event is in the calendar, but its invites are not known to be
+ * sent.
+ */
+const ADDED_ONLY = {
+  sending: "Added an event, and is sending the invites",
+  unsent: "Added an event, but the invites were not sent",
+  uncertain: "Added an event, but the invites may not have been sent",
+} as const;
+
 /** What a connection did when it withdrew what it wrote. */
 export const TOOK_BACK_A_MESSAGE = "Took back a message";
 
@@ -140,6 +150,10 @@ interface OutcomeRow {
   readonly description: string;
   readonly outbox_state: string | null;
   readonly sent_by_agent: number | null;
+  /** Whether it is an event that is in the calendar already. */
+  readonly is_made: number | null;
+  /** Whether it was given up, or tried again, while its invites may have gone out. */
+  readonly is_doubtful: number | null;
 }
 
 function readLookKind(description: string): "read" | "file" | "list" | "search" {
@@ -150,7 +164,8 @@ function readLookKind(description: string): "read" | "file" | "list" | "search" 
 
 /**
  * Tells what a line is about, with what became of a reply that a connection queued by itself. One
- * that was stopped, or that the person sent after all, is a draft.
+ * that was stopped, or that the person sent after all, is a draft. An event that is in the calendar
+ * already never is, whatever became of its invites.
  */
 function readKind(row: OutcomeRow): AgentActivityView["kind"] {
   if (row.outbox_state === null) {
@@ -159,15 +174,26 @@ function readKind(row: OutcomeRow): AgentActivityView["kind"] {
     if (row.id.startsWith(OUTBOX_ID_PREFIX)) return "sent";
     return readLookKind(row.description);
   }
-  if (row.sent_by_agent !== 1) return "draft";
+  if (row.sent_by_agent !== 1 && row.is_made !== 1) return "draft";
   if (row.outbox_state === "confirmed") return "sent";
-  return UNDERWAY.has(row.outbox_state) ? "sending" : "draft";
+  if (UNDERWAY.has(row.outbox_state)) return "sending";
+  return row.is_made === 1 ? "sent" : "draft";
+}
+
+const describeUnderway = (description: string): string =>
+  description.replace(/^Sent/, "Is sending").replace(/^Added/, "Is adding");
+
+/** Says how far an event is that the calendar has already, while its invites are not known to be. */
+function describeAdded({ outbox_state: state, is_doubtful: isDoubtful }: OutcomeRow): string {
+  if (state === "pending_undo" || state === "dispatching") return ADDED_ONLY.sending;
+  return state === "uncertain" || isDoubtful === 1 ? ADDED_ONLY.uncertain : ADDED_ONLY.unsent;
 }
 
 function describeOutcome(row: OutcomeRow): string {
   const kind = readKind(row);
   if (kind === "draft") return WROTE_A_DRAFT;
-  return kind === "sending" ? row.description.replace(/^Sent/, "Is sending") : row.description;
+  if (row.is_made === 1 && row.outbox_state !== "confirmed") return describeAdded(row);
+  return kind === "sending" ? describeUnderway(row.description) : row.description;
 }
 
 /** What a line opens. For a reply that became a draft, that is the draft. */
@@ -205,12 +231,17 @@ export function queryAgentActivity(
     readonly target_channel_id: string | null;
     readonly outbox_state: string | null;
     readonly sent_by_agent: number | null;
+    readonly is_made: number | null;
+    readonly is_doubtful: number | null;
     readonly draft_inbox_id: string | null;
   }>(
     db,
     `SELECT l.id, l.title, l.description, a.source, l.created_at, l.target_section, l.target_inbox_id,
             l.target_channel_id, o.state AS outbox_state,
             o.payload_json ->> '$.sentByAgent' AS sent_by_agent,
+            o.payload_json ->> '$.made' IS NOT NULL AS is_made,
+            (o.payload_json ->> '$.heldAs' IS 'uncertain'
+              OR o.payload_json ->> '$.mayHaveBeenSent' IS 1) AS is_doubtful,
             o.payload_json ->> '$.inboxId' AS draft_inbox_id
      FROM activity_log l LEFT JOIN accounts a ON a.id = l.target_account_id
      LEFT JOIN outbox o ON o.id = l.id

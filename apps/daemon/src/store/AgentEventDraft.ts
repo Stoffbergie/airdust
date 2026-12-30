@@ -8,6 +8,8 @@ import { type DraftEvent, findInviteRoute, type InviteRoute } from "./draftEvent
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
+const DAY_MS = 24 * 60 * 60_000;
+
 /** A new event that a connection wants in a calendar. */
 export interface EventRequest {
   readonly connectionId: string;
@@ -19,10 +21,12 @@ export interface EventRequest {
   /** The mail addresses of who is invited. */
   readonly people: string;
   readonly event: Omit<DraftEvent, "senderId">;
+  /** Whether it goes out without being looked at. */
+  readonly isSentUnseen?: boolean | undefined;
 }
 
 /** A new event, as a connection gives it. */
-export type NewEvent = Omit<EventRequest, "connectionId" | "allowedIds">;
+export type NewEvent = Omit<EventRequest, "connectionId" | "allowedIds" | "isSentUnseen">;
 
 /** An event that now waits for the person, or why there is none. */
 export type DraftEventOutcome =
@@ -35,7 +39,13 @@ export type DraftEventOutcome =
     }
   | {
       readonly ok: false;
-      readonly problem: "notAllowedHere" | "badAddress" | "noTeams" | "noInvites";
+      readonly problem: "notAllowedHere" | "badAddress" | "noTeams" | "noInvites" | "whichSender";
+    }
+  | {
+      readonly ok: false;
+      readonly problem: "alreadyWaiting" | "alreadySent";
+      /** The event it wrote before, so that it can ask what became of that one. */
+      readonly id: string;
     };
 
 /** Reads only the addresses. A name that a connection makes up could hide whose address it is. */
@@ -48,10 +58,19 @@ function readGuests(people: string): ReadonlyArray<MailAddress> | undefined {
   }
 }
 
-/** Takes an account the connection may write from, when the calendar leaves a choice. */
-function chooseSender(route: InviteRoute, { allowedIds }: EventRequest): string {
+/**
+ * Takes an account the connection may write from, when the calendar leaves a choice. Nothing when
+ * nobody looks at it first and it is not clear which account is meant.
+ */
+function chooseSender(
+  route: InviteRoute,
+  { allowedIds, isSentUnseen }: EventRequest,
+): string | undefined {
   if (route.kind === "teams") return route.accountId;
-  return route.choices.find((id) => allowedIds.includes(id)) ?? route.accountId;
+  const allowed = route.choices.filter((id) => allowedIds.includes(id));
+  const isClear = route.choices.length <= 1 || allowed.length === 1;
+  if (isSentUnseen === true && !isClear) return undefined;
+  return allowed[0] ?? route.accountId;
 }
 
 function readAddress(store: StoreDb, accountId: string | undefined): string {
@@ -84,7 +103,53 @@ function findWaiting(
   )?.id;
 }
 
-type EventProblem = Extract<DraftEventOutcome, { readonly ok: false }>["problem"];
+/** Finds an event with this title and start that still waits, also when the person changed it. */
+function findSameWaiting(
+  store: StoreDb,
+  { connectionId, calendarId, title, event }: EventRequest,
+): string | undefined {
+  return sqlGet<{ readonly id: string }>(
+    store.db,
+    `SELECT d.inbox_id AS id FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
+       AND d.event_json ->> '$.startAt' = ?
+       AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed') LIMIT 1`,
+    connectionId,
+    calendarId,
+    title,
+    event.startAt,
+  )?.id;
+}
+
+/**
+ * Finds an event with this title and start that a connection queued in the last day, that still has
+ * to go out, or that was given up while it may exist. One that lost the answer tries again, and
+ * people would be invited twice. What the person stopped counts as well.
+ */
+function findSameQueued(
+  store: StoreDb,
+  { connectionId, calendarId, title, event }: EventRequest,
+): string | undefined {
+  return sqlGet<{ readonly id: string }>(
+    store.db,
+    `SELECT d.inbox_id AS id FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
+       AND d.event_json ->> '$.startAt' = ?
+       AND (o.created_at > ? OR o.state NOT IN ('confirmed', 'cancelled')
+         OR o.payload_json ->> '$.heldAs' = 'uncertain')
+     ORDER BY o.created_at DESC LIMIT 1`,
+    connectionId,
+    calendarId,
+    title,
+    event.startAt,
+    Date.now() - DAY_MS,
+  )?.id;
+}
+
+type EventProblem = Exclude<
+  Extract<DraftEventOutcome, { readonly ok: false }>["problem"],
+  "alreadyWaiting" | "alreadySent"
+>;
 
 interface EventInvite {
   readonly senderAddress: string;
@@ -103,6 +168,7 @@ function planInvite(store: StoreDb, request: EventRequest): EventInvite | EventP
     return asked.length > 0 ? "noInvites" : { senderAddress: "", guests: [] };
   }
   const senderId = chooseSender(route, request);
+  if (senderId === undefined && asked.length > 0) return "whichSender";
   const senderAddress = readAddress(store, senderId);
   return {
     senderAddress,
@@ -121,6 +187,14 @@ export function createAgentEventDraft(store: StoreDb, request: EventRequest): Dr
   const toJson = describeRecipients(guests, "b");
   const eventJson = JSON.stringify({ ...event, senderId });
   const people = guests.map(({ address }) => address);
+  if (request.isSentUnseen === true) {
+    const waitingId = findSameWaiting(store, request);
+    const queuedId = findSameQueued(store, request);
+    if (queuedId !== undefined && queuedId !== waitingId) {
+      return { ok: false, problem: "alreadySent", id: queuedId };
+    }
+    if (waitingId !== undefined) return { ok: false, problem: "alreadyWaiting", id: waitingId };
+  }
   const id =
     findWaiting(store, request, { toJson, eventJson }) ??
     insertAgentDraft(store, {

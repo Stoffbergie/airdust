@@ -73,6 +73,7 @@ const SENDING_CALLS: ReadonlySet<string> = new Set([
   "replies.send",
   "messages.send",
   "reactions.send",
+  "events.send",
 ]);
 
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
