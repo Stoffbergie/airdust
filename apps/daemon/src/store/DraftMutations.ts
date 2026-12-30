@@ -48,6 +48,8 @@ interface UpdateDraftOptions {
   readonly toggleClaimId?: string | undefined;
   readonly removeToEmail?: string | undefined;
   readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
+  /** How often its connection had changed the draft that the text was written over. */
+  readonly shownEdits?: number | undefined;
 }
 
 function toggleDraftClaims(claimsJson: string, toggleClaimId?: string): string {
@@ -68,13 +70,17 @@ function toggleDraftClaims(claimsJson: string, toggleClaimId?: string): string {
 export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): void {
   const row = sqlGet<EditableDraftRow>(
     store.db,
-    `SELECT id, agent_id, account_id, kind, closing_text, closing_written_json, with_signature,
-            claims_json, to_json
+    `SELECT id, agent_id, account_id, kind, closing_text, closing_written_json, agent_edits,
+            with_signature, claims_json, to_json
      FROM drafts WHERE inbox_id = ? AND state = 'pending_review'`,
     options.inboxId,
   );
   if (row === undefined) {
     throw new KnownFailure("This draft was already approved or discarded");
+  }
+  const { closingText, shownEdits = row.agent_edits } = options;
+  if (closingText !== undefined && shownEdits !== row.agent_edits) {
+    throw new KnownFailure("This draft was just changed. Look at it and write yours again");
   }
   const nextToJson = patchDraftRecipients(row, options.removeToEmail, options.addToRecipient);
   const nextWrittenJson = serializeClosingWritten(
@@ -86,9 +92,10 @@ export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): v
   store.db
     .prepare(
       `UPDATE drafts
-       SET closing_text = ?, closing_written_json = ?, with_signature = ?, claims_json = ?,
-           to_json = ?, updated_at = ?
-       WHERE id = ?`,
+       SET closing_text = ?1, closing_written_json = ?2, with_signature = ?3, claims_json = ?4,
+           to_json = ?5, is_text_changed_here = is_text_changed_here OR closing_text <> ?1
+             OR closing_written_json IS NOT ?2, updated_at = ?6
+       WHERE id = ?7`,
     )
     .run(
       options.closingText ?? row.closing_text,
@@ -117,26 +124,31 @@ function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
   }
 }
 
-/** Whether a draft that waits for approval says something else than the text a window shows. */
-export function hasDraftChanged(
-  store: StoreDb,
-  inboxId: string,
-  shownText: string,
-  shownWritten?: WrittenText,
-): boolean {
+/** A draft as a window shows it. */
+interface ShownDraft {
+  readonly text: string;
+  readonly written?: WrittenText | undefined;
+  /** How often its connection had changed it by then. */
+  readonly agentEdits?: number | undefined;
+}
+
+/** Whether a draft that waits for approval is another one by now than a window shows. */
+export function hasDraftChanged(store: StoreDb, inboxId: string, shown: ShownDraft): boolean {
   const row = sqlGet<{
     readonly closing_text: string;
     readonly closing_written_json: string | null;
+    readonly agent_edits: number;
   }>(
     store.db,
-    `SELECT closing_text, closing_written_json FROM drafts
+    `SELECT closing_text, closing_written_json, agent_edits FROM drafts
      WHERE inbox_id = ? AND state = 'pending_review'`,
     inboxId,
   );
   if (row === undefined) return false;
-  if (row.closing_text !== shownText) return true;
+  if (row.closing_text !== shown.text) return true;
+  if (row.agent_edits !== (shown.agentEdits ?? 0)) return true;
   const savedWritten = readWritten(parseJsonSafe(row.closing_written_json, undefined));
-  return JSON.stringify(savedWritten ?? null) !== JSON.stringify(shownWritten ?? null);
+  return JSON.stringify(savedWritten ?? null) !== JSON.stringify(shown.written ?? null);
 }
 
 interface ApproveDraftOptions {

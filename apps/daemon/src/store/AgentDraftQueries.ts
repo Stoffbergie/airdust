@@ -238,6 +238,7 @@ interface DraftQueryRow {
   readonly with_signature: number | null;
   readonly claims_json: string;
   readonly attachments_json: string;
+  readonly agent_edits: number;
   readonly event_json: string | null;
   readonly thread_parent_id: string | null;
 }
@@ -309,5 +310,6 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     claims: parseJsonSafe<Array<DraftClaimView>>(r.claims_json, []),
     citations: queryDraftCitations(db, r.id),
     attachments: readDraftFiles(r.attachments_json),
+    agentEdits: r.agent_edits,
   }));
 }

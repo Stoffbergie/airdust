@@ -17,7 +17,7 @@ import type { AgentDraftDetailView } from "./workspaceTypes.ts";
 
 const SAVE_LIMIT_MS = 5000;
 const NOT_SAVED = "A change was not saved. Check the draft and approve it again";
-const CHANGED = "This draft changed in another window. Check it and approve it again";
+const CHANGED = "This draft changed in the meantime. Check it and approve it again";
 
 /** Whether a change was saved, or nothing when there is no answer in time. */
 function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
@@ -82,11 +82,10 @@ interface DraftApprovalOptions {
 /** The text of a draft and its approval, which waits until every change made here is saved. */
 export function useDraftApproval(options: DraftApprovalOptions) {
   const { item, draft, onUpdateDraft, onApproveDraft } = options;
-  const { id: inboxId, snippet } = item;
-  const { shownText, activeWritten, written, changeText, forgetTyping } = useTypedDraft(
-    draft,
-    snippet,
-  );
+  const inboxId = item.id;
+  const shownEdits = draft?.agentEdits;
+  const typed = useTypedDraft(draft, item.snippet);
+  const { shownText, activeWritten, written, changeText, forgetTyping } = typed;
   const [isApproving, setIsApproving] = useState(false);
   const mountedRef = useMountedRef();
   const { failure, forgetFailure, sayInDraft } = useDraftFailure(mountedRef, item);
@@ -99,11 +98,11 @@ export function useDraftApproval(options: DraftApprovalOptions) {
   };
   const changeWritten = (next: WrittenText) => {
     const { text, written: nextWritten } = changeText(next);
-    save({ inboxId, closingText: text, closingWritten: nextWritten ?? null });
+    save({ inboxId, closingText: text, closingWritten: nextWritten ?? null, shownEdits });
   };
   const saveText = async () => {
     if (textSave.current === undefined || (await isSavedInTime(textSave.current))) return true;
-    save({ inboxId, closingText: shownText, closingWritten: activeWritten ?? null });
+    save({ inboxId, closingText: shownText, closingWritten: activeWritten ?? null, shownEdits });
     return isSavedInTime(textSave.current);
   };
   const saveOther = async ([change, saving]: readonly [string, Promise<boolean>]) => {
@@ -124,6 +123,7 @@ export function useDraftApproval(options: DraftApprovalOptions) {
     const approval = await onApproveDraft({
       inboxId,
       shownText,
+      shownEdits,
       withSignature,
       closingWritten: activeWritten,
       shouldOpen: mountedRef.current,

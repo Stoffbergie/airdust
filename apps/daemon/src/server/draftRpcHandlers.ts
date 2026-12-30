@@ -23,6 +23,7 @@ export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
     updateAgentDraft(ctx.store, {
       inboxId: str(p, "inboxId"),
       closingText: optStr(p, "closingText"),
+      shownEdits: typeof p["shownEdits"] === "number" ? p["shownEdits"] : undefined,
       closingWritten:
         "closingWritten" in p ? (readWritten(p["closingWritten"]) ?? null) : undefined,
       withSignature: typeof p["withSignature"] === "boolean" ? p["withSignature"] : undefined,
@@ -39,7 +40,12 @@ export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const inboxId = str(p, "inboxId");
     const shownText = optStr(p, "shownText");
     const closingWritten = readWritten(p["closingWritten"]);
-    if (shownText !== undefined && hasDraftChanged(ctx.store, inboxId, shownText, closingWritten)) {
+    const agentEdits = typeof p["shownEdits"] === "number" ? p["shownEdits"] : undefined;
+    const shown =
+      shownText === undefined
+        ? undefined
+        : { text: shownText, written: closingWritten, agentEdits };
+    if (shown !== undefined && hasDraftChanged(ctx.store, inboxId, shown)) {
       return { state: "changed" };
     }
     const withSignature = typeof p["withSignature"] === "boolean" ? p["withSignature"] : undefined;

@@ -15,6 +15,8 @@ export interface DraftPatch {
   readonly inboxId: string;
   readonly closingText?: string | undefined;
   readonly closingWritten?: WrittenText | null | undefined;
+  /** How often its agent had changed the draft that the text was typed over. */
+  readonly shownEdits?: number | undefined;
   readonly withSignature?: boolean | undefined;
   readonly toggleClaimId?: string | undefined;
   readonly removeToEmail?: string | undefined;
@@ -24,6 +26,8 @@ export interface DraftPatch {
 export interface ApproveDraftInput {
   readonly inboxId: string;
   readonly shownText: string;
+  /** How often its agent had changed the draft that is shown. */
+  readonly shownEdits: number | undefined;
   readonly withSignature?: boolean | undefined;
   readonly closingWritten?: WrittenText | undefined;
   readonly shouldOpen?: boolean | undefined;
@@ -157,7 +161,14 @@ async function approveDraft(
   input: ApproveDraftInput,
   helpers: DraftApprovalHelpers,
 ): Promise<DraftApproval> {
-  const { inboxId, shownText, withSignature, closingWritten, shouldOpen = true } = input;
+  const {
+    inboxId,
+    shownText,
+    shownEdits,
+    withSignature,
+    closingWritten,
+    shouldOpen = true,
+  } = input;
   const hasMovedOn = ctx.watchOpenings();
   const refresh = () => ctx.refreshSnapshot().catch(() => undefined);
   let res: ApproveDraftResult | null;
@@ -165,6 +176,7 @@ async function approveDraft(
     res = await callDaemonRpc<ApproveDraftResult | null>("drafts.stageApprove", {
       inboxId,
       shownText,
+      shownEdits,
       withSignature,
       closingWritten,
     });

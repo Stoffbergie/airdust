@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS drafts (
   with_signature INTEGER,
   claims_json TEXT NOT NULL DEFAULT '[]',
   attachments_json TEXT NOT NULL DEFAULT '[]',
+  agent_edits INTEGER NOT NULL DEFAULT 0,
+  is_text_changed_here INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'pending_review',
   updated_at INTEGER NOT NULL
 );

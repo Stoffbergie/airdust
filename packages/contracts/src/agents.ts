@@ -296,6 +296,8 @@ export const AgentDraftDetailView = Schema.Struct({
   claims: Schema.Array(DraftClaimView),
   citations: Schema.Array(DraftCitationView),
   attachments: Schema.Array(AttachmentView),
+  /** How often its connection changed it since it was written. */
+  agentEdits: Schema.optional(Schema.Number),
 });
 export type AgentDraftDetailView = typeof AgentDraftDetailView.Type;
 
