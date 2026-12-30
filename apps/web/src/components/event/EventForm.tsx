@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { EventFormTarget } from "../../lib/event/eventForm.ts";
 import { settleTitle } from "../../lib/event/formState.ts";
+import { findMailSender } from "../../lib/event/inviter.ts";
 import { saveEventForm } from "../../lib/event/saveEventForm.ts";
 import { type EventFormContext, useEventForm } from "../../lib/event/useEventForm.ts";
 import { AllowCalendarChanges } from "../AllowCalendarChanges.tsx";
@@ -46,7 +47,7 @@ function OpenEventForm({ target, context, onSaved, onClose }: EventFormProps) {
         isNew,
         sendId,
         isMeeting: view.isMeeting,
-        mailAccountId: form.mailAccountId ?? view.inviter.mail?.mailAccountId,
+        mailAccountId: findMailSender(form, view.inviter),
         withCall: view.withCall,
         useUtc: context.useUtc,
       });

@@ -167,7 +167,7 @@ export type MeetingCalendarView = typeof MeetingCalendarView.Type;
 /** A calendar without Teams, whose people are invited by mail. */
 export const MailCalendarView = Schema.Struct({
   calendarAccountId: Schema.String,
-  /** The mail account that sends, or the one that was chosen last when several can. */
+  /** The mail account that sends. With several to choose from only the one used last. */
   mailAccountId: Schema.String,
   /** The accounts to choose from when the calendar has none of its own, and otherwise none. */
   choices: Schema.Array(Schema.Struct({ mailAccountId: Schema.String, address: Schema.String })),
