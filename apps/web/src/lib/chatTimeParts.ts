@@ -31,10 +31,14 @@ function sliceSpans(
 
 const PART_OF_THIS_DAY = /\bthis (?:morning|afternoon|evening)\b/i;
 
-/** Whether a text names a day, which a time in the answer to it is then on. */
-export function namesDay(spans: ReadonlyArray<ChatTextSpan>): boolean {
+/** Whether a text names a day or a clock, which a time in the answer to it is then on. */
+export function namesDayOrClock(spans: ReadonlyArray<ChatTextSpan>): boolean {
   const text = spans.map((span) => (span.strike === true ? " " : span.text)).join("");
-  return PART_OF_THIS_DAY.test(text) || readTimeInText(text, "2000-01-01").dateKey !== undefined;
+  return (
+    PART_OF_THIS_DAY.test(text) ||
+    namesZone(text) ||
+    readTimeInText(text, "2000-01-01").dateKey !== undefined
+  );
 }
 
 /** The words of a message itself, without what it quotes or crosses out. */
@@ -71,7 +75,7 @@ export function splitAtTimes(
   })
     .filter(({ from, to }) => sliceSpans(spans, from, to).every(isWords))
     .map((time) => ({ ...time, before: text.slice(time.from - time.before.length, time.from) }));
-  const isClockElsewhere = times.length > 0 && !namesZone(text) && namesZone(sent.ownWords);
+  const isClockElsewhere = times.length > 0 && !namesZone(plainText) && namesZone(sent.ownWords);
   if (times.length === 0 || isClockElsewhere) return [{ spans }];
   const parts: Array<TimedPart> = [];
   let at = 0;

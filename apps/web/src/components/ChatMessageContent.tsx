@@ -8,7 +8,7 @@ import {
   ChatPersonContext,
 } from "../lib/chatPersonContext.ts";
 import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
-import { namesDay, readOwnWords } from "../lib/chatTimeParts.ts";
+import { namesDayOrClock, readOwnWords } from "../lib/chatTimeParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
 import { isOnlyCardLink, listLinkCards } from "../lib/messageLinkCards.ts";
@@ -84,12 +84,12 @@ function ChatBlock(props: {
   );
 }
 
-/** Whether one text says all there is, and no message it answers may be about another day. */
+/** Whether one text says all there is, and no message it answers may be about another day or clock. */
 function saysItAlone({ id, parentId = id, hasHiddenAnswer, blocks }: ChatEntry): boolean {
   if (parentId !== id || hasHiddenAnswer === true) return false;
   const own = blocks.filter(({ kind }) => kind !== "quote" && kind !== "pictures");
   const quotes = blocks.filter(({ kind }) => kind === "quote");
-  return own.length === 1 && !quotes.some(({ spans }) => namesDay(spans));
+  return own.length === 1 && !quotes.some(({ spans }) => namesDayOrClock(spans));
 }
 
 /** Text, quotes, code, links and files of one Teams or Slack message. */
