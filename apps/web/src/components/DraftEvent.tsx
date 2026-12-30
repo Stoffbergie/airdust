@@ -1,4 +1,4 @@
-import { AlignLeft, CalendarDays, Clock, MapPin, Pencil } from "lucide-react";
+import { AlignLeft, CalendarDays, Clock, MapPin, Pencil, Repeat } from "lucide-react";
 
 import type { AgentDraftDetailView, DraftEventView } from "@airdust/contracts";
 
@@ -19,6 +19,10 @@ function OldValue({ now, before }: { readonly now: string; readonly before: stri
   );
 }
 
+/** Whether text is gone or replaced, and not only added to on lines of its own. */
+const losesText = (now: string, before: string) =>
+  before !== "" && now !== before && !now.startsWith(`${before}\n`) && !now.endsWith(`\n${before}`);
+
 /**
  * When and where the event of a draft is, and which calendar it is in. A changed event shows what
  * was there.
@@ -35,7 +39,7 @@ export function DraftEvent(props: {
   const { before } = event;
   const oldWhen = before && describeWhen(before, todayKey, useUtc);
   const isRenamed = before !== undefined && before.title !== draft.subject;
-  const losesNotes = before !== undefined && !draft.closingText.includes(before.notes);
+  const losesNotes = before !== undefined && losesText(draft.closingText, before.notes);
   return (
     <div className="flex flex-col gap-1 px-6 pt-5 pb-5 text-[14px] leading-6 text-ink">
       {isRenamed && (
@@ -48,6 +52,11 @@ export function DraftEvent(props: {
         <span className="px-1 tabular-nums">{when}</span>
         <OldValue now={when} before={oldWhen} />
       </FieldRow>
+      {before?.isOneOfSeries === true && (
+        <FieldRow icon={<Repeat size={18} strokeWidth={1.6} />}>
+          <span className="px-1">Only this date changes, not the other ones</span>
+        </FieldRow>
+      )}
       {event.withCall && (
         <FieldRow icon={<SourceBrandIcon kind="teams" size={18} />}>
           <span className="px-1">Gets a Teams call</span>
