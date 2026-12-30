@@ -235,6 +235,7 @@ function StagedReplyEntry(props: StagedReplyProps) {
       face={{
         initials: initialsOf(reply.author),
         tint: "e",
+        avatarUrl: reply.avatarUrl,
         senderEmail: reply.account,
         isOwn: true,
       }}

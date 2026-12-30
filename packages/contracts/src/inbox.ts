@@ -244,6 +244,7 @@ export const MailThreadDetail = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       author: Schema.String,
+      avatarUrl: Schema.optional(Schema.String),
       time: Schema.String,
       body: Schema.String,
       account: Schema.String,

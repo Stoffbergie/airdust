@@ -25,6 +25,7 @@ import {
   type ShownThread,
 } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
+import { readOwnPictureUrl } from "./personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
@@ -140,6 +141,7 @@ function mapStagedReplyRow(db: DatabaseSync, r: StagedReplyRow) {
   return {
     id: r.id,
     author,
+    avatarUrl: readOwnPictureUrl(db, r.account_address),
     time: formatOutboxStatusLabel(r.state, r.provider_ref),
     body: readStagedReplyBody(r.kind, parsed),
     account: r.account_address,
