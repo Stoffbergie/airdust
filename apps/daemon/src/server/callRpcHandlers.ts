@@ -12,7 +12,9 @@ import {
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { logCall, logCallFailure, logCallNote } from "../adapters/teams/calls/callLog.ts";
+import { aimAtMeeting, aimAtPerson, type CallTarget } from "../adapters/teams/calls/callTarget.ts";
 import { readMeeting } from "../adapters/teams/calls/meeting.ts";
+import { type Callee, canCallPerson, OutgoingCall } from "../adapters/teams/calls/OutgoingCall.ts";
 import { readPersonPictureUrl } from "../store/personPictures.ts";
 import { callHost } from "./CallHost.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -37,10 +39,21 @@ function findRefusal(requireAllowed: () => void): string | undefined {
   }
 }
 
+/** What a call goes to: the person who is called, or else the meeting that a link joins. */
+function readTarget(joinUrl: string, callee: Callee | undefined): CallTarget {
+  if (callee !== undefined) {
+    if (!canCallPerson(callee.id)) throw new KnownFailure("Airdust cannot call this person");
+    return aimAtPerson(new OutgoingCall(callee));
+  }
+  const meeting = readMeeting(joinUrl);
+  if (meeting === undefined) throw new KnownFailure("This link does not join a Teams meeting");
+  return aimAtMeeting(meeting);
+}
+
 /** Handlers for the call the window is in. The call itself lives in `CallHost`. */
 export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calls.prepare": async (ctx, p) => {
-    const { callId, joinUrl } = decodePrepare(p);
+    const { callId, joinUrl, callee } = decodePrepare(p);
     if (ctx.mode !== "live") throw new KnownFailure("Sample data has no calls");
     const requireAllowed = () => {
       if (!ctx.store.allowSend) throw new KnownFailure("Turn on sending first");
@@ -49,13 +62,14 @@ export const CALL_RPC_HANDLERS: Record<string, RpcHandler> = {
     const problem = findRefusal(requireAllowed);
     if (problem !== undefined) return { relays: [], problem };
     const accountId = requireAllowed();
-    const meeting = readMeeting(joinUrl);
-    if (meeting === undefined) throw new KnownFailure("This link does not join a Teams meeting");
+    const target = readTarget(joinUrl, callee);
     const findPicture = (personId: string) =>
       readPersonPictureUrl(ctx.store.db, accountId, personId);
     const call = callHost.openTeamsCall(callId, accountId, { findPicture, requireAllowed });
     logCall("starts");
-    return { relays: await logCallFailure("prepare", () => call.prepare(meeting)) };
+    return {
+      relays: await logCallFailure("prepare", () => call.prepare(target)),
+    };
   },
   "calls.join": async (_ctx, p) => {
     const { callId, sdp, isMuted } = decodeJoin(p);

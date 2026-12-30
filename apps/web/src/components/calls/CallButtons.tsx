@@ -12,9 +12,9 @@ import {
 } from "lucide-react";
 import type { ComponentProps } from "react";
 
+import type { LiveCall } from "../../lib/calls/callState.ts";
 import {
   leaveCall,
-  type LiveCall,
   shareScreen,
   stopSharing,
   toggleCamera,

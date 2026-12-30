@@ -1,5 +1,5 @@
 import { openCallLobby } from "../../lib/callLobby.ts";
-import type { LiveCall } from "../../lib/calls/liveCall.ts";
+import { isRinging, type LiveCall } from "../../lib/calls/callState.ts";
 import { CallButtons } from "./CallButtons.tsx";
 import { CallTime } from "./CallTime.tsx";
 
@@ -25,7 +25,11 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
         {status === "reconnecting" && (
           <span className="text-[13px] text-ink-muted">Reconnecting…</span>
         )}
-        {status === "joining" && <span className="text-[13px] text-ink-muted">Joining…</span>}
+        {status === "joining" && (
+          <span className="text-[13px] text-ink-muted">
+            {isRinging(call) ? "Calling…" : "Joining…"}
+          </span>
+        )}
         {status === "failed" && <span className="text-[13px] text-danger">Not connected</span>}
       </button>
       {status !== "failed" && (

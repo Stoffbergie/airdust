@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { findCallApp } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby } from "../../lib/callLobby.ts";
-import { leaveCall, type LiveCall, startCall } from "../../lib/calls/liveCall.ts";
+import type { LiveCall } from "../../lib/calls/callState.ts";
+import { leaveCall, startCall } from "../../lib/calls/liveCall.ts";
 import { useEscapeFrom } from "../../lib/calls/useEscapeFrom.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
 import { CloseButton } from "../ui/close-button.tsx";
@@ -21,13 +22,16 @@ const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[1
 /** What is left to do when Airdust itself cannot join: again, or in the Teams app. */
 function FailedCall({ call }: { readonly call: LiveCall }) {
   const { lobby, request, problem, isMicrophoneOn, joinedAtMs } = call;
+  const isPerson = request.callee !== undefined;
+  const lostOrRefused =
+    joinedAtMs === undefined
+      ? "Airdust could not join this call"
+      : "You are no longer in this call";
   return (
     <div role="alert" className="flex flex-col items-center gap-5 text-center">
       <p className="text-[15px] text-ink">
-        {joinedAtMs === undefined
-          ? "Airdust could not join this call"
-          : "You are no longer in this call"}
-        <span className="mt-1 block text-[13px] text-ink-muted">{problem}</span>
+        {isPerson ? problem : lostOrRefused}
+        {!isPerson && <span className="mt-1 block text-[13px] text-ink-muted">{problem}</span>}
       </p>
       <div className="flex gap-2">
         <button
@@ -35,7 +39,7 @@ function FailedCall({ call }: { readonly call: LiveCall }) {
           onClick={() => void startCall(lobby, { ...request, isMicrophoneOn })}
           className={`${WAY_OUT} bg-accent text-accent-fg hover:bg-accent-deep`}
         >
-          Join again
+          {isPerson ? "Call again" : "Join again"}
         </button>
         <button
           type="button"

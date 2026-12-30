@@ -8,7 +8,6 @@ import type { TeamsAuthSession } from "../teamsApi.ts";
 import {
   describeGoodbye,
   describeJoin,
-  describeLookup,
   describeMedia,
   describeMeetingAddress,
   describeMute,
@@ -21,10 +20,11 @@ import { CallPictures } from "./callPictures.ts";
 import { fetchCallRelays } from "./callRelays.ts";
 import { CallRoster } from "./CallRoster.ts";
 import { askSignedIn, isOfferRefused } from "./callService.ts";
+import type { CallTarget, FoundCall } from "./callTarget.ts";
 import { fromTeamsSdp } from "./fromTeamsSdp.ts";
 import { insistOnGoodbye } from "./goodbye.ts";
 import { readAcceptance, readOffer, type TeamsAcceptance, type TeamsOffer } from "./mediaNews.ts";
-import { locateMeeting, type Meeting } from "./meeting.ts";
+import { ENDINGS, NOT_COMING, type OutgoingCall } from "./OutgoingCall.ts";
 import { OwnPictures } from "./ownPictures.ts";
 import { toTeamsSdp } from "./toTeamsSdp.ts";
 
@@ -45,8 +45,9 @@ export class TeamsCall {
   private readonly mediaLegId = NodeCrypto.randomUUID();
   private line: CallLine | undefined;
   private readonly roster = new CallRoster();
-  private meeting: Meeting | undefined;
-  private found: Promise<Record<string, unknown>> | undefined;
+  /** Only when this calls a person, instead of going into a meeting. */
+  private outgoing: OutgoingCall | undefined;
+  private found: Promise<FoundCall> | undefined;
   /** Where to post what, as Teams last said for the meeting. */
   private meetingLinks: Record<string, unknown> = {};
   /** The same for the side of Teams that carries the sound. */
@@ -73,16 +74,16 @@ export class TeamsCall {
   }
 
   /**
-   * Finds the servers the sound can go through. The connection to Teams is opened and the meeting
-   * looked up meanwhile, while the window gets its sound ready. `join` waits for that.
+   * Finds the servers the sound can go through. The connection to Teams is opened and the call
+   * found meanwhile, while the window gets its sound ready. `join` waits for that.
    */
-  async prepare(meeting: Meeting): Promise<Array<CallRelay>> {
+  async prepare(target: CallTarget): Promise<Array<CallRelay>> {
     const { openSession } = this.options;
     const session = await openSession();
     logCall("signed in");
     if (this.isOver) throw new Error("The call was left");
-    this.meeting = meeting;
-    this.found = this.findMeeting(session, meeting);
+    this.outgoing = target.outgoing;
+    this.found = this.find(session, target);
     this.found.catch(() => undefined);
     const relays = await askSignedIn(openSession, fetchCallRelays).catch((error: unknown) => {
       this.close();
@@ -92,16 +93,11 @@ export class TeamsCall {
     return relays;
   }
 
-  private async findMeeting(
-    session: TeamsAuthSession,
-    meeting: Meeting,
-  ): Promise<Record<string, unknown>> {
+  private async find({ callService }: TeamsAuthSession, target: CallTarget): Promise<FoundCall> {
     const line = await this.openLine();
     if (this.isOver) throw new Error("The call was left");
     logCall("connected to Teams");
-    const found = await this.askMeeting(session.callService, describeLookup(meeting, line));
-    logCall("found the meeting");
-    return found;
+    return target.find({ line, callService, ask: (url, body) => this.askMeeting(url, body) });
   }
 
   /** A call that ends meanwhile closes the line too, whichever of the two comes first. */
@@ -130,16 +126,15 @@ export class TeamsCall {
   async join(sdp: string, isMuted: boolean): Promise<boolean> {
     this.isMuted = isMuted;
     const found = await this.found;
-    const { line, meeting } = this;
-    if (line === undefined || meeting === undefined || found === undefined) {
+    const { line, outgoing } = this;
+    if (line === undefined || found === undefined) {
       throw new Error("The call was left");
     }
     this.ownSdp = sdp;
     const address = line.links.roster.rosterUpdate;
-    const invitation = describeJoin(locateMeeting(meeting, found), line, this.describeSound(sdp));
-    const joinUrl = asString(found["conversationController"]);
+    const invitation = describeJoin(found, line, this.describeSound(sdp));
     try {
-      await this.askMeeting(joinUrl, invitation, this.requireAllowed);
+      await this.askMeeting(found.joinUrl, invitation, this.requireAllowed);
     } catch (error) {
       if (this.isForbidden || this.giveUpPictures(error)) return false;
       throw error;
@@ -149,6 +144,7 @@ export class TeamsCall {
       await this.sayGoodbye(line);
       return false;
     }
+    outgoing?.ring(() => this.hangUp({ kind: "failed", problem: "No answer" }));
     if (line.links.roster.rosterUpdate !== address) await this.tellAddress();
     return this.tellMuted().then(
       () => true,
@@ -194,6 +190,12 @@ export class TeamsCall {
     if (!isOver) logCall("left");
     this.close();
     if (line !== undefined && !isOver) await this.sayGoodbye(line);
+  }
+
+  /** Leaves by itself, and has the window say so. */
+  private hangUp(event: CallEvent): void {
+    void this.leave().catch(() => undefined);
+    this.options.emit(event);
   }
 
   /** Without what this holds back the call cannot go on, so the window ends it and says why. */
@@ -247,19 +249,27 @@ export class TeamsCall {
   private async sayGoodbye(line: CallLine): Promise<void> {
     const url = asString(this.meetingLinks["leave"]);
     if (url === "") return;
-    await insistOnGoodbye(() => line.post(url, describeGoodbye(line.self)));
+    await insistOnGoodbye(() =>
+      line.post(url, describeGoodbye(line.self, this.outgoing?.isRinging)),
+    );
   }
 
   private close(): void {
     this.isOver = true;
+    this.outgoing?.stop();
     this.pictures.close();
     this.ownPictures.close();
     this.line?.close();
     this.line = undefined;
   }
 
-  private end(): void {
-    if (this.isOver) return;
+  /** Someone who does not come ends a call to them, but not a meeting they were asked into. */
+  private takeEnding(event: string, body: Record<string, unknown>): void {
+    const problem = this.outgoing?.explainEnding(body);
+    if (problem === undefined && event === NOT_COMING) return;
+    logCall(`Teams ended it, ${describeCodes(body)}`);
+    if (!this.isAnswered && this.giveUpPictures(body)) return;
+    if (problem !== undefined) return this.hangUp({ kind: "failed", problem });
     this.close();
     this.options.emit({ kind: "ended" });
   }
@@ -275,10 +285,7 @@ export class TeamsCall {
 
   private async receive(event: string, body: Record<string, unknown>): Promise<void> {
     if (this.isOver) return;
-    if (event === "end" || event === "conversationEnd") {
-      logCall(`Teams ended it, ${describeCodes(body)}`);
-      if (this.isAnswered || !this.giveUpPictures(body)) this.end();
-    }
+    if (ENDINGS.has(event)) this.takeEnding(event, body);
     if (event === "rosterUpdate") this.updateMembers(body);
     if (event === "controlVideoStreaming") this.limitOwnPictures(body);
     if (event === "mediaRenegotiation") this.takeOffer(readOffer(body));
@@ -315,6 +322,7 @@ export class TeamsCall {
       selfId: this.line?.self.id ?? "",
       selfEndpointId: this.line?.self.endpointId ?? "",
       findPicture,
+      isRinging: this.outgoing?.isRinging === true,
     });
     if (change?.isMutedAnew === true) emit({ kind: "muted" });
     if (change !== undefined && change.presence !== "gone") {
@@ -323,6 +331,7 @@ export class TeamsCall {
     const people = this.roster.listPeople();
     emit({ kind: "people", people, hasViewers: this.roster.hasViewers() });
     this.pictures.follow(this.roster.members);
+    if (this.outgoing?.isLeftAlone(people) === true) this.hangUp({ kind: "ended" });
   }
 
   private limitOwnPictures(body: Record<string, unknown>): void {

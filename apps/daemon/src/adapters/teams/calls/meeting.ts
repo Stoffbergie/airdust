@@ -6,7 +6,7 @@ import { asRecord, asString } from "../../jsonValue.ts";
 
 /** Which meeting a request is about: by its place, by the code of a short link, or by both. */
 export interface Meeting {
-  readonly groupChat: { readonly threadId: string; readonly messageId: string } | null;
+  readonly groupChat: { readonly threadId: string; readonly messageId: string | null } | null;
   readonly meetingInfo: { readonly tenantId: string; readonly organizerId: string } | null;
   readonly meetingData: {
     readonly meetingCode: string;

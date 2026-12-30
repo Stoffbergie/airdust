@@ -5,10 +5,10 @@ import type { ChatPersonView } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { isWritableCalendar } from "../../lib/calendarEventDraft.ts";
+import { startPersonCall } from "../../lib/calls/startPersonCall.ts";
 import type { ChatHeading } from "../../lib/chatHeading.ts";
 import { ChatPersonContext } from "../../lib/chatPersonContext.ts";
 import { resolvePersonIdentity } from "../../lib/chatPersonIdentity.ts";
-import { openDesktopCall } from "../../lib/desktopHost.ts";
 import { EventFormAppContext } from "../../lib/event/eventFormApp.ts";
 import { startMeetingWith } from "../../lib/event/newEvent.ts";
 import type { Clock } from "../../lib/useClock.ts";
@@ -115,19 +115,18 @@ export function PersonOverview(props: {
     avatarUrl: heading.face?.avatarUrl,
   });
   const other = person?.isSelf === false ? person : undefined;
-  const { callUrl, callSignIn = "" } = other ?? {};
   const email = other?.email;
   const canPlan = app?.context.accounts.some(isWritableCalendar) === true && email !== undefined;
   return (
     <>
       <div className="flex flex-col gap-5">
         <PersonHead role={role} {...look} />
-        {(callUrl !== undefined || canPlan) && (
+        {(other?.callUrl !== undefined || canPlan) && (
           <div className="flex flex-wrap gap-2">
-            {callUrl !== undefined && (
+            {other?.callUrl !== undefined && (
               <WideButton
                 icon={<Phone size={15} strokeWidth={1.8} aria-hidden="true" />}
-                onClick={() => void openDesktopCall(callUrl, callSignIn)}
+                onClick={() => startPersonCall({ person: other, ...look })}
               >
                 Call
               </WideButton>

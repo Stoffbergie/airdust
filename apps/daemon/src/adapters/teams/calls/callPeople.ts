@@ -26,6 +26,8 @@ export interface CallMembersOptions {
   /** The device this side is in the call with, as someone can be in it with more than one. */
   readonly selfEndpointId: string;
   readonly findPicture: (personId: string) => string | undefined;
+  /** Teams already names someone while it still rings them. */
+  readonly isRinging: boolean;
 }
 
 type Endpoint = Record<string, unknown>;
@@ -46,9 +48,10 @@ function readPresence(
   entry: Record<string, unknown>,
   endpoints: ReadonlyArray<Endpoint>,
   before: CallMember | undefined,
+  isRinging: boolean,
 ): CallMember["presence"] {
   if (entry["state"] === "inactive") return "gone";
-  if (entry["endpoints"] === undefined) return before?.presence ?? "here";
+  if (entry["endpoints"] === undefined) return before?.presence ?? (isRinging ? "gone" : "here");
   if (endpoints.some(isInCall)) return "here";
   return endpoints.some((endpoint) => endpoint["lobby"] !== undefined) ? "waiting" : "gone";
 }
@@ -88,12 +91,12 @@ function readMember(
   id: string,
   entry: Record<string, unknown>,
   before: CallMember | undefined,
-  { selfId, selfEndpointId, findPicture }: CallMembersOptions,
+  { selfId, selfEndpointId, findPicture, isRinging }: CallMembersOptions,
 ): CallMember {
   const listed = Object.values(asRecord(entry["endpoints"])).map(asRecord);
   const endpoints = listed.filter(isInCall);
   const name = asString(asRecord(entry["details"])["displayName"]);
-  const presence = readPresence(entry, listed, before);
+  const presence = readPresence(entry, listed, before, isRinging);
   const version = Number(entry["version"] ?? 0);
   if (entry["endpoints"] === undefined && before !== undefined) {
     const view = { ...before.view, name: name || before.view.name };

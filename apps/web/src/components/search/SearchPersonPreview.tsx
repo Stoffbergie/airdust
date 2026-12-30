@@ -1,6 +1,6 @@
 import type { ChatPersonView, SearchResultView } from "@airdust/contracts";
 
-import { openDesktopCall } from "../../lib/desktopHost.ts";
+import { startPersonCall } from "../../lib/calls/startPersonCall.ts";
 import { formatRecipient, type SearchCommandActions } from "../../lib/search/searchCommands.ts";
 import { ActionButton } from "../ui/action-button.tsx";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
@@ -21,13 +21,13 @@ export function SearchPersonPreview(props: {
   const presence = person?.presence ?? "unknown";
   const status = describePresence({ ...person, presence });
   const canMessage = chatId !== undefined || (personId !== undefined && startChat !== undefined);
-  const callUrl = person?.callUrl;
+  const avatarUrl = result.avatarUrl ?? person?.avatarUrl;
   return (
     <header className="flex shrink-0 flex-col items-center px-7 pt-4 pb-5 text-center wrap-anywhere">
       <AvatarBadge
         initials={result.initials ?? ""}
         tint={result.tint}
-        avatarUrl={result.avatarUrl ?? person?.avatarUrl}
+        avatarUrl={avatarUrl}
         senderEmail={email}
         app={chatAppOf(result.source)}
         size="xl"
@@ -56,12 +56,12 @@ export function SearchPersonPreview(props: {
             Email
           </ActionButton>
         )}
-        {callUrl !== undefined && (
+        {person?.callUrl !== undefined && (
           <ActionButton
             tone="soft"
             onClick={() => {
               onClose();
-              void openDesktopCall(callUrl, person?.callSignIn ?? "");
+              startPersonCall({ person, name: title, avatarUrl });
             }}
           >
             Call

@@ -3,9 +3,9 @@ import { type MouseEvent, type ReactElement, useContext } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
+import { startPersonCall } from "../lib/calls/startPersonCall.ts";
 import { ChatPersonContext, type ChatPersonContextValue } from "../lib/chatPersonContext.ts";
 import { type ChatPersonFallback, resolvePersonIdentity } from "../lib/chatPersonIdentity.ts";
-import { openDesktopCall } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, readChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -156,7 +156,6 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
     nextEvent: person?.nextEvent,
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,
-    callSignIn: person?.callSignIn ?? "",
   };
 }
 
@@ -219,10 +218,10 @@ export function ChatPersonCard(props: {
         }
       : undefined;
   const openCall =
-    card.callUrl !== undefined
+    card.callUrl !== undefined && person !== null
       ? () => {
           setIsOpen(false);
-          void openDesktopCall(card.callUrl ?? "", card.callSignIn);
+          startPersonCall({ person, name: card.name, avatarUrl: card.avatarUrl });
         }
       : undefined;
 

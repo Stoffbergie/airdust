@@ -1,4 +1,5 @@
 import type { CallLinks } from "./callLinks.ts";
+import type { FoundCall } from "./callTarget.ts";
 import type { Meeting } from "./meeting.ts";
 
 const SDP_TYPE = "application/sdp-ngc-1.0";
@@ -60,9 +61,9 @@ export function describeLookup(meeting: Meeting, { self, links }: Asker) {
   };
 }
 
-/** Asks to be let into a meeting, with sound. */
+/** Asks to be let into a meeting, with sound. Teams rings whoever is among the `callees`. */
 export function describeJoin(
-  meeting: Meeting,
+  { place, callees }: FoundCall,
   { self, links }: Asker,
   mediaContent: ReturnType<typeof describeMedia>,
 ) {
@@ -70,16 +71,16 @@ export function describeJoin(
     conversationRequest: {
       conversationType: null,
       subject: null,
-      suppressDialout: true,
+      suppressDialout: callees.length === 0,
       ...describeConversation(links, links.conversation),
     },
     contentSharing: null,
-    participants: { from: self, to: [] },
+    participants: { from: self, to: callees },
     capabilities: null,
     endpointCapabilities: ENDPOINT_CAPABILITIES,
     clientEndpointCapabilities: CLIENT_ENDPOINT_CAPABILITIES,
     groupContext: null,
-    ...meeting,
+    ...place,
     endpointState: FIRST_STATE,
     callInvitation: {
       callModalities: ["Audio"],
@@ -186,8 +187,11 @@ export function describeCameraSize(width: number, height: number, sequenceNumber
   };
 }
 
-/** Says that `self` is gone, so the others do not keep seeing them. */
-export function describeGoodbye(self: CallSelf) {
+const HANG_UP = { code: 0, resultCategories: ["Success"] };
+const STOP_RINGING = { code: 487 };
+
+/** Says that `self` is gone, so the others do not keep seeing them, or hearing it ring. */
+export function describeGoodbye(self: CallSelf, isRinging = false) {
   return {
     participants: { from: self },
     conversationTransactionEnd: {
@@ -196,10 +200,9 @@ export function describeGoodbye(self: CallSelf) {
       phrase: "ConversationEndNoModalityConnected",
     },
     callTransactionEnd: {
-      code: 0,
+      ...(isRinging ? STOP_RINGING : HANG_UP),
       subCode: 0,
       phrase: "CallEndReasonLocalUserInitiated",
-      resultCategories: ["Success"],
     },
   };
 }

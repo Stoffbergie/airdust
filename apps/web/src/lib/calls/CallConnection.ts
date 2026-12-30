@@ -23,6 +23,8 @@ import { SentPictures } from "./SentPictures.ts";
 const LOST_AFTER_MS = 5000;
 /** Teams answers a join within seconds, or not at all. */
 const START_LIMIT_MS = 30_000;
+/** Someone who is called gets longer. The daemon gives up on them before this. */
+const RING_LIMIT_MS = 100_000;
 const TELL_AGAIN_AFTER_MS = 3000;
 
 export type CallDeviceKind = "Microphone" | "Camera" | "Speaker";
@@ -36,10 +38,20 @@ export interface CallDeviceChoice {
   readonly speakerId: string | undefined;
 }
 
-/** How a Teams meeting is joined. */
+/** Someone who is called. */
+export interface Callee {
+  readonly id: string;
+  readonly displayName: string;
+  readonly avatarUrl?: string | undefined;
+}
+
+/** How a Teams meeting is joined, or a person called. */
 export interface CallRequest extends CallDeviceChoice {
   readonly accountId: string;
+  /** What Teams itself opens this call with. */
   readonly joinUrl: string;
+  /** Rung when the call starts. A meeting has nobody to ring. */
+  readonly callee?: Callee;
   /** Teams did not take the lines for pictures in this call. */
   readonly isSoundOnly?: boolean;
 }
@@ -123,7 +135,7 @@ export class CallConnection {
   }
 
   private async start(): Promise<void> {
-    const { accountId, joinUrl, speakerId } = this.request;
+    const { accountId, joinUrl, callee, speakerId } = this.request;
     const { callId } = this;
     if (speakerId !== undefined) void this.others.choose(speakerId).catch(() => undefined);
     const stream = openCallStream(
@@ -140,6 +152,7 @@ export class CallConnection {
       callId,
       accountId,
       joinUrl,
+      ...(callee && { callee: { id: callee.id, displayName: callee.displayName } }),
     });
     if (this.isClosed) return;
     if (problem !== undefined) {
@@ -219,7 +232,8 @@ export class CallConnection {
   private expectSound(): void {
     window.clearTimeout(this.startTimer);
     if (this.isClosed || this.isWaiting || this.peer?.connectionState === "connected") return;
-    this.startTimer = window.setTimeout(() => this.lose("no sound came"), START_LIMIT_MS);
+    const limitMs = this.request.callee === undefined ? START_LIMIT_MS : RING_LIMIT_MS;
+    this.startTimer = window.setTimeout(() => this.lose("no sound came"), limitMs);
   }
 
   /** Being let in can take as long as it takes. Only after that does the sound have to come. */
