@@ -6,7 +6,7 @@ import type {
   WrittenText,
 } from "@airdust/contracts";
 import { refuse } from "@airdust/shared/knownFailure";
-import { findCodeLines } from "@airdust/shared/writtenMarkdown";
+import { findCodeKinds } from "@airdust/shared/writtenMarkdown";
 import { readPlainText, toPlainText } from "@airdust/shared/writtenText";
 
 import type { AgentText } from "./agentDraftRow.ts";
@@ -129,7 +129,11 @@ function hasSplitMentions(lines: WrittenText): boolean {
 
 /** Tells of each line whether it is code, in which nobody is named. */
 function findCode(lines: WrittenText): ReadonlyArray<boolean> {
-  return findCodeLines(lines.map((line) => (line.kind === "text" ? joinWords(line) : "")));
+  const written = lines.map((line) => {
+    if (line.kind === "quote") return `> ${joinWords(line)}`;
+    return line.kind === "text" ? joinWords(line) : "";
+  });
+  return findCodeKinds(written).map((kind) => kind !== undefined);
 }
 
 /** Refuses a mail that names people the way a chat message does. */
