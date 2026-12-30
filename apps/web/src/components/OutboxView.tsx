@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import type { OutboxItemView } from "@airdust/contracts";
 
@@ -7,17 +7,30 @@ import {
   describeOutboxReason,
   describeOutboxSubtitle,
   isOutboxProblem,
+  nameOutboxItem,
 } from "../lib/outboxLabels.ts";
+import { type RowNotice, useRowNotices } from "../lib/rowNotices.ts";
 import type { LocalDraftEntry } from "../lib/savedDraftEntries.ts";
 import { useRowsInView } from "../lib/useRowsInView.ts";
 import { OutboxDetailPane } from "./OutboxDetailPane.tsx";
 import { OutboxDraftPane } from "./OutboxDraftPane.tsx";
+import { OutboxDraftRows } from "./OutboxDraftRows.tsx";
+import { OutboxNoticeRow } from "./OutboxNoticeRow.tsx";
+import { RowNoticeNews } from "./RowNoticeNews.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
 const OUTBOX_ROW_HEIGHT = 48;
 const OUTBOX_ROW_PITCH = OUTBOX_ROW_HEIGHT + ROW_GAP;
+
+/** One line of the Outbox: a message that waits, or a draft nobody finished. */
+type OutboxEntry =
+  | { readonly id: string; readonly group: "waiting"; readonly item: OutboxItemView }
+  | { readonly id: string; readonly group: "draft"; readonly draft: LocalDraftEntry };
+
+type WaitingEntry = Extract<OutboxEntry, { readonly group: "waiting" }>;
+type DraftEntry = Extract<OutboxEntry, { readonly group: "draft" }>;
 
 interface OutboxViewProps {
   readonly items: ReadonlyArray<OutboxItemView>;
@@ -39,34 +52,16 @@ interface OutboxViewProps {
   readonly onClose: () => void;
 }
 
-function scrollRowIntoView(
-  container: HTMLDivElement | null,
-  index: number,
-  itemCount: number,
-): void {
-  if (container === null) return;
-  if (index >= itemCount) {
-    const draftEl = container.querySelector<HTMLElement>(
-      `[data-draft-index="${String(index - itemCount)}"]`,
-    );
-    draftEl?.scrollIntoView({ block: "nearest" });
-    return;
-  }
-  const top = index * OUTBOX_ROW_PITCH;
-  const bottom = top + OUTBOX_ROW_HEIGHT;
-  if (top < container.scrollTop) container.scrollTop = top;
-  else if (bottom > container.scrollTop + container.clientHeight) {
-    container.scrollTop = bottom - container.clientHeight;
-  }
-}
-
+/** A message that waits to go out, or what just happened to it. */
 function OutboxRow(props: {
   readonly item: OutboxItemView;
+  readonly notice: RowNotice | undefined;
   readonly selected: boolean;
   readonly isOffline: boolean;
   readonly onSelect: () => void;
 }) {
-  const { item, selected, isOffline } = props;
+  const { item, notice, selected, isOffline } = props;
+  if (notice !== undefined) return <OutboxNoticeRow source={item.source} notice={notice} />;
   const problem = isOutboxProblem(item);
   const preview = item.text.trim() || item.fileNames.join(", ");
   const rightMeta =
@@ -76,6 +71,7 @@ function OutboxRow(props: {
   return (
     <button
       type="button"
+      data-outbox-row
       onClick={props.onSelect}
       className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left ${
         selected ? "bg-surface-selected" : ""
@@ -83,7 +79,7 @@ function OutboxRow(props: {
     >
       <SourceBrandIcon kind={item.source} size={20} />
       <span className="max-w-[160px] min-w-0 shrink truncate text-[14px] font-semibold text-ink">
-        {item.title || item.subject || "Draft"}
+        {nameOutboxItem(item)}
       </span>
       <span className="min-w-0 flex-1 truncate text-[14px] text-ink-secondary">{preview}</span>
       <span className="inline-flex max-w-[150px] shrink-0 items-center gap-1.5 text-[12.5px] text-ink-muted tabular-nums">
@@ -96,52 +92,57 @@ function OutboxRow(props: {
   );
 }
 
-function DraftsListSection(props: {
-  readonly drafts: ReadonlyArray<LocalDraftEntry>;
-  readonly selectedDraftId: string | null;
-  readonly hasQueuedItems: boolean;
-  readonly onSelect: (id: string) => void;
-}) {
-  if (props.drafts.length === 0) return null;
-  return (
-    <div className={props.hasQueuedItems ? "mt-5" : ""}>
-      {props.hasQueuedItems && (
-        <h3 className="mb-1.5 px-3 text-[12px] font-medium text-ink-muted">Drafts</h3>
-      )}
-      {props.drafts.map((draft, index) => (
-        <button
-          key={draft.id}
-          type="button"
-          data-draft-index={index}
-          onClick={() => props.onSelect(draft.id)}
-          className={`flex h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 text-left ${
-            props.selectedDraftId === draft.id ? "bg-surface-selected" : ""
-          }`}
-        >
-          <SourceBrandIcon kind={draft.source} size={20} />
-          <span className="max-w-[160px] min-w-0 shrink truncate text-[14px] font-semibold text-ink">
-            {draft.title}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[14px] text-ink-secondary">
-            {draft.preview}
-          </span>
-          <span className="shrink-0 text-[12.5px] text-ink-muted">Draft</span>
-        </button>
-      ))}
-    </div>
+function scrollRowIntoView(
+  container: HTMLDivElement | null,
+  id: string,
+  waitingIds: ReadonlyArray<string>,
+): void {
+  if (container === null) return;
+  const index = waitingIds.indexOf(id);
+  if (index < 0) {
+    container
+      .querySelector(`[data-draft-id="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const top = index * OUTBOX_ROW_PITCH;
+  const bottom = top + OUTBOX_ROW_HEIGHT;
+  if (top < container.scrollTop) container.scrollTop = top;
+  else if (bottom > container.scrollTop + container.clientHeight) {
+    container.scrollTop = bottom - container.clientHeight;
+  }
+}
+
+/** Both groups of the Outbox, with what was just discarded still in its place. */
+function useOutboxRows(
+  items: ReadonlyArray<OutboxItemView>,
+  drafts: ReadonlyArray<LocalDraftEntry>,
+) {
+  const entries = useMemo<ReadonlyArray<OutboxEntry>>(
+    () => [
+      ...items.map((item) => ({ id: item.id, group: "waiting" as const, item })),
+      ...drafts.map((draft) => ({ id: draft.id, group: "draft" as const, draft })),
+    ],
+    [items, drafts],
   );
+  const { rows, noticeById } = useRowNotices("outbox", entries);
+  return {
+    waiting: rows.filter((row): row is WaitingEntry => row.group === "waiting"),
+    unfinished: rows.filter((row): row is DraftEntry => row.group === "draft"),
+    noticeById,
+  };
 }
 
 function useOutboxKeyboardNav(options: {
   readonly allIds: ReadonlyArray<string>;
-  readonly itemCount: number;
+  readonly waitingIds: ReadonlyArray<string>;
   readonly selectedIndex: number;
   readonly shortcutsDisabled: boolean;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly onSelect: (id: string) => void;
   readonly onClose: () => void;
 }): void {
-  const { allIds, itemCount, selectedIndex, shortcutsDisabled, scrollRef, onSelect, onClose } =
+  const { allIds, waitingIds, selectedIndex, shortcutsDisabled, scrollRef, onSelect, onClose } =
     options;
   useEffect(() => {
     if (shortcutsDisabled) return;
@@ -166,13 +167,13 @@ function useOutboxKeyboardNav(options: {
         const nextId = allIds[nextIndex];
         if (nextId !== undefined) {
           onSelect(nextId);
-          scrollRowIntoView(scrollRef.current, nextIndex, itemCount);
+          scrollRowIntoView(scrollRef.current, nextId, waitingIds);
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [allIds, itemCount, onClose, onSelect, scrollRef, selectedIndex, shortcutsDisabled]);
+  }, [allIds, waitingIds, onClose, onSelect, scrollRef, selectedIndex, shortcutsDisabled]);
 }
 
 function OutboxHeader({ subtitle }: { readonly subtitle: string }) {
@@ -194,6 +195,7 @@ export function OutboxView(props: OutboxViewProps) {
     shortcutsDisabled = false,
     onClose,
   } = props;
+  const { waiting, unfinished, noticeById } = useOutboxRows(items, drafts);
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inView = useRowsInView(scrollRef);
@@ -205,7 +207,7 @@ export function OutboxView(props: OutboxViewProps) {
 
   useOutboxKeyboardNav({
     allIds,
-    itemCount: items.length,
+    waitingIds: waiting.map(({ id }) => id),
     selectedIndex,
     shortcutsDisabled,
     scrollRef,
@@ -217,44 +219,46 @@ export function OutboxView(props: OutboxViewProps) {
     <main className="col-span-2 flex min-h-0 min-w-0 overflow-hidden bg-[var(--sheet-canvas)]">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <OutboxHeader subtitle={describeOutboxSubtitle(items, isOffline, drafts.length)} />
+        <RowNoticeNews noticeById={noticeById} />
         <div
           ref={scrollRef}
           className="relative isolate mx-5 mt-3 mb-4 min-h-0 flex-1 overflow-y-auto pr-1 lg:mx-8"
         >
-          <HoverGlide rows="button" className="rounded-[10px] bg-surface-hover" />
-          {items.length === 0 && drafts.length === 0 ? (
+          <HoverGlide rows="[data-outbox-row]" className="rounded-[10px] bg-surface-hover" />
+          {waiting.length === 0 && unfinished.length === 0 ? (
             <div className="flex h-full items-center justify-center text-[14px] text-ink-muted">
               Nothing waiting
             </div>
           ) : (
             <>
-              {items.length > 0 && (
+              {waiting.length > 0 && (
                 <WindowedRows
-                  count={items.length}
+                  count={waiting.length}
                   rowHeight={OUTBOX_ROW_HEIGHT}
                   top={0}
                   inView={inView}
-                  kept={selectedIndex < items.length ? [selectedIndex] : []}
+                  kept={[waiting.findIndex(({ id }) => id === selectedItem?.id)]}
                 >
                   {(index) => {
-                    const entry = items[index];
-                    if (entry === undefined) return <div key={`missing-${String(index)}`} />;
+                    const { id, item } = waiting[index]!;
                     return (
                       <OutboxRow
-                        key={entry.id}
-                        item={entry}
-                        selected={selectedItem?.id === entry.id}
+                        key={id}
+                        item={item}
+                        notice={noticeById.get(id)}
+                        selected={selectedItem?.id === id}
                         isOffline={isOffline}
-                        onSelect={() => setSelectedId(entry.id)}
+                        onSelect={() => setSelectedId(id)}
                       />
                     );
                   }}
                 </WindowedRows>
               )}
-              <DraftsListSection
-                drafts={drafts}
+              <OutboxDraftRows
+                entries={unfinished}
+                noticeById={noticeById}
                 selectedDraftId={selectedDraft?.id ?? null}
-                hasQueuedItems={items.length > 0}
+                hasQueuedItems={waiting.length > 0}
                 onSelect={setSelectedId}
               />
             </>

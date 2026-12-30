@@ -236,7 +236,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
   const handleDiscard = () =>
     runBusy(async () => {
       suppressFlush();
-      if (!(await discardOutboxWithUndo(item.id))) {
+      if (!(await discardOutboxWithUndo(item))) {
         resumeFlush();
         void commitEdit();
       }

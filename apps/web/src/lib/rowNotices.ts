@@ -36,10 +36,14 @@ interface NewRowNotice {
   /** What happened to it, unless it goes out at `sendsAt`. */
   readonly text: string;
   readonly sendsAt?: number | undefined;
+  /** The queued message it is about, if any. */
+  readonly outboxId?: string | undefined;
   /** The list it left. In any other place it is a line along the bottom of the window. */
   readonly list: ShownList | undefined;
   /** Returns whether it went through. */
   readonly undo: () => Promise<boolean>;
+  /** Runs once it cannot be undone any more. */
+  readonly onEnd?: (() => void) | undefined;
 }
 
 /**
@@ -78,7 +82,14 @@ function endNotice(notice: RowNotice): void {
   if (!notices.includes(notice)) return;
   notices = notices.filter((entry) => entry !== notice);
   toast.dismiss(lineId(notice));
+  notice.onEnd?.();
   for (const listener of listeners) listener();
+}
+
+/** Ends the notice about a queued message that was taken back or sent in another place. */
+export function endQueuedNotice(outboxId: string): void {
+  const notice = notices.find((entry) => entry.outboxId === outboxId);
+  if (notice !== undefined) endNotice(notice);
 }
 
 /** Takes back what happened to a row. The notice stays until the row is there again. */
@@ -112,11 +123,20 @@ function hasOwnRow(notice: RowNotice): boolean {
   return isListed(notice) && (isNew || hasLeft.has(notice));
 }
 
-/** Ends a notice whose row came back by itself. A list that is behind only shows it for a moment. */
-function endIfBack(notice: RowNotice): void {
+/**
+ * Ends a notice whose row came back by itself. A list that is behind only shows it for a moment.
+ * One about a message still to go out becomes a line, as that can still be undone.
+ */
+function settleIfBack(notice: RowNotice): void {
   if (!hasLeft.has(notice) || !isListed(notice)) return;
   setTimeout(() => {
-    if (isListed(notice)) endNotice(notice);
+    if (!isListed(notice)) return;
+    if (notice.sendsAt === undefined) {
+      endNotice(notice);
+      return;
+    }
+    hasLeft.delete(notice);
+    placeNotice(notice);
   }, ROW_RETURNS_WITHIN_MS);
 }
 
@@ -265,7 +285,7 @@ export function useRowNotices<Row extends ListedRow>(listName: string, items: Re
     listedIds = shown.listed;
     const left = [...shown.noticeById.values()];
     for (const notice of left) hasLeft.add(notice);
-    notices.forEach(endIfBack);
+    notices.forEach(settleIfBack);
     placeSoon(left);
   }, [shown]);
   return shown;
