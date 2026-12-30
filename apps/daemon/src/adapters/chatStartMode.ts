@@ -3,6 +3,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
+import { buildChatFileNamesSql } from "./chatFileNames.ts";
 import type { ChatInboxCandidate } from "./chatInboxCandidates.ts";
 import { projectChatConversationToInbox, settleChatBacklog } from "./chatInboxProjection.ts";
 
@@ -34,8 +35,7 @@ function listUnreadMessages(
   return sqlAll<StoredMessage>(
     store.db,
     `SELECT id, parent_item_id, sender_name, sender_initials, sender_tint, created_at,
-            COALESCE(NULLIF(snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
-                                           WHERE item_id = items.id), '') AS snippet,
+            COALESCE(NULLIF(snippet, ''), ${buildChatFileNamesSql("items.id")}, '') AS snippet,
             (flags_mask & 16) != 0 AS is_mention
      FROM items WHERE container_id = ? AND created_at > ? AND (flags_mask & 8) = 0`,
     conversation.id,

@@ -11,6 +11,7 @@ import {
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
+import { buildChatFileNamesSql } from "./chatFileNames.ts";
 import {
   type ChatInboxCandidate,
   type ChatInboxRow,
@@ -182,7 +183,7 @@ function updateChatInboxRow(
 export function refreshChatInboxRow(store: StoreDb, containerId: string): void {
   const title = `CASE c.kind WHEN 'dm' THEN c.name ELSE '#' || c.name END`;
   const text = `COALESCE(NULLIF(i.snippet, ''),
-    (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id))`;
+    ${buildChatFileNamesSql("i.id")})`;
   const snippet = `COALESCE(substr(${text}, 1, ${String(SNIPPET_LENGTH)}), inbox_items.snippet)`;
   store.db
     .prepare(
