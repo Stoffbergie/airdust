@@ -172,6 +172,7 @@ class PageTaskRun {
     const own = `${FLOATING}.find((button) => button.ariaPressed === "true")`;
     if (!isOn) {
       if (await this.page.has(own)) await this.page.press(own, "whatsapp_not_offered");
+      else await this.pickReaction(emoji);
       return;
     }
     const quick = quickReaction(emoji);
