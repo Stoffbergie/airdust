@@ -8,6 +8,8 @@ import { PresenceWatch } from "./PresenceWatch.ts";
 const READER_WAIT_MS = 5000;
 /** How long a pass can wait. A check comes a little sooner than its turn, so none is missed. */
 const PASS_EVERY_MS: Record<PassNeed, number> = { every: 0, check: 58_000, rest: 5 * 60_000 };
+/** What was read longer ago is old for an assistant. */
+const OLD_FOR_READER_MS = 40_000;
 /** How long an assistant that asks one thing after another gets each answer without a wait. */
 const READER_STAYS_MS = 60_000;
 /** A window that opens this soon after a pass can wait for the next one. */
@@ -79,9 +81,10 @@ export class SyncPace {
     this.hasLeftOutPass = false;
   }
 
-  /** The regular pass did not run. While all news is heard of, nothing was left out by that. */
+  /** The regular pass did not run. While all news is heard of, that only counts after a while. */
   noteLeftOutPass(): void {
-    if (this.options.need() !== "check") this.hasLeftOutPass = true;
+    const sinceMs = performance.now() - (this.lastPassAtMs ?? 0);
+    if (this.options.need() !== "check" || sinceMs >= OLD_FOR_READER_MS) this.hasLeftOutPass = true;
   }
 
   /**

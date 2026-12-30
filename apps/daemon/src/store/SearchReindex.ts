@@ -5,7 +5,7 @@ import type { ChatBodyBlock } from "@airdust/contracts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { indexAccountFtsItem, resetLastInsertRowid } from "./StoreFtsHelpers.ts";
 import { readChatSearchText } from "./voiceWords.ts";
@@ -50,6 +50,11 @@ function tryReadStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undef
   } catch {
     return undefined;
   }
+}
+
+/** Whether items wait to be found in a search. */
+export function hasItemsToReindex(store: StoreDb): boolean {
+  return sqlGet(store.db, `SELECT 1 FROM search_reindex_queue LIMIT 1`) !== undefined;
 }
 
 /**

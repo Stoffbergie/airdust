@@ -1,7 +1,9 @@
 // @effect-diagnostics globalDate:off
+import { hasUnreachableChatAccount } from "../adapters/chatAccountHealth.ts";
 import { isReadMarkDueSoon } from "../adapters/chatOwedReads.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
 import { hasMessageUnderway } from "../outbox/sendGrace.ts";
+import { hasItemsToReindex } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { BetweenPasses } from "./BetweenPasses.ts";
 import type { Connectivity } from "./Connectivity.ts";
@@ -24,15 +26,22 @@ interface PassSituation {
   readonly isFirstSyncDone: boolean;
 }
 
-/** Every pass counts while something is under way, and when someone looks who hears nothing. */
-export function readPassNeed(situation: PassSituation): PassNeed {
-  const { store, connectivity, health, betweenPasses, canReadMac } = situation;
-  const isUnderWay =
-    (!situation.isFirstSyncDone && canReadMac) ||
+/** Whether something waits for the next pass, or may work again by then. */
+function isUnderWay(situation: PassSituation): boolean {
+  const { store, connectivity, canReadMac, isFirstSyncDone } = situation;
+  return (
+    (canReadMac && (!isFirstSyncDone || hasItemsToReindex(store))) ||
     connectivity.view().state === "syncing" ||
     hasMessageUnderway(store, Date.now()) ||
-    isReadMarkDueSoon(store);
-  if (isUnderWay) return "every";
+    isReadMarkDueSoon(store) ||
+    hasUnreachableChatAccount(store)
+  );
+}
+
+/** Every pass counts while something is under way, and when someone looks who hears nothing. */
+export function readPassNeed(situation: PassSituation): PassNeed {
+  const { connectivity, health, betweenPasses, canReadMac } = situation;
+  if (isUnderWay(situation)) return "every";
   if (!situation.isWindowOpen() && !situation.canBeTold) return "rest";
   const canReadAll =
     canReadMac && !connectivity.isOffline() && health.failingSources().length === 0;

@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { AdapterFreshness, ChatSourceId } from "@airdust/contracts";
 
-import { sqlAll } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 
@@ -71,6 +71,16 @@ export function listConnectedChatAccountIds(
     `SELECT id FROM accounts WHERE source = ? AND enabled = 1 AND id NOT LIKE '%:detected'`,
     source,
   ).map((row) => row.id);
+}
+
+/** Whether an account that worked before cannot be reached now, which can be over any moment. */
+export function hasUnreachableChatAccount(store: StoreDb): boolean {
+  const found = sqlGet(
+    store.db,
+    `SELECT 1 FROM accounts
+     WHERE source IN ('teams', 'slack') AND enabled = 1 AND freshness = 'stale' LIMIT 1`,
+  );
+  return found !== undefined;
 }
 
 /** Records why connected tenants or workspaces have no usable sign-in on this Mac. */
