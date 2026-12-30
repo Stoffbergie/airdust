@@ -10,6 +10,9 @@ import {
 
 import { DAY_MS } from "./queryRows.ts";
 
+/** A whole day ends at midnight or in the second before it, depending on who wrote it down. */
+export const END_OF_DAY_MARGIN_MS = 2000;
+
 /** Teams took it, but Apple Calendar can take a while to hear about it. */
 export const CATCH_UP_MS = 2 * DAY_MS;
 
@@ -151,9 +154,23 @@ export const CreatePayload = Schema.Struct({
 });
 export type CreatePayload = typeof CreatePayload.Type;
 
+/** What a draft can change in an event, as it was when somebody looked at it. */
+export const SeenEvent = Schema.Struct({
+  eventId: Schema.String,
+  title: Schema.String,
+  notes: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+});
+export type SeenEvent = typeof SeenEvent.Type;
+
 export const ChangePayload = Schema.Struct({
   target: MeetingTarget,
   change: MeetingChangeInput,
+  /** The event when a change to it was approved, so that nothing newer is overwritten. */
+  seen: Schema.optional(SeenEvent),
   /** Everyone who is invited after the change, for a mail about it. */
   people: Schema.optional(Schema.Array(MeetingPerson)),
   /** Whether the calendar has the change. */

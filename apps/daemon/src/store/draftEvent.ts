@@ -4,21 +4,12 @@ import * as Schema from "effect/Schema";
 
 import type { DraftEventView } from "@airdust/contracts";
 
+import { findCurrentEventId } from "./CalendarQueries.ts";
+import { findChangeableEvent, isSameTime } from "./changeableEvent.ts";
 import { queryMailCalendars } from "./MailMeetingQueries.ts";
+import { SeenEvent } from "./meetingPayload.ts";
 import { queryMeetingCalendars } from "./MeetingQueries.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
-
-/** The event that a draft changes, as it was when the draft was written. */
-const ChangedEvent = Schema.Struct({
-  eventId: Schema.String,
-  title: Schema.String,
-  notes: Schema.String,
-  startAt: Schema.Number,
-  endAt: Schema.Number,
-  isAllDay: Schema.Boolean,
-  locationName: Schema.String,
-});
-export type ChangedEvent = typeof ChangedEvent.Type;
 
 /** What a draft keeps of its event. The calendar, title, people and notes are in the draft itself. */
 export const DraftEvent = Schema.Struct({
@@ -29,8 +20,8 @@ export const DraftEvent = Schema.Struct({
   withCall: Schema.Boolean,
   /** The account that invites the people, as the person sees it before they approve. */
   senderId: Schema.optional(Schema.String),
-  /** Left out for a new event. */
-  changes: Schema.optional(ChangedEvent),
+  /** The event it changes, as it was when the draft was written. Left out for a new event. */
+  changes: Schema.optional(SeenEvent),
 });
 export type DraftEvent = typeof DraftEvent.Type;
 
@@ -62,6 +53,39 @@ function nameCalendar(db: DatabaseSync, calendarId: string): string {
   return hasNamesake === 1 && isAccountTelling ? `${name} (${label})` : name;
 }
 
+/**
+ * Describes a change to an event for the window. The times or place it leaves alone are those the
+ * event has now, because approving keeps them.
+ */
+function describeChangedEvent(
+  db: DatabaseSync,
+  calendarId: string,
+  event: DraftEvent & { readonly changes: SeenEvent },
+) {
+  const { changes: seen } = event;
+  const eventId = findCurrentEventId(db, calendarId, seen.eventId);
+  const now = findChangeableEvent(db, [calendarId], eventId);
+  const current = typeof now === "string" ? seen : now;
+  const times = isSameTime(event, seen) ? current : event;
+  const oldTimes = isSameTime(event, seen) ? current : seen;
+  const isPlaceKept = event.locationName === seen.locationName;
+  return {
+    startAt: times.startAt,
+    endAt: times.endAt,
+    isAllDay: times.isAllDay,
+    locationName: isPlaceKept ? current.locationName : event.locationName,
+    before: {
+      title: seen.title,
+      notes: seen.notes,
+      startAt: oldTimes.startAt,
+      endAt: oldTimes.endAt,
+      isAllDay: oldTimes.isAllDay,
+      locationName: isPlaceKept ? current.locationName : seen.locationName,
+      isOneOfSeries: typeof now === "string" ? undefined : now.isRepeating,
+    },
+  };
+}
+
 /** Describes the event of a draft for the window. */
 export function describeDraftEvent(
   db: DatabaseSync,
@@ -77,14 +101,7 @@ export function describeDraftEvent(
     isAllDay,
     locationName,
     withCall,
-    before: changes && {
-      title: changes.title,
-      notes: changes.notes,
-      startAt: changes.startAt,
-      endAt: changes.endAt,
-      isAllDay: changes.isAllDay,
-      locationName: changes.locationName,
-    },
+    ...(changes && describeChangedEvent(db, calendarId, { ...event, changes })),
   };
 }
 

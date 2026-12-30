@@ -5,16 +5,17 @@ import { toPlainText } from "@airdust/shared/writtenText";
 import { stageCalendarChange } from "../outbox/changeCalendarEvent.ts";
 import { stageNewEvent } from "../outbox/stageNewEvent.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
-import { queryCalendarEvent } from "./CalendarQueries.ts";
-import { findChangeableEvent, type UnchangeableReason } from "./changeableEvent.ts";
+import { findCurrentEventId, queryCalendarEvent } from "./CalendarQueries.ts";
 import {
-  canInviteFrom,
-  type ChangedEvent,
-  type DraftEvent,
-  findInviteRoute,
-  parseDraftEvent,
-} from "./draftEvent.ts";
+  findChangeableEvent,
+  hasEdit,
+  isOverwriting,
+  isSameTime,
+  type UnchangeableReason,
+} from "./changeableEvent.ts";
+import { canInviteFrom, type DraftEvent, findInviteRoute, parseDraftEvent } from "./draftEvent.ts";
 import type { ApprovableDraftRow } from "./draftReplyPayload.ts";
+import type { SeenEvent } from "./meetingPayload.ts";
 import { type QueuedMeeting, rememberInRow } from "./meetingQueue.ts";
 import { parseJsonSafe } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -23,10 +24,14 @@ const USUAL_REMINDER_MINUTES = 10;
 
 const UNCHANGEABLE: Readonly<Record<UnchangeableReason, string>> = {
   notFound: "This event is no longer in your calendar",
-  notInCalendarYet: "This event is still on its way to your calendar",
-  notTheirs: "Only the organiser can change this event",
+  notInCalendarYet: "This event is not in your calendar yet",
+  locked: "This event was cancelled, or its calendar does not let you change it",
   hasPeople: "Other people are in this event now, so change it in the calendar",
 };
+
+const CHANGED_SINCE =
+  "You changed this event after the draft was written, and approving would undo that. Change it in the calendar, or ask for the draft again";
+const ALREADY_THERE = "Your calendar has all of this already, so you can discard the draft";
 
 /** An event has plain notes, so a link in them is followed by its address. */
 function readNotes(row: ApprovableDraftRow): string {
@@ -42,27 +47,24 @@ const ifNew = <T>(value: T, before: T): T | undefined => (value === before ? und
 function stageChangedEvent(
   store: StoreDb,
   row: ApprovableDraftRow,
-  event: DraftEvent & { readonly changes: ChangedEvent },
+  event: DraftEvent & { readonly changes: SeenEvent },
 ): QueuedMeeting {
-  const { changes: before } = event;
-  const now = findChangeableEvent(store.db, [row.account_id], before.eventId);
+  const { changes: seen } = event;
+  const eventId = findCurrentEventId(store.db, row.account_id, seen.eventId);
+  const now = findChangeableEvent(store.db, [row.account_id], eventId);
   if (typeof now === "string") throw new KnownFailure(UNCHANGEABLE[now]);
-  const current = queryCalendarEvent(store.db, {
-    id: before.eventId,
-    nowMs: Date.now(),
-    useUtc: false,
-  });
+  const current = queryCalendarEvent(store.db, { id: eventId, nowMs: Date.now(), useUtc: false });
   if (current === undefined) throw new KnownFailure(UNCHANGEABLE.notFound);
-  return stageCalendarChange(store, current, {
-    sendId: row.id,
-    eventId: current.id,
-    title: ifNew(row.subject, before.title),
-    description: ifNew(readNotes(row), before.notes),
-    startAt: ifNew(event.startAt, before.startAt),
-    endAt: ifNew(event.endAt, before.endAt),
-    isAllDay: ifNew(event.isAllDay, before.isAllDay),
-    locationName: ifNew(event.locationName, before.locationName),
-  });
+  const { startAt, endAt, isAllDay } = event;
+  const edit = {
+    title: ifNew(row.subject.trim(), seen.title),
+    description: ifNew(readNotes(row), seen.notes),
+    locationName: ifNew(event.locationName, seen.locationName),
+    ...(!isSameTime(event, seen) && { startAt, endAt, isAllDay }),
+  };
+  if (isOverwriting(now, seen, edit)) throw new KnownFailure(CHANGED_SINCE);
+  if (hasEdit(now, edit)) throw new KnownFailure(ALREADY_THERE);
+  return stageCalendarChange(store, { event: current, seen: now }, { ...edit, sendId: row.id });
 }
 
 /** Queues a new event of a draft, with the people and notes it has now. */

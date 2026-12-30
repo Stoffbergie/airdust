@@ -11,6 +11,7 @@ import { forgetMailMeeting } from "../store/MailMeetings.ts";
 import {
   CALENDAR_CHANGE_KIND,
   CreatePayload,
+  END_OF_DAY_MARGIN_MS,
   isChange,
   isOnlyForCalendar,
   MAIL_MEETING_KINDS,
@@ -18,6 +19,7 @@ import {
 import { rememberInRow } from "../store/meetingQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChangeObstacle, findChangeTarget } from "./changeCalendarEvent.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { findRefusal } from "./sendPermission.ts";
 
@@ -28,9 +30,6 @@ const isCreate = Schema.is(CreatePayload);
 
 /** How long a cancelled event is still tried to be taken out of the calendar. */
 const REMOVE_WITHIN_MS = 2 * 86_400_000;
-
-/** A whole day ends at midnight or in the second before it, depending on who wrote it down. */
-const END_OF_DAY_MARGIN_MS = 2000;
 
 export const refuse = (reason: string): OutboxDeliveryOutcome => ({
   status: "failed",
@@ -144,22 +143,24 @@ async function changeInCalendar(
   row: ClaimedOutboxRow,
   calendar: MeetingCalendar,
 ): Promise<OutboxDeliveryOutcome> {
-  if (!isChange(row.payload)) return refuse("refused");
-  const { target, change } = row.payload;
-  const { title, startAt, endAt, isAllDay, locationName, description } = change;
+  const { accountId, payload } = row;
+  if (!isChange(payload)) return refuse("refused");
+  const eventId = findChangeTarget(store, payload, accountId);
+  const { title, startAt, endAt, isAllDay, locationName, description } = payload.change;
   let refusal: string | undefined;
   const beforeSaving = () => {
     refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
     if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
+    refusal ??= findChangeObstacle(store, payload, { accountId, eventId });
     if (refusal !== undefined) throw new KnownFailure("This may not be changed any more");
   };
   try {
-    const { eventId = target.eventId } = await calendar.save(
-      { id: target.eventId, title, startAt, endAt, isAllDay, locationName, description },
+    const saved = await calendar.save(
+      { id: eventId, title, startAt, endAt, isAllDay, locationName, description },
       beforeSaving,
     );
     rememberInRow(store, row.id, "made", {});
-    rememberInRow(store, row.id, "target.eventId", eventId);
+    rememberInRow(store, row.id, "target.eventId", saved.eventId ?? eventId);
     return { status: "confirmed", providerRef: "calendar" };
   } catch (error) {
     if (refusal !== undefined) return { status: "failed", reason: refusal };

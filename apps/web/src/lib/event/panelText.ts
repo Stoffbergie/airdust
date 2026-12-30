@@ -31,6 +31,8 @@ const PROBLEMS: Record<MeetingProblem, string> = {
   not_found: "Teams no longer has this meeting",
   not_arrived: "it never reached Teams",
   over: "the meeting is over",
+  changed_since: "the event was changed in the meantime",
+  gone: "it is no longer in your calendar",
   not_organizer: "only the organiser can do that",
   refused: "Teams did not accept it",
   calendar: "Apple Calendar did not save it",
@@ -53,7 +55,13 @@ const SENT_THINGS: Record<MeetingSendView["kind"], string> = {
 };
 
 /** What cannot work a second time either. */
-const FINAL_PROBLEMS = new Set<MeetingProblem>(["not_found", "over", "not_organizer"]);
+const FINAL_PROBLEMS = new Set<MeetingProblem>([
+  "not_found",
+  "over",
+  "changed_since",
+  "gone",
+  "not_organizer",
+]);
 
 /** What went wrong with the last thing that was sent, and what the button for it says. */
 export interface SendTrouble {
@@ -98,11 +106,11 @@ function describeCalendarTrouble({ state, problem }: MeetingSendView): SendTroub
     return { text: "The event is added when you’re online", offersCalendar: false };
   }
   if (state !== "held" && state !== "failed") return undefined;
-  const isOver = problem === "over";
+  const isFinal = problem !== undefined && FINAL_PROBLEMS.has(problem);
   return {
     text: `The event was not added, because ${nameEventProblem(problem)}`,
-    retryLabel: isOver ? undefined : "Try again",
-    offersCalendar: isOver,
+    retryLabel: isFinal ? undefined : "Try again",
+    offersCalendar: isFinal,
   };
 }
 

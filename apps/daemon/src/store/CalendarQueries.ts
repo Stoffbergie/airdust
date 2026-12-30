@@ -168,18 +168,36 @@ export function findStoredEvent(db: DatabaseSync, id: string): CalendarRowSql | 
   return sqlGet<CalendarRowSql>(db, `${CAL_SELECT} WHERE id = ?`, id);
 }
 
-/** Finds an event a connection read before it was moved, which changed its id. */
-function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undefined {
+/** Finds an event of a calendar that was moved, which changed its id. */
+function findMovedEvent(
+  db: DatabaseSync,
+  oldId: string,
+  accountId: string,
+): CalendarRowSql | undefined {
   const rows = sqlAll<CalendarRowSql>(
     db,
-    `${CAL_SELECT} WHERE is_recurring = 0 AND 'ek-' || provider_event_id = ? AND account_id = (
-       SELECT target_account_id FROM activity_log WHERE target_inbox_id = ?
-       ORDER BY created_at DESC LIMIT 1
-     )`,
+    `${CAL_SELECT} WHERE is_recurring = 0 AND 'ek-' || provider_event_id = ? AND account_id = ?`,
     oldId.replace(/-orig:\d+(@.*)?$/, ""),
-    oldId,
+    accountId,
   );
   return rows.length === 1 ? rows[0] : undefined;
+}
+
+/** Finds an event a connection read before it was moved. */
+function findReadEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undefined {
+  const read = sqlGet<{ readonly accountId: string | null }>(
+    db,
+    `SELECT target_account_id AS accountId FROM activity_log WHERE target_inbox_id = ?
+     ORDER BY created_at DESC LIMIT 1`,
+    oldId,
+  );
+  return read?.accountId ? findMovedEvent(db, oldId, read.accountId) : undefined;
+}
+
+/** Gives the id that an event of a calendar has now, also when it was moved since. */
+export function findCurrentEventId(db: DatabaseSync, accountId: string, id: string): string {
+  if (findStoredEvent(db, id) !== undefined) return id;
+  return findMovedEvent(db, id, accountId)?.id ?? id;
 }
 
 /** Finds what a new meeting became in Apple Calendar, for a panel that was opened before that. */
@@ -199,7 +217,7 @@ function findArrivedMeeting(db: DatabaseSync, id: string): CalendarRowSql | unde
 /** Finds one event the way it is now, also when Apple Calendar lags behind. */
 export function findEventRow(db: DatabaseSync, id: string): CalendarRowSql | undefined {
   const overlay = loadMeetingOverlay(db);
-  const stored = findStoredEvent(db, id) ?? findMovedEvent(db, id) ?? findArrivedMeeting(db, id);
+  const stored = findStoredEvent(db, id) ?? findReadEvent(db, id) ?? findArrivedMeeting(db, id);
   return stored === undefined
     ? overlay.newMeetings.find((meeting) => meeting.id === id)
     : overlay.apply(stored);

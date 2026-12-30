@@ -1,11 +1,20 @@
-import * as Schema from "effect/Schema";
-
 import type { CalendarEventView, MeetingChangeInput } from "@airdust/contracts";
 import { replaceNotes } from "@airdust/shared/calendarLinks";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { findStoredEvent } from "../store/CalendarQueries.ts";
-import { CALENDAR_CHANGE_KIND, ChangePayload } from "../store/meetingPayload.ts";
+import { findCurrentEventId, findStoredEvent } from "../store/CalendarQueries.ts";
+import {
+  describeSeen,
+  findChangeableEvent,
+  hasEdit,
+  isOverwriting,
+} from "../store/changeableEvent.ts";
+import {
+  CALENDAR_CHANGE_KIND,
+  type ChangePayload,
+  isChange,
+  type SeenEvent,
+} from "../store/meetingPayload.ts";
 import { findLastSend } from "../store/MeetingQueries.ts";
 import {
   describeTarget,
@@ -16,63 +25,75 @@ import {
 } from "../store/meetingQueue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
-const isChange = Schema.is(ChangePayload);
-
-/** A whole day ends at midnight or in the second before it, depending on who wrote it down. */
-const END_MARGIN_MS = 2000;
-
-/** Queues a change to an own event that nobody else is in, so only the calendar hears of it. */
+/**
+ * Queues a change to an own event that nobody else is in, so only the calendar hears of it. An
+ * earlier one that did not go out stays, because it can be about something else.
+ */
 export function stageCalendarChange(
   store: StoreDb,
-  event: CalendarEventView,
-  input: MeetingChangeInput,
+  { event, seen }: { readonly event: CalendarEventView; readonly seen: SeenEvent },
+  edit: Omit<MeetingChangeInput, "eventId">,
 ): QueuedMeeting {
   const last = findLastSend(store.db, event.id);
   if (last?.state === "pending_undo" || last?.state === "dispatching") {
     throw new KnownFailure("The last change to this event is still on its way");
   }
   const description =
-    input.description === undefined
+    edit.description === undefined
       ? undefined
-      : replaceNotes(event.description, input.description).trim();
+      : replaceNotes(event.description, edit.description).trim();
   return queue(store, {
-    sendId: input.sendId,
+    sendId: edit.sendId,
     senderId: event.accountId,
     kind: CALENDAR_CHANGE_KIND,
-    summary: `Change ${input.title ?? event.title}`,
+    replaces: [],
+    summary: `Change ${edit.title || event.title || "an event"}`,
     eventId: event.id,
     payload: {
       target: describeTarget(event),
-      change: keepDifferences(event, { ...input, description }),
+      change: keepDifferences(event, { ...edit, description, eventId: event.id }),
+      seen,
     },
   });
 }
 
-/** Whether the event in the calendar has everything that was asked. */
-function hasChange(store: StoreDb, { target, change }: ChangePayload): boolean {
-  const event = findStoredEvent(store.db, target.eventId);
-  if (event === undefined) return false;
-  const isSameEnd = Math.abs((change.endAt ?? event.end_at) - event.end_at) <= END_MARGIN_MS;
-  const pairs = [
-    [change.title, event.title],
-    [change.startAt, event.start_at],
-    [change.isAllDay, event.is_all_day === 1],
-    [change.locationName, event.location_name ?? ""],
-    [change.description?.trim(), event.description.trim()],
-  ];
-  return isSameEnd && pairs.every(([asked, now]) => asked === undefined || asked === now);
+/** Finds the event that a queued change is about, wherever it was moved to in its calendar. */
+export function findChangeTarget(
+  store: StoreDb,
+  { target }: ChangePayload,
+  accountId: string,
+): string {
+  return findCurrentEventId(store.db, accountId, target.eventId);
+}
+
+/** Says why a change that waited may not be saved any more, or nothing when it may. */
+export function findChangeObstacle(
+  store: StoreDb,
+  { change, seen }: ChangePayload,
+  { accountId, eventId }: { readonly accountId: string; readonly eventId: string },
+): string | undefined {
+  const now = findChangeableEvent(store.db, [accountId], eventId);
+  if (now === "notFound") return "error:gone";
+  if (typeof now === "string") return "error:changed_since";
+  return seen !== undefined && isOverwriting(now, seen, change) ? "error:changed_since" : undefined;
 }
 
 /** Looks whether the calendar took a change after all. It can be tried again when it did not. */
 export function settleUncertainChange(
   store: StoreDb,
-  outboxId: string,
+  held: { readonly id: string; readonly accountId: string },
   payload: Record<string, unknown>,
 ): void {
-  const isThere = isChange(payload) && hasChange(store, payload);
-  if (isThere) rememberInRow(store, outboxId, "made", {});
+  if (!isChange(payload)) throw new KnownFailure("This change can no longer be read");
+  const eventId = findChangeTarget(store, payload, held.accountId);
+  const event = findStoredEvent(store.db, eventId);
+  const isThere = event !== undefined && hasEdit(describeSeen(event), payload.change);
+  if (isThere) {
+    rememberInRow(store, held.id, "made", {});
+    rememberInRow(store, held.id, "target.eventId", eventId);
+  }
   store.db
     .prepare(`UPDATE outbox SET state = ?, provider_ref = ? WHERE id = ? AND state = 'uncertain'`)
-    .run(isThere ? "confirmed" : "failed", isThere ? "calendar" : "error:calendar", outboxId);
+    .run(isThere ? "confirmed" : "failed", isThere ? "calendar" : "error:calendar", held.id);
   store.bumpRevision();
 }

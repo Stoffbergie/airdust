@@ -188,10 +188,7 @@ function readKind(row: OutcomeRow): AgentActivityView["kind"] {
 }
 
 const describeUnderway = (description: string): string =>
-  description
-    .replace(/^Sent/, "Is sending")
-    .replace(/^Added/, "Is adding")
-    .replace(/^Changed/, "Is changing");
+  description.replace(/^Sent/, "Is sending").replace(/^Added/, "Is adding");
 
 /** Says how far an event is that the calendar has already, while its invites are not known to be. */
 function describeAdded({ outbox_state: state, is_doubtful: isDoubtful }: OutcomeRow): string {

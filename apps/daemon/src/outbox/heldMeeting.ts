@@ -78,7 +78,10 @@ export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTaken
  */
 function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
-  if (held.kind === CALENDAR_CHANGE_KIND) return settleUncertainChange(store, outboxId, payload);
+  if (held.kind === CALENDAR_CHANGE_KIND) {
+    settleUncertainChange(store, { id: outboxId, accountId: held.account_id }, payload);
+    return;
+  }
   if (!isCreate(payload)) {
     throw new KnownFailure(
       "Airdust cannot tell whether your calendar saved this. Look in Calendar first.",
@@ -155,7 +158,10 @@ export async function checkUncertainEvent(
   return { state: await settleOrRefuse(store, outboxId, held) };
 }
 
-/** Sends something again that certainly did not go out. */
+/**
+ * Sends something again that certainly did not go out. When that is only found out now for an event
+ * that nobody else is in, the person decides first.
+ */
 export async function sendMeetingAgain(
   store: StoreDb,
   outboxId: string,
@@ -163,7 +169,7 @@ export async function sendMeetingAgain(
   const held = readHeld(store, outboxId);
   if (held?.state === "uncertain") {
     const state = await settleOrRefuse(store, outboxId, held);
-    if (state === "confirmed") return { state };
+    if (state === "confirmed" || isOnlyForCalendar(held.kind)) return { state };
   }
   requireMeetingSwitches(store);
   const now = Date.now();
