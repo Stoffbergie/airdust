@@ -33,7 +33,12 @@ function isHeaderBlock(lines: ReadonlyArray<string>): boolean {
 
 /** Whether it starts with an introduction such as "On Monday, Millie wrote:", on one line or more. */
 function startsWithIntro(lines: ReadonlyArray<string>): boolean {
-  return lines.some((_, index) => QUOTE_INTRO.test(lines.slice(0, index + 1).join(" ")));
+  const lastAt = lines.findIndex((_, index) =>
+    QUOTE_INTRO.test(lines.slice(0, index + 1).join(" ")),
+  );
+  const intro = lines.slice(0, lastAt + 1);
+  const startsLater = intro.some((_, at) => at > 0 && QUOTE_INTRO.test(intro.slice(at).join(" ")));
+  return lastAt >= 0 && !startsLater;
 }
 
 /**
@@ -46,9 +51,10 @@ function introducesQuote(lines: ReadonlyArray<string>): boolean {
   if (quoteAt < 1 || !(YEAR.test(first) || TIME.test(first))) return false;
   const intro = lines.slice(0, quoteAt).join(" ").trim();
   const saysWho = ADDRESS.test(intro) || (YEAR.test(intro) && TIME.test(intro));
-  const startsLater = lines
-    .slice(1, quoteAt)
-    .some((_, index) => introducesQuote(lines.slice(index + 1)));
+  const startsLater = lines.slice(1, quoteAt).some((_, index) => {
+    const later = lines.slice(index + 1);
+    return startsWithIntro(later) || introducesQuote(later);
+  });
   return INTRO_END.test(intro) && saysWho && !startsLater;
 }
 
@@ -81,9 +87,9 @@ function startsHistory(mail: MailText, index: number): boolean {
   if (index <= lastAnsweredLine) return false;
   if (startsWithIntro(lines.slice(index, index + INTRO_LINES))) return true;
   if (introducesQuote(lines.slice(index, index + INTRO_LINES + 1))) return true;
-  return (
-    isReply && isQuoted(line) && lines.slice(index).filter(isQuoted).length >= MIN_QUOTED_LINES
-  );
+  const isAnswered = lastAnsweredLine >= 0;
+  const quotedCount = lines.slice(index).filter(isQuoted).length;
+  return isReply && !isAnswered && isQuoted(line) && quotedCount >= MIN_QUOTED_LINES;
 }
 
 /**
@@ -113,7 +119,7 @@ export function withoutHistory(text: string, subject: string): string {
   if (isForwardSubject(subject)) return text;
   const lines = text.split("\n");
   const start = findHistoryStart(lines, REPLY_SUBJECT.test(subject));
-  return lines.slice(0, start).join("\n").trimEnd();
+  return start === undefined ? text : lines.slice(0, start).join("\n").trimEnd();
 }
 
 const withoutSpaces = (text: string) => text.replaceAll(/\s+/g, "");

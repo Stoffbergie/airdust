@@ -60,8 +60,13 @@ function isBlank(node: Node): boolean {
 }
 
 function listBlanksBefore(node: Node): ReadonlyArray<Node> {
-  const { previousSibling: before } = node;
-  return before === null || !isBlank(before) ? [] : [...listBlanksBefore(before), before];
+  const blanks: Array<Node> = [];
+  let before = node.previousSibling;
+  while (before !== null && isBlank(before)) {
+    blanks.push(before);
+    before = before.previousSibling;
+  }
+  return blanks.toReversed();
 }
 
 /** Finds the largest part of the mail that starts with this text. */
