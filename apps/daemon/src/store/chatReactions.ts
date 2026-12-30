@@ -66,20 +66,25 @@ export interface ReactionName {
   readonly key?: string | undefined;
 }
 
-/** Finds the last time an emoji was a reaction in an account. */
+/** Finds the last time an emoji was a reaction in the account and Slack workspace of a message. */
 export function findUsedReaction(
   store: StoreDb,
-  accountId: string,
+  itemId: string,
   emoji: string,
 ): ReactionName | undefined {
   return sqlGet<ReactionName>(
     store.db,
     `SELECT r.value ->> '$.emoji' AS emoji, r.value ->> '$.key' AS key
-     FROM items i, json_each(i.reactions_json) r
-     WHERE i.account_id = ?1 AND instr(i.reactions_json, ?2) > 0
+     FROM items target
+     JOIN containers place ON place.id = target.container_id
+     JOIN items i ON i.account_id = target.account_id
+     JOIN containers c ON c.id = i.container_id
+       AND c.meta_json ->> '$.workspaceTeamId' IS place.meta_json ->> '$.workspaceTeamId'
+     JOIN json_each(i.reactions_json) r
+     WHERE target.id = ?1 AND instr(i.reactions_json, ?2) > 0
        AND r.value ->> '$.emoji' = ?2 AND r.value ->> '$.key' IS NOT NULL
      ORDER BY i.created_at DESC LIMIT 1`,
-    accountId,
+    itemId,
     emoji,
   );
 }

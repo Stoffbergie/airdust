@@ -42,5 +42,5 @@ export function findReactionEmoji(
   const sign = toShownSign(accountId, isStandard ? named : name);
   if (sign !== undefined) return { emoji: sign };
   if (listOwnEmoji(store.db, accountId).names.includes(name)) return { emoji: named };
-  return findUsedReaction(store, accountId, named);
+  return findUsedReaction(store, itemId, named);
 }

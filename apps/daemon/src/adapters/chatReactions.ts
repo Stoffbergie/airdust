@@ -46,6 +46,7 @@ interface UnansweredReaction {
 const unanswered = new Map<string, UnansweredReaction>();
 
 interface ReactionChange {
+  readonly wasOn: boolean;
   readonly isOn: boolean;
   readonly send: () => Promise<void>;
   readonly onSettled: (isOnThere: boolean) => void;
@@ -53,10 +54,10 @@ interface ReactionChange {
 
 /** Sends the changes of one reaction in the order they were made. The last one settles it. */
 async function sendInOrder(changeKey: string, change: ReactionChange): Promise<void> {
-  const { isOn, send, onSettled } = change;
+  const { wasOn, isOn, send, onSettled } = change;
   const reaction = unanswered.get(changeKey) ?? {
     newestChange: Promise.resolve(),
-    isOnThere: !isOn,
+    isOnThere: wasOn,
   };
   const sent = reaction.newestChange
     .catch(() => undefined)
@@ -137,8 +138,9 @@ async function pickOnlyReaction(store: StoreDb, pick: ReactionPick): Promise<voi
 
 /**
  * Adds or removes the person's reaction, or does the opposite of what is there. It shows here at
- * once, and once everything is answered it shows what the chat app took. Returns whether there was
- * anything to change.
+ * once, and once everything is answered it shows what the chat app took. What is shown can be from
+ * a change that never went out, so this always asks the chat app. Returns whether it changed
+ * anything.
  */
 async function setProviderReaction(
   store: StoreDb,
@@ -161,8 +163,7 @@ async function setProviderReaction(
   if (key === undefined) throw toNotAllowedError(WORDS);
   const isThere = existing?.meReacted === true;
   const isOn = target.isOn ?? !isThere;
-  if (isOn === isThere) return false;
-  let isChanged = true;
+  let isChanged = isOn !== isThere;
   const onAlreadySo = () => {
     isChanged = false;
   };
@@ -187,7 +188,7 @@ async function setProviderReaction(
       return isChanged;
     }
     show(isOn);
-    await sendInOrder(`${itemId}:${emoji}`, { isOn, send, onSettled: show });
+    await sendInOrder(`${itemId}:${emoji}`, { wasOn: isThere, isOn, send, onSettled: show });
     return isChanged;
   } catch (err) {
     throw toChatChangeError(store, err, WORDS);
