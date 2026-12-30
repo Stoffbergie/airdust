@@ -177,6 +177,7 @@ async function takeOutToEdit(
     readonly mayHaveBeenSent: boolean;
     readonly reopenedDraftInboxId?: string;
   }>("outbox.edit", { outboxId });
+  endReplyUndo(outboxId);
   if (mail === undefined) {
     if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
     return reopenedDraftInboxId === undefined

@@ -134,7 +134,7 @@ function StagedReplyButtons({
     if (busy) return;
     setBusy(true);
     try {
-      await discardOutboxWithUndo({ id: reply.id, title: threadSubject });
+      await discardOutboxWithUndo({ id: reply.id, title: reply.subject || threadSubject });
     } finally {
       setBusy(false);
     }

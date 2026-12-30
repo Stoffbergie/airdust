@@ -12,6 +12,7 @@ import {
   isReminderCompleted,
   parseReminderDraftKey,
 } from "./reminderDraftKey.ts";
+import { endReplyUndo } from "./replyUndo.ts";
 import { restoreChatText } from "./restoreDraft.ts";
 import { EMPTY_REPLY, newDraftId, readReply, type SavedReply, saveReply } from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -255,6 +256,7 @@ export async function takeBackChatMessage(
       outboxId,
       ...(options?.onlyPendingUndo === true && { onlyPendingUndo: true }),
     });
+    endReplyUndo(outboxId);
     await applyCancelledChat(outboxId, res, {
       draftKey,
       targetKey,

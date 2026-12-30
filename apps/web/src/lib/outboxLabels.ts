@@ -10,6 +10,7 @@ import {
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
 import { showFailure, undoTime } from "./notices.ts";
+import { endReplyUndo } from "./replyUndo.ts";
 
 const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
 
@@ -210,6 +211,7 @@ export async function sendFromOutbox(outboxId: string, onCancel?: () => void): P
       readonly state: string;
       readonly sendsAt?: number;
     }>("outbox.send", { outboxId });
+    endReplyUndo(outboxId);
     if (res.state === "confirmed") toast("This was already sent");
     else if (res.state === "pending_undo" && onCancel !== undefined) {
       const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";

@@ -106,6 +106,7 @@ async function finishStandaloneApproval(
       name: readRowName(item),
       text: describeRowApproval(res),
       sendsAt: res.sendsAt,
+      outboxId: res.outboxId,
       list,
       undo: () => undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId }),
     });

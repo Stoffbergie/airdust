@@ -238,7 +238,7 @@ export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
           ? undefined
           : ws.reminders.find(({ id }) => id === reply.reminderId);
       return {
-        id: `reply:${reply.draftKey}`,
+        id: `reply:${reply.draftKey}:${reply.id ?? ""}`,
         source: "mail" as const,
         title: titleForReply(item, reminder?.title),
         recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),

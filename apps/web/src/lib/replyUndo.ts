@@ -2,6 +2,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { undoTime } from "./notices.ts";
+import { endQueuedNotice } from "./rowNotices.ts";
 
 const UNDO_MS = 8_000;
 const TIME_TO_APPEAR_MS = 400;
@@ -44,6 +45,7 @@ export function endReplyUndo(outboxId: string): void {
     queued.delete(outboxId);
   }
   dismissMessage(outboxId);
+  endQueuedNotice(outboxId);
 }
 
 /** Offers to undo a reply in a message, unless it stands in a conversation on screen by then. */
