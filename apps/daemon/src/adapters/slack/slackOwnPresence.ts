@@ -28,7 +28,7 @@ function findSession(accountId: string): SlackWorkspaceSession {
   return session;
 }
 
-/** Someone who once chose Away in Slack stays away until that is taken back. */
+/** Someone who once chose Away in Slack stays away until that is taken back, so it is tried again. */
 async function takeBackAway(session: SlackWorkspaceSession): Promise<void> {
   const seen = await slackPostForm("users.getPresence", session, { user: session.userId });
   if (seen["manual_away"] !== true) return;
@@ -51,8 +51,11 @@ async function tellOnline(accountId: string): Promise<void> {
   }
   line.tellActive();
   if (awayTakenBack.has(accountId)) return;
-  await takeBackAway(session);
-  awayTakenBack.add(accountId);
+  const isTakenBack = await takeBackAway(session).then(
+    () => true,
+    () => false,
+  );
+  if (isTakenBack) awayTakenBack.add(accountId);
 }
 
 async function readProfile(session: SlackWorkspaceSession): Promise<Record<string, unknown>> {

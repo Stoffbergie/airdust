@@ -260,6 +260,14 @@ export class OwnPresenceChoices {
     return findTold(this.read()[kind], accountId) === JSON.stringify(wanted);
   }
 
+  /** Moves what another layer of the same Slack was told here, for when that one signs out. */
+  takeOverTold(told: { readonly kind: ToldKind; readonly accountId: string }): void {
+    const known = this.read()[told.kind];
+    if (known[told.accountId] !== undefined) return;
+    const text = findTold(known, told.accountId);
+    if (text !== undefined) this.noteTold(told, text);
+  }
+
   /** The time away, with the accounts it was planned for as they are listed now. */
   describeAway({ outOfOffice }: OwnPresenceState): OutOfOffice | undefined {
     if (outOfOffice === undefined) return undefined;

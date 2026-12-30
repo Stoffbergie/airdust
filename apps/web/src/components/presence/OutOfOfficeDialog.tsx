@@ -145,11 +145,17 @@ export function OutOfOfficeDialog(props: {
   const canSave = message.trim() !== "" && chosen.length > 0 && backDay > today;
   const change = (next: Partial<AwayDraft>) => setDraft((before) => ({ ...before, ...next }));
   const startOf = (dateKey: string) => toInstant({ dateKey, minutes: 0 }, clock);
+  const { outOfOffice } = view;
+  /** A day that was not changed keeps its moment, also after a move to another time zone. */
+  const momentOf = (dateKey: string, savedMs: number | undefined) =>
+    savedMs !== undefined && toDateKey(savedMs, clock.useUtc) === dateKey
+      ? savedMs
+      : startOf(dateKey);
   const save = async () => {
     if (!canSave) return;
     const isSaved = await setOutOfOffice({
-      fromMs: startOf(firstDay),
-      backMs: startOf(backDay),
+      fromMs: momentOf(firstDay, outOfOffice?.fromMs),
+      backMs: momentOf(backDay, outOfOffice?.backMs),
       message: message.trim(),
       accountIds: chosen.map(({ accountId }) => accountId),
     });
@@ -168,6 +174,7 @@ export function OutOfOfficeDialog(props: {
         <OutOfOfficePreview
           accounts={chosen}
           status={(view.status?.untilMs ?? Infinity) > startOf(firstDay) ? view.status : undefined}
+          isStatusOverFirst={(view.status?.untilMs ?? Infinity) < startOf(backDay)}
           backDay={backDay}
           message={message}
           onClose={onClose}

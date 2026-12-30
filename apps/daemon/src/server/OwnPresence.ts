@@ -267,9 +267,11 @@ export class OwnPresence {
     if (this.options.isOffline() || !app.isSignedIn(accountId)) return;
     await this.asking.get(accountId)?.catch(() => undefined);
     app.hangUp?.(accountId);
+    if (isChatAccountPaused(accountId)) return;
     try {
       await app.tellGone?.(accountId, this.endpointId);
-    } catch {
+    } catch (err) {
+      noteChatProblem(accountId, err);
       return;
     }
     if (this.askedAtMs.get(accountId) === askedAtMs) this.askedAtMs.delete(accountId);
@@ -282,19 +284,19 @@ export class OwnPresence {
     this.askedIdentity.add(accountId);
   }
 
+  /** While a status is on Teams is always busy, which only says that the owner is there. */
   private async lookHowShown(accountId: string): Promise<void> {
-    if (this.choices.read().status !== undefined) {
-      this.seen.delete(accountId);
-      return;
-    }
     if (!this.options.isWindowOpen()) return;
     const seen = await findApp(accountId).readShown(accountId);
-    if (seen !== undefined) this.seen.set(accountId, seen);
+    if (seen === undefined) return;
+    const isCovered = this.choices.read().status !== undefined && seen !== "offline";
+    this.seen.set(accountId, isCovered ? "online" : seen);
   }
 
   private async tellStatus(accountId: string, wanted: StatusLine | undefined): Promise<void> {
     const kind = "toldStatus";
     if (this.choices.isTold({ kind, accountId }, wanted)) {
+      this.choices.takeOverTold({ kind, accountId });
       this.keepsOwn.delete(accountId);
       return;
     }

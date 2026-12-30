@@ -25,7 +25,9 @@ function summarize({ status, accounts }: OwnPresenceView, clock: Clock): ShortSt
   }
   const count = (shows: OwnPresenceAccount["shows"]) =>
     accounts.filter((account) => account.shows === shows).length;
-  const busy = count("busy");
+  const busy = accounts.filter(
+    ({ shows, isThere, isWaiting }) => shows === "busy" && isThere && !isWaiting,
+  ).length;
   if (count("online") > 0) {
     const note = busy === 0 ? undefined : `${String(busy)} busy`;
     return { dot: "online", label: "Online", note };

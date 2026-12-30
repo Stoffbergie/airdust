@@ -13,15 +13,15 @@ export function OutOfOfficePreview(props: {
   readonly backDay: string;
   /** The status that is still on when the time away starts, which Slack goes on showing. */
   readonly status: OwnStatus | undefined;
+  /** Whether that status ends while the owner is still away. */
+  readonly isStatusOverFirst: boolean;
   readonly message: string;
   readonly onClose: () => void;
 }) {
   const { day, monthName } = parseDateKey(props.backDay);
-  const { status } = props;
-  const slackLine =
-    status === undefined
-      ? `🌴 Out of office until ${String(day)} ${monthName}`
-      : `${status.emoji} ${status.text}`;
+  const { status, isStatusOverFirst } = props;
+  const awayLine = `🌴 Out of office until ${String(day)} ${monthName}`;
+  const statusLine = status === undefined ? awayLine : `${status.emoji} ${status.text}`;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pt-[64px] pb-6">
       <span className="absolute top-5 right-5">
@@ -39,7 +39,12 @@ export function OutOfOfficePreview(props: {
             <SourceBrandIcon kind={source} size={17} />
           </div>
           {source === "slack" ? (
-            <p className="pt-1 text-ink-secondary">{slackLine}</p>
+            <>
+              <p className="pt-1 text-ink-secondary">{statusLine}</p>
+              {status !== undefined && isStatusOverFirst && (
+                <p className="text-ink-secondary">Then {awayLine}</p>
+              )}
+            </>
           ) : (
             <>
               <p className="pt-1 text-[light-dark(#5b3fb0,#b9a3fb)]">Out of office</p>
