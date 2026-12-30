@@ -53,8 +53,9 @@ export async function runOnPage(
   waitingJob = undefined;
   handedOut = undefined;
   finishJob = undefined;
-  if (answer?.reason === "whatsapp_page_not_loaded") notLoadedAtMs = Date.now();
-  else if (answer?.reason === undefined) notLoadedAtMs = Number.NEGATIVE_INFINITY;
+  if (answer === undefined || answer === NO_ANSWER) return answer;
+  const hasLoaded = answer.reason !== "whatsapp_page_not_loaded";
+  notLoadedAtMs = hasLoaded ? Number.NEGATIVE_INFINITY : Date.now();
   return answer;
 }
 
