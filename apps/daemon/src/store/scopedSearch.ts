@@ -162,10 +162,16 @@ function hasFound({ bestMatch, channels, attachments }: GlobalSearchResponse): b
   return bestMatch !== undefined || channels.length + attachments.length > 0;
 }
 
-function hasTitle({ bestMatch, related }: GlobalSearchResponse, title: string): boolean {
+/** Puts what has this title before the rest of what was found, or gives nothing without one. */
+function putTitleFirst(
+  found: GlobalSearchResponse,
+  title: string,
+): GlobalSearchResponse | undefined {
   const wanted = foldText(title);
-  const hits = bestMatch === undefined ? [] : [bestMatch, ...related];
-  return hits.some((hit) => foldText(hit.title).includes(wanted));
+  const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
+  const titled = hits.find((hit) => foldText(hit.title).includes(wanted));
+  if (titled === undefined) return undefined;
+  return { ...found, bestMatch: titled, related: hits.filter((hit) => hit !== titled) };
 }
 
 /**
@@ -178,8 +184,10 @@ async function findWithMostWords(
 ): Promise<{ readonly found: GlobalSearchResponse; readonly leftOut?: string | undefined }> {
   const topic = isQuestion(query) ? findTopic(query) : "";
   const words = topic === "" ? dropQuestionWords(query) : topic;
-  const titled = topic === "" ? undefined : await find(`"${query.replaceAll('"', "")}"`);
-  if (titled !== undefined && hasTitle(titled, query)) return { found: titled };
+  if (topic !== "") {
+    const titled = putTitleFirst(await find(`"${query.replaceAll('"', "")}"`), query);
+    if (titled !== undefined) return { found: titled };
+  }
   const first = topic === "" ? query : topic;
   const firstFound = await find(first);
   if (hasFound(firstFound)) return { found: firstFound };

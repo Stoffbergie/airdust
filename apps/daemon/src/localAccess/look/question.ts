@@ -166,13 +166,17 @@ function readLimits(
   throw new ArgumentError("before: has to be a later time than after:");
 }
 
+/** Starts a question behind a time, as in `today what changed`. Other words can start a title. */
+const ASKS_WHAT = /^(?:what|who|anything)\b/i;
+
 /** Gives what to search for: nothing for a question about all from a time or within a limit. */
 function readWords(
   words: string,
   allWords: string,
   isLimited: boolean,
 ): Pick<Question, "words" | "allWords"> {
-  const isAboutAll = words === "" || (isQuestion(allWords) && findTopic(words) === "");
+  const isAsked = isQuestion(allWords) || ASKS_WHAT.test(words);
+  const isAboutAll = words === "" || (isAsked && findTopic(words) === "");
   return isLimited && isAboutAll ? { words: "", allWords: "" } : { words, allWords };
 }
 

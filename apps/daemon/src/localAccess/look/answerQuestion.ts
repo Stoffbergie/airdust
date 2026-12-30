@@ -204,7 +204,7 @@ async function searchWhoWrote(asked: SearchedQuestion, reader: Reader): Promise<
   if (wrote === undefined) return search(asked, reader);
   const { from: writer, topic } = wrote;
   const question = { ...asked.question, from: writer, words: topic, allWords: topic };
-  const written = await search({ ...asked, question }, reader);
+  const written = await search({ ...asked, question, isBesideMeetings: true }, reader);
   return written === "" ? search(asked, reader) : written;
 }
 

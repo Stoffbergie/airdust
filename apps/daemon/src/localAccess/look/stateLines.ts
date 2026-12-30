@@ -1,4 +1,4 @@
-import { findTopic } from "../../store/scopedSearchWords.ts";
+import { findTopic, readWhoWrote } from "../../store/scopedSearchWords.ts";
 // @effect-diagnostics globalDate:off
 import type { EntryState } from "../../store/scopedStates.ts";
 import { isMe, readWholeAddress } from "../../store/searchNarrowing.ts";
@@ -106,6 +106,20 @@ function createFilter(request: StateRequest, reader: Reader) {
   };
 }
 
+/** Gives what someone wrote when that is asked, as in `did ann reply`. */
+function filterByWriter(
+  entries: ReadonlyArray<Entry>,
+  request: StateRequest,
+  reader: Reader,
+): ReadonlyArray<Entry> {
+  const { question, state } = request;
+  const hasPeople = (question.from ?? question.person) !== undefined;
+  const wrote = hasPeople || state === "owed" ? undefined : readWhoWrote(question.words);
+  if (wrote === undefined) return [];
+  const writtenBy = { ...question, from: wrote.from, words: wrote.topic };
+  return entries.filter(createFilter({ ...request, question: writtenBy }, reader));
+}
+
 /** Lists what is unread, flagged, done and so on, and says how many there are. */
 export async function writeInState(
   text: string,
@@ -123,7 +137,8 @@ export async function writeInState(
   }
   const { scoped } = reader;
   const all = await scoped.listByState({ state, nowMs, onlyIn: accountIds, kind: question.kind });
-  const found = all.filter(createFilter(request, reader));
+  const written = filterByWriter(all, request, reader);
+  const found = written.length > 0 ? written : all.filter(createFilter(request, reader));
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;

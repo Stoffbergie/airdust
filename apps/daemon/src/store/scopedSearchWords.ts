@@ -19,6 +19,7 @@ const ASKING_WORDS = new Set(
 );
 const DID_THEY_WRITE =
   /^(?:did|has|have) (.+?) (?:repl(?:y|ied)|respond(?:ed)?|answer(?:ed)?|write|written)\b(.*)$/i;
+const OPERATOR = /\p{L}:\S/u;
 const MAX_WORDS_LEFT_OUT_IN_TURN = 6;
 
 function writeQuery(terms: ReadonlyArray<SearchTerm>): string {
@@ -48,7 +49,9 @@ function dropAskingWords(query: string): string {
   const isAsking = (word: string) => QUESTION_WORDS.has(word) || ASKING_WORDS.has(word);
   const terms = parseSearchTerms(query);
   return writeQuery(
-    terms.filter(({ text }) => text === "Will" || leaveOut(text, isAsking).length > 0),
+    terms.filter(
+      ({ text, isPhrase }) => isPhrase || text === "Will" || leaveOut(text, isAsking).length > 0,
+    ),
   );
 }
 
@@ -57,10 +60,11 @@ export function findTopic(query: string): string {
   return isQuestion(query) ? dropAskingWords(query) : query;
 }
 
-/** Splits a question whether someone wrote, such as `did ann reply about lunch`. */
+/** Splits a question whether someone wrote, such as `did ann reply about lunch`, without quotes. */
 export function readWhoWrote(
   query: string,
 ): { readonly from: string; readonly topic: string } | undefined {
+  if (query.includes('"')) return undefined;
   const [, who = "", about = ""] = DID_THEY_WRITE.exec(query) ?? [];
   const from = dropAskingWords(who);
   return from === "" ? undefined : { from, topic: dropAskingWords(about) };
@@ -68,7 +72,7 @@ export function readWhoWrote(
 
 /** Whether a question names nothing to look for and limits nothing, such as `what needs me now`. */
 export function asksForNews(query: string): boolean {
-  return isQuestion(query) && !query.includes(":") && findTopic(query) === "";
+  return isQuestion(query) && !OPERATOR.test(query) && findTopic(query) === "";
 }
 
 /** A search with one word less, and the word that is not in it. */

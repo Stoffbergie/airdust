@@ -19,6 +19,8 @@ const PART_HOURS: Readonly<Record<string, readonly [number, number]>> = {
   afternoon: [12, 18],
   evening: [18, 24],
 };
+/** What can stand behind a time, but not the dots of an unfinished `12-20..`. */
+const END_OF_SENTENCE = /(?:[\s?!,]|(?<!\.)\.)+$/;
 const WEEKDAYS = "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 
 /** As of when a time is read, and whether a day that is over cannot be meant. */
@@ -94,7 +96,7 @@ function readToday(nowMs: number): TimeRange {
 export function readTimes(text: string, clock: TimeClock): ReadonlyArray<TimeRange> {
   const [first = "", last, ...rest] = text
     .toLowerCase()
-    .replace(/[\s?!,]+$/, "")
+    .replace(END_OF_SENTENCE, "")
     .trim()
     .split("..");
   if (last === undefined) return readOneTime(first, clock);
