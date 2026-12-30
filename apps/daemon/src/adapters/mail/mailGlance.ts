@@ -24,8 +24,10 @@ export function* readMessageStates(
       sqlAll<{ readonly rowId: number; readonly state: string }>(
         db,
         `SELECT m.ROWID AS rowId, concat_ws(' ', m.mailbox, m.deleted, m.read, m.flagged, m.conversation_id,
-                m.sender, m.subject, m.summary, m.date_received, ${labels}) AS state
-         FROM json_each(?) part CROSS JOIN messages m ON m.ROWID = part.value`,
+                m.sender, m.subject, m.summary, m.date_received, m.global_message_id,
+                mgd.message_id_header, ${labels}) AS state
+         FROM json_each(?) part CROSS JOIN messages m ON m.ROWID = part.value
+         LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id`,
         JSON.stringify(part),
       ),
   );

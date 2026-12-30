@@ -28,7 +28,14 @@ const COMPARE_EVERY_MS = 55_000;
 /** What the last mail sync found, to tell whether there is news since. */
 export interface LastMailSync extends Pick<
   MailIndexContents,
-  "newestRowId" | "folders" | "inboxes" | "envelopes" | "states" | "inboxTotal" | "locateBody"
+  | "newestRowId"
+  | "mailboxes"
+  | "folders"
+  | "inboxes"
+  | "envelopes"
+  | "states"
+  | "inboxTotal"
+  | "locateBody"
 > {
   /** Empty when mail has to be read once more. */
   readonly fileStamp: string;
@@ -63,6 +70,7 @@ export function rememberMail(
     lookedForBodiesAtMs: atMs,
     comparedAtMs: atMs,
     newestRowId: index.newestRowId,
+    mailboxes: index.mailboxes,
     folders: index.folders,
     inboxes: index.inboxes,
     envelopes: index.envelopes,

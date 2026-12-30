@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { sqlAll } from "../../store/queryRows.ts";
+import { DAY_MS, sqlAll } from "../../store/queryRows.ts";
 import {
   isInMailboxes,
   type MailEnvelopeRecord,
@@ -10,6 +10,7 @@ import {
   readRestOfConversations,
   readShownEnvelopes,
 } from "./envelopeReader.ts";
+import type { CatalogMailbox } from "./mailboxCatalog.ts";
 import { type MessageStates, readMessageStates } from "./mailGlance.ts";
 import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { readInParts } from "./readInParts.ts";
@@ -19,6 +20,8 @@ export interface KnownMail {
   readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
   readonly states: MessageStates;
   readonly newestRowId: number;
+  /** The mailboxes, which are the same list for as long as none of them changes. */
+  readonly mailboxes: ReadonlyArray<CatalogMailbox>;
   /** How many messages Apple Mail counted in the inboxes just before. */
   readonly inboxTotal: number;
 }
@@ -58,10 +61,21 @@ function* readChanged(
   return areInPlace && changed.length === changedIds.length ? changed : undefined;
 }
 
+/** The newest first. Those of the same moment are in the order Apple Mail numbered them. */
+function byNewest(a: MailEnvelopeRecord, b: MailEnvelopeRecord): number {
+  return b.dateReceivedMs - a.dateReceivedMs || a.rowId - b.rowId;
+}
+
+/** Whether a message is so old that it may not be among the newest of its inbox. */
+function hasOldMail(known: KnownMail, added: ReadonlyArray<MailEnvelopeRecord>): boolean {
+  const newestMs = known.envelopes[0]?.dateReceivedMs ?? 0;
+  return added.some(({ dateReceivedMs }) => dateReceivedMs < newestMs - DAY_MS);
+}
+
 /**
  * Reads only what came in or changed since the last read. Returns nothing when that cannot be told
- * apart, such as when an older message was moved to an inbox, which its count then shows. All mail
- * has to be read in that case.
+ * apart, such as when an older message was moved to an inbox, which its count then shows, or when
+ * Apple Mail downloads old mail. All mail has to be read in that case.
  */
 function* readMailSince(
   db: DatabaseSync,
@@ -70,7 +84,9 @@ function* readMailSince(
 ): Generator<void, KnownMail | undefined> {
   const newestRowId = readNewestRowId(db);
   if (newestRowId < known.newestRowId) return undefined;
-  const inboxes = readMailboxCatalog(db).filter(({ role }) => role === "inbox");
+  const mailboxes = readMailboxCatalog(db);
+  if (mailboxes !== known.mailboxes) return undefined;
+  const inboxes = mailboxes.filter(({ role }) => role === "inbox");
   const inInbox = isInMailboxes(db, inboxes);
   const addedIds = sqlAll<{ readonly rowId: number }>(
     db,
@@ -85,6 +101,14 @@ function* readMailSince(
   const restIds = addedIds.length === 0 ? [] : readRestOfConversations(db, addedIds, inInbox);
   const newIds = [...new Set([...addedIds, ...restIds])].filter((id) => !known.states.has(id));
   const added = yield* readInParts(newIds, (part) => readShownEnvelopes(db, part));
+  if (
+    hasOldMail(
+      known,
+      added.filter(({ rowId }) => addedIds.includes(rowId)),
+    )
+  ) {
+    return undefined;
+  }
   const read = [...changed, ...added];
   const readStates = yield* readMessageStates(
     db,
@@ -93,9 +117,10 @@ function* readMailSince(
   const envelopes = new Map(known.envelopes.map((env) => [env.rowId, env]));
   for (const env of read) envelopes.set(env.rowId, env);
   return {
-    envelopes: [...envelopes.values()].sort((a, b) => b.dateReceivedMs - a.dateReceivedMs),
+    envelopes: [...envelopes.values()].sort(byNewest),
     states: new Map([...known.states, ...readStates]),
     newestRowId,
+    mailboxes,
     inboxTotal,
   };
 }
@@ -110,7 +135,8 @@ function* readAllMail(
     db,
     envelopes.map(({ rowId }) => rowId),
   );
-  return { envelopes, states, newestRowId: readNewestRowId(db), inboxTotal };
+  const newestRowId = readNewestRowId(db);
+  return { envelopes, states, newestRowId, mailboxes: readMailboxCatalog(db), inboxTotal };
 }
 
 /** Reads what is new since the last time, or all mail when that is not enough. */
