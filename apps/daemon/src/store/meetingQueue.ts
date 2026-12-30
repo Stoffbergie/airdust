@@ -23,6 +23,20 @@ export interface QueuedMeeting {
 const REPLACED = "replaced";
 const toOpId = (sendId: string) => `meeting-${sendId}`;
 
+/** Finds how Teams called an event that Airdust made, as Apple Calendar only knows its own id. */
+function findMadeId(db: DatabaseSync, icalUid: string): string | undefined {
+  if (icalUid === "") return undefined;
+  const made = sqlGet<{ readonly id: string | null }>(
+    db,
+    `SELECT payload_json ->> '$.made.objectId' AS id FROM outbox
+     WHERE kind = ? AND state = 'confirmed'
+       AND lower(payload_json ->> '$.made.icalUid') = lower(?)`,
+    MEETING_KINDS.create,
+    icalUid,
+  );
+  return made?.id ?? undefined;
+}
+
 /** What is kept of an event with something that is sent about it. */
 export function describeTarget(event: CalendarEventView, db?: DatabaseSync): MeetingTarget {
   return {
@@ -40,6 +54,7 @@ export function describeTarget(event: CalendarEventView, db?: DatabaseSync): Mee
     isAlone: event.attendees.every(({ role }) => role === "You"),
     changedAt: event.changedAt ?? null,
     rsvpStatus: event.rsvpStatus,
+    madeId: db && findMadeId(db, toSeriesUid(event.icalUid)),
   };
 }
 

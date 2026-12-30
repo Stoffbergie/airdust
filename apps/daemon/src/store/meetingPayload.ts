@@ -89,6 +89,8 @@ export const MeetingTarget = Schema.Struct({
   rsvpStatus: RsvpStatus,
   /** How Teams calls the event, known once it was found there. */
   objectId: Schema.optional(Schema.String),
+  /** How Teams called the event, or its whole series, when Airdust made it. */
+  madeId: Schema.optional(Schema.String),
 });
 export type MeetingTarget = typeof MeetingTarget.Type;
 
