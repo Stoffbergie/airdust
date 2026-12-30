@@ -162,6 +162,7 @@ export function OutOfOfficeDialog(props: {
       side={
         <OutOfOfficePreview
           accounts={chosen}
+          status={(view.status?.untilMs ?? Infinity) > startOf(firstDay) ? view.status : undefined}
           backDay={backDay}
           message={message}
           onClose={onClose}

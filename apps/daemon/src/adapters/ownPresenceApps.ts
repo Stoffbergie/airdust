@@ -10,13 +10,18 @@ export interface OwnPresenceApp {
   readonly isSignedIn: (accountId: string) => boolean;
   /** The app forgets this when it is not told again within some minutes. */
   readonly tellOnline: (accountId: string, deviceId: string) => Promise<void>;
-  readonly tellGone: (accountId: string, deviceId: string) => Promise<void>;
-  /** `before` is what the account was told last, or may have been. */
+  readonly tellGone?: (accountId: string, deviceId: string) => Promise<void>;
+  /** Ends an open connection, which needs no network. */
+  readonly hangUp?: (accountId: string) => void;
+  /**
+   * `toldLines` is what the account was told last, or may have been. Resolves to whether the line
+   * is what others see now.
+   */
   readonly setStatus: (
     accountId: string,
     line: StatusLine | undefined,
-    before: StatusLine | undefined,
-  ) => Promise<void>;
+    toldLines: ReadonlyArray<StatusLine>,
+  ) => Promise<boolean>;
   /** Plans the replies for a time away. An app without it says so in the status. */
   readonly setOutOfOffice?: (
     accountId: string,

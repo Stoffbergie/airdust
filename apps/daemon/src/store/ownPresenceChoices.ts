@@ -47,6 +47,11 @@ function forgetTold(
   return Object.fromEntries(Object.entries(told).filter(([, choiceTold]) => choiceTold !== known));
 }
 
+/** Names the person behind an account, who is the same in every layer of a company's Slack. */
+function findPerson(accountId: string): string {
+  return accountId.startsWith("slack:") ? accountId.slice(accountId.lastIndexOf(":")) : accountId;
+}
+
 /**
  * A large company has one Slack for all of it and workspaces inside that. The owner is the same
  * person in each, with one status, so they count as one account.
@@ -54,9 +59,9 @@ function forgetTold(
 function joinSlackLayers(accounts: ReadonlyArray<ShownAccount>): ReadonlyArray<ShownAccount> {
   const byPerson = new Map<string, ShownAccount>();
   for (const account of accounts) {
-    const [, teamId = "", userId = ""] = account.id.split(":");
-    const person = account.source === "slack" ? userId : account.id;
-    if (!byPerson.has(person) || !teamId.startsWith("E")) byPerson.set(person, account);
+    const person = findPerson(account.id);
+    const isWholeCompany = account.id.startsWith("slack:E");
+    if (!byPerson.has(person) || !isWholeCompany) byPerson.set(person, account);
   }
   return [...byPerson.values()];
 }
@@ -71,13 +76,18 @@ function toLetters(text: string): string {
 }
 
 /**
- * The name of the company, unless the owner gave the account a name of their own. Without one an
- * account is named after its web address, or after its workspace and that address.
+ * Spells the name of an account as the company does. Without that it is named after its web
+ * address, or after its workspace and that address. A company that goes by another name than its
+ * official one keeps the first.
  */
-function chooseLabel({ label, address }: ShownAccount, name: string): string {
-  const letters = toLetters(label);
-  const isOwnName = !toLetters(address).includes(letters) && !letters.startsWith(toLetters(name));
-  return name === "" || isOwnName ? label : name;
+function chooseLabel(label: string, name: string): string {
+  const ownPart = label.replace(/ \([^()]*\)$/, "");
+  return toLetters(ownPart) === toLetters(name) ? name : label;
+}
+
+function readTold(text: string | undefined): ReadonlyArray<StatusLine | OutOfOffice> {
+  if (text === undefined) return [];
+  return [JSON.parse(text.startsWith(UNSURE) ? text.slice(UNSURE.length) : text)].flat();
 }
 
 function readWantedIds(dataDir: string): ReadonlyArray<string> {
@@ -109,7 +119,7 @@ export class OwnPresenceChoices {
     return joinSlackLayers(accounts.filter(({ id }) => wanted.includes(id)))
       .map((account) => {
         const { name = "", address = account.address } = identities[account.id] ?? {};
-        return { ...account, address, label: chooseLabel(account, name) };
+        return { ...account, address, label: chooseLabel(account.label, name) };
       })
       .toSorted(compareAccounts);
   }
@@ -117,9 +127,9 @@ export class OwnPresenceChoices {
   /** Accounts that are not shown any more and still have something to take back. */
   listLeftIds(): ReadonlyArray<string> {
     const { toldStatus, toldOutOfOffice } = this.read();
-    const shownIds = new Set(this.listAccounts().map(({ id }) => id));
+    const shownPeople = new Set(this.listAccounts().map(({ id }) => findPerson(id)));
     const toldIds = new Set([...Object.keys(toldStatus), ...Object.keys(toldOutOfOffice)]);
-    return [...toldIds].filter((id) => !shownIds.has(id));
+    return [...toldIds].filter((id) => !shownPeople.has(findPerson(id)));
   }
 
   /** Reads what the owner chose. What ran out ended by itself on the accounts that knew of it. */
@@ -147,7 +157,7 @@ export class OwnPresenceChoices {
     return (
       outOfOffice !== undefined &&
       outOfOffice.fromMs <= this.options.nowMs() &&
-      outOfOffice.accountIds.includes(accountId)
+      outOfOffice.accountIds.some((id) => findPerson(id) === findPerson(accountId))
     );
   }
 
@@ -190,10 +200,6 @@ export class OwnPresenceChoices {
     return { emoji: "📅", text: "In a meeting", untilMs, isMeeting: true };
   }
 
-  hasIdentity(accountId: string): boolean {
-    return this.read().identities?.[accountId] !== undefined;
-  }
-
   noteIdentity(accountId: string, identity: OwnIdentity): void {
     this.change({ identities: { ...this.read().identities, [accountId]: identity } });
   }
@@ -207,11 +213,9 @@ export class OwnPresenceChoices {
     if (!this.canReply()) throw new KnownFailure("Turn on sending first");
   }
 
-  /** What an account was told last, also when it is not sure that it knows. */
-  readToldStatus(accountId: string): StatusLine | undefined {
-    const text = this.read().toldStatus[accountId];
-    if (text === undefined) return undefined;
-    return JSON.parse(text.replace(/^\?/, "")) as StatusLine;
+  /** What an account was told last, and everything it may have been told since. */
+  readToldStatus(accountId: string): ReadonlyArray<StatusLine> {
+    return readTold(this.read().toldStatus[accountId]) as ReadonlyArray<StatusLine>;
   }
 
   /**
@@ -221,12 +225,13 @@ export class OwnPresenceChoices {
   async tell(
     told: { readonly kind: ToldKind; readonly accountId: string },
     wanted: StatusLine | OutOfOffice | undefined,
-    send: () => Promise<void>,
+    send: () => Promise<boolean>,
   ): Promise<void> {
     const text = JSON.stringify(wanted);
-    if (text !== undefined) this.noteTold(told, UNSURE + text);
-    await send();
-    this.noteTold(told, text);
+    const before = readTold(this.read()[told.kind][told.accountId]);
+    if (wanted !== undefined) this.noteTold(told, UNSURE + JSON.stringify([...before, wanted]));
+    const isShown = await send();
+    this.noteTold(told, isShown ? text : undefined);
   }
 
   /** The time away that an account knows of for certain. */

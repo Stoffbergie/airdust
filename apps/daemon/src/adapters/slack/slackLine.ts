@@ -27,7 +27,11 @@ function buildLineUrl({ xoxcToken, teamId }: SlackWorkspaceSession): string {
 
 /** Slack says hello once the sign-in is good, or what is wrong with it. */
 async function waitForHello(socket: WebSocket): Promise<void> {
+  let limit: ReturnType<typeof setTimeout> | undefined;
   await new Promise<void>((resolve, reject) => {
+    const fail = () => reject(new Error("Slack opened no connection"));
+    limit = setTimeout(fail, CONNECT_LIMIT_MS);
+    socket.addEventListener("error", fail, { once: true });
     socket.addEventListener(
       "message",
       ({ data }) => {
@@ -44,7 +48,7 @@ async function waitForHello(socket: WebSocket): Promise<void> {
     const onClose = ({ code }: CloseEvent) =>
       reject(new Error(`Slack closed the connection (${String(code)})`));
     socket.addEventListener("close", onClose, { once: true });
-  });
+  }).finally(() => clearTimeout(limit));
 }
 
 /**
@@ -52,13 +56,16 @@ async function waitForHello(socket: WebSocket): Promise<void> {
  * hears that they are there. What else Slack sends over it is not looked at.
  */
 export class SlackLine {
+  /** The sign-in it was opened with. */
+  readonly token: string;
   private readonly socket: WebSocket;
   private readonly pingTimer: ReturnType<typeof setInterval>;
   private heardAtMs = performance.now();
   private messageCount = 0;
 
-  private constructor(socket: WebSocket) {
+  private constructor(socket: WebSocket, token: string) {
     this.socket = socket;
+    this.token = token;
     this.pingTimer = setInterval(() => this.send({ type: "ping" }), PING_EVERY_MS).unref();
     socket.addEventListener("message", () => {
       this.heardAtMs = performance.now();
@@ -71,16 +78,13 @@ export class SlackLine {
       Cookie: `d=${session.dCookie}`,
       Origin: "https://app.slack.com",
     });
-    const limit = setTimeout(() => socket.close(), CONNECT_LIMIT_MS);
     try {
       await waitForHello(socket);
     } catch (err) {
       socket.close();
       throw err;
-    } finally {
-      clearTimeout(limit);
     }
-    return new SlackLine(socket);
+    return new SlackLine(socket, session.xoxcToken);
   }
 
   isOpen(): boolean {

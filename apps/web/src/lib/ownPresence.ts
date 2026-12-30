@@ -91,9 +91,10 @@ export function findDot({
   source,
   shows,
   isWaiting,
+  isThere,
 }: OwnPresenceAccount): OwnPresenceAccount["shows"] {
-  if (isWaiting) return "offline";
-  return source === "slack" && shows !== "offline" ? "online" : shows;
+  if (isWaiting || !isThere) return "offline";
+  return source === "slack" ? "online" : shows;
 }
 
 /** What others see on one account, in a few words. */

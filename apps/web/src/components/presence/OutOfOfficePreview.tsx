@@ -1,4 +1,4 @@
-import type { OwnPresenceAccount } from "@airdust/contracts";
+import type { OwnPresenceAccount, OwnStatus } from "@airdust/contracts";
 
 import { parseDateKey } from "../../lib/calendarDates.ts";
 import { CloseButton } from "../ui/close-button.tsx";
@@ -11,10 +11,17 @@ const CARD_CLASS = "rounded-[12px] bg-soft px-4 py-3 text-[13.5px] leading-[20px
 export function OutOfOfficePreview(props: {
   readonly accounts: ReadonlyArray<OwnPresenceAccount>;
   readonly backDay: string;
+  /** The status that is still on when the time away starts, which Slack goes on showing. */
+  readonly status: OwnStatus | undefined;
   readonly message: string;
   readonly onClose: () => void;
 }) {
   const { day, monthName } = parseDateKey(props.backDay);
+  const { status } = props;
+  const slackLine =
+    status === undefined
+      ? `🌴 Out of office until ${String(day)} ${monthName}`
+      : `${status.emoji} ${status.text}`;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pt-[64px] pb-6">
       <span className="absolute top-5 right-5">
@@ -32,9 +39,7 @@ export function OutOfOfficePreview(props: {
             <SourceBrandIcon kind={source} size={17} />
           </div>
           {source === "slack" ? (
-            <p className="pt-1 text-ink-secondary">
-              🌴 Out of office until {String(day)} {monthName}
-            </p>
+            <p className="pt-1 text-ink-secondary">{slackLine}</p>
           ) : (
             <>
               <p className="pt-1 text-[light-dark(#5b3fb0,#b9a3fb)]">Out of office</p>

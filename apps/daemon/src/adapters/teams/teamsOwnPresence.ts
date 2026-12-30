@@ -65,7 +65,7 @@ async function tellTeamsGone(accountId: string, endpointId: string): Promise<voi
 }
 
 /** Shows the owner as busy with their status, or takes that away. */
-async function setTeamsStatus(accountId: string, status: OwnStatus | undefined): Promise<void> {
+async function setTeamsStatus(accountId: string, status: OwnStatus | undefined): Promise<boolean> {
   if (status === undefined) {
     await changeOwnPresence(accountId, {
       path: "publishnote",
@@ -73,7 +73,7 @@ async function setTeamsStatus(accountId: string, status: OwnStatus | undefined):
       body: { message: "" },
     });
     await changeOwnPresence(accountId, { path: "forceavailability/", method: "PUT" });
-    return;
+    return true;
   }
   const { emoji, text, untilMs } = status;
   const end = untilMs === undefined ? NEVER : new Date(untilMs).toISOString();
@@ -87,6 +87,7 @@ async function setTeamsStatus(accountId: string, status: OwnStatus | undefined):
     method: "PUT",
     body: { message: `${emoji} ${text}`.trim(), expiry: end },
   });
+  return true;
 }
 
 async function readReplies(session: TeamsAuthSession): Promise<Record<string, unknown>> {
