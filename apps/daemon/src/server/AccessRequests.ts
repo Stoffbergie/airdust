@@ -166,11 +166,15 @@ export class AccessRequests {
 function isMeant({ id, name, source, isPrivate }: GrantableAccount, wanted: string): boolean {
   const spoken = name.toLowerCase();
   const ownName = spoken.replace(`${source} `, "").replace(/ \(.*\)$/, "");
-  const parts = isPrivate ? [ownName] : [source, ...spoken.split(/[\s()]+/)];
+  const privateNames = source === "whatsapp" ? [ownName, source] : [ownName];
+  const parts = isPrivate ? privateNames : [source, ...spoken.split(/[\s()]+/)];
   return [id.toLowerCase(), spoken, ...parts].includes(wanted.toLowerCase());
 }
 
-/** Finds accounts by what an assistant calls them. A private one has to be named itself. */
+/**
+ * Finds accounts by what an assistant calls them. A private one has to be named itself, and
+ * WhatsApp goes by the name of the app, because its own name is a phone number.
+ */
 function findAccounts(
   accounts: ReadonlyArray<GrantableAccount>,
   wanted: string,
