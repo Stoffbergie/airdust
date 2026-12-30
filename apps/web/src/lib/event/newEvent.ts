@@ -2,7 +2,7 @@ import { getNowMarker, toDateKey } from "../calendarDates.ts";
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { readStoredText, storeText } from "../storedPreference.ts";
 import type { AccountSummary } from "../workspaceTypes.ts";
-import type { NewEventTarget } from "./eventForm.ts";
+import type { EventPerson, NewEventTarget } from "./eventForm.ts";
 import { atMinute, MINUTE_MS } from "./formTimes.ts";
 
 const LAST_CALENDAR_KEY = "airdust.calendar.lastUsed";
@@ -31,6 +31,15 @@ export function startNewEvent(options: {
     times: { startAt, endAt: startAt + HOUR * MINUTE_MS, isAllDay: false },
     accountId: calendar?.id ?? "",
   };
+}
+
+/** A new event with someone invited already. In the last hour of a day it is for tomorrow. */
+export function startMeetingWith(
+  person: EventPerson,
+  context: Omit<Parameters<typeof startNewEvent>[0], "dateKey">,
+): NewEventTarget {
+  const dateKey = toDateKey(context.nowMs + HOUR * MINUTE_MS, context.useUtc);
+  return { ...startNewEvent({ ...context, dateKey }), filled: { people: [person] } };
 }
 
 /** Remembers the calendar for the next new event. */

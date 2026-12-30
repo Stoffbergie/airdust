@@ -4,6 +4,15 @@ import type { ChatHeading } from "./chatHeading.ts";
 import { useChatPerson } from "./useChatPerson.ts";
 import type { OpenConversation } from "./useOpenChat.ts";
 
+/** Whether a chat is with one other person. One that is not in the list is told by its size. */
+export function isOneToOneChat(
+  heading: ChatHeading | undefined,
+  details: OpenConversation["details"],
+): boolean {
+  const isGroup = heading?.face?.isGroup ?? (details?.memberCount ?? 0) > 2;
+  return heading?.isDirectMessage === true && !isGroup;
+}
+
 /** Teams lists an older chat by the chat itself instead of by the person. */
 const TEAMS_CHAT_START = "19:";
 
@@ -13,8 +22,8 @@ export function useDmPartner(
   heading: ChatHeading | undefined,
   revision: number,
 ): ChatPersonView | null {
-  const isWithOne = heading?.isDirectMessage === true && heading.face?.isGroup !== true;
   const { channelId, messages, details } = conversation;
+  const isWithOne = isOneToOneChat(heading, details);
   const isListedByChat = heading?.personId?.startsWith(TEAMS_CHAT_START) === true;
   const listedId = isListedByChat ? undefined : heading?.personId;
   const personId = isWithOne

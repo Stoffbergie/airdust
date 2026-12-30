@@ -4,55 +4,14 @@ import { type MouseEvent, type ReactElement, useContext } from "react";
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
 
 import { ChatPersonContext, type ChatPersonContextValue } from "../lib/chatPersonContext.ts";
+import { type ChatPersonFallback, resolvePersonIdentity } from "../lib/chatPersonIdentity.ts";
 import { openDesktopCall } from "../lib/desktopHost.ts";
 import { prefetchChatPerson, readChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
-import { useCopied } from "../lib/useCopied.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { CopyAddress } from "./ui/copy-address.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { describePresence, presenceTextTone } from "./ui/presence-mark.tsx";
-
-const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e", "f", "g"];
-
-/** Known fields from the message or mention while the card loads full details. */
-export interface ChatPersonFallback {
-  readonly name: string;
-  readonly initials?: string | undefined;
-  readonly tint?: AvatarTint | undefined;
-  readonly avatarUrl?: string | undefined;
-  /** What an app is, which nobody else says. */
-  readonly role?: string | undefined;
-  readonly email?: string | undefined;
-  readonly isSelf?: boolean | undefined;
-}
-
-function initialsFromName(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "";
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : (parts[0]?.[1] ?? "");
-  return `${first}${last}`.toUpperCase();
-}
-
-function tintFromName(name: string): AvatarTint {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % TINTS.length;
-  return TINTS[Math.abs(hash) % TINTS.length] ?? "a";
-}
-
-function CopyAddress({ email }: { readonly email: string }) {
-  const { copy, resultLabel } = useCopied(email);
-  return (
-    <button
-      type="button"
-      title="Copy"
-      onClick={() => void copy()}
-      className="w-full cursor-pointer truncate text-left text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
-    >
-      <span aria-live="polite">{resultLabel ?? email}</span>
-    </button>
-  );
-}
 
 function PersonHeader(props: {
   readonly name: string;
@@ -182,25 +141,6 @@ function PersonActions(props: {
       )}
     </div>
   );
-}
-
-/** Leaves out the number of someone who is already called by it. */
-function describeRole(name: string, role: string | undefined): string | undefined {
-  const isNumber = (text: string) => /\d/.test(text) && !/\p{L}/u.test(text);
-  if (role === undefined || !isNumber(name) || !isNumber(role)) return role;
-  return name.replaceAll(/\D/g, "") === role.replaceAll(/\D/g, "") ? undefined : role;
-}
-
-function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPersonFallback) {
-  const name = person?.name ?? (fallback.name || "Unknown");
-  return {
-    name,
-    role: describeRole(name, fallback.role ?? person?.role),
-    email: person?.email ?? fallback.email,
-    initials: fallback.initials ?? initialsFromName(name),
-    tint: fallback.tint ?? tintFromName(name),
-    avatarUrl: person?.avatarUrl ?? fallback.avatarUrl,
-  };
 }
 
 function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFallback) {

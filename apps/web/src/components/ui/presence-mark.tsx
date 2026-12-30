@@ -66,6 +66,19 @@ export function presenceTextTone(presence: string): string | undefined {
   return PRESENCE.get(presence)?.textTone;
 }
 
+/** Dot in front of the words for a presence, which say what it means. */
+export function PresenceDot({ presence }: { readonly presence: string }) {
+  const look = PRESENCE.get(presence);
+  if (look === undefined) return null;
+  return (
+    <span aria-hidden="true" className={`relative size-2.5 shrink-0 rounded-full ${look.tone}`}>
+      {look.hasBar === true && (
+        <span className="absolute inset-x-0.5 top-1 h-0.5 rounded-full bg-[var(--avatar-ground,var(--sheet-canvas))]" />
+      )}
+    </span>
+  );
+}
+
 /** Dot on the right of a face. Draws nothing while presence is not known. */
 export function PresenceMark(props: {
   readonly presence: string;

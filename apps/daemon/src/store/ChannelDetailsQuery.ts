@@ -89,11 +89,12 @@ export function queryChannelDetails(
     readonly workspace_name: string;
     readonly name: string;
     readonly topic: string;
+    readonly source: string;
     readonly member_count: number;
     readonly meta_json: string;
   }>(
     db,
-    `SELECT c.id, c.kind, c.workspace_name, c.name, c.topic, c.member_count, c.meta_json
+    `SELECT c.id, c.kind, c.workspace_name, c.name, c.topic, a.source, c.member_count, c.meta_json
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      WHERE c.id = ? AND c.is_included = 1`,
@@ -104,11 +105,12 @@ export function queryChannelDetails(
   }
   const meta = parseJsonSafe<ChatContainerMeta>(ch.meta_json, {});
   const lookedAtMs = chatLookedAtMs(meta);
+  const isLastMessage = ch.kind === "dm" && ch.source === "teams";
   return {
     channelId: ch.id,
     name: ch.name,
     sourceLabel: ch.workspace_name,
-    topic: ch.topic,
+    topic: isLastMessage ? "" : ch.topic,
     memberCount: ch.member_count,
     notify: describeNotify(meta.notify, readDefaultNotifyReach(db, channelId), clock.nowMs),
     sharedPhotos: queryRecentFiles(db, channelId, "photos"),

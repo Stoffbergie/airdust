@@ -1,5 +1,5 @@
 import { AlignLeft, Bell, Image, Paperclip, UsersRound } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
@@ -18,6 +18,8 @@ interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
   /** With one other person or a few. */
   readonly isOneToOne: boolean;
+  /** Who a chat with one other person is with. */
+  readonly overview?: ReactNode;
   readonly revision: number;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onOpenChat: (chatId: string) => void;
@@ -137,7 +139,8 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
       onClose={props.onClose}
     >
       <div ref={paneRef} className="relative flex-1 overflow-y-auto">
-        <div data-pane-content className="flex flex-col gap-3.5 px-6 pt-[18px] pb-6">
+        <div data-pane-content className="flex flex-col gap-6 px-6 pt-[22px] pb-6">
+          {props.overview}
           {details.topic.length > 0 && (
             <FieldRow icon={<AlignLeft {...ICON} />}>
               <p className="min-w-0 py-2 pl-1 text-[14px] leading-5 [overflow-wrap:anywhere] text-ink">
