@@ -3,39 +3,44 @@ import { formatDayLabel } from "@airdust/shared/inboxTime";
 import { hasFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { TableReads } from "../../store/TableChanges.ts";
-import { BACKGROUND_LOCK_WAIT_MS, readShownEnvelopes, readNewestRowId } from "./envelopeReader.ts";
+import { BACKGROUND_LOCK_WAIT_MS, readNewestRowId } from "./envelopeReader.ts";
+import { areUnchanged, hasNewInboxMail } from "./mailGlance.ts";
 import {
   describeFolders,
-  fingerprintEnvelopes,
+  describeInboxes,
   listMissingBodies,
   type MailIndexContents,
   type MissingBody,
 } from "./mailIndexContents.ts";
-import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
+import { isIndexOfLastSync, readAwaitedMessages } from "./mailIndexGeneration.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
-import { readInParts } from "./readInParts.ts";
 import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 const LOOK_FOR_BODIES_MS = 60_000;
 /** Mail that just came in may get its text a moment later, so the newest are looked for sooner. */
 const NEWEST_BODIES = 100;
 /** How long a glance is enough. It does not see everything, such as a new name of an account. */
-const GLANCE_COUNTS_MS = 10 * 60_000;
+const GLANCE_COUNTS_MS = 60 * 60_000;
+
+/** How often the messages themselves are compared, while nothing came in and no count changed. */
+const COMPARE_EVERY_MS = 55_000;
 
 /** What the last mail sync found, to tell whether there is news since. */
 export interface LastMailSync extends Pick<
   MailIndexContents,
-  "newestRowId" | "folders" | "fingerprint" | "locateBody"
+  "newestRowId" | "folders" | "inboxes" | "envelopes" | "states" | "inboxTotal" | "locateBody"
 > {
   /** Empty when mail has to be read once more. */
   readonly fileStamp: string;
   readonly atMs: number;
-  /** Whether Apple Mail wrote since, of which only a glance was taken. */
+  /** When all mail was last read, and not only what was new. */
+  readonly readWholeAtMs: number;
+  /** Whether Apple Mail wrote since all mail was read. */
   readonly hasSkippedWrite: boolean;
   readonly lookedForBodiesAtMs: number;
+  readonly comparedAtMs: number;
   /** How often the user's decisions had changed, as a sync also settles those with Mail. */
   readonly decisions: TableReads;
-  readonly rowIds: ReadonlyArray<number>;
   /** The newest first. */
   readonly missingBodies: ReadonlyArray<MissingBody>;
 }
@@ -44,16 +49,25 @@ export interface LastMailSync extends Pick<
 export function rememberMail(
   index: MailIndexContents,
   storedRows: ReadonlyArray<StoredMailRow>,
-  sync: Pick<LastMailSync, "fileStamp" | "atMs" | "decisions">,
+  sync: Pick<LastMailSync, "fileStamp" | "atMs" | "decisions"> & {
+    readonly last: LastMailSync | undefined;
+  },
 ): LastMailSync {
+  const { last, fileStamp, atMs, decisions } = sync;
   return {
-    ...sync,
-    hasSkippedWrite: false,
-    lookedForBodiesAtMs: sync.atMs,
+    fileStamp,
+    atMs,
+    decisions,
+    readWholeAtMs: index.isWhole || last === undefined ? atMs : last.readWholeAtMs,
+    hasSkippedWrite: !index.isWhole,
+    lookedForBodiesAtMs: atMs,
+    comparedAtMs: atMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
-    fingerprint: index.fingerprint,
-    rowIds: index.envelopes.map(({ rowId }) => rowId),
+    inboxes: index.inboxes,
+    envelopes: index.envelopes,
+    states: index.states,
+    inboxTotal: index.inboxTotal,
     missingBodies: listMissingBodies(storedRows, index),
     locateBody: index.locateBody,
   };
@@ -69,27 +83,56 @@ export interface MailNow {
   readonly nowMs: number;
 }
 
-/** An older message that was moved to an inbox shows in how much is in the folders. */
-function* hasSameMail(last: LastMailSync, now: MailNow): Generator<void, boolean> {
+/** What a glance at Apple Mail told, when it told of no news. */
+type MailGlance = Pick<LastMailSync, "newestRowId" | "fileStamp" | "comparedAtMs">;
+
+/**
+ * Returns what is known now when the inboxes are as they were, or nothing. An older message that
+ * was moved to an inbox shows in how much is in there. The messages themselves are only compared
+ * now and then, and until that is done what Apple Mail wrote counts as not looked at.
+ */
+function* findNewestOfSameMail(
+  last: LastMailSync,
+  now: MailNow,
+): Generator<void, MailGlance | undefined> {
   const { store, mailRoot, indexPath } = now;
-  if (!store.tableChanges.isUnchanged(last.decisions) || hasFinishedMailMoves(store)) return false;
-  if (!isIndexOfLastSync(store, now)) return false;
-  if (describeFolders(mailRoot) !== last.folders) return false;
+  if (!store.tableChanges.isUnchanged(last.decisions) || hasFinishedMailMoves(store)) return;
+  if (!isIndexOfLastSync(store, now)) return;
+  if (describeInboxes(mailRoot) !== last.inboxes) return;
+  const awaitedIds = readAwaitedMessages(store).map((message) => message.global_key);
   return yield* readEnvelopeIndexInSteps(
     indexPath,
     function* (db) {
-      if (readNewestRowId(db) !== last.newestRowId) return false;
-      const envelopes = yield* readInParts(last.rowIds, (part) => readShownEnvelopes(db, part));
-      return fingerprintEnvelopes(envelopes) === last.fingerprint;
+      const newestRowId = readNewestRowId(db);
+      if (newestRowId < last.newestRowId) return;
+      const hasNews =
+        newestRowId > last.newestRowId && hasNewInboxMail(db, last.newestRowId, awaitedIds);
+      if (hasNews) return;
+      if (now.nowMs - last.comparedAtMs < COMPARE_EVERY_MS) return { ...last, newestRowId };
+      if (!(yield* areUnchanged(db, last.states))) return;
+      return { newestRowId, fileStamp: now.fileStamp, comparedAtMs: now.nowMs };
     },
     BACKGROUND_LOCK_WAIT_MS,
   );
 }
 
 /** Whether mail is read again whatever a glance says. */
-function isReadDue({ fileStamp, atMs, hasSkippedWrite }: LastMailSync, nowMs: number): boolean {
+function isReadDue(last: LastMailSync, nowMs: number): boolean {
+  const { fileStamp, atMs, readWholeAtMs, hasSkippedWrite } = last;
   if (fileStamp === "" || formatDayLabel(atMs, nowMs) !== "Today") return true;
-  return hasSkippedWrite && nowMs - atMs >= GLANCE_COUNTS_MS;
+  return hasSkippedWrite && nowMs - readWholeAtMs >= GLANCE_COUNTS_MS;
+}
+
+/** Returns the mail of the last sync when it is enough to read what is new since. */
+export function findKnownMail(
+  last: LastMailSync | undefined,
+  storedRows: ReadonlyArray<StoredMailRow>,
+  { nowMs, force = false }: { readonly nowMs: number; readonly force?: boolean | undefined },
+): LastMailSync | undefined {
+  if (force || last === undefined || last.fileStamp === "") return undefined;
+  if (nowMs - last.readWholeAtMs >= GLANCE_COUNTS_MS) return undefined;
+  const isAllKnown = storedRows.every((row) => last.states.has(Number(row.external_id)));
+  return isAllKnown ? last : undefined;
 }
 
 function hasFoundBody(last: LastMailSync, missing: ReadonlyArray<MissingBody>): boolean {
@@ -107,15 +150,19 @@ export function* lookForMailNews(
   last: LastMailSync,
   now: MailNow,
 ): Generator<void, LastMailSync | undefined> {
-  const { fileStamp, nowMs } = now;
-  const hasWritten = last.fileStamp !== fileStamp;
+  const { nowMs } = now;
+  const hasWritten = last.fileStamp !== now.fileStamp;
   const hasSkippedWrite = hasWritten || last.hasSkippedWrite;
   if (isReadDue({ ...last, hasSkippedWrite }, nowMs)) return undefined;
-  if (hasWritten && !(yield* hasSameMail(last, now))) return undefined;
+  const glance = hasWritten ? yield* findNewestOfSameMail(last, now) : last;
+  if (glance === undefined) return undefined;
+  const { newestRowId, fileStamp, comparedAtMs } = glance;
   const isLookDue = nowMs - last.lookedForBodiesAtMs >= LOOK_FOR_BODIES_MS;
   if (!hasWritten && !isLookDue) return last;
   const missing = isLookDue ? last.missingBodies : last.missingBodies.slice(0, NEWEST_BODIES);
   if (hasFoundBody(last, missing)) return undefined;
   const lookedForBodiesAtMs = isLookDue ? nowMs : last.lookedForBodiesAtMs;
-  return { ...last, fileStamp, hasSkippedWrite, lookedForBodiesAtMs };
+  const folders = hasWritten ? describeFolders(now.mailRoot) : last.folders;
+  const seen = { fileStamp, folders, newestRowId, comparedAtMs };
+  return { ...last, ...seen, hasSkippedWrite, lookedForBodiesAtMs };
 }
