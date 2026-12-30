@@ -2,7 +2,7 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { setInboxItemState } from "./InboxMutations.ts";
-import { NEW_EVENT_KINDS_SQL } from "./meetingPayload.ts";
+import { DRAFT_EVENT_KINDS_SQL } from "./meetingPayload.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -20,7 +20,7 @@ function readDraftApprovals(store: StoreDb, inboxId: string): Array<DraftApprova
     `SELECT id, state, json_extract(payload_json, '$.heldAs') AS held_as,
        json_extract(payload_json, '$.made') AS made FROM outbox
      WHERE kind IN ('agent_draft_approve', 'chat_message', 'chat_thread_reply',
-         ${NEW_EVENT_KINDS_SQL})
+         ${DRAFT_EVENT_KINDS_SQL})
        AND json_extract(payload_json, '$.inboxId') = ?`,
     inboxId,
   );

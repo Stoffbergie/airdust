@@ -12,7 +12,7 @@ import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { describeChatDelivery, OUTBOX_REF_SQL } from "./chatDelivery.ts";
-import { NEW_EVENT_KINDS, NEW_EVENT_KINDS_SQL } from "./meetingPayload.ts";
+import { DRAFT_EVENT_KINDS, DRAFT_EVENT_KINDS_SQL } from "./meetingPayload.ts";
 import { describeOutboxEvent } from "./outboxEvent.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
@@ -171,7 +171,7 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
 }
 
 function describeRow(row: OutboxItemRow, payload: Record<string, unknown>, text: ReadText) {
-  if (NEW_EVENT_KINDS.includes(row.kind)) {
+  if (DRAFT_EVENT_KINDS.includes(row.kind)) {
     return (
       describeOutboxEvent(row, payload) ??
       ({ ...mapMail(row, payload, text), kind: "event" } as const)
@@ -237,7 +237,7 @@ export function queryOutboxItemsWhere(
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
      WHERE (${condition})
        AND (o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')
-         OR o.kind IN (${NEW_EVENT_KINDS_SQL}) AND o.payload_json ->> '$.draftId' IS NOT NULL)
+         OR o.kind IN (${DRAFT_EVENT_KINDS_SQL}) AND o.payload_json ->> '$.draftId' IS NOT NULL)
      ORDER BY o.created_at, o.rowid`,
     ...params,
   ).map(mapItem);

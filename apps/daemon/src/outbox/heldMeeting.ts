@@ -7,14 +7,16 @@ import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import {
-  CALENDAR_EVENT_KIND,
+  CALENDAR_CHANGE_KIND,
   CreatePayload,
   IS_MEETING_SQL,
   isMailMeeting,
+  isOnlyForCalendar,
 } from "../store/meetingPayload.ts";
 import { requireMeetingSwitches } from "../store/meetingQueue.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleUncertainChange } from "./changeCalendarEvent.ts";
 import { settleMeetingMail } from "./mailMeetingResult.ts";
 import { findLookalikes, finishSavedLocal } from "./makeCalendarEvent.ts";
 
@@ -76,6 +78,10 @@ export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTaken
  */
 function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
+  if (held.kind === CALENDAR_CHANGE_KIND) {
+    settleUncertainChange(store, { id: outboxId, accountId: held.account_id }, payload);
+    return;
+  }
   if (!isCreate(payload)) {
     throw new KnownFailure(
       "Airdust cannot tell whether your calendar saved this. Look in Calendar first.",
@@ -89,7 +95,7 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
     if (copy === undefined || others.length > 0) throw new KnownFailure(LOOK_IN_CALENDAR);
     finishSavedLocal(store, { id: outboxId, payload }, copy, meeting.replacesEventId);
   }
-  const state = held.kind === CALENDAR_EVENT_KIND ? "confirmed" : "failed";
+  const state = isOnlyForCalendar(held.kind) ? "confirmed" : "failed";
   store.db
     .prepare(
       `UPDATE outbox SET state = ?, provider_ref = NULL, updated_at = ?
@@ -116,7 +122,7 @@ function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting
 }
 
 async function settleUncertain(store: StoreDb, outboxId: string, held: HeldMeeting): Promise<void> {
-  const isInCalendarFirst = isMailMeeting(held.kind) || held.kind === CALENDAR_EVENT_KIND;
+  const isInCalendarFirst = isMailMeeting(held.kind) || isOnlyForCalendar(held.kind);
   if (!isInCalendarFirst) await settleUncertainMeetings(store);
   else if (held.has_mail === 0) settleUncertainEvent(store, outboxId, held);
   else settleUncertainMail(store, outboxId, held);
@@ -152,7 +158,10 @@ export async function checkUncertainEvent(
   return { state: await settleOrRefuse(store, outboxId, held) };
 }
 
-/** Sends something again that certainly did not go out. */
+/**
+ * Sends something again that certainly did not go out. When that is only found out now for an event
+ * that nobody else is in, the person decides first.
+ */
 export async function sendMeetingAgain(
   store: StoreDb,
   outboxId: string,
@@ -160,7 +169,7 @@ export async function sendMeetingAgain(
   const held = readHeld(store, outboxId);
   if (held?.state === "uncertain") {
     const state = await settleOrRefuse(store, outboxId, held);
-    if (state === "confirmed") return { state };
+    if (state === "confirmed" || isOnlyForCalendar(held.kind)) return { state };
   }
   requireMeetingSwitches(store);
   const now = Date.now();

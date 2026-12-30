@@ -16,6 +16,8 @@ const PROBLEM_REASON: Readonly<Record<MeetingProblem, string>> = {
   calendar_changes_off: "calendar changes are off",
   not_found: "could not find this meeting in Teams",
   not_arrived: "Teams did not record it",
+  changed_since: "the event was changed in the meantime",
+  gone: "it is no longer in your calendar",
   over: "this meeting has already ended",
   not_organizer: "could not send through Teams",
   refused: "Teams refused it",

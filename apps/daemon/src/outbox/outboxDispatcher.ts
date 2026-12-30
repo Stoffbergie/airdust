@@ -11,10 +11,10 @@ import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
-  addToCalendar,
   isCalendarEvent,
   type MeetingCalendar,
   removeCancelledEvents,
+  saveInCalendar,
 } from "./makeCalendarEvent.ts";
 import type { OutboxLane } from "./outboxLanes.ts";
 import {
@@ -100,7 +100,7 @@ async function deliverSingleClaimedRow(
   }
   if (row.kind.startsWith("teams_meeting_"))
     return sendTeamsMeeting(store, row, watchPermission(store, row, options.isOffline));
-  if (isCalendarEvent(row)) return addToCalendar(store, row, options.calendar);
+  if (isCalendarEvent(row)) return saveInCalendar(store, row, options.calendar);
   const isChat = CHAT_KINDS.has(row.kind);
   return isChat
     ? deliverChatRow(store, row, options)

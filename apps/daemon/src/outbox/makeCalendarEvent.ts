@@ -8,10 +8,18 @@ import { moveAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { deleteLocalCalendarEvent } from "../store/CalendarMutations.ts";
 import { findStoredEvent } from "../store/CalendarQueries.ts";
 import { forgetMailMeeting } from "../store/MailMeetings.ts";
-import { CALENDAR_EVENT_KIND, CreatePayload, MAIL_MEETING_KINDS } from "../store/meetingPayload.ts";
+import {
+  CALENDAR_CHANGE_KIND,
+  CreatePayload,
+  END_OF_DAY_MARGIN_MS,
+  isChange,
+  isOnlyForCalendar,
+  MAIL_MEETING_KINDS,
+} from "../store/meetingPayload.ts";
 import { rememberInRow } from "../store/meetingQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChangeObstacle, findChangeTarget } from "./changeCalendarEvent.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { findRefusal } from "./sendPermission.ts";
 
@@ -22,9 +30,6 @@ const isCreate = Schema.is(CreatePayload);
 
 /** How long a cancelled event is still tried to be taken out of the calendar. */
 const REMOVE_WITHIN_MS = 2 * 86_400_000;
-
-/** A whole day ends at midnight or in the second before it, depending on who wrote it down. */
-const END_OF_DAY_MARGIN_MS = 2000;
 
 export const refuse = (reason: string): OutboxDeliveryOutcome => ({
   status: "failed",
@@ -129,18 +134,49 @@ export async function makeEvent(
   }
 }
 
-/** Whether a row only adds an event, with nobody to invite. */
-export const isCalendarEvent = ({ kind }: ClaimedOutboxRow): boolean =>
-  kind === CALENDAR_EVENT_KIND;
+/** Whether a row only adds or changes an event, with nobody to tell. */
+export const isCalendarEvent = ({ kind }: ClaimedOutboxRow): boolean => isOnlyForCalendar(kind);
 
-/** Adds an event that nobody is invited to, so there is nothing to send after it. */
-export async function addToCalendar(
+/** Changes the event in the calendar, unless that was forbidden while it waited. */
+async function changeInCalendar(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  calendar: MeetingCalendar,
+): Promise<OutboxDeliveryOutcome> {
+  const { accountId, payload } = row;
+  if (!isChange(payload)) return refuse("refused");
+  const eventId = findChangeTarget(store, payload, accountId);
+  const { title, startAt, endAt, isAllDay, locationName, description } = payload.change;
+  let refusal: string | undefined;
+  const beforeSaving = () => {
+    refusal = store.allowSend ? findRefusal(store, row) : "error:sending_off";
+    if (!store.safety.allowCalendarChanges) refusal = "error:calendar_changes_off";
+    refusal ??= findChangeObstacle(store, payload, { accountId, eventId });
+    if (refusal !== undefined) throw new KnownFailure("This may not be changed any more");
+  };
+  try {
+    const saved = await calendar.save(
+      { id: eventId, title, startAt, endAt, isAllDay, locationName, description },
+      beforeSaving,
+    );
+    rememberInRow(store, row.id, "made", {});
+    rememberInRow(store, row.id, "target.eventId", saved.eventId ?? eventId);
+    return { status: "confirmed", providerRef: "calendar" };
+  } catch (error) {
+    if (refusal !== undefined) return { status: "failed", reason: refusal };
+    return describeCalendarError(error);
+  }
+}
+
+/** Saves an event that nobody else is in, so there is nothing to send after it. */
+export async function saveInCalendar(
   store: StoreDb,
   row: ClaimedOutboxRow,
   calendar: MeetingCalendar | undefined,
 ): Promise<OutboxDeliveryOutcome> {
   if (!store.safety.allowCalendarChanges) return refuse("calendar_changes_off");
   if (calendar === undefined) return refuse("calendar");
+  if (row.kind === CALENDAR_CHANGE_KIND) return changeInCalendar(store, row, calendar);
   if (!isCreate(row.payload)) return refuse("refused");
   const event = await makeEvent(store, row, { payload: row.payload, calendar });
   return "status" in event ? event : { status: "confirmed", providerRef: "calendar" };

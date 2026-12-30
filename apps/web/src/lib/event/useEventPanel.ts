@@ -215,7 +215,9 @@ const canAnswerEvent = (
 const ACTIVE_SEND_STATES = new Set(["waiting", "sending", "uncertain", "held"]);
 
 const hasActiveSend = (meeting: MeetingView | undefined) =>
-  meeting?.lastSend !== undefined && ACTIVE_SEND_STATES.has(meeting.lastSend.state);
+  meeting?.lastSend !== undefined &&
+  meeting.lastSend.isOnlyInCalendar !== true &&
+  ACTIVE_SEND_STATES.has(meeting.lastSend.state);
 
 const isSharedEvent = (
   event: CalendarEventItem,

@@ -42,6 +42,10 @@ export const MeetingProblem = Schema.Literals([
   "not_found",
   "not_arrived",
   "over",
+  /** Something newer in the event would be overwritten, or other people are in it now. */
+  "changed_since",
+  /** The event is no longer in the calendar. */
+  "gone",
   "not_organizer",
   "refused",
   /** Apple Calendar did not take it, so nobody was mailed. */

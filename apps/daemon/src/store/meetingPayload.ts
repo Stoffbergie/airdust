@@ -10,6 +10,9 @@ import {
 
 import { DAY_MS } from "./queryRows.ts";
 
+/** A whole day ends at midnight or in the second before it, depending on who wrote it down. */
+export const END_OF_DAY_MARGIN_MS = 2000;
+
 /** Teams took it, but Apple Calendar can take a while to hear about it. */
 export const CATCH_UP_MS = 2 * DAY_MS;
 
@@ -33,6 +36,13 @@ export const MAIL_MEETING_KINDS = {
 /** An outbox row that only adds an event to Apple Calendar, because nobody is invited to it. */
 export const CALENDAR_EVENT_KIND = "calendar_event_create";
 
+/** An outbox row that only changes an event in Apple Calendar, because nobody else is in it. */
+export const CALENDAR_CHANGE_KIND = "calendar_event_change";
+
+/** The kinds that end in Apple Calendar, with nobody to tell. */
+export const isOnlyForCalendar = (kind: string): boolean =>
+  kind === CALENDAR_EVENT_KIND || kind === CALENDAR_CHANGE_KIND;
+
 /** The kinds of outbox rows that make a new event. */
 export const NEW_EVENT_KINDS: ReadonlyArray<string> = [
   MEETING_KINDS.create,
@@ -43,9 +53,15 @@ export const NEW_EVENT_KINDS: ReadonlyArray<string> = [
 /** The same kinds for in SQL. */
 export const NEW_EVENT_KINDS_SQL = `'${NEW_EVENT_KINDS.join("', '")}'`;
 
+/** The kinds that the event of a draft can become. */
+export const DRAFT_EVENT_KINDS: ReadonlyArray<string> = [...NEW_EVENT_KINDS, CALENDAR_CHANGE_KIND];
+
+/** The same kinds for in SQL. */
+export const DRAFT_EVENT_KINDS_SQL = `'${DRAFT_EVENT_KINDS.join("', '")}'`;
+
 /** SQL for every row of the outbox about an event, through Teams, by mail or for nobody else. */
 export const IS_MEETING_SQL = `(kind LIKE 'teams_meeting_%' OR kind LIKE 'mail_meeting_%'
-  OR kind = '${CALENDAR_EVENT_KIND}')`;
+  OR kind IN ('${CALENDAR_EVENT_KIND}', '${CALENDAR_CHANGE_KIND}'))`;
 
 export const isMailMeeting = (kind: string) => kind.startsWith("mail_meeting_");
 
@@ -138,9 +154,23 @@ export const CreatePayload = Schema.Struct({
 });
 export type CreatePayload = typeof CreatePayload.Type;
 
+/** What a draft can change in an event, as it was when somebody looked at it. */
+export const SeenEvent = Schema.Struct({
+  eventId: Schema.String,
+  title: Schema.String,
+  notes: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+});
+export type SeenEvent = typeof SeenEvent.Type;
+
 export const ChangePayload = Schema.Struct({
   target: MeetingTarget,
   change: MeetingChangeInput,
+  /** The event when a change to it was approved, so that nothing newer is overwritten. */
+  seen: Schema.optional(SeenEvent),
   /** Everyone who is invited after the change, for a mail about it. */
   people: Schema.optional(Schema.Array(MeetingPerson)),
   /** Whether the calendar has the change. */

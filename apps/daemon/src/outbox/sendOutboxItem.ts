@@ -1,6 +1,6 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { NEW_EVENT_KINDS } from "../store/meetingPayload.ts";
+import { DRAFT_EVENT_KINDS } from "../store/meetingPayload.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readQueuedReaction, sendHeldReaction } from "./agentReaction.ts";
 import { sendHeldChat } from "./heldChat.ts";
@@ -27,7 +27,7 @@ export async function sendOutboxItem(
       "Airdust cannot tell whether this was sent. Look in the conversation first",
     );
   }
-  if (NEW_EVENT_KINDS.includes(kind)) {
+  if (DRAFT_EVENT_KINDS.includes(kind)) {
     return (await checkUncertainEvent(store, outboxId)) ?? sendMeetingAgain(store, outboxId);
   }
   return CHAT_KINDS.has(kind)
