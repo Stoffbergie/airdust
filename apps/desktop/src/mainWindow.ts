@@ -6,6 +6,7 @@ import { askForDevices } from "./mediaAccess.ts";
 import { dressPdfViewer } from "./pdfViewer.ts";
 import { restWhileUntouched } from "./restingWindow.ts";
 import { letPersonPickScreen } from "./screenPicker.ts";
+import { offerCorrections } from "./spelling.ts";
 import { unloadWhatsAppPage } from "./whatsappPage.ts";
 
 /** Asking to share a screen only opens the picker of macOS, where the person chooses. */
@@ -98,6 +99,7 @@ export function createMainWindow(options: {
   });
   lockDownWindow(win, options.appUrl);
   askBeforeLeavingCall(win);
+  offerCorrections(win.webContents);
   restWhileUntouched(win);
   dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());
