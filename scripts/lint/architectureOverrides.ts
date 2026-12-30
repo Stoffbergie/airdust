@@ -157,6 +157,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
   {
     files: [
       "apps/daemon/src/store/**/*.ts",
+      "apps/daemon/src/adapters/calendar/calendarDatabases.ts",
       "apps/daemon/src/adapters/mail/envelopeReader.ts",
       "apps/daemon/src/adapters/mail/mailEnvelopeLookup.ts",
       "apps/daemon/src/adapters/mail/mailFolders.ts",

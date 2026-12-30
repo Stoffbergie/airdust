@@ -261,6 +261,6 @@ export function queryWorkspaceSnapshot(
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
     incomingCalls: listIncomingCalls(db, nowMs),
-    ...readEventsOfNow(db, { ...options, day: describeDay(options) }),
+    ...readEventsOfNow(store, { ...options, day: describeDay(options) }),
   };
 }

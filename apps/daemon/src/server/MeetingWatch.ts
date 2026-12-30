@@ -3,10 +3,11 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { lookAtMeetingCall } from "../adapters/teams/teamsMeetingCalls.ts";
+import { readCalendarOfNow } from "../store/calendarOfNow.ts";
 import {
   forgetMeetingCall,
+  listMeetingsNow,
   listMeetingsToWatch,
-  queryMeetingsNow,
   rememberMeetingCall,
 } from "../store/meetingCalls.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -62,9 +63,9 @@ export class MeetingWatch {
   private look(): void {
     this.lookedAtMs = Date.now();
     try {
-      const { db } = this.options.store;
       const nowMs = Date.now();
-      const links = listMeetingsToWatch(db, { mode: "live", nowMs });
+      const { events } = readCalendarOfNow(this.options.store, { mode: "live", nowMs });
+      const links = listMeetingsToWatch(events, nowMs);
       for (const link of this.failedLooks.keys()) {
         if (!links.includes(link)) this.failedLooks.delete(link);
       }
@@ -73,7 +74,7 @@ export class MeetingWatch {
         const look = this.lookAt(link).finally(() => this.underway.delete(link));
         this.underway.set(link, look);
       }
-      const ids = queryMeetingsNow(db, { mode: "live", nowMs })
+      const ids = listMeetingsNow(events, nowMs)
         .map(({ eventId }) => eventId)
         .join();
       if (ids === this.shownIds) return;

@@ -2,7 +2,9 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
+import { sqlGet } from "../../store/queryRows.ts";
 import { readDatabaseStamp } from "../unchangedSource.ts";
 
 /** Where macOS keeps the calendar, on this version and the ones before. */
@@ -16,12 +18,63 @@ export function listCalendarDatabases(): ReadonlyArray<string> {
   return CALENDAR_DATABASES.filter((path) => NodeFS.existsSync(path));
 }
 
-/** Changes whenever macOS has written to the calendar. Nothing when that cannot be told. */
+/** Differs as soon as an event, an answer, a reminder or a calendar does, and is quick to read. */
+const CALENDAR_CONTENTS_SQL = `
+  SELECT
+    (SELECT json_array(count(*), total(ROWID), total(last_modified), total(start_date),
+       total(end_date), total(status), total(calendar_id), total(hidden)) FROM CalendarItem) AS events,
+    (SELECT json_array(count(*), total(ROWID), total(status), total(ROWID * status))
+       FROM Participant) AS answers,
+    (SELECT json_array(count(*), total(ROWID), total(trigger_interval), total(trigger_date))
+       FROM Alarm) AS alarms,
+    (SELECT json_array(count(*), total(ROWID)) FROM Recurrence) AS repeats,
+    (SELECT json_array(count(*), total(ROWID)) FROM ExceptionDate) AS exceptions,
+    (SELECT json_group_array(json_array(ROWID, title, color, store_id)) FROM Calendar) AS calendars`;
+const LOCK_WAIT_MS = 100;
+
+/** How long the contents are taken to be the same after a write that changed nothing. */
+const SAME_CONTENTS_REST_MS = 45_000;
+
+let lastContents: { readonly fileStamp: string; readonly contents: string } | undefined;
+let restsUntilMs = 0;
+
+function readContents(path: string): string {
+  const db = new DatabaseSync(path, { readOnly: true, timeout: LOCK_WAIT_MS });
+  try {
+    return JSON.stringify(sqlGet(db, CALENDAR_CONTENTS_SQL));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Changes whenever something in the calendar did. macOS also writes there all the time without
+ * changing anything, so after such a write it rests for a while. Where the contents cannot be read,
+ * every write counts as a change. Nothing when neither can be told.
+ */
 export function readCalendarStamp(): string | undefined {
   try {
     const existing = listCalendarDatabases();
-    return existing.length === 0 ? undefined : readDatabaseStamp(existing);
+    if (existing.length === 0) return undefined;
+    const fileStamp = readDatabaseStamp(existing);
+    if (lastContents?.fileStamp === fileStamp) return lastContents.contents;
+    if (lastContents !== undefined && performance.now() < restsUntilMs) {
+      return lastContents.contents;
+    }
+    const contents = describeContents(existing, fileStamp);
+    const isSame = contents === lastContents?.contents;
+    restsUntilMs = isSame ? performance.now() + SAME_CONTENTS_REST_MS : 0;
+    lastContents = { fileStamp, contents };
+    return contents;
   } catch {
     return undefined;
+  }
+}
+
+function describeContents(paths: ReadonlyArray<string>, fileStamp: string): string {
+  try {
+    return paths.map(readContents).join("|");
+  } catch {
+    return fileStamp;
   }
 }
