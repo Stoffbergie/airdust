@@ -33,7 +33,7 @@ const NOT_HERE = new Set(
 const WITHOUT_LIMIT = new RegExp(`^-(?:${OPERATORS.join("|")}):`, "i");
 const NOT_WITH_STATE = ["with", "in", "has"] as const;
 const ASKED_STATES = STATES.filter((state) => state !== "mentioned");
-const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|zip|ics|md)$/;
+const FILE_TYPE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|heic|webp|zip|ics|md)$/;
 const LATEST = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
 type Operator = (typeof OPERATORS)[number];
@@ -54,6 +54,8 @@ export interface Question {
   /** The name of the chat it has to be in. */
   readonly chat: string | undefined;
   readonly hasLink: boolean;
+  /** Whether it is a mail that has to have a file. */
+  readonly hasFile?: boolean | undefined;
   /** What type of file it has to be, such as pdf. */
   readonly fileType?: string | undefined;
   /** What state it has to be in, such as unread. */

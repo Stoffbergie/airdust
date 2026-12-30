@@ -68,6 +68,7 @@ interface SearchedPlaces {
   readonly person?: string | undefined;
   readonly chat?: string | undefined;
   readonly hasLink?: boolean | undefined;
+  readonly hasFile?: boolean | undefined;
   readonly fileType?: string | undefined;
 }
 
@@ -96,12 +97,13 @@ function describePlaces(
 /** Says what the results had to be or have. */
 function describeContents(
   kind: SearchRequest["kind"],
-  { fileType, hasLink }: SearchedPlaces,
+  { fileType, hasLink, hasFile }: SearchedPlaces,
 ): ReadonlyArray<string> {
   return [
     kind === undefined ? "" : `only ${KIND_NAMES[kind]}`,
     fileType === undefined ? "" : `only ${fileType}`,
     hasLink === true ? "only with links" : "",
+    hasFile === true ? "only with files" : "",
   ];
 }
 

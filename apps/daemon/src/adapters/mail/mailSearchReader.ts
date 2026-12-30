@@ -17,6 +17,7 @@ import {
   readMailboxCatalog,
   subjectPrefixOf,
 } from "./envelopeReader.ts";
+import { isWantedFile, toFileParams } from "./mailFileSearch.ts";
 import { identityOfCurrent } from "./mailIdentity.ts";
 import { withMailWordIndex } from "./mailWordIndex.ts";
 
@@ -96,6 +97,13 @@ function buildPeopleCondition(db: DatabaseSync, { people, mine }: SearchNarrowin
     OR m.ROWID IN (SELECT message FROM recipients WHERE address IN ${theirs}))`;
 }
 
+/** SQL that is true for a message `m` with a file, of the type asked for if any. */
+function buildFileCondition(db: DatabaseSync, { hasFile, fileType }: SearchNarrowing): string {
+  if (hasFile !== true) return "TRUE";
+  if (!hasTable(db, "attachments")) return "FALSE";
+  return `m.ROWID IN (SELECT message FROM attachments WHERE ${isWantedFile(fileType)})`;
+}
+
 /** SQL that is true for a message `m` from the time and with the people a search is limited to. */
 function buildNarrowing(db: DatabaseSync, narrowing: SearchNarrowing | undefined): string {
   if (narrowing === undefined) return "TRUE";
@@ -103,6 +111,7 @@ function buildNarrowing(db: DatabaseSync, narrowing: SearchNarrowing | undefined
     buildRangeCondition(RECEIVED_MS, narrowing.ranges),
     buildSenderCondition(narrowing),
     buildPeopleCondition(db, narrowing),
+    buildFileCondition(db, narrowing),
   ].join(" AND ");
 }
 
@@ -111,7 +120,7 @@ function listMailboxes(db: DatabaseSync, query: MailSearchQuery) {
 }
 
 /** SQL for the rows with a term, by where in mail it is. */
-function listPlaces(index: number) {
+function listPlaces(index: number, fileType: string | undefined) {
   const rowsIn = (table: string): string =>
     `(SELECT rowid FROM ${table} WHERE ${table} MATCH :words${String(index)})`;
   return {
@@ -120,21 +129,39 @@ function listPlaces(index: number) {
     addresses: rowsIn("words_addresses"),
     prefixes: `(SELECT text FROM prefixes
       WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`,
+    files: `(SELECT message FROM attachments
+      WHERE ${isWantedFile(fileType)} AND instr(' ' || fold(name) || ' ', :start${String(index)}))`,
   };
 }
 
 type MailPlace = keyof ReturnType<typeof listPlaces>;
 
+/** A term by its number, with the places to look for it and the type of file its name may be of. */
+interface SearchedTerm {
+  readonly index: number;
+  readonly places: ReadonlySet<string>;
+  readonly fileType: string | undefined;
+}
+
 /**
  * Finds out where any mail has a term, which spares a look there at each message when none has. One
  * letter starts a word nearly everywhere, and to look for it takes longer than it spares.
  */
-function findPlaces(db: DatabaseSync, start: string): ReadonlySet<string> {
-  if (start.length === 1) return new Set(Object.keys(listPlaces(0)));
-  const isAnywhere = Object.entries(listPlaces(0)).map(
-    ([place, rows]) => `EXISTS ${rows} AS ${place}`,
+function findPlaces(
+  db: DatabaseSync,
+  start: string,
+  { hasFile = false, fileType }: Pick<SearchNarrowing, "hasFile" | "fileType">,
+): ReadonlySet<string> {
+  const hasNames = hasFile && hasTable(db, "attachments");
+  const places = Object.entries(listPlaces(0, fileType)).filter(
+    ([place]) => hasNames || place !== "files",
   );
-  const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get(toTermParams([start]));
+  if (start.length === 1) return new Set(places.map(([place]) => place));
+  const isAnywhere = places.map(([place, rows]) => `EXISTS ${rows} AS ${place}`);
+  const row = db.prepare(`SELECT ${isAnywhere.join(", ")}`).get({
+    ...toTermParams([start]),
+    ...(hasNames && toFileParams(fileType)),
+  });
   return new Set(Object.entries(row ?? {}).flatMap(([place, isThere]) => (isThere ? place : [])));
 }
 
@@ -146,9 +173,9 @@ function findPlaces(db: DatabaseSync, start: string): ReadonlySet<string> {
 function hasTerm(
   db: DatabaseSync,
   isSent: string,
-  { index, places }: { readonly index: number; readonly places: ReadonlySet<string> },
+  { index, places, fileType }: SearchedTerm,
 ): string {
-  const rows = listPlaces(index);
+  const rows = listPlaces(index, fileType);
   const isToFoundPerson = `(m.ROWID IN (
       SELECT message FROM recipients WHERE address IN ${rows.addresses}) AND ${isSent})`;
   const isFound: Record<MailPlace, ReadonlyArray<string>> = {
@@ -159,6 +186,7 @@ function hasTerm(
       ...(hasTable(db, "recipients") ? [isToFoundPerson] : []),
     ],
     prefixes: [`${subjectPrefixOf(db)} IN ${rows.prefixes}`],
+    files: [`m.ROWID IN ${rows.files}`],
   };
   const conditions = Object.entries(isFound).flatMap(([place, sql]) =>
     places.has(place) ? sql : [],
@@ -191,12 +219,12 @@ function matchOutsideText(
   starts: ReadonlyArray<string>,
 ): TermMatch | undefined {
   const isTitleOnly = query.narrowing?.isTitleOnly === true;
-  const terms: Array<{ readonly index: number; readonly places: ReadonlySet<string> }> = [];
+  const terms: Array<SearchedTerm> = [];
   for (const [index, start] of starts.entries()) {
-    const found = findPlaces(db, start);
+    const found = findPlaces(db, start, query.narrowing ?? {});
     const places = isTitleOnly ? found.intersection(TITLE_PLACES) : found;
     if (places.size === 0) return undefined;
-    terms.push({ index, places });
+    terms.push({ index, places, fileType: query.narrowing?.fileType });
   }
   const sentMailboxes = listMailboxes(db, query).filter(({ role }) => role === "sent");
   const ownIds = sqlAll<{ readonly id: number }>(
@@ -242,7 +270,7 @@ function* findMatchingRowIds(
   query: MailSearchQuery,
   match: TermMatch,
 ): Generator<number> {
-  const { sender = [], mine, people } = query.narrowing ?? {};
+  const { sender = [], mine, people, fileType } = query.narrowing ?? {};
   const address = readComparableAddress(query.narrowing);
   const senderWords = sender.map((term, index) => [
     `sender${String(index)}`,
@@ -263,6 +291,7 @@ function* findMatchingRowIds(
   const rows = statement.iterate({
     ...match.params,
     ...Object.fromEntries(senderParams),
+    ...toFileParams(fileType),
     ...(mine !== undefined && { mine: JSON.stringify([...mine]) }),
     ...(people !== undefined && {
       people: JSON.stringify(people.addresses),
