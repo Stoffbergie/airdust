@@ -111,7 +111,7 @@ export async function writeFeedback(text = ""): Promise<void> {
   });
   const dataUrl = await Promise.race([takePictureWithoutPanel(wasShown), patience]);
   if (hasWork()) {
-    changeFeedback({ isOpening: false, page: "write", problem: null });
+    changeFeedback({ isOpening: false, page: "write" });
     return;
   }
   const pictures = dataUrl === undefined ? [] : [createPicture({ origin: "window", dataUrl })];

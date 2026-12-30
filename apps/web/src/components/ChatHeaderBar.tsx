@@ -1,11 +1,12 @@
 import { BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { ChatPersonView } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import type { ChatHeading } from "../lib/chatHeading.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
-import { presenceLabel } from "./ui/presence-mark.tsx";
+import { describeActivity, presenceLabel } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const APP_NAME = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
@@ -27,12 +28,34 @@ function HeadingPicture(props: { readonly heading: ChatHeading }) {
   );
 }
 
+function PartnerState(props: {
+  readonly heading: ChatHeading;
+  readonly partner: ChatPersonView | null;
+}) {
+  const { heading, partner } = props;
+  const { face } = heading;
+  if (face === undefined || face.isGroup) return null;
+  const awaySince = partner?.presence === face.presence ? partner.awaySince : undefined;
+  const words = describeActivity(face.presence, awaySince);
+  if (words === undefined) return null;
+  return (
+    <span
+      title={words}
+      className="min-w-0 shrink-[20] truncate text-[13.5px] leading-5 text-ink-secondary"
+    >
+      {words}
+    </span>
+  );
+}
+
 /**
  * Top line of a conversation: who it is with or the app it is in, its name, and what can be done
  * with it.
  */
 export function ChatHeaderBar(props: {
   readonly heading: ChatHeading | undefined;
+  /** The other person of a one-to-one chat, once they are known. */
+  readonly partner: ChatPersonView | null;
   /** While nothing of it comes into the inbox. */
   readonly isMuted: boolean;
   /** Buttons on the right. */
@@ -50,6 +73,7 @@ export function ChatHeaderBar(props: {
           {heading.isUnsavedPerson === true && (
             <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
           )}
+          <PartnerState heading={heading} partner={props.partner} />
           {props.isMuted && (
             <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
               <BellOff size={15} strokeWidth={1.75} />

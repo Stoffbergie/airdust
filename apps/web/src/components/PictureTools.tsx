@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 
-import { toUnsentPictureUrl } from "../lib/messageFiles.ts";
+import { toUnsentFileUrl } from "../lib/messageFiles.ts";
 import { removePicture } from "../lib/writtenEditing.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
@@ -76,7 +76,7 @@ export function PictureTools(props: { readonly boxRef: RefObject<HTMLDivElement 
         <MailImageLightbox
           itemId="unsent"
           att={{ ...PASTED_PICTURE, id: openedId }}
-          src={toUnsentPictureUrl(openedId)}
+          src={toUnsentFileUrl(openedId)}
           onClose={() => setOpenedId(undefined)}
         />
       )}

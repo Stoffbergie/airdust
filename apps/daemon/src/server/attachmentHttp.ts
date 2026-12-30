@@ -77,11 +77,17 @@ function sendFile(file: FileThatWasRead | undefined, exchange: FileExchange): vo
   sendBytes(bytes, buildFileHeaders({ filename, mimeType, isInline, bytes }), exchange);
 }
 
-/** Reads a picture of a message that was not sent yet. */
-function readUnsentPicture(dataDir: string, id: string): FileThatWasRead | undefined {
+/** Tells what kind of video these bytes are, by how the files of phones and browsers begin. */
+function sniffVideo(bytes: Buffer): string | undefined {
+  if (bytes.toString("latin1", 4, 8) === "ftyp") return "video/mp4";
+  return bytes.toString("hex", 0, 4) === "1a45dfa3" ? "video/webm" : undefined;
+}
+
+/** Reads a picture or video of a message that was not sent yet. */
+function readUnsentFile(dataDir: string, id: string): FileThatWasRead | undefined {
   const bytes = FILE_ID_RE.test(id) ? readOutgoingFile(dataDir, id) : undefined;
-  const mimeType = bytes && sniffRasterImage(bytes);
-  return bytes && mimeType ? { filename: "picture", mimeType, bytes } : undefined;
+  const mimeType = bytes && (sniffRasterImage(bytes) ?? sniffVideo(bytes));
+  return bytes && mimeType ? { filename: "file", mimeType, bytes } : undefined;
 }
 
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
@@ -100,7 +106,7 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (parsed.itemId === UNSENT_ITEM_ID) {
-      sendFile(readUnsentPicture(source.dataDir, parsed.partId), exchange);
+      sendFile(readUnsentFile(source.dataDir, parsed.partId), exchange);
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {

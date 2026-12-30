@@ -40,7 +40,8 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
     const place = { chatId: str(p, "chatId"), messageId: optStr(p, "messageId") };
     return queryLinkedTeamsChat(ctx.store.db, place) ?? null;
   },
-  "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,
+  "chat.getMembers": (ctx, p) =>
+    queryChatMembers(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.openMembers": async (ctx, p) => {
     await refreshChatMembers(ctx.store, str(p, "channelId"), ctx.onMutate);
     return { ok: true };
@@ -68,6 +69,7 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
       messageId: str(p, "messageId"),
       handle: str(p, "handle"),
       isForList: p["isForList"] === true,
+      clock: chatClock(ctx),
     };
     return (await openChatGroup(ctx.store, mentioned)) ?? null;
   },

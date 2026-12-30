@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodePath from "node:path";
+
 import { isShownByWindow, namePicture } from "../../server/fileHeaders.ts";
 import type { ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { readTemplateText } from "./whatsappDetails.ts";
@@ -6,12 +9,15 @@ import { toMediaUrl } from "./whatsappFiles.ts";
 /** What WhatsApp notes about the file, link, place or person in a message. */
 export interface WhatsAppMediaRow {
   readonly type: number;
+  /** What somebody wrote, or the name of a document. */
+  readonly text: string;
   readonly path: string;
   readonly smallPath: string;
   /** Another small picture, for when that one is gone. */
   readonly otherSmallPath: string;
   /** The type of a file, or the card of a contact. */
   readonly mimeType: string;
+  /** What it is called, or what somebody wrote with a file. */
   readonly title: string;
   readonly contactName: string;
   readonly mediaUrl: string;
@@ -28,7 +34,7 @@ export interface WhatsAppMediaRow {
 interface FileKind {
   readonly name: string;
   readonly mimeType: string;
-  /** True when the title is what the file is called, and not what somebody wrote with it. */
+  /** True when the text is what the file is called, and the title what somebody wrote with it. */
   readonly isNamed?: boolean;
   /** How wide it is shown, when that is smaller than it is. */
   readonly shownWidth?: number;
@@ -54,6 +60,9 @@ const SOUND_ENDINGS = new Map([
   ["mp4", "m4a"],
   ["mpeg", "mp3"],
 ]);
+const NAME_ENDING_RE = /\.[a-z]\w{1,4}$/i;
+/** The one ending that has no other way to write it, so that a name with another lost it. */
+const PDF_ENDING = ".pdf";
 const SMALL_PICTURE_TYPE = "image/jpeg";
 const CONTACT = 4;
 const PLACE = 5;
@@ -89,14 +98,13 @@ function describeMedia(row: WhatsAppMediaRow): string {
   if (type === PLACE) return describePlace(row);
   if (type === TEMPLATE) return readTemplateText(row.metadata);
   if (type === GROUP_INVITE) return `Invitation to a group${title === "" ? "" : `: ${title}`}`;
-  const kind = FILE_KINDS.get(type);
-  if (kind !== undefined)
-    return kind.isNamed === true ? "" : title || readTemplateText(row.metadata);
+  if (FILE_KINDS.has(type)) return title || readTemplateText(row.metadata);
   return SHOWN_ONCE.get(type) ?? "";
 }
 
 /** What a message says. A place leads to the map when it is known, whatever was written with it. */
-export function readWhatsAppWords(row: WhatsAppMediaRow & { readonly text: string }): string {
+export function readWhatsAppWords(row: WhatsAppMediaRow): string {
+  if (FILE_KINDS.get(row.type)?.isNamed === true) return row.text === "" ? "" : row.title;
   if (row.type !== PLACE || row.text === "") return row.text || describeMedia(row);
   return `${row.text}\n${describePlace(row)}`;
 }
@@ -121,6 +129,16 @@ function nameFile({ name }: FileKind, mimeType: string): string {
   return `${name.replace(/\.\w+$/, "")}.${SOUND_ENDINGS.get(sound) ?? sound}`;
 }
 
+/** What a document is called. WhatsApp can leave out the ending, which its own copy still has. */
+function nameDocument({ text, title, path }: WhatsAppMediaRow, { name }: FileKind): string {
+  const given = text || title || name;
+  const ending = NodePath.extname(path);
+  const isWhole =
+    given.toLowerCase().endsWith(ending.toLowerCase()) ||
+    (ending.toLowerCase() !== PDF_ENDING && NAME_ENDING_RE.test(given));
+  return isWhole ? given : `${given}${ending}`;
+}
+
 /** Reads the file of a message. It has no address while WhatsApp did not download it. */
 export function readWhatsAppFiles(row: WhatsAppMediaRow): ReadonlyArray<ParsedChatFile> {
   const kind = FILE_KINDS.get(row.type);
@@ -133,7 +151,7 @@ export function readWhatsAppFiles(row: WhatsAppMediaRow): ReadonlyArray<ParsedCh
   return [
     {
       externalId: "file",
-      name: (kind.isNamed === true && row.title) || nameFile(kind, mimeType),
+      name: kind.isNamed === true ? nameDocument(row, kind) : nameFile(kind, mimeType),
       mimeType,
       sizeBytes: row.sizeBytes,
       place: {

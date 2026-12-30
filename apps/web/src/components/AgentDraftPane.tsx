@@ -1,13 +1,15 @@
 // @effect-diagnostics globalTimers:off
-import { toast } from "@ui-sdk/react/toast";
 import { Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
 
-import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
+import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
+import { hideDraftFailure, moveDraftFailure, showDraftFailure } from "../lib/draftFailures.ts";
 import { readDraftText, toDraftText } from "../lib/draftText.ts";
 import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
+import type { FailureNotice } from "../lib/notices.ts";
+import { readShownList } from "../lib/rowNotices.ts";
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { AgentReactionBody } from "./AgentReactionBody.tsx";
@@ -16,6 +18,8 @@ import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const SAVE_LIMIT_MS = 5000;
+const NOT_SAVED = "A change was not saved. Check the draft and approve it again";
+const CHANGED = "This draft changed in another window. Check it and approve it again";
 
 /** Whether a change was saved, or nothing when there is no answer in time. */
 function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
@@ -33,7 +37,7 @@ interface AgentDraftPaneProps {
   readonly onEnableSend: () => void;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
-  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<boolean>;
+  readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
@@ -48,6 +52,40 @@ function useMountedRef() {
   return mountedRef;
 }
 
+/**
+ * Why a draft was not approved, said in the draft, or with its name once that is off screen. A
+ * failure that can be reported stays along the bottom of the window when the draft is left.
+ */
+function useDraftFailure(mountedRef: RefObject<boolean>, item: InboxItem) {
+  const [failure, setFailure] = useState<FailureNotice>();
+  const unexplainedRef = useRef<FailureNotice>(undefined);
+  const itemRef = useRef(item);
+  useEffect(() => {
+    itemRef.current = item;
+  }, [item]);
+  const sayInDraft = (notice: FailureNotice) => {
+    if (!mountedRef.current) {
+      showDraftFailure(item, notice);
+      return;
+    }
+    setFailure(notice);
+    unexplainedRef.current = notice.report === undefined ? undefined : notice;
+  };
+  const forgetFailure = () => {
+    setFailure(undefined);
+    unexplainedRef.current = undefined;
+    hideDraftFailure(item.id);
+  };
+  useEffect(
+    () => () => {
+      const notice = unexplainedRef.current;
+      if (notice !== undefined) moveDraftFailure(itemRef.current, notice);
+    },
+    [],
+  );
+  return { failure, forgetFailure, sayInDraft };
+}
+
 interface DraftApprovalOptions {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
@@ -55,10 +93,8 @@ interface DraftApprovalOptions {
   readonly onApproveDraft: AgentDraftPaneProps["onApproveDraft"];
 }
 
-/** The text of a draft and its approval, which waits until every change made here is saved. */
-function useDraftApproval(options: DraftApprovalOptions) {
-  const { item, draft, onUpdateDraft, onApproveDraft } = options;
-  const { id: inboxId, snippet } = item;
+/** The text of a draft as it is, or as it was typed over here. */
+function useTypedDraft(draft: AgentDraftDetailView | undefined, snippet: string) {
   const [typedText, setTypedText] = useState<string>();
   const [typedWritten, setTypedWritten] = useState<WrittenText | null>();
   const shownText = typedText ?? draft?.closingText ?? snippet;
@@ -68,8 +104,30 @@ function useDraftApproval(options: DraftApprovalOptions) {
     () => activeWritten ?? readDraftText({ text: shownText }, "plain"),
     [activeWritten, shownText],
   );
+  const changeText = (next: WrittenText) => {
+    const typed = toDraftText(next);
+    setTypedWritten(typed.written ?? null);
+    setTypedText(typed.text);
+    return typed;
+  };
+  const forgetTyping = () => {
+    setTypedText(undefined);
+    setTypedWritten(undefined);
+  };
+  return { shownText, activeWritten, written, changeText, forgetTyping };
+}
+
+/** The text of a draft and its approval, which waits until every change made here is saved. */
+function useDraftApproval(options: DraftApprovalOptions) {
+  const { item, draft, onUpdateDraft, onApproveDraft } = options;
+  const { id: inboxId, snippet } = item;
+  const { shownText, activeWritten, written, changeText, forgetTyping } = useTypedDraft(
+    draft,
+    snippet,
+  );
   const [isApproving, setIsApproving] = useState(false);
   const mountedRef = useMountedRef();
+  const { failure, forgetFailure, sayInDraft } = useDraftFailure(mountedRef, item);
   const textSave = useRef<Promise<boolean>>(undefined);
   const [otherSaves] = useState(() => new Map<string, Promise<boolean>>());
   const save = (patch: DraftPatch) => {
@@ -78,9 +136,7 @@ function useDraftApproval(options: DraftApprovalOptions) {
     else textSave.current = saving;
   };
   const changeWritten = (next: WrittenText) => {
-    const { text, written: nextWritten } = toDraftText(next);
-    setTypedWritten(nextWritten ?? null);
-    setTypedText(text);
+    const { text, written: nextWritten } = changeText(next);
     save({ inboxId, closingText: text, closingWritten: nextWritten ?? null });
   };
   const saveText = async () => {
@@ -94,26 +150,31 @@ function useDraftApproval(options: DraftApprovalOptions) {
     return isSaved;
   };
   const approve = async (withSignature?: boolean) => {
+    const list = readShownList(inboxId);
     setIsApproving(true);
+    forgetFailure();
     const saves = await Promise.all([saveText(), ...[...otherSaves].map(saveOther)]);
-    const approved =
-      saves.every((isSaved) => isSaved === true) &&
-      (await onApproveDraft({
-        inboxId,
-        shownText,
-        withSignature,
-        closingWritten: activeWritten,
-        shouldOpen: mountedRef.current,
-      }));
     if (saves.some((isSaved) => isSaved !== true)) {
-      toast("Not approved, because a change was not saved. Check the draft and approve it again");
-    } else if (approved) {
-      setTypedText(undefined);
-      setTypedWritten(undefined);
+      sayInDraft({ text: NOT_SAVED });
+      setIsApproving(false);
+      return;
+    }
+    const approval = await onApproveDraft({
+      inboxId,
+      shownText,
+      withSignature,
+      closingWritten: activeWritten,
+      shouldOpen: mountedRef.current,
+      list,
+    });
+    if (approval.state === "failed") sayInDraft(approval.failure);
+    if (approval.state === "changed") {
+      forgetTyping();
+      sayInDraft({ text: CHANGED });
     }
     setIsApproving(false);
   };
-  return { written, isApproving, save, changeWritten, approve };
+  return { written, isApproving, failure, forgetFailure, save, changeWritten, approve };
 }
 
 /** Says what keeps a draft from being approved, or nothing when it can go out. */
@@ -131,7 +192,7 @@ function findApprovalProblem(
 function DraftPaneHeader(props: {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
-  readonly onDiscard: (id: string) => void;
+  readonly onDiscard: () => void;
 }) {
   const { item, draft } = props;
   const title =
@@ -158,7 +219,7 @@ function DraftPaneHeader(props: {
           <IconTooltip label="Discard draft">
             <button
               type="button"
-              onClick={() => props.onDiscard(item.id)}
+              onClick={props.onDiscard}
               aria-label="Discard draft"
               className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
             >
@@ -183,12 +244,8 @@ export function AgentDraftPane({
   onApproveDraft,
   onNavigateCitation,
 }: AgentDraftPaneProps) {
-  const { written, isApproving, save, changeWritten, approve } = useDraftApproval({
-    item,
-    draft,
-    onUpdateDraft,
-    onApproveDraft,
-  });
+  const approval = useDraftApproval({ item, draft, onUpdateDraft, onApproveDraft });
+  const { written, isApproving, failure, save, changeWritten, approve } = approval;
   const [pickedSignature, setPickedSignature] = useState<boolean>();
   const withSignature = pickedSignature ?? draft?.withSignature;
   const signature = useMailSignature(draft?.kind === "mail" ? draft.accountId : undefined);
@@ -199,9 +256,14 @@ export function AgentDraftPane({
     save({ inboxId: item.id, withSignature: next });
   };
 
+  const discard = () => {
+    approval.forgetFailure();
+    onDiscard(item.id);
+  };
+
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
-      <DraftPaneHeader item={item} draft={draft} onDiscard={onDiscard} />
+      <DraftPaneHeader item={item} draft={draft} onDiscard={discard} />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {draft === undefined ? (
@@ -224,9 +286,10 @@ export function AgentDraftPane({
           reaction={draft.reaction}
           allowSend={allowSend}
           isApproving={isApproving}
+          failure={failure}
           problem={problem}
           onEnableSend={onEnableSend}
-          onDiscard={() => onDiscard(item.id)}
+          onDiscard={discard}
           onApprove={() => void approve()}
         />
       )}
@@ -237,6 +300,7 @@ export function AgentDraftPane({
           isLocked={draft.isAgentRevoked || isApproving}
           allowSend={allowSend}
           isApproving={isApproving}
+          failure={failure}
           problem={problem}
           written={written}
           signature={signature}
@@ -246,7 +310,7 @@ export function AgentDraftPane({
           onChangeSignature={changeSignature}
           onUpdateDraft={save}
           onEnableSend={onEnableSend}
-          onDiscard={() => onDiscard(item.id)}
+          onDiscard={discard}
           onApprove={() =>
             void approve(
               draft.kind === "mail" ? chooseSignature(signature, withSignature) : undefined,

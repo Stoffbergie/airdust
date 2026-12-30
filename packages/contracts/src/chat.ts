@@ -267,6 +267,8 @@ export const ChannelMemberView = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   presence: ChatPresence,
+  /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
+  awaySince: Schema.optional(Schema.String),
   dmId: Schema.optional(Schema.String),
 });
 export type ChannelMemberView = typeof ChannelMemberView.Type;

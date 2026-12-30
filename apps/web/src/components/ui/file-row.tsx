@@ -12,6 +12,7 @@ import {
   saveFile,
   useFileTransfer,
 } from "../../lib/fileTransfers.ts";
+import { withFileActions } from "../../lib/messageFiles.ts";
 import { FileName } from "./file-name.tsx";
 import { FileTypeIcon } from "./file-type-icon.tsx";
 
@@ -173,7 +174,8 @@ export function FileRow(props: {
   readonly retryUndownloaded?: boolean | undefined;
   readonly onView?: (() => void) | undefined;
 }) {
-  const { itemId, file } = props;
+  const { itemId } = props;
+  const file = withFileActions(itemId, props.file);
   const ref = { itemId, partId: file.id };
   const transfer = useFileTransfer(ref);
   const running = transfer?.state === "running" ? transfer : undefined;

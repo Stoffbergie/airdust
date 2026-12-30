@@ -1,4 +1,5 @@
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import type { FailureNotice } from "../lib/notices.ts";
 import type { AgentDraftDetailView } from "../lib/workspaceTypes.ts";
 import { ReactionEmoji } from "./ReactionEmoji.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -12,12 +13,15 @@ export function AgentReactionBody(props: {
   readonly reaction: NonNullable<AgentDraftDetailView["reaction"]>;
   readonly allowSend: boolean;
   readonly isApproving: boolean;
+  readonly failure: FailureNotice | undefined;
   readonly problem: string | undefined;
   readonly onEnableSend: () => void;
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
 }) {
   const { draft, reaction, allowSend, problem } = props;
+  const failure = problem === undefined ? props.failure : undefined;
+  const isFault = failure?.report !== undefined;
   return (
     <ChatPersonContext
       value={{
@@ -35,16 +39,30 @@ export function AgentReactionBody(props: {
             {problem !== undefined && (
               <span className="truncate text-[12.5px] text-ink-muted">{problem}</span>
             )}
+            {failure !== undefined && (
+              <span
+                role="alert"
+                className={`min-w-0 text-[13px] leading-[17px] ${isFault ? "text-danger" : "text-ink-muted"}`}
+              >
+                {failure.text}
+              </span>
+            )}
           </p>
-          <ActionButton tone="ghost" onClick={props.onDiscard}>
-            Discard
-          </ActionButton>
+          {isFault ? (
+            <ActionButton tone="soft" data-notice-action onClick={failure.report}>
+              Report
+            </ActionButton>
+          ) : (
+            <ActionButton tone="ghost" onClick={props.onDiscard}>
+              Discard
+            </ActionButton>
+          )}
           {allowSend ? (
             <ActionButton
               disabled={props.isApproving || problem !== undefined}
               onClick={props.onApprove}
             >
-              Approve
+              {isFault ? "Try again" : "Approve"}
             </ActionButton>
           ) : (
             <ActionButton onClick={props.onEnableSend}>Turn on sending</ActionButton>

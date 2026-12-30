@@ -5,7 +5,8 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
-import { readPersonPresence } from "./peoplePresence.ts";
+import type { ChatClock } from "./chatTimeLabels.ts";
+import { readShownPresence } from "./peoplePresence.ts";
 import { readPictureUrls, SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -35,14 +36,19 @@ export function readDirectMessageIds(
 function toMemberView(
   accountId: string,
   row: MemberRow,
-  directMessages: ReadonlyMap<string, string>,
-  findPicture: ReturnType<typeof readPictureUrls>,
+  known: {
+    readonly directMessages: ReadonlyMap<string, string>;
+    readonly findPicture: ReturnType<typeof readPictureUrls>;
+    readonly clock: ChatClock;
+  },
 ): ChatMembersView["members"][number] {
+  const { directMessages, findPicture, clock } = known;
   const isSelf = row.is_self === 1;
   const dmId = directMessages.get(row.person_key);
-  const livePresence = readPersonPresence(accountId, row.person_key);
+  const seen = isSelf ? undefined : readShownPresence(accountId, row.person_key, clock);
   const presence =
-    livePresence ?? ((row.presence ?? "unknown") as ChatMembersView["members"][number]["presence"]);
+    seen?.presence ??
+    ((row.presence ?? "unknown") as ChatMembersView["members"][number]["presence"]);
   return {
     id: row.person_key,
     name: row.name,
@@ -51,6 +57,7 @@ function toMemberView(
       findPicture(accountId, isSelf ? SELF_PERSON : row.person_key) ?? row.avatar_url ?? undefined,
     isSelf,
     presence: isSelf ? ("unknown" as const) : presence,
+    awaySince: seen?.awaySince,
     dmId: isSelf ? undefined : dmId,
   };
 }
@@ -60,6 +67,7 @@ export function queryKnownPeople(
   db: DatabaseSync,
   accountId: string,
   personKeys: ReadonlyArray<string>,
+  clock: ChatClock,
 ): ChatMembersView["members"] {
   const rows = sqlAll<MemberRow>(
     db,
@@ -79,12 +87,16 @@ export function queryKnownPeople(
   const directMessages = readDirectMessageIds(db, accountId);
   const findPicture = readPictureUrls(db);
   return rows
-    .map((row) => toMemberView(accountId, row, directMessages, findPicture))
+    .map((row) => toMemberView(accountId, row, { directMessages, findPicture, clock }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Lists who is in a conversation by name, and how many there are. Bots do not count. */
-export function queryChatMembers(db: DatabaseSync, channelId: string): ChatMembersView | undefined {
+export function queryChatMembers(
+  db: DatabaseSync,
+  channelId: string,
+  clock: ChatClock,
+): ChatMembersView | undefined {
   const channel = sqlGet<{
     readonly account_id: string;
     readonly member_count: number;
@@ -101,7 +113,7 @@ export function queryChatMembers(db: DatabaseSync, channelId: string): ChatMembe
     accountId,
     channelId,
   );
-  const members = queryKnownPeople(db, accountId, listChatMemberKeys(db, channelId));
+  const members = queryKnownPeople(db, accountId, listChatMemberKeys(db, channelId), clock);
   const { known = 0, bots = 0 } = counted ?? {};
   const atLeast = meta.hasAllMembers === true ? 0 : channel.member_count;
   return {
