@@ -5,9 +5,9 @@ import {
   changeOutboxText,
   discardOutboxItem,
   restoreOutboxItem,
-  sendOutboxItem,
 } from "../outbox/outboxItemActions.ts";
 import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
+import { sendOutboxItem } from "../outbox/sendOutboxItem.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryBackOnline } from "../store/BackOnlineQuery.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";

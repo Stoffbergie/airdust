@@ -12,8 +12,8 @@ export type OutboxPersonView = typeof OutboxPersonView.Type;
 /** A mail or chat message in the outbox. Only the page after coming back online shows sent ones. */
 export const OutboxItemView = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat"]),
-  source: Schema.Literals(["mail", "teams", "slack", "whatsapp"]),
+  kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat", "event"]),
+  source: Schema.Literals(["mail", "teams", "slack", "whatsapp", "calendar"]),
   accountId: Schema.String,
   accountAddress: Schema.String,
   state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain", "sent"]),

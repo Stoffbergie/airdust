@@ -102,6 +102,15 @@ export function readMeetingProblem(
   return isMailMeeting(row.kind) ? "mail" : "refused";
 }
 
+/** The same for a new event, which can also fail before the calendar has it. */
+export function readNewEventProblem(
+  row: Parameters<typeof readMeetingProblem>[0],
+  isMade: boolean,
+): MeetingProblem | undefined {
+  const problem = readMeetingProblem(row);
+  return problem === "mail" && !isMade ? "refused" : problem;
+}
+
 function describeSend(row: MeetingOutboxRow): MeetingSendView {
   const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
   const answer = isAnswerPayload(payload) ? payload : undefined;

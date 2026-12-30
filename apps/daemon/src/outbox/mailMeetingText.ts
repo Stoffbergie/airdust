@@ -9,13 +9,20 @@ const DAY = new Intl.DateTimeFormat("en-GB", {
 });
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-/** Says when it is in words, with the time zone because the reader can be in another one. */
-export function describeWhen({ startAt, endAt, isAllDay }: MeetingContent): string {
+type EventTimes = Pick<MeetingContent, "startAt" | "endAt" | "isAllDay">;
+
+/** Says when it is in words, for the person whose calendar it is in. */
+export function describeOwnWhen({ startAt, endAt, isAllDay }: EventTimes): string {
   const [first, last] = [DAY.format(startAt), DAY.format(isAllDay ? endAt - 1 : endAt)];
   if (isAllDay) return first === last ? first : `${first} – ${last}`;
-  const zone = ` (${TIME.resolvedOptions().timeZone})`;
   const start = `${first}, ${TIME.format(startAt)}`;
-  return `${start} – ${first === last ? "" : `${last}, `}${TIME.format(endAt)}${zone}`;
+  return `${start} – ${first === last ? "" : `${last}, `}${TIME.format(endAt)}`;
+}
+
+/** Says the same with the time zone, because the reader can be in another one. */
+function describeWhen(times: EventTimes): string {
+  const when = describeOwnWhen(times);
+  return times.isAllDay ? when : `${when} (${TIME.resolvedOptions().timeZone})`;
 }
 
 function describeKind({ method, isFirst }: MeetingMail): string {

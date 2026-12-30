@@ -37,6 +37,13 @@ const PROBLEMS: Record<MeetingProblem, string> = {
   mail: "Apple Mail did not send it",
 };
 
+/** Says why an event of a connection was not added or its people were not invited. */
+export function explainNewEventProblem(reason: string | undefined): string {
+  if (reason === "refused") return "Not added, because it was refused";
+  const problem = Object.entries(PROBLEMS).find(([known]) => known === reason);
+  return `Not added, because ${problem?.[1] ?? "something went wrong"}`;
+}
+
 const SENT_THINGS: Record<MeetingSendView["kind"], string> = {
   answer: "Your answer",
   create: "The invite",

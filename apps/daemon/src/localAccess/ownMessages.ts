@@ -29,7 +29,6 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
   over: "The event was over before it could go out",
   calendar: "Apple Calendar did not take the event, so nobody was invited",
   mail: "The event is in the calendar, but Apple Mail did not send the invite",
-  refused: "Teams did not take it",
 };
 
 function readOwnId(params: Record<string, unknown>): string {

@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { OutboxItemView, WrittenText } from "@airdust/contracts";
 
+import { explainNewEventProblem } from "./event/panelText.ts";
 import {
   describeHeldMail,
   LOOKING_FOR_ANSWERS,
@@ -93,10 +94,23 @@ export function describeOutboxReason(
   return detailed && item.sentBy !== undefined ? `Written by ${item.sentBy}. ${status}` : status;
 }
 
+function describeEventStatus(item: OutboxItemView, detailed: boolean): string {
+  if (item.state === "uncertain") {
+    return detailed ? "May have been added. Look in your calendar first" : "May have been added";
+  }
+  const isStopped = item.state === "failed" || item.reason === "sending_off";
+  if (!isStopped) return STATE_LABELS[item.state] ?? "Queued to send";
+  if (item.reason === "mail") {
+    return detailed ? "In your calendar, but the invites were not sent" : "Invites not sent";
+  }
+  return detailed ? explainNewEventProblem(item.reason) : "Not added";
+}
+
 function describeStatus(item: OutboxItemView, isOffline: boolean, detailed: boolean): string {
   if (isOffline && item.state === "waiting") return "You’re offline";
   const special = describeSpecialReason(item, detailed);
   if (special !== undefined) return special;
+  if (item.kind === "event") return describeEventStatus(item, detailed);
   const label =
     (item.reason === undefined ? undefined : REASON_LABELS[item.reason]) ??
     STATE_LABELS[item.state];

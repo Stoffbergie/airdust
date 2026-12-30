@@ -161,10 +161,13 @@ function readKind(row: OutcomeRow): AgentActivityView["kind"] {
   return UNDERWAY.has(row.outbox_state) ? "sending" : "draft";
 }
 
+const describeUnderway = (description: string): string =>
+  description.replace(/^Sent/, "Is sending").replace(/^Added/, "Is adding");
+
 function describeOutcome(row: OutcomeRow): string {
   const kind = readKind(row);
   if (kind === "draft") return WROTE_A_DRAFT;
-  return kind === "sending" ? row.description.replace(/^Sent/, "Is sending") : row.description;
+  return kind === "sending" ? describeUnderway(row.description) : row.description;
 }
 
 /** What a line opens. For a reply that became a draft, that is the draft. */

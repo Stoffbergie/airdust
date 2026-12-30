@@ -10,8 +10,9 @@ import {
   readText,
   requireShort,
 } from "./callArguments.ts";
-import { describeDraft } from "./describeUse.ts";
+import { describeDraft, describeSentEvent } from "./describeUse.ts";
 import { oneLine } from "./look/plainLines.ts";
+import { GOES_OUT_SOON, SENDING_OFF } from "./newMessage.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
 const SECOND_MS = 1000;
@@ -23,6 +24,18 @@ const PROBLEMS = {
     "This calendar cannot make a Teams call. look accounts says which can. Or leave teams out",
   noInvites:
     "Airdust knows no account to invite people from for this calendar. Leave on out, or use another calendar",
+  whichSender:
+    "This calendar can invite people from more than one account, and only the person can choose. Leave a draft with event",
+  alreadyWaiting: "Your draft of this event is still waiting for the person to look at it",
+  alreadySent:
+    "You added this event today already, or the person stopped it. Nothing was added again",
+} as const;
+
+const CHANGES_OFF = {
+  ok: false,
+  code: "forbidden",
+  message:
+    "Calendar changes are turned off in Airdust, so nothing was added. Ask the person to turn them on in Settings",
 } as const;
 
 type Calendar = ScopedDb["accounts"][number];
@@ -112,8 +125,12 @@ function describeEvent(calendar: Calendar, { event }: ReturnType<typeof readEven
   };
 }
 
-/** Leaves a new event waiting for the person, who has it added and its people invited or not. */
-export const draftEvent: Operation = (scoped, params) => {
+type AskedEvent =
+  | { readonly ok: true; readonly calendar: Calendar; readonly asked: ReturnType<typeof readEvent> }
+  | ReturnType<typeof forbid>;
+
+/** Reads the event and its calendar, or says why the connection cannot write there. */
+function readAsked(scoped: ScopedDb, params: Record<string, unknown>): AskedEvent {
   const calendar = readCalendar(scoped, params);
   if (calendar === undefined) {
     return forbid(
@@ -122,12 +139,20 @@ export const draftEvent: Operation = (scoped, params) => {
   }
   const obstacle = findObstacle(scoped, calendar);
   if (obstacle !== undefined) return obstacle;
-  const asked = readEvent(params, calendar.id);
+  return { ok: true, calendar, asked: readEvent(params, calendar.id) };
+}
+
+const NOT_HERE = forbid("You may not write in this calendar. look accounts says where you may");
+
+/** Leaves a new event waiting for the person, who has it added and its people invited or not. */
+export const draftEvent: Operation = (scoped, params) => {
+  const request = readAsked(scoped, params);
+  if (!request.ok) return request;
+  const { calendar, asked } = request;
   const outcome = scoped.messages.draftEvent(asked);
   if (!outcome.ok) {
-    const { problem } = outcome;
-    if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
-    return forbid("You may not write in this calendar. look accounts says where you may");
+    if (outcome.problem === "notAllowedHere") return NOT_HERE;
+    throw new ArgumentError(PROBLEMS[outcome.problem]);
   }
   const { id, accountId, subject, people } = outcome;
   const state = "waiting for the person to approve it. Nobody is invited before that";
@@ -135,5 +160,38 @@ export const draftEvent: Operation = (scoped, params) => {
     ok: true,
     data: { id, accountId, title: subject, ...describeEvent(calendar, asked), people, state },
     use: describeDraft(outcome),
+  };
+};
+
+/** Adds an event and invites its people without asking, after the time to stop it. */
+export const sendEvent: Operation = (scoped, params) => {
+  const request = readAsked(scoped, params);
+  if (!request.ok) return request;
+  const { calendar, asked } = request;
+  if (scoped.levelIn(calendar.id) !== "write") {
+    return forbid(
+      "You may not add events to this calendar by yourself. Leave a draft with event, or ask with request_access",
+    );
+  }
+  const outcome = scoped.messages.sendEvent(asked);
+  if (!outcome.ok) {
+    const { problem } = outcome;
+    if (problem === "sendingOff") return SENDING_OFF;
+    if (problem === "changesOff") return CHANGES_OFF;
+    if (problem === "notAllowedHere") return NOT_HERE;
+    throw new ArgumentError(PROBLEMS[problem]);
+  }
+  const { id, accountId, subject, people } = outcome;
+  return {
+    ok: true,
+    data: {
+      id,
+      accountId,
+      title: subject,
+      ...describeEvent(calendar, asked),
+      people,
+      state: GOES_OUT_SOON,
+    },
+    use: describeSentEvent(outcome),
   };
 };

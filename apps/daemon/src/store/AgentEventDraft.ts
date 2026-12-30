@@ -1,12 +1,14 @@
 // @effect-diagnostics globalDate:off
 import { type MailAddress, requireMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { describeWhen } from "../outbox/mailMeetingText.ts";
+import { describeOwnWhen } from "../outbox/mailMeetingText.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
 import { type DraftEvent, findInviteRoute, type InviteRoute } from "./draftEvent.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
+
+const DAY_MS = 24 * 60 * 60_000;
 
 /** A new event that a connection wants in a calendar. */
 export interface EventRequest {
@@ -19,7 +21,12 @@ export interface EventRequest {
   /** The mail addresses of who is invited. */
   readonly people: string;
   readonly event: Omit<DraftEvent, "mailAccountId">;
+  /** Whether it goes out without being looked at. */
+  readonly isSentUnseen?: boolean | undefined;
 }
+
+/** A new event, as a connection gives it. */
+export type NewEvent = Omit<EventRequest, "connectionId" | "allowedIds" | "isSentUnseen">;
 
 /** An event that now waits for the person, or why there is none. */
 export type DraftEventOutcome =
@@ -32,7 +39,14 @@ export type DraftEventOutcome =
     }
   | {
       readonly ok: false;
-      readonly problem: "notAllowedHere" | "badAddress" | "noTeams" | "noInvites";
+      readonly problem:
+        | "notAllowedHere"
+        | "badAddress"
+        | "noTeams"
+        | "noInvites"
+        | "whichSender"
+        | "alreadyWaiting"
+        | "alreadySent";
     };
 
 /** Reads only the addresses. A name that a connection makes up could hide whose address it is. */
@@ -45,10 +59,19 @@ function readGuests(people: string): ReadonlyArray<MailAddress> | undefined {
   }
 }
 
-/** Takes an account the connection may write from, when the calendar leaves a choice. */
-function chooseSender(route: InviteRoute, allowedIds: ReadonlyArray<string>): string {
+/**
+ * Takes an account the connection may write from, when the calendar leaves a choice. Nothing when
+ * nobody looks at it first and it is not clear which account is meant.
+ */
+function chooseSender(
+  route: InviteRoute,
+  { allowedIds, isSentUnseen }: EventRequest,
+): string | undefined {
   if (route.kind === "teams") return route.accountId;
-  return route.choices.find((id) => allowedIds.includes(id)) ?? route.accountId;
+  const allowed = route.choices.filter((id) => allowedIds.includes(id));
+  const isClear = route.choices.length <= 1 || allowed.length === 1;
+  if (isSentUnseen === true && !isClear) return undefined;
+  return allowed[0] ?? route.accountId;
 }
 
 function readAddress(store: StoreDb, accountId: string | undefined): string {
@@ -81,39 +104,84 @@ function findWaiting(
   )?.id;
 }
 
+/**
+ * Whether a connection queued an event with this title and start by itself in the last day. One
+ * that lost the answer tries again, and people would be invited twice. What the person stopped
+ * counts as well.
+ */
+function hasQueuedSame(
+  store: StoreDb,
+  { connectionId, calendarId, title, event }: EventRequest,
+): boolean {
+  const queued = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
+     WHERE d.agent_id = ? AND d.account_id = ? AND d.kind = 'event' AND d.subject = ?
+       AND d.event_json ->> '$.startAt' = ? AND o.created_at > ? LIMIT 1`,
+    connectionId,
+    calendarId,
+    title,
+    event.startAt,
+    Date.now() - DAY_MS,
+  );
+  return queued !== undefined;
+}
+
+type EventProblem = Extract<DraftEventOutcome, { readonly ok: false }>["problem"];
+
+interface EventInvite {
+  readonly senderAddress: string;
+  readonly guests: ReadonlyArray<MailAddress>;
+  /** Kept with the draft when the calendar has more than one account to choose from. */
+  readonly mailAccountId?: string | undefined;
+}
+
+/** Finds who the event invites and from which account, or why the calendar cannot do that. */
+function planInvite(store: StoreDb, request: EventRequest): EventInvite | EventProblem {
+  const asked = readGuests(request.people);
+  if (asked === undefined) return "badAddress";
+  const route = findInviteRoute(store.db, request.calendarId);
+  if (request.event.withCall && route?.kind !== "teams") return "noTeams";
+  if (route === undefined) {
+    return asked.length > 0 ? "noInvites" : { senderAddress: "", guests: [] };
+  }
+  const senderId = chooseSender(route, request);
+  if (senderId === undefined && asked.length > 0) return "whichSender";
+  const senderAddress = readAddress(store, senderId);
+  return {
+    senderAddress,
+    guests: asked.filter(({ address }) => address.toLowerCase() !== senderAddress.toLowerCase()),
+    mailAccountId: route.kind === "mail" ? senderId : undefined,
+  };
+}
+
 /** Leaves a new event waiting for the person. Nobody is invited before they approve it. */
 export function createAgentEventDraft(store: StoreDb, request: EventRequest): DraftEventOutcome {
-  const { connectionId, calendarId, title, notes, allowedIds, event } = request;
-  if (!allowedIds.includes(calendarId)) return { ok: false, problem: "notAllowedHere" };
-  const asked = readGuests(request.people);
-  if (asked === undefined) return { ok: false, problem: "badAddress" };
-  const route = findInviteRoute(store.db, calendarId);
-  if (event.withCall && route?.kind !== "teams") return { ok: false, problem: "noTeams" };
-  if (asked.length > 0 && route === undefined) return { ok: false, problem: "noInvites" };
-  const senderId = route && chooseSender(route, allowedIds);
-  const senderAddress = readAddress(store, senderId);
-  const guests = asked.filter(
-    ({ address }) => address.toLowerCase() !== senderAddress.toLowerCase(),
-  );
-  const [first] = guests;
+  const { connectionId, calendarId, title, notes, event } = request;
+  if (!request.allowedIds.includes(calendarId)) return { ok: false, problem: "notAllowedHere" };
+  const invite = planInvite(store, request);
+  if (typeof invite === "string") return { ok: false, problem: invite };
+  const { senderAddress, guests, mailAccountId } = invite;
   const toJson = describeRecipients(guests, "b");
-  const eventJson = JSON.stringify({
-    ...event,
-    ...(route?.kind === "mail" && { mailAccountId: senderId }),
-  });
+  const eventJson = JSON.stringify({ ...event, mailAccountId });
+  const people = guests.map(({ address }) => address);
+  const waitingId = findWaiting(store, request, { toJson, eventJson });
+  if (request.isSentUnseen === true) {
+    if (waitingId !== undefined) return { ok: false, problem: "alreadyWaiting" };
+    if (hasQueuedSame(store, request)) return { ok: false, problem: "alreadySent" };
+  }
   const id =
-    findWaiting(store, request, { toJson, eventJson }) ??
+    waitingId ??
     insertAgentDraft(store, {
       connectionId,
       accountId: calendarId,
       accountAddress: senderAddress,
       subject: title,
       text: notes,
-      preview: [describeWhen({ ...event, title, description: notes }), notes].join("\n").trim(),
-      receiver: first?.address ?? "Calendar",
+      preview: [describeOwnWhen(event), notes].join("\n").trim(),
+      receiver: people[0] ?? "Calendar",
       toJson,
       eventJson,
     });
-  const people = guests.map(({ address }) => address);
   return { ok: true, id, accountId: calendarId, subject: title, people };
 }

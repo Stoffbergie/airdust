@@ -2,11 +2,7 @@
 import type { MeetingProblem } from "@airdust/contracts";
 
 import { readSendsAt } from "../outbox/sendGrace.ts";
-import {
-  createAgentEventDraft,
-  type DraftEventOutcome,
-  type EventRequest,
-} from "./AgentEventDraft.ts";
+import { createAgentEventDraft, type DraftEventOutcome, type NewEvent } from "./AgentEventDraft.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -15,14 +11,16 @@ import {
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
 import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import {
+  sendAgentEvent,
   sendAgentMessage,
   sendAgentReply,
+  type SendEventOutcome,
   type SendMessageOutcome,
   type SendReplyOutcome,
 } from "./AgentReplySend.ts";
 import { withdrawApprovedDraft } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
-import { readMeetingProblem } from "./MeetingQueries.ts";
+import { readNewEventProblem } from "./MeetingQueries.ts";
 import { sqlGet } from "./queryRows.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -66,9 +64,6 @@ interface MessagePlace {
 /** A message that answers nothing, as a connection gives it. */
 type NewMessage = Pick<MessageRequest, "to" | "subject" | "text" | "accountId">;
 
-/** A new event, as a connection gives it. */
-type NewEvent = Omit<EventRequest, "connectionId" | "allowedIds">;
-
 /** What a connection can do with messages of its own. */
 export interface ScopedMessages {
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
@@ -81,6 +76,8 @@ export interface ScopedMessages {
   sendReply(itemId: string, text: string): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
   sendMessage(message: NewMessage): SendMessageOutcome;
+  /** Adds an event and invites its people without asking, in a calendar the connection may. */
+  sendEvent(event: NewEvent): SendEventOutcome;
   /** The words that go out. A mail gets the signature that Apple Mail has for the account. */
   finishText(place: MessagePlace, text: string): string;
   /** A message this connection wrote, and what became of it. */
@@ -126,9 +123,13 @@ function readProblem({
   outboxKind,
   outboxState,
   outboxReason,
+  isMade,
 }: OwnMessageRow): MeetingProblem | undefined {
   if (kind !== "event" || outboxKind === null || outboxState === null) return undefined;
-  return readMeetingProblem({ kind: outboxKind, state: outboxState, provider_ref: outboxReason });
+  return readNewEventProblem(
+    { kind: outboxKind, state: outboxState, provider_ref: outboxReason },
+    isMade === 1,
+  );
 }
 
 /** Finds a message that this connection wrote, in the accounts it still reads. */
@@ -204,6 +205,7 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
       createAgentEventDraft(store, { ...event, connectionId, allowedIds: rights.draft }),
     sendReply: (itemId, text) => sendAgentReply(store, { ...grant, itemId, text }),
     sendMessage: (message) => sendAgentMessage(store, { ...grant, ...message }),
+    sendEvent: (event) => sendAgentEvent(store, { ...grant, event }),
     finishText: ({ accountId, channelId }, text) => {
       if (channelId !== undefined) return text;
       const signature = grant.readSignature(accountId) ?? "";

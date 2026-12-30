@@ -12,7 +12,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { look } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftEvent } from "./newEvent.ts";
+import { draftEvent, sendEvent } from "./newEvent.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
@@ -116,7 +116,7 @@ const DRAFT_PROBLEMS = {
 const ACCESS_NOTES = {
   read: "read only",
   draft: "read, and write drafts the person approves",
-  write: "read, write drafts, and send replies and new messages without asking",
+  write: "read, write drafts, and send replies, new messages and invites without asking",
 } as const;
 
 const SEND_PROBLEMS = {
@@ -141,6 +141,7 @@ const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
     return { ok: true, data, use: describeReply(outcome) };
   },
   "messages.send": sendMessage,
+  "events.send": sendEvent,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
@@ -195,6 +196,7 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "drafts.reply": ["id", "text"],
   "drafts.message": ["to", "subject", "text", "account"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
+  "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "replies.send": ["id", "text"],
   "messages.send": ["to", "subject", "text", "account"],
   "messages.status": ["id"],

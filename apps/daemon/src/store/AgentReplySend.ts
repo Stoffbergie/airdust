@@ -1,6 +1,7 @@
 import type { AgentRights } from "@airdust/contracts";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
+import { createAgentEventDraft, type DraftEventOutcome, type NewEvent } from "./AgentEventDraft.ts";
 import {
   createAgentMessageDraft,
   type DraftMessageOutcome,
@@ -11,7 +12,7 @@ import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
 import { stageApproveAgentDraft } from "./DraftMutations.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-type Outcome = DraftReplyOutcome | DraftMessageOutcome;
+type Outcome = DraftReplyOutcome | DraftMessageOutcome | DraftEventOutcome;
 type Written<T extends Outcome> = Extract<T, { readonly ok: true }>;
 type Refused<T extends Outcome> = Extract<T, { readonly ok: false }>;
 
@@ -23,6 +24,9 @@ type SendOutcome<T extends Outcome> =
 
 export type SendReplyOutcome = SendOutcome<DraftReplyOutcome>;
 export type SendMessageOutcome = SendOutcome<DraftMessageOutcome>;
+export type SendEventOutcome =
+  | SendOutcome<DraftEventOutcome>
+  | { readonly ok: false; readonly problem: "changesOff" };
 
 interface Sender {
   readonly connectionId: string;
@@ -67,5 +71,21 @@ export function sendAgentMessage(
 ): SendMessageOutcome {
   return sendUnseen<DraftMessageOutcome>(store, sign, () =>
     createAgentMessageDraft(store, { ...message, allowedIds: rights.write, isSentUnseen: true }),
+  );
+}
+
+/** Queues an event that a connection adds without asking, with the invites for its people. */
+export function sendAgentEvent(
+  store: StoreDb,
+  { rights, sign, connectionId, event }: Sender & { readonly event: NewEvent },
+): SendEventOutcome {
+  if (!store.safety.allowCalendarChanges) return { ok: false, problem: "changesOff" };
+  return sendUnseen<DraftEventOutcome>(store, sign, () =>
+    createAgentEventDraft(store, {
+      ...event,
+      connectionId,
+      allowedIds: rights.write,
+      isSentUnseen: true,
+    }),
   );
 }

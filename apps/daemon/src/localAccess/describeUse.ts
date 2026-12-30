@@ -185,6 +185,25 @@ export function describeSentMessage(message: SentByItself): AgentUse {
   return describeSent(message, "message");
 }
 
+/** Describes an event that is added by itself and points to it in the outbox. */
+export function describeSentEvent(event: {
+  readonly accountId: string;
+  readonly subject: string;
+  readonly people: ReadonlyArray<string>;
+  readonly outboxId: string;
+}): AgentUse {
+  const [first, ...others] = event.people;
+  const more = others.length > 0 ? ` and ${String(others.length)} more` : "";
+  return {
+    title: shorten(event.subject),
+    description:
+      first === undefined ? "Added an event" : `Added an event and invited ${first}${more}`,
+    section: "agents",
+    accountId: event.accountId,
+    outboxId: event.outboxId,
+  };
+}
+
 function describeAmount(item: ScopedItem): string {
   const messages = Array.isArray(item["messages"]) ? item["messages"].length : 1;
   switch (item.kind) {
