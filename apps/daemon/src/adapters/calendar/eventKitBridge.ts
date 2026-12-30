@@ -7,7 +7,7 @@ import * as NodeURL from "node:url";
 import type { CalendarRepeat, MeetingAnswer, NewCalendarRepeat } from "@airdust/contracts";
 
 import { setBackgroundPace } from "../macApp.ts";
-import { runMacHelper } from "../macHelper.ts";
+import { runMacHelper, stopHelperOnShutdown } from "../macHelper.ts";
 
 const READ_TIMEOUT_MS = 15_000;
 const LONG_READ_TIMEOUT_MS = 60_000;
@@ -162,6 +162,7 @@ export function readEventKitEventsAsync(
         }
       },
     );
+    if (canTakeLong) stopHelperOnShutdown(helper);
     if (canTakeLong && helper.pid !== undefined) void setBackgroundPace(helper.pid, true);
   });
 }

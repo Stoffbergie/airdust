@@ -4,7 +4,13 @@ import * as NodeFS from "node:fs";
 
 const cancellable = new Set<NodeChildProcess.ChildProcess>();
 
-/** Stops helpers that wait for an answer of the person, so that shutting down never waits for one. */
+/** Has shutting down stop a helper instead of waiting for it. */
+export function stopHelperOnShutdown(child: NodeChildProcess.ChildProcess): void {
+  cancellable.add(child);
+  child.once("close", () => cancellable.delete(child));
+}
+
+/** Stops helpers that can take long, so that shutting down never waits for one. */
 export function stopWaitingMacHelpers(): void {
   for (const child of cancellable) child.kill("SIGTERM");
   cancellable.clear();
@@ -36,22 +42,19 @@ export function runMacHelper<
     const child = NodeChildProcess.spawn(helperPath, [command.flag], {
       stdio: ["pipe", "pipe", "pipe"],
     });
-    if (command.cancelOnStop === true) cancellable.add(child);
+    if (command.cancelOnStop === true) stopHelperOnShutdown(child);
     const chunks: Array<Buffer> = [];
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      cancellable.delete(child);
       resolve({ ok: false, error: "helper_timeout" });
     }, command.timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
     child.on("error", () => {
       clearTimeout(timer);
-      cancellable.delete(child);
       resolve({ ok: false, error: "helper_spawn_failed" });
     });
     child.on("close", () => {
       clearTimeout(timer);
-      cancellable.delete(child);
       let outcome: Result | HelperFailure = { ok: false, error: "invalid_response" };
       try {
         const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8").trim()) as Result;
