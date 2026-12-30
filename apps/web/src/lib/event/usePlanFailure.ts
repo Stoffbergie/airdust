@@ -1,10 +1,10 @@
-import { toast } from "@ui-sdk/react/toast";
 import { useContext, useState } from "react";
 
 import { ChatMessageNotesContext } from "../chatPersonContext.ts";
+import { describeFailure, type FailureNotice, showFailureNotice, UNFORESEEN } from "../notices.ts";
 
 export interface PlanFailure {
-  readonly text: string;
+  readonly notice: FailureNotice;
   readonly retry: () => void;
   readonly shownIn: HTMLElement;
 }
@@ -16,9 +16,12 @@ export function usePlanFailure() {
   return {
     failure,
     clear: () => setFailure(undefined),
-    fail: (text: string, retry: () => void) => {
-      if (notes?.current) setFailure({ text, retry, shownIn: notes.current });
-      else toast.error(text);
+    fail: (error: unknown, title: string, retry: () => void) => {
+      const reportText = `Airdust said “${title}” about an event.`;
+      const { text, report } = describeFailure(error, UNFORESEEN, reportText);
+      const notice = { text: `${title}. ${text}`, report };
+      if (notes?.current) setFailure({ notice, retry, shownIn: notes.current });
+      else showFailureNotice(notice);
     },
   };
 }

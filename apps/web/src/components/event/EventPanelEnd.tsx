@@ -130,6 +130,7 @@ function ChangedEnd(props: EndProps) {
 /** Says that the event was not moved or deleted, and why. It is back where it was. */
 function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
   const { event, refusal, isBusy, onKeep } = props;
+  const { text, report } = refusal.notice;
   const close = () => {
     forgetRefusal(event.id);
     onKeep();
@@ -140,9 +141,10 @@ function RefusedEnd(props: EndProps & { readonly refusal: EventRefusal }) {
       line={
         <span role="status">
           <span className="text-danger">{refusal.title}. </span>
-          {refusal.reason}
+          {text}
         </span>
       }
+      back={report && { label: "Report", onClick: report }}
       action={{ label: "OK", onClick: close }}
     />
   );

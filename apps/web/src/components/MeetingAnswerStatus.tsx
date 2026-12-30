@@ -81,13 +81,14 @@ function resolveRetryLabel(
 function summarizeStatus(control: MeetingAnswerControl): StatusSummary | undefined {
   const send = control.meeting?.lastSend;
   const unsettled = send?.kind === "answer" && send.state !== "sent" ? send : undefined;
-  if (control.errorMessage === undefined && unsettled === undefined) return undefined;
+  if (control.failure === undefined && unsettled === undefined) return undefined;
   const canAnswer =
     control.meeting?.canAnswer === true && control.meeting.teamsAccountId !== undefined;
   return {
-    message: control.errorMessage ?? (unsettled === undefined ? "" : describeSendStatus(unsettled)),
+    message:
+      control.failure?.text ?? (unsettled === undefined ? "" : describeSendStatus(unsettled)),
     isError:
-      control.errorMessage !== undefined ||
+      control.failure !== undefined ||
       (unsettled !== undefined && ERROR_STATES.has(unsettled.state)),
     outboxId: unsettled?.outboxId,
     retryLabel: resolveRetryLabel(unsettled, canAnswer),
@@ -106,6 +107,7 @@ export function MeetingAnswerStatus(props: {
   const status = summarizeStatus(props.control);
   if (status === undefined) return null;
   const { outboxId, retryLabel, takeBackLabel } = status;
+  const report = props.control.failure?.report;
 
   return (
     <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] leading-[18px] text-ink">
@@ -137,6 +139,11 @@ export function MeetingAnswerStatus(props: {
           className={STATUS_BUTTON_CLASS}
         >
           {takeBackLabel}
+        </button>
+      )}
+      {report !== undefined && (
+        <button type="button" onClick={report} className={STATUS_BUTTON_CLASS}>
+          Report
         </button>
       )}
       {status.isError && (

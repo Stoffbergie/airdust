@@ -5,6 +5,8 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { MeetingAnswer, MeetingView } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { describeFailure, type FailureNotice } from "./notices.ts";
+
 interface LoadedMeeting {
   readonly eventId: string;
   readonly revision: number;
@@ -14,21 +16,17 @@ interface LoadedMeeting {
 interface Refusal {
   readonly eventId: string;
   readonly sendKey: string;
-  readonly message: string;
+  readonly notice: FailureNotice;
 }
 
 /** Live meeting answer state and actions backed by `meetings.*` RPCs. */
 export interface MeetingAnswerControl {
   readonly meeting: MeetingView | undefined;
   readonly isBusy: boolean;
-  readonly errorMessage: string | undefined;
+  readonly failure: FailureNotice | undefined;
   readonly answer: (choice: MeetingAnswer, replaceOutboxId?: string) => void;
   readonly takeBack: (outboxId: string) => void;
   readonly sendAgain: (outboxId: string) => void;
-}
-
-function readErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.trim() !== "" ? error.message : fallback;
 }
 
 function fetchMeeting(eventId: string): Promise<MeetingView | undefined> {
@@ -110,8 +108,8 @@ function useMeetingRunner(params: {
   const sendKey = formatSendKey(meeting, switchesKey);
   const latestEventId = useLatestRef(eventId);
   const latestSwitches = useLatestRef(switchesKey);
-  const errorMessage =
-    refusal?.eventId === eventId && refusal.sendKey === sendKey ? refusal.message : undefined;
+  const failure =
+    refusal?.eventId === eventId && refusal.sendKey === sendKey ? refusal.notice : undefined;
 
   const runAction = (action: () => Promise<unknown>, fallbackError: string) => {
     if (!isLive || isBusy) return;
@@ -132,7 +130,7 @@ function useMeetingRunner(params: {
         setRefusal({
           eventId: targetId,
           sendKey: formatSendKey(next ?? meeting, latestSwitches.current),
-          message: readErrorMessage(error, fallbackError),
+          notice: describeFailure(error, fallbackError),
         });
       })
       .finally(() => {
@@ -140,7 +138,7 @@ function useMeetingRunner(params: {
       });
   };
 
-  return { isBusy, errorMessage, runAction };
+  return { isBusy, failure, runAction };
 }
 
 /** Reads whether an invite can be answered through Teams and sends, takes back, or retries it. */
@@ -151,7 +149,7 @@ export function useMeetingAnswer(
   switchesKey: string,
 ): MeetingAnswerControl {
   const { meeting, setLoaded } = useLoadedMeeting(eventId, revision, isLive);
-  const { isBusy, errorMessage, runAction } = useMeetingRunner({
+  const { isBusy, failure, runAction } = useMeetingRunner({
     eventId,
     revision,
     isLive,
@@ -163,7 +161,7 @@ export function useMeetingAnswer(
   return {
     meeting,
     isBusy,
-    errorMessage,
+    failure,
     answer: (choice, replaceOutboxId) => {
       if (isEligibleToAnswer(meeting)) {
         runAction(

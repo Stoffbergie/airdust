@@ -10,6 +10,9 @@ import {
 } from "./desktopHost.ts";
 import { writeFeedback } from "./feedback/feedbackActions.ts";
 
+/** What is said beside a title that already tells what did not happen. */
+export const UNFORESEEN = "Airdust did not expect this";
+
 /** What to say about a failure, with a way to report it when Airdust did not foresee it. */
 export interface FailureNotice {
   readonly text: string;
