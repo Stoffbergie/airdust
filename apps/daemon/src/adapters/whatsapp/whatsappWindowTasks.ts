@@ -225,10 +225,10 @@ function markRead({ chat }) {
   if (chat.hasNamesake) refuse("whatsapp_same_name");
   const { row, pages } = findInList(window, chat, UNREAD_PAGES);
   const action = ax.actions(row).find((name) => name.startsWith("Name:"));
-  if (action) ax.act(row, action);
+  const isMarked = action !== undefined && ax.act(row, action);
   ax.wait(0.5);
   pageBack(window, pages);
-  if (!action) refuse("whatsapp_not_offered");
+  if (!isMarked) refuse("whatsapp_not_offered");
 }
 
 const TASKS = {

@@ -7,10 +7,14 @@ function pageBack(window, pages) {
     ax.wait(0.15);
   }
 }
-function listRows(window, name) {
-  const list = find(window, LIST);
-  const isNamed = (label) => label === name || [",", " ("].some((end) => label.startsWith(name + end));
-  return ax.list(list, "AXChildren").filter((row) => isNamed(labelOf(row)));
+/** Lists the rows of a conversation, which can have more behind the name. That is no other name. */
+function listRows(window, { names, isSelf = false, longerNames = [] }) {
+  const [name] = names.map(clean);
+  const ends = isSelf ? [",", " ("] : [","];
+  const isOther = (label) => longerNames.map(clean).some((other) => label.startsWith(other));
+  const isNamed = (label) =>
+    label === name || (ends.some((end) => label.startsWith(name + end)) && !isOther(label));
+  return ax.list(find(window, LIST), "AXChildren").filter((row) => isNamed(labelOf(row)));
 }
 function pressRow(row) {
   ax.act(row, "AXScrollToVisible");
@@ -19,12 +23,11 @@ function pressRow(row) {
 }
 /** Finds a conversation in the list, further down when needed, and counts the pages. */
 function findInList(window, chat, maxPages) {
-  const name = clean(chat.names[0]);
   const list = find(window, LIST);
   const listLabels = () => ax.list(list, "AXChildren").map(labelOf).join("\n");
   for (let pages = 0; ; pages += 1) {
-    const rows = listRows(window, name);
-    if (rows.length === 1) return { row: rows[0], pages: pages + 1 };
+    const rows = listRows(window, chat);
+    if (rows.length === 1) return { row: rows[0], pages };
     const before = listLabels();
     const hasMoved =
       rows.length === 0 &&
@@ -40,6 +43,6 @@ function findInList(window, chat, maxPages) {
 function openFromList(window, chat) {
   const { row, pages } = findInList(window, chat, MAX_PAGES);
   pressRow(row);
-  return pages;
+  return pages + 1;
 }
 `;

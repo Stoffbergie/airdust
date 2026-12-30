@@ -26,6 +26,8 @@ export interface WindowChat {
   readonly isSelf: boolean;
   /** Whether another conversation has the same name. */
   readonly hasNamesake: boolean;
+  /** What others are called whose name starts with this one. */
+  readonly longerNames: ReadonlyArray<string>;
   /** Names that several conversations have, so that they cannot be found again in the list. */
   readonly sharedNames: ReadonlyArray<string>;
   /** Newest first, with the words of those that have any. */
@@ -78,6 +80,16 @@ function listNamedSessions(db: WhatsAppDb): ReadonlyArray<NamedSession> {
 function listSharedNames(sessions: ReadonlyArray<NamedSession>): ReadonlyArray<string> {
   const names = sessions.map(({ name }) => name);
   return [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
+}
+
+function listLongerNames(
+  sessions: ReadonlyArray<NamedSession>,
+  name: string,
+): ReadonlyArray<string> {
+  const start = toShownName(name);
+  return sessions
+    .map((session) => session.name)
+    .filter((other) => other !== start && other.startsWith(start));
 }
 
 /** Only letters and digits, because signs become looks in what is read from a message. */
@@ -165,6 +177,7 @@ export function describeWindowChat(
       phone: (describePhone(peerId) ?? "").replace("+", ""),
       isSelf: peerId === session.selfId,
       hasNamesake: namesakes.length > 0,
+      longerNames: listLongerNames(sessions, names[0] ?? ""),
       sharedNames: listSharedNames(sessions),
       messages: readBackTo(reader, reachesId)
         .map(({ externalId, bodyText, createdAtMs }) => ({

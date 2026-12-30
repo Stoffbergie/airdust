@@ -249,7 +249,7 @@ function putBack({ window, header, pages }) {
 function isOpenOneShared(window, chat) {
   const header = readHeader(window);
   if (header === "") return false;
-  return chat.sharedNames.map(clean).includes(header) || listRows(window, header).length > 1;
+  return chat.sharedNames.map(clean).includes(header) || listRows(window, { names: [header] }).length > 1;
 }
 
 /** Opens a conversation, does something in it, and has WhatsApp show what it showed before. */
