@@ -82,7 +82,7 @@ New mail only comes in while Apple Mail runs, so Airdust keeps it running out of
 
 ### WhatsApp in the background
 
-New WhatsApp messages only come in while its Mac app runs, so Airdust keeps that running the way it keeps Apple Mail: no Dock icon, no windows, on the efficiency cores.
+New WhatsApp messages only come in while its Mac app runs, so Airdust keeps that running the way it keeps Apple Mail: no Dock icon, no window in sight, on the efficiency cores.
 
 - **It starts** within five minutes when it is closed, also after somebody quit it, and right away when a message has to go out.
 - **A WhatsApp that somebody opens** is any other app again, on all cores, and is left alone until it is quit or hidden with "Show WhatsApp in the Dock" in Settings. macOS puts one back in the Dock that is opened at login.
