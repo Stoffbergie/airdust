@@ -73,16 +73,24 @@ export class WhatsAppPageHands {
     return place === null ? undefined : { x: Math.round(place.x), y: Math.round(place.y) };
   }
 
-  async pointAt(element: string, reason: string, forMs?: number): Promise<Place> {
+  /** Points at an element once it can be pressed. Returns where, or nothing when it cannot be. */
+  async reach(element: string, forMs?: number): Promise<Place | undefined> {
     const place = await lookUntil(() => this.findStill(element), forMs);
-    if (place === undefined) return refusePage(reason);
+    if (place === undefined) return undefined;
     this.contents.sendInputEvent({ type: "mouseMove", x: place.x - 2, y: place.y });
     this.contents.sendInputEvent({ type: "mouseMove", ...place });
     return place;
   }
 
+  async pointAt(element: string, reason: string, forMs?: number): Promise<Place> {
+    return (await this.reach(element, forMs)) ?? refusePage(reason);
+  }
+
   async press(element: string, reason: string, forMs?: number): Promise<void> {
-    const place = await this.pointAt(element, reason, forMs);
+    this.click(await this.pointAt(element, reason, forMs));
+  }
+
+  click(place: Place): void {
     this.contents.sendInputEvent({ type: "mouseDown", ...place, button: "left", clickCount: 1 });
     this.contents.sendInputEvent({ type: "mouseUp", ...place, button: "left", clickCount: 1 });
   }
