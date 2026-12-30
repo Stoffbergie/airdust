@@ -106,7 +106,11 @@ async function finishHealthyChatSync(
     noteChatProblem(account.id, err),
   );
   if (isStillOn() && (await ensureOwnEmoji(store, driver))) onStored();
-  if (isStillOn()) await ensureMentionGroups(store, driver);
+  if (isStillOn()) {
+    void ensureMentionGroups(store, driver).catch((err: unknown) =>
+      noteChatProblem(account.id, err),
+    );
+  }
   if (isStillOn() && (await driver.improveOlderMessages?.()) === true) onStored();
 }
 

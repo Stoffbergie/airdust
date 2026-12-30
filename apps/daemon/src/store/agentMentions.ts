@@ -25,6 +25,7 @@ const MENTION_RE =
   /`[^`\n]+`|<@[^\S\n]*(?<given>[^<>\s][^<>\n]*)>|(?<=(?:^|\s)\(?)(?<typed>@)(?=\S)/g;
 const NAME_GOES_ON_RE = /^(?:[\p{L}\p{N}_-]|\.[\p{L}\p{N}])/u;
 const MAX_NAMED = 5;
+const MAX_NAME_LENGTH = 256;
 
 function toComparable(text: string): string {
   return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();
@@ -66,7 +67,8 @@ function describePeople(people: ReadonlyArray<ChatPersonToMention>): string {
 interface Mentionable {
   /** Known to be in the chat, and the groups it can name. */
   readonly here: ReadonlyArray<ChatPersonToMention>;
-  readonly others: ReadonlyArray<ChatPersonToMention>;
+  /** By how their names are compared with what was typed. */
+  readonly byTypedName: ReadonlyMap<string, ReadonlyArray<ChatPersonToMention>>;
   readonly people: ReadonlyArray<ChatPersonToMention>;
   /** Known in the account, but as far as Airdust knows not in the chat. */
   readonly outsiders: ReadonlyArray<ChatPersonToMention>;
@@ -120,17 +122,15 @@ function findMentions(text: string) {
  * chat, stays words.
  */
 function findTypedPerson(
-  { here, others }: Mentionable,
+  { here, byTypedName }: Mentionable,
   words: string,
 ): { readonly person: ChatPersonToMention; readonly length: number } | undefined {
-  const typed = [...here, ...others].filter(
-    ({ name }) =>
-      name !== "" &&
-      words.toLowerCase().startsWith(name.normalize().toLowerCase()) &&
-      !NAME_GOES_ON_RE.test(words.slice(name.normalize().length)),
-  );
-  const length = Math.max(0, ...typed.map(({ name }) => name.normalize().length));
-  const [person, namesake] = typed.filter(({ name }) => name.normalize().length === length);
+  const typed = words.toLowerCase();
+  const [longest = ""] = [...byTypedName.keys()]
+    .filter((name) => typed.startsWith(name) && !NAME_GOES_ON_RE.test(words.slice(name.length)))
+    .toSorted((a, b) => b.length - a.length);
+  const { length } = longest;
+  const [person, namesake] = byTypedName.get(longest) ?? [];
   if (person === undefined || namesake !== undefined || !here.includes(person)) return undefined;
   return { person, length };
 }
@@ -146,7 +146,10 @@ function findNamed(span: WrittenSpan, { before, after }: Around, mentionable: Me
   return [...span.text.matchAll(MENTION_RE)].flatMap(({ 0: whole, index: start, groups }) => {
     if (groups?.["typed"] !== undefined) {
       const isInWord = start === 0 && /[^\s(]$/.test(before);
-      const named = findTypedPerson(mentionable, span.text.slice(start + 1) + after);
+      const named = findTypedPerson(
+        mentionable,
+        (span.text.slice(start + 1, start + 1 + MAX_NAME_LENGTH) + after).slice(0, MAX_NAME_LENGTH),
+      );
       if (named === undefined || isInWord || span.href !== undefined) return [];
       if (start + 1 + named.length > span.text.length) return [];
       return [{ person: named.person, start, end: start + 1 + named.length }];
@@ -171,6 +174,7 @@ function nameInSpan(
   const spans: Array<WrittenSpan> = [];
   let cursor = 0;
   for (const { person, start, end } of findNamed(span, around, mentionable)) {
+    if (start < cursor) continue;
     const { id, name } = person;
     spans.push({ ...span, text: span.text.slice(cursor, start) });
     spans.push({ ...span, text: `@${name}`, mentionId: id });
@@ -184,8 +188,13 @@ function joinWords({ spans }: WrittenLine): string {
   return spans.map(({ text }) => text).join("");
 }
 
+/** Writes accents the way names have them, and leaves addresses as they are. */
+function normalizeWords(text: string): string {
+  return text.replaceAll(/\S+/g, (word) => (word.includes("/") ? word : word.normalize()));
+}
+
 function nameInLine(line: WrittenLine, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
-  const spans = line.spans.map((span) => ({ ...span, text: span.text.normalize() }));
+  const spans = line.spans.map((span) => ({ ...span, text: normalizeWords(span.text) }));
   return spans.flatMap((span, index) => {
     const before = joinWords({ ...line, spans: spans.slice(0, index) });
     const after = joinWords({ ...line, spans: spans.slice(index + 1) });
@@ -241,9 +250,11 @@ export function nameMentions(
   const lines = written ?? readPlainText(text);
   const { groups, others, isComplete, ...known } = queryPeopleToMention(store.db, channelId);
   const here = [...known.here, ...groups];
+  const everyone = [...here, ...others].filter(({ name }) => name !== "");
+  const byTypedName = Map.groupBy(everyone, ({ name }) => name.normalize().toLowerCase());
   const mentionable = isComplete
-    ? { here, others, people: here, outsiders: others }
-    : { here, others, people: [...here, ...others], outsiders: [] };
+    ? { here, byTypedName, people: here, outsiders: others }
+    : { here, byTypedName, people: [...here, ...others], outsiders: [] };
   const isCode = findCode(lines);
   if (hasSplitMentions(lines.filter((_, index) => isCode[index] !== true))) {
     refuse("Put bold and other marks around <@Name>, not inside it. Nothing was written");

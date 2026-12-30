@@ -18,6 +18,7 @@ export function rememberMentionGroups(
   groups: ReadonlyArray<MentionGroup>,
 ): void {
   const byWorkspace = groupsByAccount.get(accountId) ?? new Map();
+  if (workspaceTeamId !== undefined) byWorkspace.delete(undefined);
   groupsByAccount.set(accountId, byWorkspace.set(workspaceTeamId, groups));
 }
 

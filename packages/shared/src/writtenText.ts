@@ -201,9 +201,14 @@ export function markWords(text: string, sign: string): string {
   return text.replace(words, () => `${sign}${words}${sign}`);
 }
 
+/** Slack's ids of groups start with an S, and those of people do not. */
+const GROUP_ID_RE = /^s[a-z0-9]+$/;
+
 function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTextSpan {
   if (mentionId === undefined) return span;
-  return { ...span, mention: true, personId: mentionId.toLowerCase() };
+  const id = mentionId.toLowerCase();
+  const named = GROUP_ID_RE.test(id) ? { groupId: id } : { personId: id };
+  return { ...span, mention: true, ...named };
 }
 
 function toTextBlocks(written: WrittenText): ReadonlyArray<ChatBodyBlock> {

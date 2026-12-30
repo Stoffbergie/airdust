@@ -32,11 +32,10 @@ export async function ensureMentionGroups(store: StoreDb, driver: ChatDriver): P
   for (const workspaceTeamId of listWorkspaces(store, accountId)) {
     const key = `${accountId}:${workspaceTeamId ?? ""}`;
     if (Date.now() < (freshUntilMs.get(key) ?? 0)) continue;
-    try {
-      rememberMentionGroups(accountId, workspaceTeamId, await fetchMentionGroups(workspaceTeamId));
-      freshUntilMs.set(key, Date.now() + READ_AGAIN_AFTER_MS);
-    } catch {
-      freshUntilMs.set(key, Date.now() + TRY_AGAIN_AFTER_MS);
-    }
+    freshUntilMs.set(key, Date.now() + TRY_AGAIN_AFTER_MS);
+    const groups = await fetchMentionGroups(workspaceTeamId).catch(() => undefined);
+    if (groups === undefined) continue;
+    rememberMentionGroups(accountId, workspaceTeamId, groups);
+    freshUntilMs.set(key, Date.now() + READ_AGAIN_AFTER_MS);
   }
 }
