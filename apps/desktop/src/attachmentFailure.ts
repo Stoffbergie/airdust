@@ -8,10 +8,11 @@ const NOT_ALLOWED =
 
 /** Refused by macOS, until the person allows it in System Settings. */
 export class SaveNotAllowed extends KnownFailure {}
+const NOT_WRITABLE =
+  "Your Mac account may not write to Downloads. Allow it in Finder, with Get Info on that folder";
 
 const CONNECTION_LOST = new Set(["ECONNREFUSED", "ECONNRESET", "UND_ERR_SOCKET"]);
 const DISK_FULL = new Set(["ENOSPC", "EDQUOT"]);
-const NO_PERMISSION = new Set(["EPERM", "EACCES"]);
 
 function readCode(error: unknown): string {
   if (!(error instanceof Error)) return "";
@@ -35,7 +36,7 @@ export function readTransferFailure(error: unknown): unknown {
 
 /** Tells what macOS or a full disk refuses from any other failure to save to Downloads. */
 export function readSaveFailure(error: unknown): unknown {
-  return NO_PERMISSION.has(readCode(error))
-    ? new SaveNotAllowed(NOT_ALLOWED)
-    : readTransferFailure(error);
+  const code = readCode(error);
+  if (code === "EPERM") return new SaveNotAllowed(NOT_ALLOWED);
+  return code === "EACCES" ? new KnownFailure(NOT_WRITABLE) : readTransferFailure(error);
 }

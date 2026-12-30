@@ -197,6 +197,7 @@ function FileRowFailure(props: {
       {settings !== undefined && (
         <button
           type="button"
+          data-notice-action
           onClick={() => void openDesktopSystemSettings(settings)}
           className={`ml-2.5 ${FAILURE_BUTTON}`}
         >

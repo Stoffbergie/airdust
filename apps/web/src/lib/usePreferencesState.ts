@@ -6,7 +6,6 @@ import {
   isDesktopHost,
   setDesktopAppearance,
   setDesktopAppIcon,
-  setDesktopLaunchAtLogin,
   setDesktopUnloadOnClose,
 } from "./desktopHost.ts";
 import {
@@ -18,7 +17,7 @@ import {
   saveLook,
   subscribeMacAppearance,
 } from "./look.ts";
-import { showFailureNotice } from "./notices.ts";
+import { useLaunchAtLogin } from "./useLaunchAtLogin.ts";
 import type { ActiveModal, AppIconTheme } from "./workspaceTypes.ts";
 
 function readStoredString<T extends string>(
@@ -116,9 +115,8 @@ function useGlobalShortcuts(
 function useHydrateDesktopPrefs(args: {
   readonly setAppIconState: (next: AppIconTheme) => void;
   readonly setUnloadState: (next: boolean) => void;
-  readonly setLaunchState: (next: boolean) => void;
 }): void {
-  const { setAppIconState, setUnloadState, setLaunchState } = args;
+  const { setAppIconState, setUnloadState } = args;
   useEffect(() => {
     if (!isDesktopHost()) return;
     let cancelled = false;
@@ -126,21 +124,13 @@ function useHydrateDesktopPrefs(args: {
       if (cancelled || nativePrefs === null) return;
       setAppIconState(nativePrefs.appIcon);
       setUnloadState(nativePrefs.unloadOnClose);
-      setLaunchState(nativePrefs.launchAtLogin);
       writeStored("airdust.appIcon", nativePrefs.appIcon);
       writeStored("airdust.unloadOnClose", String(nativePrefs.unloadOnClose));
-      writeStored("airdust.launchAtLogin", String(nativePrefs.launchAtLogin));
     });
     return () => {
       cancelled = true;
     };
-  }, [setAppIconState, setUnloadState, setLaunchState]);
-}
-
-async function saveLaunchAtLogin(next: boolean): Promise<boolean> {
-  const saved = !isDesktopHost() || (await setDesktopLaunchAtLogin(next).catch(() => false));
-  if (saved) writeStored("airdust.launchAtLogin", String(next));
-  return saved;
+  }, [setAppIconState, setUnloadState]);
 }
 
 function applyFavicon(theme: AppIconTheme): void {
@@ -164,11 +154,9 @@ export function usePreferencesState(
   const [unloadOnClose, setUnloadState] = useState(() =>
     readStoredBool("airdust.unloadOnClose", true),
   );
-  const [launchAtLogin, setLaunchState] = useState(() =>
-    readStoredBool("airdust.launchAtLogin", false),
-  );
+  const launch = useLaunchAtLogin();
   useGlobalShortcuts(availableShortcuts, shortcutTargets);
-  useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
+  useHydrateDesktopPrefs({ setAppIconState, setUnloadState });
   useEffect(() => {
     applyFavicon(appIcon);
   }, [appIcon]);
@@ -188,17 +176,6 @@ export function usePreferencesState(
       writeStored("airdust.unloadOnClose", String(next));
       void setDesktopUnloadOnClose(next);
     },
-    launchAtLogin,
-    setLaunchAtLogin: (next: boolean) => {
-      setLaunchState(next);
-      void saveLaunchAtLogin(next).then((saved) => {
-        if (saved) return;
-        setLaunchState(!next);
-        showFailureNotice({
-          text: "macOS did not change this. Add or remove Airdust in System Settings, under Open at Login",
-          settings: "login-items",
-        });
-      });
-    },
+    ...launch,
   };
 }

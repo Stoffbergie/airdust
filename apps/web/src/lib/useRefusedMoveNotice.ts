@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { RefusedMailMove } from "@airdust/contracts";
 
+import { tellMailDenied } from "./inboxMoves.ts";
+
 function describeRefusedMove({ action, sender, folderName }: RefusedMailMove): string {
   if (action === "folder") {
     return `move the message from ${sender} to ${folderName ?? "that folder"}`;
@@ -20,7 +22,7 @@ function describeRefusedMoves(moves: ReadonlyArray<RefusedMailMove>): string | u
   return `Apple Mail would not ${describeRefusedMove(first)}. It is back in your Inbox`;
 }
 
-/** Says once when Apple Mail has refused a move, also when that was while away. */
+/** Says once when Apple Mail or macOS has refused a move, also when that was while away. */
 export function useRefusedMoveNotice(revision: number): void {
   useEffect(() => {
     if (revision === 0) return;
@@ -28,6 +30,11 @@ export function useRefusedMoveNotice(revision: number): void {
       .then((moves) => {
         const text = describeRefusedMoves(moves);
         if (text !== undefined) toast(text);
+      })
+      .catch(() => undefined);
+    void callDaemonRpc<boolean>("inbox.takeMailDenial")
+      .then((isDenied) => {
+        if (isDenied) tellMailDenied();
       })
       .catch(() => undefined);
   }, [revision]);

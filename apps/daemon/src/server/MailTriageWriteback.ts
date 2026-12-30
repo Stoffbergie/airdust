@@ -47,6 +47,10 @@ export class MailTriageWriteback {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pausedUntil = 0;
   private automationDenied = false;
+  /** Whether the person heard that macOS stops moves, since it last allowed a change. */
+  private isDenialTold = false;
+  /** Whether macOS stopped a move that nobody was told about. */
+  private hasUntoldDenial = false;
   /** The conversations with a move Apple Mail was asked for, which does not start it again. */
   private readonly askedMoves = new Set<string>();
   private startMailAfter = 0;
@@ -82,7 +86,27 @@ export class MailTriageWriteback {
       this.startMailAfter = 0;
     }
     this.schedule();
-    return this.automationDenied ? "blocked" : "queued";
+    if (!this.automationDenied) return "queued";
+    if (isMove) this.isDenialTold = true;
+    return "blocked";
+  }
+
+  /** Tells once that macOS stopped a move after it was queued. */
+  takeDenial(): boolean {
+    const wasDenied = this.hasUntoldDenial;
+    this.hasUntoldDenial = false;
+    return wasDenied;
+  }
+
+  private noteAccess(result: MailWritebackResult, entry: QueuedMailWriteback): void {
+    const isDenied = result.status === "unavailable" && result.automationDenied;
+    this.automationDenied = isDenied;
+    if (!isDenied) this.isDenialTold = false;
+    if (!isDenied || this.isDenialTold || entry.aspect !== "move") return;
+    this.isDenialTold = true;
+    this.hasUntoldDenial = true;
+    this.store.bumpRevision();
+    this.onNotify();
   }
 
   /** What is read or marked unread here always is in Apple Mail too. The rest has a switch. */
@@ -167,7 +191,7 @@ export class MailTriageWriteback {
     const result = await this.run(entry);
     if (this.closed) return false;
     this.isMailClosed = result.status === "closed";
-    this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    this.noteAccess(result, entry);
     const wasAsked = result.status !== "closed" && result.status !== "unasked";
     if (entry.aspect === "move" && wasAsked) this.askedMoves.add(entry.inboxId);
     if (result.status === "done") {

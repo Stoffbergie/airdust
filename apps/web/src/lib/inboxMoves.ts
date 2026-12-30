@@ -15,6 +15,14 @@ export interface InboxMove {
   readonly params?: Record<string, unknown> | undefined;
 }
 
+/** Says that macOS keeps Airdust from moving mail, and where to allow it. */
+export function tellMailDenied(): void {
+  showFailureNotice({
+    text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
+    settings: "automation",
+  });
+}
+
 /**
  * Puts an inbox item back in the inbox and opens it unless the user has opened something else by
  * then. Nothing happens when the item has moved again since. Returns whether it went through.
@@ -66,10 +74,7 @@ export async function moveInboxItem(
   try {
     const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
     if (mail === "blocked") {
-      showFailureNotice({
-        text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
-        settings: "automation",
-      });
+      tellMailDenied();
     }
     await ctx.refreshSnapshot();
     leaving.finish();

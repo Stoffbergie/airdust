@@ -152,6 +152,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "inbox.moveToFolder": (ctx, p) => moveToFolder(ctx, str(p, "id"), requireTargetFolder(ctx, p)),
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
+  "inbox.takeMailDenial": (ctx) => ctx.mailTriage?.takeDenial() === true,
   "inbox.markRead": (ctx, p) =>
     markInboxItem(ctx, { id: str(p, "id"), targetId: optStr(p, "targetId"), unread: false }),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, { id: str(p, "id"), unread: true }),

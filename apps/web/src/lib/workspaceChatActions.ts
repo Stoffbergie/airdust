@@ -94,6 +94,7 @@ async function runChatSessionUnlock(
   { method, label, elsewhere }: ChatUnlock,
   options?: UnlockSessionOptions,
 ): Promise<boolean> {
+  const noticeId = `connect-${method}`;
   try {
     const res = await callDaemonRpc<{
       readonly ok: boolean;
@@ -106,9 +107,11 @@ async function runChatSessionUnlock(
       const text = `Could not connect ${label}`;
       showFailureNotice(
         res.error === undefined ? describeFailure(undefined, text) : { text: res.error },
+        noticeId,
       );
       return false;
     }
+    toast.dismiss(noticeId);
     if (
       options?.accountId !== undefined &&
       res.signedInAccountIds !== undefined &&
@@ -127,7 +130,7 @@ async function runChatSessionUnlock(
     );
     return true;
   } catch (err) {
-    showFailure(err, `Could not connect ${label}`);
+    showFailureNotice(describeFailure(err, `Could not connect ${label}`), noticeId);
     return false;
   }
 }
