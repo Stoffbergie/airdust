@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import type { PersonPresence, PersonStatus, SeenPerson } from "../../store/peoplePresence.ts";
 import type { PresenceQuestion } from "../chatDriver.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -48,7 +49,9 @@ function readEnd(note: Record<string, unknown>): number | undefined {
 function readStatus(value: unknown): PersonStatus {
   const note = asRecord(value);
   const text = asString(note["message"]).replaceAll(PINNED_MARK, "").trim();
-  return { text, untilMs: readEnd(note) };
+  const untilMs = readEnd(note);
+  const isOver = untilMs !== undefined && untilMs <= Date.now();
+  return { text: isOver ? "" : text, untilMs };
 }
 
 /** Out of office goes before whatever else someone is doing, and its reply before no status. */

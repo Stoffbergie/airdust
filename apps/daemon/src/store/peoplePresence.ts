@@ -2,7 +2,13 @@
 import type { DirectMessageView } from "@airdust/contracts";
 
 import { isBotPersonKey } from "./chatAuthorId.ts";
-import { type ChatClock, formatChatSince, formatChatUntil } from "./chatTimeLabels.ts";
+import {
+  type ChatClock,
+  formatChatMessageTime,
+  formatChatSince,
+  formatChatUntil,
+} from "./chatTimeLabels.ts";
+import { findBusyUntil } from "./peopleBusyTimes.ts";
 import { toPersonKey } from "./personPictures.ts";
 
 /** Whether the person on the other side of a one-to-one chat is there. */
@@ -118,6 +124,22 @@ function readStatusText({ status }: SeenPresence, nowMs: number): string | undef
   return untilMs === undefined || isYetToCome(untilMs, nowMs) ? text : undefined;
 }
 
+/** Whether someone may be in something that ends at a planned time. A call is not planned. */
+export function hasBusyUntil(presence: PersonPresence | undefined): boolean {
+  return presence === "meeting" || presence === "presenting" || presence === "busy";
+}
+
+/** Until when what someone is doing lasts, by the provider or else by their calendar. */
+function findUntilMs(
+  accountId: string,
+  personId: string,
+  { presence, untilMs }: SeenPresence,
+  nowMs: number,
+): number | undefined {
+  if (isYetToCome(untilMs, nowMs)) return untilMs;
+  return hasBusyUntil(presence) ? findBusyUntil(accountId, personId, nowMs) : undefined;
+}
+
 /** What to show about someone who was seen a moment ago. */
 interface ShownPresence {
   readonly presence: PersonPresence;
@@ -134,11 +156,13 @@ export function readShownPresence(
 ): ShownPresence | undefined {
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return undefined;
-  const { presence, awaySinceMs, untilMs } = seen;
+  const { presence, awaySinceMs } = seen;
+  const untilMs = findUntilMs(accountId, personId, seen, clock.nowMs);
+  const formatUntil = hasBusyUntil(presence) ? formatChatMessageTime : formatChatUntil;
   return {
     presence,
     awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
-    until: isYetToCome(untilMs, clock.nowMs) ? formatChatUntil(untilMs, clock) : undefined,
+    until: untilMs === undefined ? undefined : formatUntil(untilMs, clock),
     statusText: readStatusText(seen, clock.nowMs),
   };
 }
@@ -147,8 +171,8 @@ export function readShownPresence(
 export function describePersonPresence(accountId: string, personId: string): string {
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return "";
-  const untilMs = isYetToCome(seen.untilMs, seen.atMs) ? seen.untilMs : 0;
-  return JSON.stringify([seen.presence, untilMs, readStatusText(seen, seen.atMs)]);
+  const untilMs = findUntilMs(accountId, personId, seen, seen.atMs);
+  return JSON.stringify([seen.presence, untilMs ?? 0, readStatusText(seen, seen.atMs)]);
 }
 
 /** Reads how someone was seen a moment ago, or nothing. */

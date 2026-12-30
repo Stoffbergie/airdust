@@ -1,4 +1,4 @@
-import type { ChatSourceId, MessageToEdit, WrittenText } from "@airdust/contracts";
+import type { BusyTimesView, ChatSourceId, MessageToEdit, WrittenText } from "@airdust/contracts";
 
 import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonStatus, SeenPerson } from "../store/peoplePresence.ts";
@@ -116,6 +116,13 @@ export interface PresenceQuestion {
   readonly onSeen: (person: string, seen: SeenPerson) => void;
 }
 
+/** When people are busy between two moments. */
+export interface BusyTimesQuestion {
+  readonly emails: ReadonlyArray<string>;
+  readonly fromMs: number;
+  readonly toMs: number;
+}
+
 /** What the provider says about someone. A role or address it does not give is empty. */
 export interface ChatPersonFacts {
   readonly personId: string;
@@ -208,6 +215,10 @@ export interface ChatDriver {
   /** Reads what someone wrote about themselves, unless it comes with whether they are there. */
   readonly fetchStatus?:
     | ((personId: string, workspaceTeamId?: string) => Promise<PersonStatus>)
+    | undefined;
+  /** Asks when people are busy, by their addresses. Absent when it knows no calendars. */
+  readonly fetchBusyTimes?:
+    | ((query: BusyTimesQuestion) => Promise<ReadonlyArray<BusyTimesView>>)
     | undefined;
   readonly fetchMemberIds: (conversation: ChatConversationRef) => Promise<ChatMemberIds>;
   /**
