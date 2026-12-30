@@ -10,6 +10,7 @@ import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { PlainNoticeRow } from "./PlainNoticeRow.tsx";
 import { REMINDER_ROW_HEIGHT, ReminderRow } from "./ReminderRow.tsx";
+import { RowNoticeNews } from "./RowNoticeNews.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -172,6 +173,7 @@ export function ReminderListPane(props: ReminderListPaneProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
+      <RowNoticeNews noticeById={noticeById} />
       {props.lists.length > 2 && <ListChoice {...props} />}
       <div
         ref={attachList}

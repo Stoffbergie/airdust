@@ -10,9 +10,7 @@ export function PlainNoticeRow({ notice }: { readonly notice: RowNotice }) {
         <div className="truncate text-[13.5px] leading-[19px] text-ink-secondary">
           {notice.name}
         </div>
-        <div role="status" className="truncate text-[12.5px] leading-[18px] text-ink-muted">
-          {notice.text}
-        </div>
+        <div className="truncate text-[12.5px] leading-[18px] text-ink-muted">{notice.text}</div>
       </div>
       <RowNoticeUndo notice={notice} />
     </div>

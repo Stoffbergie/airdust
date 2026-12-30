@@ -6,6 +6,7 @@ import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
 import { NoteList } from "./NoteList.tsx";
+import { RowNoticeNews } from "./RowNoticeNews.tsx";
 
 interface NotesLibraryViewProps {
   readonly notes: ReadonlyArray<NoteSummaryView>;
@@ -49,6 +50,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
           composeLabel="New note"
           onOpenCompose={props.onNewNote}
         />
+        <RowNoticeNews noticeById={noticeById} />
         {rows.length === 0 ? (
           <p className="px-5 py-[13px] text-[13.5px] text-ink-muted">No notes yet</p>
         ) : (

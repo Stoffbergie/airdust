@@ -12,6 +12,7 @@ import { InboxHoverPeekContent } from "./InboxHoverPeekContent.tsx";
 import { InboxRowMenu } from "./InboxRowMenu.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { MailFolderFailure } from "./MailFolderFailure.tsx";
+import { RowNoticeNews } from "./RowNoticeNews.tsx";
 
 interface InboxFeedPaneProps {
   readonly calendars: ShownCalendars;
@@ -60,6 +61,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
+      <RowNoticeNews noticeById={noticeById} />
       {props.meetingsNow}
       {rows.length === 0 ? (
         <InboxFeedEmpty
