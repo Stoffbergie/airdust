@@ -122,7 +122,7 @@ function findMentions(text: string) {
  * chat, stays words.
  */
 function findTypedPerson(
-  { here, byTypedName }: Mentionable,
+  { here, people, byTypedName }: Mentionable,
   words: string,
 ): { readonly person: ChatPersonToMention; readonly length: number } | undefined {
   const typed = words.toLowerCase();
@@ -130,7 +130,7 @@ function findTypedPerson(
     .filter((name) => typed.startsWith(name) && !NAME_GOES_ON_RE.test(words.slice(name.length)))
     .toSorted((a, b) => b.length - a.length);
   const { length } = longest;
-  const [person, namesake] = byTypedName.get(longest) ?? [];
+  const [person, namesake] = (byTypedName.get(longest) ?? []).filter((one) => people.includes(one));
   if (person === undefined || namesake !== undefined || !here.includes(person)) return undefined;
   return { person, length };
 }
@@ -188,16 +188,22 @@ function joinWords({ spans }: WrittenLine): string {
   return spans.map(({ text }) => text).join("");
 }
 
-/** Writes accents the way names have them, and leaves addresses as they are. */
+/** Writes accents the way names have them, and leaves addresses and code as they are. */
 function normalizeWords(text: string): string {
-  return text.replaceAll(/\S+/g, (word) => (word.includes("/") ? word : word.normalize()));
+  return text.replaceAll(/`[^`\n]+`|\S+/g, (part) =>
+    /^`|\//.test(part) ? part : part.normalize(),
+  );
 }
 
 function nameInLine(line: WrittenLine, mentionable: Mentionable): ReadonlyArray<WrittenSpan> {
   const spans = line.spans.map((span) => ({ ...span, text: normalizeWords(span.text) }));
-  return spans.flatMap((span, index) => {
-    const before = joinWords({ ...line, spans: spans.slice(0, index) });
-    const after = joinWords({ ...line, spans: spans.slice(index + 1) });
+  const words = joinWords({ ...line, spans });
+  let end = 0;
+  return spans.flatMap((span) => {
+    const start = end;
+    end += span.text.length;
+    const before = words.charAt(start - 1);
+    const after = words.slice(end, end + MAX_NAME_LENGTH);
     return nameInSpan(span, { before, after }, mentionable);
   });
 }
