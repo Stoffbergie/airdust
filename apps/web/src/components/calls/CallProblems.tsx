@@ -1,7 +1,6 @@
+import type { DeviceChoice, LiveCall } from "../../lib/calls/callState.ts";
 import {
   chooseDevice,
-  type DeviceChoice,
-  type LiveCall,
   shareScreen,
   toggleCamera,
   toggleMicrophone,
@@ -19,11 +18,23 @@ function describeReason({ kind, problem }: DeviceChoice): string | undefined {
 
 /** What did not come on in a call, with the way to get it on. */
 export function CallProblems({ call }: { readonly call: LiveCall }) {
-  const { microphoneProblem, camera, screen, sharedThing = "window", latestChoice } = call;
+  const {
+    microphoneProblem,
+    camera,
+    screen,
+    sharedThing = "window",
+    latestChoice,
+    nextCallee,
+  } = call;
   /** Closing the picker or stopping from the menu bar of macOS is a choice and not a problem. */
   const isScreenBroken = screen.problem === "busy" || screen.problem === "failed";
   return (
     <>
+      {nextCallee !== undefined && (
+        <p role="status" className="text-[13px] text-ink-secondary">
+          Leave this call first to call {nextCallee}
+        </p>
+      )}
       {microphoneProblem !== undefined && (
         <DeviceProblem
           kind="microphone"

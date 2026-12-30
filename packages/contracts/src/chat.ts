@@ -334,6 +334,8 @@ export const ChatPersonView = Schema.Struct({
   canStartChat: Schema.optional(Schema.Boolean),
   /** Starts a call in Teams or Slack. */
   callUrl: Schema.optional(Schema.String),
+  /** The account Airdust itself calls them with. Absent when it cannot. */
+  callAccountId: Schema.optional(Schema.String),
   /** The sign-in that call is made with. */
   callSignIn: Schema.optional(Schema.String),
 });

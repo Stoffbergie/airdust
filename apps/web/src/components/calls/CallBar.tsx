@@ -1,5 +1,5 @@
-import { openCallLobby } from "../../lib/callLobby.ts";
-import type { LiveCall } from "../../lib/calls/liveCall.ts";
+import { isRinging, type LiveCall } from "../../lib/calls/callState.ts";
+import { showCall } from "../../lib/calls/liveCall.ts";
 import { CallButtons } from "./CallButtons.tsx";
 import { CallTime } from "./CallTime.tsx";
 
@@ -14,7 +14,7 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
       <button
         type="button"
         aria-label={`Back to ${lobby.title}`}
-        onClick={() => openCallLobby(lobby)}
+        onClick={showCall}
         className="airdust-press flex min-w-0 cursor-pointer flex-col items-start rounded-[8px] px-2 py-1 text-left hover:bg-soft"
       >
         <span className="w-full truncate text-[13.5px] font-semibold text-ink">{lobby.title}</span>
@@ -25,7 +25,11 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
         {status === "reconnecting" && (
           <span className="text-[13px] text-ink-muted">Reconnecting…</span>
         )}
-        {status === "joining" && <span className="text-[13px] text-ink-muted">Joining…</span>}
+        {status === "joining" && (
+          <span className="text-[13px] text-ink-muted">
+            {isRinging(call) ? "Calling…" : "Joining…"}
+          </span>
+        )}
         {status === "failed" && <span className="text-[13px] text-danger">Not connected</span>}
       </button>
       {status !== "failed" && (

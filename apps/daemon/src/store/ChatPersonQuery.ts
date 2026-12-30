@@ -1,10 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView, ChatPersonView, ChatSourceId } from "@airdust/contracts";
-import { nameCallSignIn } from "@airdust/shared/accountKey";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
-import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
@@ -15,6 +13,7 @@ import { CAN_START_CHATS_SQL } from "./newChatPeople.ts";
 import { isUnknownPersonName } from "./NewChatQuery.ts";
 import { listBusyToday } from "./peopleBusyTimes.ts";
 import { readShownPresence } from "./peoplePresence.ts";
+import { describePersonCall, type DirectMessageRow } from "./personCall.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -38,11 +37,6 @@ interface PersonRow extends ContainerRow {
   readonly is_bot: number | null;
   readonly avatar_url: string | null;
   readonly presence: string | null;
-}
-
-interface DirectMessageRow {
-  readonly external_id: string;
-  readonly meta_json: string;
 }
 
 /** Lists what the person has in their own calendars, earliest first, without cancelled or declined. */
@@ -125,23 +119,6 @@ function describeOwnDay(db: DatabaseSync, clock: ChatClock): string | undefined 
   const [next] = events;
   if (next === undefined) return "Free for the rest of the day";
   return `Free until ${formatClock(next.start_at, clock.useUtc)}`;
-}
-
-/** Where Teams or Slack starts a call with someone, when there is a way to say who. */
-function buildCallUrl(
-  row: PersonRow,
-  email: string,
-  dm: DirectMessageRow | undefined,
-): string | undefined {
-  if (row.source === "teams") {
-    if (email.length === 0) return undefined;
-    return `https://teams.microsoft.com/l/call/0/0?users=${encodeURIComponent(email)}`;
-  }
-  if (row.source !== "slack" || dm === undefined) return undefined;
-  const account = parseJsonSafe<{ readonly teamId?: string }>(row.account_meta, {});
-  const { workspaceTeamId } = parseJsonSafe<ChatContainerMeta>(dm.meta_json, {});
-  const teamId = workspaceTeamId ?? account.teamId;
-  return teamId && `https://app.slack.com/huddle/${teamId}/${dm.external_id}`;
 }
 
 function describeSelf(
@@ -234,12 +211,7 @@ function describeOther(
     busyToday: isBot ? undefined : listBusyToday(accountId, personKey),
     dmId: findShownCopy(db, dmId),
     canStartChat: isInNewChat(row, personKey),
-    callUrl: buildCallUrl(row, email, dm),
-    callSignIn: nameCallSignIn({
-      id: accountId,
-      source: row.source,
-      address: row.account_address,
-    }),
+    ...describePersonCall({ ...row, personKey, email }, dm),
   };
 }
 

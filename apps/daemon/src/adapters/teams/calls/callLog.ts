@@ -14,10 +14,14 @@ export function logCall(text: string): void {
   process.stderr.write(`[airdustd] ${new Date().toISOString()} call: ${text}\n`);
 }
 
-/** Teams puts the numbers of a reason at the top of a message or one step in. */
-function findCodes(message: Record<string, unknown>): Record<string, unknown> | undefined {
-  const holders = [message, ...Object.values(message).map(asRecord)];
-  return holders.find(({ code }) => typeof code === "number");
+/** Finds the numbers Teams gives as the reason, wherever in its message they are. */
+export function findCodes(message: unknown): Record<string, unknown> | undefined {
+  if (typeof message !== "object" || message === null) return undefined;
+  const record = asRecord(message);
+  if (typeof record["code"] === "number") return record;
+  return Object.values(message)
+    .map(findCodes)
+    .find((found) => found !== undefined);
 }
 
 /** The first number Teams gives as the reason, which counts as in HTTP and SIP. */

@@ -3,45 +3,13 @@ import { useSyncExternalStore } from "react";
 
 import type { CallPersonView, CallPictureKind, WantedPicture } from "@airdust/contracts";
 
-import { closeCallLobby, isCallShown, type LobbyCall } from "../callLobby.ts";
+import { closeCallLobby, isCallShown, type LobbyCall, openCallLobby } from "../callLobby.ts";
 import type { SharedThing } from "../desktopHost.ts";
-import { announceDevices, findProblem, type MediaProblem } from "../useMediaInput.ts";
-import type {
-  CallConnection,
-  CallDeviceKind,
-  CallRequest,
-  ShownPicture,
-} from "./CallConnection.ts";
-import { OwnPicture, type OwnPictureView } from "./OwnPicture.ts";
+import { announceDevices, findProblem } from "../useMediaInput.ts";
+import type { CallConnection, CallDeviceKind, CallRequest } from "./CallConnection.ts";
+import { type DeviceChoice, isRinging, type LiveCall } from "./callState.ts";
+import { OwnPicture } from "./OwnPicture.ts";
 import { openCamera, openScreen } from "./ownVideo.ts";
-
-/** The call Airdust itself is in. */
-export interface LiveCall {
-  readonly lobby: LobbyCall;
-  readonly request: CallRequest;
-  /** `waiting` is until someone in the meeting lets this side in. */
-  readonly status: "joining" | "waiting" | "joined" | "reconnecting" | "failed";
-  readonly problem?: string | undefined;
-  readonly joinedAtMs?: number | undefined;
-  readonly people: ReadonlyArray<CallPersonView>;
-  readonly pictures: ReadonlyArray<ShownPicture>;
-  readonly isMicrophoneOn: boolean;
-  /** Why the microphone did not come on. */
-  readonly microphoneProblem?: MediaProblem | undefined;
-  readonly camera: OwnPictureView;
-  readonly screen: OwnPictureView;
-  /** What was last chosen to share. */
-  readonly sharedThing?: SharedThing;
-  /** The last change to another device in this call. */
-  readonly latestChoice?: DeviceChoice | undefined;
-}
-
-/** Another device to use, and why that did not work. */
-export interface DeviceChoice {
-  readonly kind: CallDeviceKind;
-  readonly deviceId: string;
-  readonly problem?: MediaProblem;
-}
 
 const REQUEST_KEYS = {
   Microphone: "microphoneId",
@@ -159,13 +127,13 @@ function findCall(ownTry: number): LiveCall | undefined {
   return ownTry === latestTry ? (liveCall ?? undefined) : undefined;
 }
 
-/** The call starts with being let in, and with the sound: whichever comes last. */
+/** The call starts with being let in, with the sound and with whoever is called: the last of them. */
 function enter(): void {
-  if (connectedAtMs === undefined) {
+  if (connectedAtMs === undefined || liveCall === null || isRinging(liveCall)) {
     change({ status: "joining" });
     return;
   }
-  change({ status: "joined", joinedAtMs: liveCall?.joinedAtMs ?? Date.now() });
+  change({ status: "joined", joinedAtMs: liveCall.joinedAtMs ?? Date.now() });
   showOwnPictures();
 }
 
@@ -189,6 +157,7 @@ function takePeople(people: ReadonlyArray<CallPersonView>): void {
   const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
   if (isTakenOver && screen.track !== undefined) screen.turnOff();
   change({ people });
+  if (liveCall?.status === "joining") enter();
 }
 
 /** Connects the call on screen. Gives back what went wrong, unless it no longer matters. */
@@ -266,7 +235,8 @@ function pause(forMs: number): Promise<void> {
 
 /**
  * Joins the same call again after the connection was lost, a few times. Hours can have passed on a
- * computer that slept, so nobody is shown again without a click.
+ * computer that slept, so nobody is shown again without a click. It never rings a person again by
+ * itself.
  */
 async function reconnect(): Promise<void> {
   disconnect();
@@ -278,7 +248,9 @@ async function reconnect(): Promise<void> {
   connectedAtMs = undefined;
   const pauseMs = PAUSES_MS[triesSinceLoss];
   const wasEverIn = liveCall?.joinedAtMs !== undefined;
-  if ((liveCall?.status === "joining" && !wasEverIn) || pauseMs === undefined) {
+  const isPerson = liveCall?.request.callee !== undefined;
+  const isTooEarly = liveCall?.status === "joining" && !wasEverIn;
+  if (isPerson || isTooEarly || pauseMs === undefined) {
     fail("The connection was lost");
     return;
   }
@@ -301,6 +273,27 @@ export async function startCall(lobby: LobbyCall, request: CallRequest): Promise
   window.addEventListener("beforeunload", askBeforeLeaving);
   const problem = await connect();
   if (problem !== undefined) fail(problem);
+}
+
+/** Goes back to the call that went on while something else was on screen. */
+export function showCall(): void {
+  if (liveCall === null) return;
+  change({ nextCallee: undefined });
+  openCallLobby(liveCall.lobby);
+}
+
+/** Calls someone at once. A call that is going on is not left for it, but brought up. */
+export function callPerson(request: CallRequest, name: string): void {
+  const lobby = { title: name, joinUrl: request.joinUrl };
+  const call = liveCall;
+  if (call !== null && call.status !== "failed") {
+    const isSame = call.request.callee?.id === request.callee?.id;
+    change({ nextCallee: isSame ? undefined : name });
+    openCallLobby(call.lobby);
+    return;
+  }
+  openCallLobby(lobby);
+  void startCall(lobby, request);
 }
 
 /** Turns the microphone on or off in the call. */

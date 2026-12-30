@@ -93,6 +93,8 @@ export const PrepareCallInput = Schema.Struct({
   callId: Schema.NonEmptyString,
   accountId: Schema.NonEmptyString,
   joinUrl: Schema.NonEmptyString,
+  /** Rings this person, instead of joining a meeting. */
+  callee: Schema.optional(Schema.Struct({ id: Schema.NonEmptyString, displayName: Schema.String })),
 });
 
 /** The side of the connection that the window describes, as an offer. */

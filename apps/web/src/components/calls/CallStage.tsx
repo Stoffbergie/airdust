@@ -1,7 +1,7 @@
 import type { CallPersonView } from "@airdust/contracts";
 
+import { isRinging, isSomeoneElse, type LiveCall } from "../../lib/calls/callState.ts";
 import { fitTiles, type Size } from "../../lib/calls/fitTiles.ts";
-import type { LiveCall } from "../../lib/calls/liveCall.ts";
 import { useElementSize } from "../../lib/calls/useElementSize.ts";
 import { usePickedCameras } from "../../lib/calls/usePickedCameras.ts";
 import { useSpeakers } from "../../lib/calls/useSpeakers.ts";
@@ -43,7 +43,8 @@ function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
   if (call.screen.stream !== undefined && call.sharedThing === "screen") {
     return "You are sharing your entire screen";
   }
-  if (call.status === "joining") return "Joining…";
+  if (isRinging(call)) return "Calling…";
+  if (call.status === "joining") return call.request.callee ? "Connecting…" : "Joining…";
   if (call.status === "waiting") return "Waiting for someone to let you in";
   if (!hasOthers) return "Nobody else is here yet";
   return call.request.isSoundOnly === true ? describeSoundOnly(call) : undefined;
@@ -55,6 +56,16 @@ function describeStage(call: LiveCall, hasOthers: boolean): string | undefined {
  */
 function findOwnWindow({ screen, sharedThing }: LiveCall): MediaStream | undefined {
   return sharedThing === "window" ? screen.stream : undefined;
+}
+
+/** Whoever is called is shown at once, also before they come and their sound does. */
+function listCallee(call: LiveCall): ReadonlyArray<CallPersonView> {
+  const { callee } = call.request;
+  if (callee === undefined || call.status !== "joining") return [];
+  const { id, displayName: name, avatarUrl } = callee;
+  const isMuted = call.people.find(isSomeoneElse)?.isMuted ?? false;
+  const silent = { isMuted, hasCamera: false, isSharing: false, soundIds: [] };
+  return [{ id, name, avatarUrl, isSelf: false, isOtherDevice: false, ...silent }];
 }
 
 /** The own tile. It follows the buttons at once, without waiting for Teams. */
@@ -107,7 +118,11 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
   const picked = new Set(inOrder.slice(0, MOST_SHOWN));
   const shown = others.filter((person) => picked.has(person));
   const self = findSelf(call);
-  const people = [...(self === undefined ? [] : [self]), ...(isInCall(call) ? shown : [])];
+  const people = [
+    ...(self === undefined ? [] : [self]),
+    ...listCallee(call),
+    ...(isInCall(call) ? shown : []),
+  ];
   const ownWindow = findOwnWindow(call);
   const sharer = ownWindow === undefined ? others.find(({ isSharing }) => isSharing) : undefined;
   const isShared = sharer !== undefined || ownWindow !== undefined;

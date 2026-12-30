@@ -1,7 +1,8 @@
 import { Settings2 } from "lucide-react";
 
 import type { CallDeviceKind } from "../../lib/calls/CallConnection.ts";
-import { chooseDevice, type LiveCall } from "../../lib/calls/liveCall.ts";
+import type { LiveCall } from "../../lib/calls/callState.ts";
+import { chooseDevice } from "../../lib/calls/liveCall.ts";
 import { type CallDevices, useCallDevices } from "../../lib/useCallDevices.ts";
 import { IconButton } from "../ui/icon-button.tsx";
 import type { MenuEntry } from "../ui/menu-entry.tsx";
