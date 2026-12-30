@@ -106,7 +106,7 @@ function fetchPinnedHttps(parsed: URL, pinned: PinnedAddress): Promise<FetchStep
         lookup: createPinnedLookup(pinned),
         headers: {
           accept: "image/png,image/webp,image/jpeg,image/x-icon,image/*;q=0.8",
-          "user-agent": "Airdust/0.2",
+          "user-agent": "Airdust/0.3",
         },
       },
       (res) => readPinnedResponse(res, req, finish),
