@@ -22,8 +22,8 @@ interface Size {
   readonly shape: number;
 }
 
-function measure({ latitude: height, longitude: width }: PhotoRow): Size | undefined {
-  if (!width || !height) return undefined;
+function measure({ stanzaId, latitude: height, longitude: width }: PhotoRow): Size | undefined {
+  if (stanzaId === "" || !width || !height) return undefined;
   return { longest: Math.max(width, height), shape: width / height };
 }
 

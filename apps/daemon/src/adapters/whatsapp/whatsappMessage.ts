@@ -247,7 +247,9 @@ export function readWhatsAppMessages(
   if (page === undefined) return { messages: [], completeFromMs: 0, joinedIds: [] };
   const oldest = startBeforePhotos(reader, Math.min(page.fromSeconds, reachesSeconds));
   const fromSeconds = Math.min(oldest, toAppleSeconds(toEpochMs(oldest)));
-  const { rows, joinedIds } = joinHdPhotos(readRows(reader, fromSeconds, beforeSeconds));
+  const upToSeconds = beforeSeconds + MAX_SECONDS_APART;
+  const joined = joinHdPhotos(readRows(reader, fromSeconds, upToSeconds));
+  const rows = joined.rows.filter(({ date }) => date < beforeSeconds);
   let sameSecond = 0;
   const messages = rows
     .map((row, index) => {
@@ -255,5 +257,6 @@ export function readWhatsAppMessages(
       return parseMessage(reader, row, toEpochMs(row.date) + sameSecond);
     })
     .filter((message) => message !== undefined);
+  const { joinedIds } = joined;
   return { messages, joinedIds, completeFromMs: page.isFirst ? 0 : toEpochMs(fromSeconds) };
 }
