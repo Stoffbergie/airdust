@@ -29,7 +29,7 @@ import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
 import { CHAT_READ_RPC_HANDLERS } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { chatClock, optStr, refuse, str } from "./rpcHelpers.ts";
+import { chatClock, optStr, refuse, reportStaged, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -116,8 +116,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       parentId: optStr(p, "parentId"),
       params: p,
     });
-    if (res.state === "pending_undo") ctx.onOutboxStaged?.();
-    return mutate(ctx, res);
+    return reportStaged(ctx, res);
   },
   "chat.isStored": (ctx, p) => isChatOutboxMessageStored(ctx.store, p),
   "chat.sendAgain": async (ctx, p) => {

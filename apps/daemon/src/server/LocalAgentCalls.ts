@@ -5,7 +5,6 @@ import { openChatWithNumber } from "../adapters/whatsapp/chatWithNumber.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
-import { AGENT_GRACE_MS } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import type { LastRead } from "../store/accountReadState.ts";
 import {
@@ -95,7 +94,7 @@ export class LocalAgentCalls {
     this.uploads = new AgentUploads(host);
     this.outbox = outbox;
     this.onUsed = onUsed;
-    takeBackAgentReplies(host.store, { queuedBefore: Date.now() - AGENT_GRACE_MS });
+    takeBackAgentReplies(host.store, { dueBefore: Date.now() });
   }
 
   /** Whether a connection may read the chats that tell whether a meeting is on. */

@@ -10,7 +10,13 @@ import {
 import { toSentText } from "./draftText.ts";
 import { endTold, tell } from "./headerNotices.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
-import { describeFailure, showFailure, showFailureNotice, UNFORESEEN } from "./notices.ts";
+import {
+  describeFailure,
+  goesAtOnce,
+  showFailure,
+  showFailureNotice,
+  UNFORESEEN,
+} from "./notices.ts";
 import type { SendReply } from "./sendReply.ts";
 import { isChatStored } from "./storedTexts.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -144,6 +150,12 @@ const DETACHED_SEND_ERRORS = new Set([
   "An earlier version of this may have been sent already. This text is not sent yet",
 ]);
 
+interface StagedChat {
+  readonly outboxId?: string;
+  readonly state?: string;
+  readonly sendsAt?: number;
+}
+
 function trackStagedBox(
   res: { readonly outboxId?: string; readonly state?: string },
   options: { readonly isShared: boolean; readonly defaultKey: string; readonly boxKey: string },
@@ -156,7 +168,7 @@ function trackStagedBox(
 }
 
 function announceStagedChat(
-  res: { readonly outboxId?: string; readonly state?: string },
+  res: StagedChat,
   options: {
     readonly isShared: boolean;
     readonly keepSeparate: boolean;
@@ -177,6 +189,7 @@ function announceStagedChat(
     announceChatSend(outboxId, isShared ? undefined : defaultKey, label, {
       useRememberedBox: !isShared,
       keepSeparate,
+      isSentAtOnce: goesAtOnce(res.sendsAt),
     });
     return;
   }
@@ -210,10 +223,7 @@ export function createChatActions(ctx: WorkspaceActionContext) {
       const defaultKey = chatDraftKey(message.channelId, message.parentId);
       const boxKey = draftKey ?? defaultKey;
       try {
-        const res = await callDaemonRpc<{
-          readonly outboxId?: string;
-          readonly state?: string;
-        }>("chat.stageMessage", {
+        const res = await callDaemonRpc<StagedChat>("chat.stageMessage", {
           ...message,
           ...(isShared && { isShared: true }),
           ...(keepSeparate && { keepSeparate: true }),
@@ -226,7 +236,8 @@ export function createChatActions(ctx: WorkspaceActionContext) {
           isThread: message.parentId !== undefined,
           isOffline: ctx.isOffline,
         });
-        const canTakeBack = res.state === "pending_undo" && !ctx.isOffline;
+        const canTakeBack =
+          res.state === "pending_undo" && !ctx.isOffline && !goesAtOnce(res.sendsAt);
         if (canTakeBack && res.outboxId !== undefined) onStaged?.(res.outboxId);
         void ctx.refreshSnapshot();
         return true;

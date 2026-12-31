@@ -2,7 +2,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
 import { tell } from "./headerNotices.ts";
-import { showFailure, undoTime } from "./notices.ts";
+import { showFailure, tellQueued } from "./notices.ts";
 import {
   forgetMailDraftKey,
   isReminderCompleted,
@@ -259,9 +259,7 @@ export function createHeldMailActions(
         const undo = () => void cancelQueued({ ...mail, isInView: false });
         if (res.state === "confirmed") tell("This was already sent");
         else if (mail.isInView) keepReplyUndo(outboxId, { text, sendsAt: res.sendsAt, undo });
-        else {
-          tell(text, { ...undoTime(res.sendsAt), action: { label: "Cancel", onAction: undo } });
-        }
+        else tellQueued(text, res.sendsAt, { label: "Cancel", onAction: undo });
       } catch (err) {
         showFailure(err, "Could not send this message");
       }

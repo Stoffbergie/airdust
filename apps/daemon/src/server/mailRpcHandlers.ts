@@ -12,7 +12,6 @@ import {
   queryMailMessagesWithReplyTargets,
   queryMailThreadWithReplyTargets,
 } from "../outbox/replyContext.ts";
-import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
@@ -23,22 +22,13 @@ import { listMoveFolders } from "./mailFolderMove.ts";
 import {
   listMailFolderRpc,
   optStr,
+  reportStaged,
   requireActiveAccountId,
   resolveMailAccount,
   str,
 } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
-
-/** Has a message that was just queued go out, and answers when that is, if it is known. */
-export function reportStaged(
-  ctx: DaemonRpcContext,
-  staged: { readonly outboxId: string; readonly state: string },
-): unknown {
-  ctx.onOutboxStaged?.();
-  ctx.onMutate();
-  return { ...staged, sendsAt: readSendsAt(ctx.store, staged.outboxId) };
-}
 
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {

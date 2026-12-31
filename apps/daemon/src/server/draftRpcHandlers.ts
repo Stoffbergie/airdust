@@ -8,8 +8,7 @@ import {
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { reportStaged } from "./mailRpcHandlers.ts";
-import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
+import { optStr, reportStaged, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 

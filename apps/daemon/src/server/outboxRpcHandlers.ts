@@ -6,7 +6,7 @@ import {
   discardOutboxItem,
   restoreOutboxItem,
 } from "../outbox/outboxItemActions.ts";
-import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
+import { keepSendTimes, readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
 import { sendOutboxItem } from "../outbox/sendOutboxItem.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { queryBackOnline } from "../store/BackOnlineQuery.ts";
@@ -14,6 +14,7 @@ import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { writeKeepChats, writeKeepFiles, writeKeepRange } from "../store/keepRange.ts";
 import { readKeptDataView } from "../store/keptDataSizes.ts";
 import { clearKeptFiles } from "../store/keptFiles.ts";
+import { readUndoTimes, saveUndoTime } from "../store/undoTimes.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { str } from "./rpcHelpers.ts";
 
@@ -64,6 +65,15 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onMutate();
     return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
   },
+  "undoTimes.get": (ctx) => readUndoTimes(ctx.store.db),
+  "undoTimes.set": (ctx, p) => {
+    ctx.store.transaction(() => {
+      keepSendTimes(ctx.store);
+      saveUndoTime(ctx.store.db, p["who"], p["seconds"]);
+    });
+    ctx.onOutboxStaged?.();
+    return readUndoTimes(ctx.store.db);
+  },
   "chat.cancelMessage": (ctx, p) => {
     const result = cancelStagedChatMessage(ctx.store, {
       outboxId: str(p, "outboxId"),
@@ -78,8 +88,9 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     const result = await sendOutboxItem(ctx.store, outboxId, hasSentCopy);
     await ctx.connectivity.check();
     ctx.onOutboxStaged?.();
+    const sendsAt = readSendsAt(ctx.store, outboxId);
     ctx.onSendNow?.();
-    return mutate(ctx, { ...result, sendsAt: readSendsAt(ctx.store, outboxId) });
+    return mutate(ctx, { ...result, sendsAt });
   },
   "outbox.sendNow": (ctx, p) => {
     const result = sendQueuedMailNow(ctx.store, str(p, "outboxId"));

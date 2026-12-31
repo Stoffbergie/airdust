@@ -30,8 +30,11 @@ function AgentSendNote(props: {
   readonly outboxId: string;
   readonly name: string;
   readonly sendsAt?: number | undefined;
+  /** Whether nothing holds it up, so that it leaves once its time is over. */
+  readonly isOnItsWay: boolean;
 }) {
   const secondsLeft = useSecondsLeft(props.sendsAt) ?? 0;
+  const isLeaving = props.isOnItsWay && props.sendsAt !== undefined && secondsLeft === 0;
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
       <span className="flex items-center gap-1.5">
@@ -39,13 +42,15 @@ function AgentSendNote(props: {
         Written by {props.name}
       </span>
       <span className="tabular-nums">{describeAgentSend(props.sendsAt, secondsLeft)}</span>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void stopAgentMessage(props.outboxId)}
-      >
-        Undo
-      </button>
+      {!isLeaving && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void stopAgentMessage(props.outboxId)}
+        >
+          Undo
+        </button>
+      )}
     </div>
   );
 }
@@ -65,7 +70,13 @@ function ReportRefusal({ code }: { readonly code: string | undefined }) {
 export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
   const { delivery } = msg;
   if (delivery?.sentBy !== undefined) {
-    return <AgentSendNote outboxId={delivery.outboxId} {...delivery.sentBy} />;
+    return (
+      <AgentSendNote
+        outboxId={delivery.outboxId}
+        isOnItsWay={delivery.state === "sending"}
+        {...delivery.sentBy}
+      />
+    );
   }
   if (delivery === undefined || delivery.state === "sending") return null;
   const { outboxId } = delivery;

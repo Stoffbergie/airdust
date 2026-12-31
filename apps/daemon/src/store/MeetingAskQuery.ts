@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, MeetingAskRoute, MeetingAskView } from "@airdust/contracts";
 import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 
+import { isSentAtOnce } from "../outbox/sendGrace.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -131,6 +132,8 @@ export function readMeetingAsk(
     meeting.inviteId,
     meeting.startAt,
   );
-  const state = row && ASK_STATES[row.state];
+  if (row === undefined) return undefined;
+  const isLeaving = row.state === "pending_undo" && isSentAtOnce(db, row.outboxId);
+  const state = isLeaving ? "sending" : ASK_STATES[row.state];
   return state && { outboxId: row.outboxId, startAt: row.startAt, state };
 }
