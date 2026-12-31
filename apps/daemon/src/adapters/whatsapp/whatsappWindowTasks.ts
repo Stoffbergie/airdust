@@ -143,11 +143,13 @@ function findBubble(window, chat, messageId) {
   const wanted = chat.messages.findIndex(({ id }) => id === messageId);
   if (wanted < 0) refuse("whatsapp_message_not_found");
   const look = () => findShown(listBubbles(window).reverse(), chat.messages, wanted);
+  const isPast = () =>
+    findAnchors(listBubbles(window).reverse().map(readLabel), chat.messages).some(({ message }) => message > wanted);
   let bubble = look();
   if (!bubble) goToEnd(table, "AXScrollDownByPage");
-  for (let pages = 0; !bubble && pages < MAX_PAGES; pages += 1) {
+  for (let pages = 0; !bubble && pages < Math.min(MAX_PAGES, wanted + 2); pages += 1) {
     bubble = look();
-    if (bubble || !ax.act(table, "AXScrollUpByPage")) break;
+    if (bubble || isPast() || !ax.act(table, "AXScrollUpByPage")) break;
     ax.wait(0.35);
   }
   if (!bubble) {

@@ -15,9 +15,13 @@ const MAX_PAGES = 40;
 const MAX_COMPARED = 80;
 /** Words this long are in no label by chance. */
 const MIN_SURE = 13;
-/** Before today there is a date too: "30 December at 21:47", or "December 30, 2025 at 9:47 PM". */
-const LAST_TIME_RE =
-  /,(?:[^,\n]*,\s*\d{4})?(?:[^,\n]*\s)?(\d{1,2})[:.](\d{2})(?!.*,(?:[^,\n]*\s)?\d{1,2}[:.]\d{2})/su;
+/**
+ * Before today there is a date too: "30 December at 21:47", or "December 30, 2025 at 9:47 PM". Only
+ * the half of the day comes between it and the next comma. The words of a message, and of the one it
+ * answers, can hold a time as well.
+ */
+const TIMES_RE =
+  /,(?:[^,\n]*,\s*\d{4})?(?:[^,\n]*\s)?(\d{1,2})[:.](\d{2})([^\d,:]{0,12})(?=,|$)/gsu;
 const NAMESAKE_MESSAGES = 3;
 const QUIET_SECONDS = 4;
 
@@ -118,12 +122,19 @@ function listBubbles(window) {
   return ax.list(table, "AXChildren").filter((element) => idOf(element) === BUBBLE);
 }
 
-/** The words in a label, without who wrote them, the time, and what comes behind that. */
-function readWords(bubble) {
+/**
+ * Reads a label once for every time in it, as any of them can be when the message was sent. The
+ * words are what comes before that time, without who wrote them.
+ */
+function readLabel(bubble) {
   const label = labelOf(bubble);
   const start = label.indexOf(", ");
-  const end = label.search(LAST_TIME_RE);
-  return start < 0 || end <= start ? "" : toComparable(label.slice(start + 2, end));
+  return [...label.matchAll(TIMES_RE)].map(({ index, 1: hour, 2: minute, 3: half }) => ({
+    words: start < 0 || index <= start ? "" : toComparable(label.slice(start + 2, index)),
+    hour: Number(hour),
+    minute: Number(minute),
+    half,
+  }));
 }
 /** A long text may be cut off in a label. */
 function isSameText(shown, words) {
@@ -131,21 +142,42 @@ function isSameText(shown, words) {
   return shown === words || (words.length > MAX_COMPARED && shown.startsWith(words.slice(0, MAX_COMPARED)));
 }
 
+/** Whether a time is that of a message, on a clock of 24 hours or with the half of the day. */
+function isSentAt({ hour, minute, half }, sentAtMs) {
+  const sentAt = new Date(sentAtMs);
+  if (minute !== sentAt.getMinutes()) return false;
+  if (clean(half) === "") return hour === sentAt.getHours();
+  const isMorning = sentAt.getHours() < 12;
+  if (/^\s*a\.?\s?m/i.test(half) && !isMorning) return false;
+  if (/^\s*p\.?\s?m/i.test(half) && isMorning) return false;
+  return hour % 12 === sentAt.getHours() % 12;
+}
+/** Whether a label has the time and at least the words of a message, such as below a photo. */
+function isLike(readings, { words, sentAtMs }) {
+  return readings.some((reading) => isSentAt(reading, sentAtMs) && reading.words.includes(words));
+}
 /**
- * Finds which bubbles certainly show which message, both with the newest first. That is so for a
- * longer text that no other bubble and no other message has. A short one can also be the name of
+ * Finds for each label which message has exactly its words and its time, when no other label and no
+ * other message has both. Without one it is -1.
+ */
+function pairUp(shown, messages) {
+  const isSame = (readings, { words, sentAtMs }) =>
+    readings.some((reading) => isSentAt(reading, sentAtMs) && isSameText(reading.words, words));
+  return shown.map((readings) => {
+    const alike = messages.flatMap((known, message) => (isSame(readings, known) ? [message] : []));
+    if (alike.length !== 1) return -1;
+    return shown.filter((other) => isSame(other, messages[alike[0]])).length === 1 ? alike[0] : -1;
+  });
+}
+
+/**
+ * Finds which labels certainly show which message, both with the newest first. That is so for a
+ * longer text that no other label and no other message has. A short one can also be the name of
  * something, as in "Photo", so the messages right before and after it have to fit as well. The
  * first entry is the newest end of both.
  */
-function findAnchors(bubbles, messages) {
-  const shown = bubbles.map(readWords);
-  const findOnly = (words) => {
-    const alike = messages.flatMap((known, message) => (isSameText(words, known.words) ? [message] : []));
-    if (alike.length !== 1) return -1;
-    const same = shown.filter((other) => isSameText(other, messages[alike[0]].words));
-    return same.length === 1 ? alike[0] : -1;
-  };
-  const found = shown.map(findOnly);
+function findAnchors(shown, messages) {
+  const found = pairUp(shown, messages);
   const isSure = (message, bubble) =>
     message >= 0 &&
     (messages[message].words.length >= MIN_SURE ||
@@ -154,42 +186,25 @@ function findAnchors(bubbles, messages) {
   const isInOrder = sure.every((one, index) => index === 0 || one.message > sure[index - 1].message);
   return isInOrder ? [{ bubble: -1, message: -1, isEnd: true }, ...sure] : [];
 }
-/** Whether a label has a time in it, on a clock of 24 hours or with the half of the day behind it. */
-function isSentAt(label, sentAt) {
-  const time = label.match(LAST_TIME_RE);
-  if (!time || Number(time[2]) !== sentAt.getMinutes()) return false;
-  const [half] = label.slice(time.index + time[0].length).split(",");
-  if (clean(half) === "") return Number(time[1]) === sentAt.getHours();
-  const isMorning = sentAt.getHours() < 12;
-  if (/^\s*a\.?\s?m/i.test(half) && !isMorning) return false;
-  if (/^\s*p\.?\s?m/i.test(half) && isMorning) return false;
-  return Number(time[1]) % 12 === sentAt.getHours() % 12;
-}
-/** Whether a label has the words and the time of a message. */
-function isLike(bubble, { words, sentAtMs }) {
-  return isSentAt(labelOf(bubble), new Date(sentAtMs)) && readWords(bubble).includes(words);
-}
 /**
- * Finds the bubble of one message. Without words that only it has, it is known by its place
- * between two others that are certain, when every bubble there is like the message in that place.
+ * Finds the bubble of one message. Without words and a time that only it has, it is known by its
+ * place between two others that are certain, when every bubble there is like the message in that
+ * place.
  */
 function findShown(bubbles, messages, wanted) {
-  const anchors = findAnchors(bubbles, messages);
+  const shown = bubbles.map(readLabel);
+  const paired = pairUp(shown, messages).indexOf(wanted);
+  if (paired >= 0) return bubbles[paired];
+  const anchors = findAnchors(shown, messages);
   const newer = anchors.filter(({ message }) => message <= wanted).at(-1);
   const older = anchors.find(({ message }) => message >= wanted);
   if (!newer || !older) return undefined;
   const between = messages.slice(newer.message + 1, older.message + 1);
   const isWhole =
     older.bubble - newer.bubble === between.length &&
-    between.every((message, index) => isLike(bubbles[newer.bubble + 1 + index], message));
-  const bubble = bubbles[newer.bubble + wanted - newer.message];
-  return isWhole && isLike(bubble, messages[wanted]) ? bubble : undefined;
-}
-
-/** Whether a bubble can be a message. One without words, such as a photo, is known by its time. */
-function isShownIn(bubble, { words, sentAtMs }) {
-  if (words !== "") return readWords(bubble).includes(words);
-  return isSentAt(labelOf(bubble), new Date(sentAtMs));
+    between.every((message, index) => isLike(shown[newer.bubble + 1 + index], message));
+  const place = newer.bubble + wanted - newer.message;
+  return isWhole && isLike(shown[place], messages[wanted]) ? bubbles[place] : undefined;
 }
 
 /**
@@ -207,8 +222,8 @@ function isRightChat(window, chat) {
     (chat.isSelf && header.startsWith(names[0]));
   if (!isNamed && chat.foundLabel !== header) return false;
   if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
-  const bubbles = listBubbles(window).reverse();
-  const isKnown = (bubble) => chat.messages.some((message) => isShownIn(bubble, message));
+  const bubbles = listBubbles(window).reverse().map(readLabel);
+  const isKnown = (readings) => chat.messages.some((message) => isLike(readings, message));
   const wanted = Math.min(bubbles.length, chat.messages.length) / 2;
   const telling = findAnchors(bubbles, chat.messages).filter(
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
