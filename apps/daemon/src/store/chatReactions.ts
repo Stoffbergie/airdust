@@ -34,7 +34,7 @@ function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
     ...own,
     count: a.count + b.count,
     by: [...(a.by ?? []), ...(b.by ?? [])],
-    times: { ...a.times, ...b.times },
+    times: a.times || b.times ? { ...a.times, ...b.times } : undefined,
   };
 }
 
@@ -134,6 +134,24 @@ export function hasOutdatedReactions(
   return readStoredReactions(store, itemId) !== JSON.stringify(downloaded);
 }
 
+/**
+ * Only Teams tells when others reacted, so only there a time of the person's own belongs beside
+ * them.
+ */
+function isTeamsMessage(store: StoreDb, itemId: string): boolean {
+  const item = sqlGet<{ readonly source: string }>(
+    store.db,
+    `SELECT source FROM items WHERE id = ?`,
+    itemId,
+  );
+  return item?.source === "teams";
+}
+
+function withOwnTime(times: ChatReactionView["times"], isOn: boolean): ChatReactionView["times"] {
+  const { [SELF_PERSON]: _, ...othersTimes } = times ?? {};
+  return isOn ? { ...othersTimes, [SELF_PERSON]: Date.now() } : othersTimes;
+}
+
 /** Shows the person's own reaction on a stored message, or takes it away. */
 export function setOwnChatReaction(
   store: StoreDb,
@@ -145,14 +163,13 @@ export function setOwnChatReaction(
     ({ emoji, key }) => emoji === own.emoji && (key ?? own.key) === (own.key ?? key),
   );
   if ((existing?.meReacted ?? false) === own.isOn) return;
-  const { [SELF_PERSON]: _, ...othersTimes } = existing?.times ?? {};
   const updated: ChatReactionView = {
     emoji: own.emoji,
     key: existing?.key ?? own.key,
     count: (existing?.count ?? 0) + (own.isOn ? 1 : -1),
     meReacted: own.isOn,
     by: existing?.by,
-    times: own.isOn ? { ...othersTimes, [SELF_PERSON]: Date.now() } : othersTimes,
+    times: isTeamsMessage(store, itemId) ? withOwnTime(existing?.times, own.isOn) : existing?.times,
   };
   const next =
     existing === undefined

@@ -61,16 +61,17 @@ function readFiles(
   return [...addTeamsVoiceCards(media, properties), ...cardFiles, ...readTeamsFiles(properties)];
 }
 
-/** Reads when each person reacted, in the form reactions are stored in. */
+/** Reads when the person and the others that are kept reacted. */
 function readReactionTimes(
   users: ReadonlyArray<Record<string, unknown>>,
-  selfMri: string,
+  { selfMri, by }: { readonly selfMri: string; readonly by: ReadonlyArray<string> },
 ): Record<string, number> {
+  const kept = new Set([SELF_PERSON, ...by]);
   const times = users.map((user) => {
     const mri = asString(user["mri"]).toLowerCase();
     return [mri === selfMri ? SELF_PERSON : toPersonKey(mri), Number(user["time"])] as const;
   });
-  return Object.fromEntries(times.filter(([, atMs]) => atMs > 0));
+  return Object.fromEntries(times.filter(([id, atMs]) => atMs > 0 && kept.has(id)));
 }
 
 function readReactions(
@@ -81,14 +82,16 @@ function readReactions(
     .map((emotion) => {
       const key = asString(emotion["key"]);
       const users = asRecords(emotion["users"]);
+      const self = selfMri.toLowerCase();
       const mris = users.map((user) => asString(user["mri"]).toLowerCase());
+      const by = listReactors(mris, self);
       return {
         emoji: teamsReactionKeyToEmoji(key),
         key,
         count: mris.length,
-        meReacted: mris.includes(selfMri.toLowerCase()),
-        by: listReactors(mris, selfMri.toLowerCase()),
-        times: readReactionTimes(users, selfMri.toLowerCase()),
+        meReacted: mris.includes(self),
+        by,
+        times: readReactionTimes(users, { selfMri: self, by }),
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);

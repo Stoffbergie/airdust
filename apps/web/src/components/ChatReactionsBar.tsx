@@ -25,7 +25,7 @@ function ReactorsCard(props: { readonly emoji: string; readonly reactors: ChatRe
     >
       <PeopleWithTimes
         title={
-          <span className="flex items-center gap-1.5" title={props.emoji}>
+          <span className="flex items-center gap-1.5">
             Reacted with <ReactionEmoji emoji={props.emoji} />
           </span>
         }
@@ -53,6 +53,7 @@ function ReactionPill(props: {
   const { emoji, count, meReacted } = reaction;
   const [isPointedAt, setIsPointedAt] = useState(false);
   const [wasOwn, setWasOwn] = useState<boolean>();
+  const [isRolling, setIsRolling] = useState(false);
   const reactors = useReactors(itemId, reaction, isPointedAt);
   const motion = describeMotion(wasOwn, meReacted);
   return (
@@ -69,6 +70,7 @@ function ReactionPill(props: {
             onBlur={() => setIsPointedAt(false)}
             onClick={() => {
               setWasOwn(meReacted);
+              setIsRolling(true);
               onToggle?.(emoji);
             }}
             className={`airdust-press inline-flex h-6 items-center gap-[5px] rounded-full pr-[9px] pl-1.5 text-[12px] font-semibold text-ink enabled:cursor-pointer ${
@@ -76,9 +78,13 @@ function ReactionPill(props: {
             }`}
           >
             <span key={String(meReacted)} className={`inline-flex ${motion.emoji}`}>
-              <ReactionEmoji emoji={emoji} />
+              <ReactionEmoji emoji={emoji} isUntitled />
             </span>
-            <span key={count} className={`inline-block tabular-nums ${motion.count}`}>
+            <span
+              key={count}
+              onAnimationEnd={() => setIsRolling(false)}
+              className={`inline-block tabular-nums ${isRolling ? motion.count : ""}`}
+            >
               {count}
             </span>
           </button>
