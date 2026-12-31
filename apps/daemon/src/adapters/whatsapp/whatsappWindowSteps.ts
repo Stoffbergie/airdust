@@ -136,10 +136,9 @@ function readLabel(bubble) {
     half,
   }));
 }
-/** A long text may be cut off in a label. */
+/** A long text may be cut off in a label, but what is there has to be the same up to its end. */
 function isSameText(shown, words) {
-  if (words === "") return false;
-  return shown === words || (words.length > MAX_COMPARED && shown.startsWith(words.slice(0, MAX_COMPARED)));
+  return words !== "" && (shown === words || (shown.length >= MAX_COMPARED && words.startsWith(shown)));
 }
 
 /** Whether a time is that of a message, on a clock of 24 hours or with the half of the day. */
