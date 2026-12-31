@@ -1,10 +1,13 @@
+/** Letters and digits as wide as a Chinese character, which are the same ones. */
+const FULL_WIDTH = /[\uff01-\uff5e]/g;
 /** Accents, and what says whether a symbol is drawn in colour. */
 const UNTOLD_MARKS = /[\u0300-\u036f\ufe0e\ufe0f]/g;
 /** Marks belong to the letter they are on, and one on a symbol is no word. */
 const WORDS = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
 
 function foldText(text: string): string {
-  return text.normalize("NFD").replace(UNTOLD_MARKS, "").toLowerCase();
+  const narrow = text.replace(FULL_WIDTH, (sign) => sign.normalize("NFKC"));
+  return narrow.normalize("NFD").replace(UNTOLD_MARKS, "").toLowerCase();
 }
 
 function splitWords(text: string): ReadonlyArray<string> {
