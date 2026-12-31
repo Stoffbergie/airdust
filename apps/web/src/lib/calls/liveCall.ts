@@ -7,7 +7,9 @@ import { closeCallLobby, isCallShown, type LobbyCall, openCallLobby } from "../c
 import type { SharedThing } from "../desktopHost.ts";
 import { announceDevices, findProblem } from "../useMediaInput.ts";
 import type { CallConnection, CallDeviceKind, CallRequest } from "./CallConnection.ts";
+import { type CallSound, SILENCE } from "./callSound.ts";
 import { type DeviceChoice, isRinging, type LiveCall } from "./callState.ts";
+import { announceNewcomers } from "./newcomers.ts";
 import { OwnPicture } from "./OwnPicture.ts";
 import { openCamera, openScreen } from "./ownVideo.ts";
 
@@ -27,6 +29,8 @@ let liveCall: LiveCall | null = null;
 let connection: CallConnection | undefined;
 let watched: ReadonlyArray<WantedPicture> = [];
 let connectedAtMs: number | undefined;
+/** When this side last came in, also after the connection was lost. */
+let enteredAtMs = 0;
 let lostAtMs = 0;
 let triesSinceLoss = 0;
 let endPause: (() => void) | undefined;
@@ -133,6 +137,7 @@ function enter(): void {
     change({ status: "joining" });
     return;
   }
+  enteredAtMs = Date.now();
   change({ status: "joined", joinedAtMs: liveCall.joinedAtMs ?? Date.now() });
   showOwnPictures();
 }
@@ -156,6 +161,7 @@ function takePeople(people: ReadonlyArray<CallPersonView>): void {
   const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
   const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
   if (isTakenOver && screen.track !== undefined) screen.turnOff();
+  if (liveCall !== null) announceNewcomers({ ...liveCall, enteredAtMs }, people);
   change({ people });
   if (liveCall?.status === "joining") enter();
 }
@@ -349,9 +355,9 @@ export function watchCall(pictures: ReadonlyArray<WantedPicture>): void {
   connection?.watch(pictures);
 }
 
-/** Which sounds of the call are heard right now. */
-export function listSpeakingSounds(): ReadonlyArray<number> {
-  return connection?.listSpeakingSounds() ?? [];
+/** How loud everyone in the call is right now. */
+export async function readSound(): Promise<CallSound> {
+  return connection?.readSound() ?? SILENCE;
 }
 
 export function useLiveCall(): LiveCall | null {

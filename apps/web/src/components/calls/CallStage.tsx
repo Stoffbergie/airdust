@@ -68,12 +68,12 @@ function listCallee(call: LiveCall): ReadonlyArray<CallPersonView> {
   return [{ id, name, avatarUrl, isSelf: false, isOtherDevice: false, ...silent }];
 }
 
-/** The own tile. It follows the buttons at once, without waiting for Teams. */
-function findSelf(call: LiveCall) {
+/** The own tile, once this side is in. It follows the buttons at once, without waiting for Teams. */
+function listSelf(call: LiveCall): ReadonlyArray<CallPersonView> {
   const { people, camera, isMicrophoneOn } = call;
   const self = people.find(({ isSelf }) => isSelf);
-  if (self === undefined || !isInCall(call)) return undefined;
-  return { ...self, isMuted: !isMicrophoneOn, hasCamera: camera.stream !== undefined };
+  if (self === undefined || !isInCall(call)) return [];
+  return [{ ...self, isMuted: !isMicrophoneOn, hasCamera: camera.stream !== undefined }];
 }
 
 function pickTileSize(people: ReadonlyArray<CallPersonView>, isShared: boolean, room: Size): Size {
@@ -110,19 +110,15 @@ function SharedPicture(props: {
 export function CallStage({ call }: { readonly call: LiveCall }) {
   const [stageRef, room] = useElementSize();
   const others = listOthers(call);
-  const speakerIds = useSpeakers(others);
+  const own = listSelf(call);
+  const speakers = useSpeakers([...own, ...others]);
   const note = describeStage(call, others.length > 0);
   const withCamera = others.filter(({ hasCamera }) => hasCamera);
-  const cameras = usePickedCameras(withCamera, speakerIds);
+  const cameras = usePickedCameras(withCamera, speakers.ids);
   const inOrder = [...new Set([...cameras, ...withCamera, ...others])];
   const picked = new Set(inOrder.slice(0, MOST_SHOWN));
   const shown = others.filter((person) => picked.has(person));
-  const self = findSelf(call);
-  const people = [
-    ...(self === undefined ? [] : [self]),
-    ...listCallee(call),
-    ...(isInCall(call) ? shown : []),
-  ];
+  const people = [...own, ...listCallee(call), ...(isInCall(call) ? shown : [])];
   const ownWindow = findOwnWindow(call);
   const sharer = ownWindow === undefined ? others.find(({ isSharing }) => isSharing) : undefined;
   const isShared = sharer !== undefined || ownWindow !== undefined;
@@ -142,7 +138,7 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
       ref={stageRef}
       className="relative flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3 overflow-y-auto px-8 py-6"
     >
-      {self === undefined && call.camera.stream !== undefined && (
+      {own.length === 0 && call.camera.stream !== undefined && (
         <StreamPicture
           stream={call.camera.stream}
           label="Your camera"
@@ -160,7 +156,8 @@ export function CallStage({ call }: { readonly call: LiveCall }) {
             <CallTile
               key={person.id}
               person={person}
-              isSpeaking={speakerIds.has(person.id)}
+              isSpeaking={speakers.ids.has(person.id)}
+              readLoudness={speakers.readLoudness}
               stream={person.isSelf ? call.camera.stream : findStream(person.id, "camera")}
               width={tile.width}
               height={tile.height}

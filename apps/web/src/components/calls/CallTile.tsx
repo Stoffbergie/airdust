@@ -1,8 +1,10 @@
-import { AudioLines, MicOff } from "lucide-react";
+import { MicOff } from "lucide-react";
+import { useCallback } from "react";
 
 import type { CallPersonView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { SoundBars } from "../SoundBars.tsx";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { StreamPicture } from "./StreamPicture.tsx";
 
@@ -18,12 +20,14 @@ function describePerson({ isSelf, isOtherDevice, name }: CallPersonView): string
 export function CallTile(props: {
   readonly person: CallPersonView;
   readonly isSpeaking: boolean;
+  readonly readLoudness: (personId: string) => number;
   readonly stream: MediaStream | undefined;
   readonly width: number;
   readonly height: number;
 }) {
-  const { person, isSpeaking, stream, width, height } = props;
+  const { person, isSpeaking, readLoudness, stream, width, height } = props;
   const { initials, tint } = buildSenderVisual(person.name);
+  const readPersonLoudness = useCallback(() => readLoudness(person.id), [readLoudness, person.id]);
   const hasPicture = stream !== undefined;
   const name = (
     <span
@@ -35,7 +39,14 @@ export function CallTile(props: {
     >
       <span className="truncate">{describePerson(person)}</span>
       {isSpeaking && (
-        <AudioLines size={15} strokeWidth={1.8} aria-label="Speaking" className="shrink-0" />
+        <>
+          <SoundBars
+            readLoudness={readPersonLoudness}
+            className="h-4 shrink-0 gap-[2px]"
+            barClassName="w-[2px] bg-current"
+          />
+          <span className="sr-only">Speaking</span>
+        </>
       )}
       {person.isMuted && (
         <MicOff
