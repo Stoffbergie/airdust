@@ -9,6 +9,7 @@ import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import { findMessages } from "./SearchMessageQuery.ts";
+import { readNameWords } from "./searchNameWords.ts";
 import {
   countCommaNameWords,
   countNameWords,
@@ -325,6 +326,7 @@ export function answerSearch(
     query,
     parts: [...reading.parts],
     words: reading.words.map((term) => term.text),
+    ...readNameWords(reading),
     completedQuery: completeQuery(view, reading, query),
     ...nameThePerson(view, reading),
     groups: groupByKind(found, reading.kind, isOnlyNameQuery(reading)),

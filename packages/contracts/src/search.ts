@@ -146,6 +146,11 @@ export const SearchAnswerView = Schema.Struct({
   ),
   /** The words that were looked for. */
   words: Schema.Array(Schema.String),
+  /**
+   * What the name of a chat can have, when that is not just the words. Empty when the search asks
+   * for more than a name.
+   */
+  nameWords: Schema.optional(Schema.String),
   /** The text with its last word finished, when that word starts a name. */
   completedQuery: Schema.optional(Schema.String),
   /** The person the text names. */

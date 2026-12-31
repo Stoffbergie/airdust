@@ -1,5 +1,3 @@
-import type { SearchAnswerView } from "@airdust/contracts";
-
 import {
   type BrowsedChats,
   CHAT_KIND_LABELS,
@@ -20,14 +18,6 @@ function kindOf(row: SearchRow, chats: BrowsedChats): ChatKind {
   if (isInChannel === true || chats.channels.some(({ id }) => id === chatId)) return "channels";
   const direct = chats.directMessages.find(({ id }) => id === chatId);
   return direct?.isGroup === true ? "groups" : "people";
-}
-
-/**
- * Reads the words that can be in a name, without what says when, from whom or of which kind. Words
- * in quotes have to be found exactly as they are, which the search itself does.
- */
-export function readNameWords({ query, words }: SearchAnswerView): string {
-  return query.includes('"') ? "" : words.join(" ");
 }
 
 /** Chats that have the words in their name or team, apart from the ones that are listed. */

@@ -4,7 +4,7 @@ const UNTOLD_MARKS = /[\u0300-\u036f\ufe0e\ufe0f]/g;
 const WORDS = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
 
 function foldText(text: string): string {
-  return text.normalize("NFD").replace(UNTOLD_MARKS, "").toLowerCase();
+  return text.normalize("NFKD").replace(UNTOLD_MARKS, "").toLowerCase();
 }
 
 function splitWords(text: string): ReadonlyArray<string> {

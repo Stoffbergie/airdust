@@ -7,7 +7,7 @@ import type {
 
 import type { BrowsedChats, ChatKind } from "./browseChats.ts";
 import { putUnderChats } from "./chatRows.ts";
-import { readNameWords, splitChats } from "./foundChats.ts";
+import { splitChats } from "./foundChats.ts";
 import {
   findCommands,
   listFirstCommands,
@@ -141,7 +141,7 @@ export function buildAnswerGroups(
       return { heading: KIND_HEADINGS[kind], rows: kind === "chat" ? putUnderChats(rows) : rows };
     }),
   );
-  const found = splitChats(listed, chats, readNameWords(answer));
+  const found = splitChats(listed, chats, answer.nameWords ?? answer.words.join(" "));
   if (found.length === 0 && direct.length === 0 && related.length === 0) {
     const hasClose = close.length > 0;
     found.push(
