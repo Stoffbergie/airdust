@@ -201,7 +201,6 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     draftKey,
     boxRef,
     written,
-    accountId: props.accountId,
     placesPictures: isChat,
   });
   const hasContent = hasWords(written) || attachments.length > 0;

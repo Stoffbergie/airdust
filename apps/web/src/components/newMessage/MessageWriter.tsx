@@ -32,14 +32,11 @@ interface MessageWriterProps {
   readonly onEnableSend: (() => void) | undefined;
 }
 
-/** Why a message stays here: something to take out first, or a send that did not work. */
+/** Why a message stays here, as when it could not be sent. */
 function MessageNotice({ message }: { readonly message: Message }) {
-  const { draft, error, hasWrongFile } = message;
+  const { draft, error } = message;
   const notes = [
     draft.mayHaveBeenSent === true ? { text: MAY_HAVE_BEEN_SENT } : undefined,
-    hasWrongFile
-      ? { text: "Teams only takes pictures from here. Take out the other files." }
-      : undefined,
     error,
   ].filter((note) => note !== undefined);
   return notes.map((note) => (
@@ -101,15 +98,12 @@ export function MessageWriter(props: MessageWriterProps) {
   const accountId = isMail ? sender?.id : way.key;
   useFocusAfterSending(isSending, boxRef);
   const people = listMentionable({ to: draft.target, cc: draft.cc }, contacts, sender?.address);
-  const files = toComposerFiles(
-    {
-      attachments: draft.attachments,
-      isAttaching: message.isAttaching,
-      attach: message.attach,
-      onChange: (attachments) => message.update({ attachments }),
-    },
-    accountId,
-  );
+  const files = toComposerFiles({
+    attachments: draft.attachments,
+    isAttaching: message.isAttaching,
+    attach: message.attach,
+    onChange: (attachments) => message.update({ attachments }),
+  });
   return (
     <div className="flex min-h-0 flex-1 flex-col [--composer-bg:transparent] [&_[role=textbox]]:min-h-[104px]">
       <div {...fileDropHandlers(files.onAttach)}>{props.address}</div>

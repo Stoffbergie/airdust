@@ -3,14 +3,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { WrittenText } from "@airdust/contracts";
 
 import { toDraftText } from "./draftText.ts";
-import {
-  type AcceptedFiles,
-  attachFiles,
-  findAcceptedFiles,
-  isPicture,
-  keepAccepted,
-  type PickedFile,
-} from "./outgoingFiles.ts";
+import { attachFiles, isPicture, type PickedFile } from "./outgoingFiles.ts";
 import { matchAttachments, rememberFiles } from "./placedPictures.ts";
 import { newDraftId, readReply, type SavedReply, type useSavedReply } from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -22,7 +15,6 @@ export interface ComposerFiles {
   readonly isAttaching: boolean;
   /** Whether pictures stand in the text instead of under it. */
   readonly placesPictures: boolean;
-  readonly accepted?: AcceptedFiles | undefined;
   readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
   readonly onChange: (files: ReadonlyArray<AttachedFileItem>) => void;
 }
@@ -61,13 +53,11 @@ export function useComposerFiles(options: {
   readonly isAttaching: boolean;
   readonly updateReply: (patch: Partial<SavedReply>) => void;
   readonly boxRef: RefObject<HTMLDivElement | null>;
-  readonly accountId: string | undefined;
   readonly placesPictures: boolean;
 }): { readonly files: ComposerFiles; readonly handleText: (next: WrittenText) => void } {
   const { draftKey, saved, written, isAttaching, updateReply, boxRef, placesPictures } = options;
   const { attachments, previousIds } = saved;
   useEffect(() => rememberFiles(attachments), [attachments]);
-  const accepted = findAcceptedFiles(options.accountId);
   const waitingPlaces = useWaitingPlaces();
 
   const placeIn = (
@@ -82,8 +72,7 @@ export function useComposerFiles(options: {
     rememberFiles(pictures);
     insertPicturesAt(box, pictures, place, waitingPlaces.listAfter(place));
   };
-  const handleAttach = (picked: ReadonlyArray<PickedFile>) => {
-    const files = keepAccepted(picked, accepted);
+  const handleAttach = (files: ReadonlyArray<PickedFile>) => {
     if (options.submitting || files.length === 0) return;
     const id = saved.id ?? newDraftId("reply");
     const box = boxRef.current;
@@ -107,7 +96,6 @@ export function useComposerFiles(options: {
       attached: attachments,
       isAttaching,
       placesPictures,
-      accepted,
       onAttach: handleAttach,
       onChange: (next) => updateReply({ attachments: next }),
     },

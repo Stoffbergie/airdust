@@ -9,10 +9,7 @@ const UPLOAD_TIMEOUT_MS = 120_000;
 const PICTURE_TYPE = "http://schema.skype.com/AMSImage";
 const PICTURE_MIME_TYPES = new Set(["image/gif", "image/jpeg", "image/png"]);
 
-/**
- * Teams keeps pictures with the message. Any other file goes to SharePoint, which needs its own
- * sign-in.
- */
+/** Teams keeps pictures with the message. Any other file goes to the OneDrive of the sender. */
 export function isTeamsPicture(file: { readonly mimeType: string }): boolean {
   return PICTURE_MIME_TYPES.has(file.mimeType);
 }
