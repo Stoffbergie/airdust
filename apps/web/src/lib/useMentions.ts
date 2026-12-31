@@ -18,6 +18,7 @@ const NOBODY: PeopleToMentionView = {
   isComplete: true,
   here: [],
   groups: [],
+  everyone: [],
   others: [],
 };
 

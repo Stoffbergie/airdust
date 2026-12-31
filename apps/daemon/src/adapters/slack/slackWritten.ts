@@ -1,4 +1,5 @@
 import type { WrittenSpan, WrittenText } from "@airdust/contracts";
+import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import {
   groupWritten,
@@ -62,6 +63,9 @@ function toTextElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
 
 /** Reads whom a span names. Ids are kept in lower case here, whichever app they are from. */
 function readNamed({ mentionId = "" }: WrittenSpan) {
+  if (isEveryoneMention(mentionId)) {
+    return { element: { type: "broadcast", range: mentionId }, markup: `<!${mentionId}>` };
+  }
   const id = mentionId.toUpperCase();
   if (USER_ID_RE.test(id)) return { element: { type: "user", user_id: id }, markup: `<@${id}>` };
   if (!GROUP_ID_RE.test(id)) return undefined;

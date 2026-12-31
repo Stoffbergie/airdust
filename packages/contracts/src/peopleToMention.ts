@@ -6,6 +6,8 @@ export interface ChatPersonToMention extends Pick<
   "id" | "name" | "initials" | "tint" | "avatarUrl"
 > {
   readonly email?: string | undefined;
+  /** Whom it reaches, when that is everyone and not somebody. */
+  readonly reach?: string | undefined;
 }
 
 /** Whom a message can name: who is in its chat or gets the mail, and others in the same account. */
@@ -17,5 +19,7 @@ export interface PeopleToMentionView {
   readonly here: ReadonlyArray<ChatPersonToMention>;
   /** Groups that can be named together, such as `@design-team` in a Slack channel. */
   readonly groups: ReadonlyArray<ChatPersonToMention>;
+  /** What reaches everyone in the chat, such as `@here` in Slack. */
+  readonly everyone: ReadonlyArray<ChatPersonToMention>;
   readonly others: ReadonlyArray<ChatPersonToMention>;
 }

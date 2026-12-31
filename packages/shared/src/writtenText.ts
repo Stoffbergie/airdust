@@ -1,5 +1,6 @@
 import type { ChatBodyBlock, ChatTextSpan, WrittenSpan, WrittenText } from "@airdust/contracts";
 
+import { isEveryoneMention } from "./everyoneMention.ts";
 import { splitWebLinks } from "./webLinks.ts";
 
 type LineKind = WrittenText[number]["kind"];
@@ -206,6 +207,7 @@ const GROUP_ID_RE = /^s[a-z0-9]+$/;
 
 function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTextSpan {
   if (mentionId === undefined) return span;
+  if (isEveryoneMention(mentionId)) return { ...span, mention: true };
   const id = mentionId.toLowerCase();
   const named = GROUP_ID_RE.test(id) ? { groupId: id } : { personId: id };
   return { ...span, mention: true, ...named };

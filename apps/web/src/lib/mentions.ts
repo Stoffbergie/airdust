@@ -40,6 +40,19 @@ function findMentions(
   );
 }
 
+/**
+ * Finds what reaches everyone, by its name or by that word itself. Before anything is typed it only
+ * comes behind people, so that Enter never picks it by accident.
+ */
+function findEveryone(
+  { everyone, here }: PeopleToMentionView,
+  typed: string,
+): ReadonlyArray<MentionPerson> {
+  if (typed === "" && here.length === 0) return [];
+  const isAsked = "everyone".startsWith(typed.trim().toLowerCase());
+  return isAsked ? everyone : findMentions(everyone, typed);
+}
+
 /** Finds whom to offer for what is typed. Those who are here come first. */
 export function findPeopleToMention(
   people: PeopleToMentionView,
@@ -47,8 +60,13 @@ export function findPeopleToMention(
 ): PeopleToMentionView {
   return {
     ...people,
-    here: [...findMentions(people.here, typed), ...findMentions(people.groups, typed)],
+    here: [
+      ...findMentions(people.here, typed),
+      ...findMentions(people.groups, typed),
+      ...findEveryone(people, typed),
+    ],
     groups: [],
+    everyone: [],
     others: findMentions(people.others, typed).slice(0, MAX_OTHERS),
   };
 }

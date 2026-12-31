@@ -1,0 +1,40 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { ChatPersonToMention } from "@airdust/contracts";
+import type { EveryoneMentionId } from "@airdust/shared/everyoneMention";
+
+import { isGroupChat } from "./groupChat.ts";
+
+/** A stored chat a message goes to. */
+interface MentionPlace {
+  readonly id: string;
+  readonly source: string;
+  readonly kind: string;
+  readonly name: string;
+}
+
+function toMention(id: EveryoneMentionId, name: string, reach: string): ChatPersonToMention {
+  return { id, name, reach, initials: "@", tint: "e" };
+}
+
+/** Lists what reaches everyone in a chat, by what its own app calls it. A direct chat has none. */
+export function listEveryoneToMention(
+  db: DatabaseSync,
+  chat: MentionPlace,
+): ReadonlyArray<ChatPersonToMention> {
+  const { id, source, kind, name } = chat;
+  const isChannel = kind === "channel";
+  if (source === "slack" && isChannel) {
+    return [
+      toMention("here", "here", "Everyone who is active now"),
+      toMention("channel", "channel", "Everyone in this channel"),
+    ];
+  }
+  if (source === "teams" && isChannel) {
+    return [toMention("channel", name, "Everyone in this channel")];
+  }
+  if (source === "teams" && isGroupChat(db, id)) {
+    return [toMention("everyone", "Everyone", "Everyone in this chat")];
+  }
+  return [];
+}
