@@ -235,7 +235,7 @@ function isRightChat(window, chat) {
   );
   const isTold = isNamed
     ? !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
-    : telling.length > 0 || bubbles.every(isKnown);
+    : telling.length > 0 || (chat.foundLabel === header && bubbles.every(isKnown));
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
