@@ -124,13 +124,12 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const account = ws.accounts.find(({ id }) => id === accountId);
 
   const actions = createSearchActions(ws, accountId);
   const browsed = useBrowsedChats({ chats: ws, text, revision: ws.revision });
   const leaveKind = () => {
     changeText("");
-    rows.select(toBrowseKey(browsed.kind));
+    if (browsed.kind !== undefined) rows.select(toBrowseKey(browsed.kind));
     browsed.close();
   };
   const chooseAccount = (chosenId: string | undefined) => {
@@ -140,7 +139,7 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   const run = (row: SearchRow) => {
     if (row.kind === "browse") {
       browsed.open(row.chatKind);
-      searchFor("");
+      searchFor(row.query);
     } else if (row.kind === "close") searchFor(row.close.query);
     else {
       onClose();
@@ -154,6 +153,7 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
     revision: ws.revision,
     listFirstGroups: () => listFirstGroups(ws, accountId, actions),
     browsedGroups: browsed.groups,
+    chats: ws,
     actions,
     onRun: run,
   });
@@ -192,7 +192,7 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
     <SearchFrame pane={pane} inputRef={inputRef} onClose={onClose}>
       <SearchHead
         text={text}
-        account={account}
+        account={ws.accounts.find(({ id }) => id === accountId)}
         browsed={browsed}
         onLeaveKind={leaveKind}
         onChooseAccount={chooseAccount}

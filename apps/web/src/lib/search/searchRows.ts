@@ -5,8 +5,9 @@ import type {
   SearchResultView,
 } from "@airdust/contracts";
 
-import type { ChatKind } from "./browseChats.ts";
+import type { BrowsedChats, ChatKind } from "./browseChats.ts";
 import { putUnderChats } from "./chatRows.ts";
+import { splitChats } from "./foundChats.ts";
 import {
   findCommands,
   listFirstCommands,
@@ -27,12 +28,13 @@ export interface SearchResultRow {
   readonly isPassedOver?: boolean;
 }
 
-/** Opens every chat of a kind. */
-interface BrowseRow {
+/** Opens every chat of a kind that has the typed text. */
+export interface BrowseRow {
   readonly kind: "browse";
   readonly key: string;
   readonly chatKind: ChatKind;
   readonly count: number;
+  readonly query: string;
 }
 
 /** A line of the search window. Its key stays the same wherever the line moves. */
@@ -45,6 +47,8 @@ export type SearchRow =
 export interface SearchRowGroup {
   readonly heading: string;
   readonly rows: ReadonlyArray<SearchRow>;
+  /** What the heading opens, when there are more than are listed. */
+  readonly more?: BrowseRow | undefined;
   /** Actions Enter does not run before they are chosen, such as those for when nothing matched. */
   readonly isFallback?: boolean;
 }
@@ -122,6 +126,7 @@ export function buildAnswerGroups(
   text: string,
   answer: SearchAnswerView | undefined,
   actions: SearchCommandActions,
+  chats: BrowsedChats,
 ): Array<SearchRowGroup> {
   const { direct, related: allRelated } = findCommands(text, actions);
   const related = allRelated.filter(({ needsName }) => needsName !== true);
@@ -130,12 +135,13 @@ export function buildAnswerGroups(
   const appleMail = { ...groupCommands("Apple Mail", unnamed), isFallback: true };
   if (answer === undefined) return withoutEmpty([named, appleMail]);
   const { groups, close, person } = answer;
-  const found = withoutEmpty(
+  const listed = withoutEmpty(
     groups.map(({ kind, results }) => {
       const rows = toResultRows(results.filter((result) => canOpenResult(result, actions)));
       return { heading: KIND_HEADINGS[kind], rows: kind === "chat" ? putUnderChats(rows) : rows };
     }),
   );
+  const found = splitChats(listed, chats, answer.query);
   if (found.length === 0 && direct.length === 0 && related.length === 0) {
     const hasClose = close.length > 0;
     found.push(

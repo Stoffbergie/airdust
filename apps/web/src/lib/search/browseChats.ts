@@ -41,7 +41,7 @@ function listChatsOfKind(chats: BrowsedChats, kind: ChatKind): ReadonlyArray<Cha
  * The chats of a kind that have every typed word in their name or team. One that Slack has in
  * several accounts is there once, unless its account was chosen.
  */
-function findChats(chats: BrowsedChats, { kind, accountId, text }: BrowsedList) {
+export function findChatsOfKind(chats: BrowsedChats, { kind, accountId, text }: BrowsedList) {
   return listChatsOfKind(chats, kind).filter((chat) => {
     const isInView = accountId === undefined ? !chat.isRepeated : chat.accountId === accountId;
     return isInView && matchesWordStarts(`${chat.name} ${chat.workspaceName}`, text);
@@ -58,20 +58,24 @@ export function listAccountsWith(
 }
 
 /** The key of the line that opens a kind. */
-export function toBrowseKey(kind: ChatKind | undefined): string | undefined {
-  return kind === undefined ? undefined : `browse:${kind}`;
+export function toBrowseKey(kind: ChatKind): string {
+  return `browse:${kind}`;
 }
 
 /** The lines that open every channel, group chat or person. */
 export function listBrowseRows(chats: BrowsedChats): Array<SearchRow> {
   return CHAT_KINDS.flatMap((chatKind) => {
-    const { length: count } = findChats(chats, { kind: chatKind, accountId: undefined, text: "" });
+    const { length: count } = findChatsOfKind(chats, {
+      kind: chatKind,
+      accountId: undefined,
+      text: "",
+    });
     if (count === 0) return [];
-    return [{ kind: "browse" as const, key: `browse:${String(chatKind)}`, chatKind, count }];
+    return [{ kind: "browse" as const, key: toBrowseKey(chatKind), chatKind, count, query: "" }];
   });
 }
 
-function toRow(chat: Chat, latest: ChannelLatestView | undefined): SearchResultRow {
+export function toChatRow(chat: Chat, latest: ChannelLatestView | undefined): SearchResultRow {
   const { id, source, accountId, name: title } = chat;
   const { atMs = 0, preview: note = "" } =
     ("lastMessage" in chat ? chat.lastMessage : latest) ?? {};
@@ -94,11 +98,11 @@ export function buildBrowsedGroups(
   list: BrowsedList,
   latest: ReadonlyMap<string, ChannelLatestView>,
 ): Array<SearchRowGroup> {
-  const found = findChats(chats, list);
+  const found = findChatsOfKind(chats, list);
   if (found.length === 0) return [];
   if (list.kind !== "channels") {
     const rows = found
-      .map((chat) => toRow(chat, undefined))
+      .map((chat) => toChatRow(chat, undefined))
       .toSorted((a, b) => (b.result.atMs ?? 0) - (a.result.atMs ?? 0));
     return [{ heading: "Latest first", rows }];
   }
@@ -110,6 +114,6 @@ export function buildBrowsedGroups(
   );
   return Array.from(teams, ([heading, inTeam]) => ({
     heading,
-    rows: inTeam.map((chat) => toRow(chat, latest.get(chat.id))),
+    rows: inTeam.map((chat) => toChatRow(chat, latest.get(chat.id))),
   })).toSorted((a, b) => a.heading.localeCompare(b.heading));
 }
