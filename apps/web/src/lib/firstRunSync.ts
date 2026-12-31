@@ -1,14 +1,13 @@
-import type { ChatSourceId } from "@airdust/contracts";
+import type { ChatSourceId, FirstReadCount } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { accountNeedsSignIn } from "./chatSignInWords.ts";
+import { describeFirstRead, measureEverything, measureShare } from "./firstRunShare.ts";
 import {
-  computeSyncProgress,
   countForSource,
   type FirstRunFeedRow,
   formatReconnectLabel,
-  pluralCount,
   toFeedRow,
 } from "./firstRunSyncCounts.ts";
 import type {
@@ -35,7 +34,10 @@ export interface FirstRunSyncRow {
   readonly title: string;
   readonly countLabel: string;
   readonly status: "syncing" | "done" | "needs_sign_in" | "problem" | "offline";
+  /** How much of its first read is over, from 0 to 1. */
   readonly ratio: number;
+  /** How full its ring is, when it says how many it has read of the ones it found. */
+  readonly ringShare?: number | undefined;
   readonly notice?: string | undefined;
 }
 
@@ -54,7 +56,8 @@ export interface FirstRunSyncState {
   readonly problems: ReadonlyArray<FirstRunSyncRow>;
   readonly isOfflineBlocked: boolean;
   readonly isReading: boolean;
-  readonly progress: number;
+  /** How much of everything is here, from 0 to 1. */
+  readonly share: number;
   readonly isSettled: boolean;
 }
 
@@ -62,6 +65,7 @@ export interface FirstRunSyncInput {
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly inboxItems: ReadonlyArray<InboxItem>;
+  readonly firstReads?: Readonly<Record<string, FirstReadCount>> | undefined;
   readonly syncedMailCount?: number | undefined;
   readonly syncedCalendarEventCount?: number | undefined;
   readonly channels: ReadonlyArray<ChatChannel>;
@@ -173,21 +177,13 @@ function shouldIncludeSource(args: {
   return id === "calendar" && calendarPending;
 }
 
-function readMessagesSoFar(matching: ReadonlyArray<AccountSummary>): number | undefined {
-  let total = 0;
-  let hasAny = false;
-  for (const account of matching) {
-    if (account.messagesSoFar === undefined) continue;
-    hasAny = true;
-    total += account.messagesSoFar;
-  }
-  return hasAny ? total : undefined;
-}
-
 function buildSyncingRow(
   id: ConfiguredSourceId,
-  readingSoFar: number | undefined,
-  measured: { readonly label: string; readonly count: number },
+  read: {
+    readonly label: string;
+    readonly share: number;
+    readonly ringShare?: number | undefined;
+  },
   isOffline: boolean,
 ): FirstRunSyncRow {
   if (isOffline && isChatSource(id) && id !== "whatsapp") {
@@ -199,16 +195,13 @@ function buildSyncingRow(
       ratio: 1,
     };
   }
-  const hasReading = readingSoFar !== undefined && readingSoFar > 0;
-  const countLabel = hasReading
-    ? `${pluralCount(readingSoFar, "message", "messages")} so far`
-    : measured.label;
   return {
     id,
     title: SOURCE_TITLES[id],
-    countLabel,
+    countLabel: read.label,
     status: "syncing",
-    ratio: hasReading || measured.count > 0 ? 0.55 : 0.2,
+    ratio: read.share,
+    ringShare: read.ringShare,
   };
 }
 
@@ -255,14 +248,20 @@ function buildSourceRow(
     return { id, title, countLabel: "Signed out", status: "needs_sign_in", ratio: UNREAD_RATIO };
   }
   const healthyAccounts = matching.filter((account) => !accountNeedsSignIn(account));
-  const readingSoFar = readMessagesSoFar(healthyAccounts);
   const isReading =
     isPendingInitialRead(id, args) ||
-    readingSoFar !== undefined ||
+    healthyAccounts.some((account) => account.messagesSoFar !== undefined) ||
     healthyAccounts.some((account) => account.freshness === "unavailable");
   if (isReading) {
     const measured = countForSource({ ...args, matching: healthyAccounts });
-    return buildSyncingRow(id, readingSoFar, measured, args.isOffline);
+    const { firstReads = {} } = args;
+    const counted = describeFirstRead(id, firstReads, healthyAccounts);
+    const share = measureShare(id, {
+      firstReads,
+      matching: healthyAccounts,
+      count: measured.count,
+    });
+    return buildSyncingRow(id, { label: measured.label, share, ...counted }, args.isOffline);
   }
   if (isSourceProblem(id, healthyAccounts, source)) return buildProblemRow(id, source);
   const measured = countForSource({ ...args, matching: healthyAccounts });
@@ -305,6 +304,6 @@ export function buildFirstRunSyncState(args: FirstRunSyncInput): FirstRunSyncSta
     rows.some((row) => row.status === "syncing");
   const isSettled =
     !isReading && needsSignIn.length === 0 && problems.length === 0 && !isOfflineBlocked;
-  const progress = computeSyncProgress(rows, isSettled);
-  return { rows, feed, needsSignIn, problems, isOfflineBlocked, isReading, progress, isSettled };
+  const share = measureEverything(rows);
+  return { rows, feed, needsSignIn, problems, isOfflineBlocked, isReading, share, isSettled };
 }

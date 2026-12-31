@@ -14,6 +14,7 @@ import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
+import { readFirstReadCounts } from "./firstReadCounts.ts";
 import { listIncomingCalls } from "./incomingCalls.ts";
 import { readEventsOfNow } from "./NextEventQuery.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
@@ -187,6 +188,7 @@ function readSyncedCounts(
 ) {
   const { nowMs, parts } = options;
   return {
+    firstReads: onboardingCompleted ? undefined : readFirstReadCounts(),
     syncedMailCount: onboardingCompleted
       ? undefined
       : parts.read("syncedMailCount", nowMs, {

@@ -1,3 +1,4 @@
+import { MAIL_COUNT_ID, noteFirstReadCount, readFirstReadCount } from "../store/firstReadCounts.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { TableReads } from "../store/TableChanges.ts";
@@ -37,6 +38,7 @@ import { inSteps, runSteps } from "./storeSteps.ts";
 
 /** Raised when messages have to be read again because reading them has changed. */
 const READER_VERSION = "2";
+const SHOW_EVERY_MS = 500;
 
 interface MailSyncOptions {
   readonly mailRoot?: string | undefined;
@@ -79,13 +81,18 @@ function* applyPlan(
     readonly storedRows: ReadonlyArray<StoredMailRow>;
   },
 ): Generator<void, number> {
-  const ingest = (env: MailEnvelopeRecord, file: OpenedMailFile | undefined): void =>
+  const total = plan.added.length + plan.changed.length + plan.reread.length;
+  let done = 0;
+  const ingest = (env: MailEnvelopeRecord, file: OpenedMailFile | undefined): void => {
+    done += 1;
+    noteFirstReadCount(MAIL_COUNT_ID, { done, total, share: done / total });
     ingestMailMessage(store, {
       env,
       file,
       ownAddress: readOwnAddress(index.accounts.get(env.accountId)),
       isFixture: options.isFixture ?? false,
     });
+  };
   const reflag = store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`);
   yield* inSteps(store, plan.reflag, (row) => reflag.run(row.flagsMask, row.id));
   let rereadCount = 0;
@@ -235,10 +242,33 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   return step.value;
 }
 
+/** Has the mail read so far shown twice a second at most, and only when more of it was read. */
+function showMailSoFar(store: StoreDb, onSoFar: () => void): () => void {
+  let shownAtMs = performance.now();
+  let shown = readFirstReadCount(MAIL_COUNT_ID);
+  return () => {
+    const nowMs = performance.now();
+    const count = readFirstReadCount(MAIL_COUNT_ID);
+    if (count === shown || nowMs - shownAtMs < SHOW_EVERY_MS) return;
+    shownAtMs = nowMs;
+    shown = count;
+    store.bumpRevision();
+    onSoFar();
+  };
+}
+
 /** Runs a mail sync step by step, letting waiting requests through in between. */
 export async function syncMailInSteps(
   store: StoreDb,
-  options: MailSyncOptions & { readonly shouldStop: () => boolean },
+  options: MailSyncOptions & {
+    readonly shouldStop: () => boolean;
+    /** Called now and then with a part of the mail stored, as the first time can take long. */
+    readonly onSoFar: () => void;
+  },
 ): Promise<void> {
-  await runSteps(mailSyncSteps(store, options), options.shouldStop);
+  await runSteps(
+    mailSyncSteps(store, options),
+    options.shouldStop,
+    showMailSoFar(store, options.onSoFar),
+  );
 }

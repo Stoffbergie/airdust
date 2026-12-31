@@ -114,6 +114,7 @@ export async function runLiveSyncPass(
           nowMs,
           force: reingestMail,
           shouldStop: options.shouldStop,
+          onSoFar: options.onProviderSynced,
         });
         const wasRead = findEnvelopeIndex() !== undefined;
         if (wasRead) options.onMailRead();

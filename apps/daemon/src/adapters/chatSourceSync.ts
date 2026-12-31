@@ -8,12 +8,13 @@ import {
   recordChatAccountHealth,
   recordMissingChatSessions,
 } from "./chatAccountHealth.ts";
-import { type ChatAccountSyncResult, syncChatAccount } from "./chatAccountSync.ts";
+import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { beginLinePass, isChatAccountQuiet } from "./chatLines.ts";
 import { readNamedChats } from "./chatNamedReads.ts";
 import { isReadMarkDueSoon, sendOwedReads } from "./chatOwedReads.ts";
 import { hasThreadsLeft } from "./chatPassPlan.ts";
+import type { ChatAccountSyncResult } from "./chatPassResult.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import {

@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useState } from "react";
 
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { advanceBar, EMPTY_BAR, placeBar } from "../../lib/firstRunBar.ts";
 import {
   buildFirstRunSyncState,
   type FirstRunReconnectTarget,
@@ -19,38 +20,47 @@ import { FirstRunButton } from "./FirstRunButton.tsx";
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 type BringingMode = "syncing" | "reconnect" | "problem" | "offline";
 
+const TICK_MS = 100;
+/** How long the full bar stands before the next step. */
+const FULL_FOR_MS = 560;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
 interface FirstRunBringingProps {
   readonly ws: Workspace;
   readonly onProgress: (percent: number) => void;
   readonly onDone: () => void;
 }
 
-function useSyncProgress(
-  trueProgress: number,
-  isSettled: boolean,
+/** Moves the bar tick by tick while something is read, and ends the step once it is full. */
+function useSyncBar(
+  reading: Pick<FirstRunSyncState, "share" | "isSettled">,
   isPaused: boolean,
   { onProgress, onDone }: Pick<FirstRunBringingProps, "onProgress" | "onDone">,
 ): number {
-  const [shown, setShown] = useState(0);
+  const [bar, setBar] = useState(EMPTY_BAR);
+  const percent = Math.round(bar.shown);
+  const isFull = percent >= 100;
+  const isOver = isFull && reading.isSettled;
   const finish = useEffectEvent(onDone);
-  const advance = useEffectEvent((percent: number) => {
-    setShown(percent);
-    onProgress(percent);
+  const advance = useEffectEvent(() => {
+    const isStill = window.matchMedia(REDUCED_MOTION).matches;
+    const next = isStill ? placeBar(bar, reading) : advanceBar(bar, reading);
+    setBar(next);
+    onProgress(Math.round(next.shown));
   });
 
   useEffect(() => {
-    const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (shown !== trueProgress) {
-      const step = isReduced ? trueProgress : Math.min(trueProgress, shown + 30);
-      const timer = window.setTimeout(() => advance(step), isReduced ? 120 : 280);
-      return () => window.clearTimeout(timer);
-    }
-    if (isPaused || !isSettled) return;
-    const finishTimer = window.setTimeout(finish, isReduced ? 220 : 560);
-    return () => window.clearTimeout(finishTimer);
-  }, [isPaused, isSettled, shown, trueProgress]);
+    if (isPaused || isFull) return;
+    const timer = window.setInterval(advance, TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [isPaused, isFull]);
+  useEffect(() => {
+    if (isPaused || !isOver) return;
+    const timer = window.setTimeout(finish, FULL_FOR_MS);
+    return () => window.clearTimeout(timer);
+  }, [isPaused, isOver]);
 
-  return isPaused ? 100 : shown;
+  return isPaused ? 100 : percent;
 }
 
 function describeProgress(progress: number): string {
@@ -182,6 +192,7 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
     sources: ws.sources,
     accounts: ws.accounts,
     inboxItems: ws.inboxItems,
+    firstReads: ws.snapshot?.firstReads,
     syncedMailCount: ws.snapshot?.syncedMailCount,
     syncedCalendarEventCount: ws.snapshot?.syncedCalendarEventCount,
     channels: ws.channels,
@@ -196,10 +207,7 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
   });
   const mode = resolvePauseMode(state, firstSyncPending || calendarFirstSyncPending);
   const isPaused = mode !== "syncing";
-  const progress = useSyncProgress(state.progress, state.isSettled, isPaused, {
-    onProgress,
-    onDone,
-  });
+  const progress = useSyncBar(state, isPaused, { onProgress, onDone });
   const { title, subtitle } = describeHeading(state, mode);
   const calendarDay = String(ws.snapshot?.todayDayOfMonth ?? 15);
   const calendarMonth = formatMonthLabel(ws.nowMs);
@@ -240,7 +248,6 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
       <FirstRunBringingPanes
         feed={state.feed}
         rows={state.rows}
-        progress={isPaused ? 100 : progress}
         calendarDay={calendarDay}
         calendarMonth={calendarMonth}
       />

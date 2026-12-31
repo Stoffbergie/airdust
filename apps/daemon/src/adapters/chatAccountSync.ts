@@ -13,7 +13,7 @@ import {
   isChatContainerIncluded,
 } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
-import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 import { beginLineChatRead } from "./chatLines.ts";
 import { storeListingWithNames } from "./chatListingStore.ts";
 import { noteGroupSize } from "./chatMembers.ts";
@@ -23,18 +23,18 @@ import { endWaitForChatConversations, rememberChatListing } from "./chatOpenedCo
 import {
   containerIdOf,
   hasNewsLeft,
-  knowsNews,
   noteConversationChecked,
   noteRefusedConversation,
   noteThreadsLeft,
   pickConversationsToDownload,
 } from "./chatPassPlan.ts";
 import {
-  type ChatProblemKind,
-  classifyChatProblem,
-  didProviderAnswer,
-  isConnectionLost,
-} from "./chatProblem.ts";
+  type ChatAccountSyncResult,
+  type ChatPassProgress,
+  startReadCount,
+  describePass,
+} from "./chatPassResult.ts";
+import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
 import {
   isChatAccountPaused,
   noteChatProblem,
@@ -49,19 +49,6 @@ const READ_MS = 10_000;
 const MAX_FAILED_IN_A_ROW = 8;
 const failedLastPass = new Set<string>();
 const failedHistoryLastPass = new Set<string>();
-/** What one pass over a tenant or workspace did. */
-export interface ChatAccountSyncResult {
-  readonly changed: boolean;
-  readonly problem?: ChatProblemKind | undefined;
-  /** Whether nothing new was left for the next pass. */
-  readonly isComplete?: boolean | undefined;
-  /** Whether all the provider told of was read, even if it cannot tell everything. */
-  readonly isAllItTells?: boolean | undefined;
-  /** Whether that is all of the account, and the provider did not refuse to list a part. */
-  readonly isWhole?: boolean | undefined;
-  /** Whether it also looked at what had no news. */
-  readonly isFullPass?: boolean | undefined;
-}
 
 type ChatMetas = ReturnType<typeof readAccountChatMetas>;
 
@@ -195,12 +182,6 @@ interface ChatAccountSyncOptions {
   readonly onNewestStored: () => void;
 }
 
-interface ChatPassProgress {
-  changed: boolean;
-  tried: number;
-  failed: number;
-}
-
 /** Downloads one conversation after the other, until time is up or too many fail in a row. */
 async function downloadConversations(
   store: StoreDb,
@@ -210,9 +191,10 @@ async function downloadConversations(
     readonly progress: ChatPassProgress;
     readonly stopAtMs: number;
     readonly onDownload?: () => void;
+    readonly onRead?: () => void;
   },
 ): Promise<void> {
-  const { isStillOn, onStored, progress, stopAtMs, onDownload } = options;
+  const { isStillOn, onStored, progress, stopAtMs, onDownload, onRead } = options;
   let failedInARow = 0;
   for (const listed of conversations) {
     if (!isStillOn() || failedInARow === MAX_FAILED_IN_A_ROW) return;
@@ -225,32 +207,13 @@ async function downloadConversations(
     failedInARow = hasFailed ? failedInARow + 1 : 0;
     progress.tried += 1;
     if (hasFailed) progress.failed += 1;
+    else onRead?.();
     if (changed) {
       progress.changed = true;
       onStored?.();
     }
     if (Date.now() > stopAtMs) return;
   }
-}
-
-/** An account counts as unreachable once nothing in a pass could be read. */
-function describeFailures({ failed, tried }: ChatPassProgress): ChatProblemKind | undefined {
-  return failed > 0 && failed === tried ? "unreachable" : undefined;
-}
-
-/** Says how a pass went. Without any word of activity it cannot tell whether something was left. */
-function describePass(
-  store: StoreDb,
-  metas: ChatMetas,
-  listing: ChatListing,
-  progress: ChatPassProgress,
-): ChatAccountSyncResult {
-  const { conversations, isCut = false, isPartRefused = false } = listing;
-  const isAllItTells = !isCut && progress.failed === 0 && !hasNewsLeft(store, metas, conversations);
-  const isComplete = isAllItTells && knowsNews(store, listing);
-  const problem = describeFailures(progress);
-  const isWhole = isComplete && !isPartRefused;
-  return { changed: progress.changed, problem, isComplete, isAllItTells, isWhole };
 }
 
 /** Completes the unread messages of one channel. */
@@ -314,6 +277,7 @@ export async function syncChatAccount(
     const picked = pickConversationsToDownload(known, eligible, { accountId, ...plan });
     const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
     await downloadConversations(store, driver, picked.changed, {
+      onRead: startReadCount(accountId, { ...picked, stopAtMs }),
       ...pass,
       stopAtMs,
       onDownload,
