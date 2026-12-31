@@ -71,7 +71,9 @@ function ResultLine(props: ResultLineProps) {
   const chat = isWholeChat ? chats.get(result.chatId ?? "") : undefined;
   const place = chat === undefined ? undefined : places.get(chat.id);
   const where = result.note === "" ? (place ?? chat?.workspaceName) : place;
-  const parts = [context.isUnderPlace ? undefined : where, result.note];
+  const isWhereKnown =
+    context.isUnderPlace && (place ?? chat?.workspaceName) === chat?.workspaceName;
+  const parts = [isWhereKnown ? undefined : where, result.note];
   const note = parts.filter(Boolean).join(" · ");
   const unread = countUnread(chat);
   return (
