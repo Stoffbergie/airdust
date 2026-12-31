@@ -68,7 +68,7 @@ function MoreLine(props: {
     >
       {props.heading}
       <span className="flex items-center gap-1 text-ink">
-        Show all {props.count}
+        All {props.count} by name
         <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
       </span>
     </button>

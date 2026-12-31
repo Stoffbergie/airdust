@@ -1,3 +1,5 @@
+import type { SearchAnswerView } from "@airdust/contracts";
+
 import {
   type BrowsedChats,
   CHAT_KIND_LABELS,
@@ -21,16 +23,21 @@ function kindOf(row: SearchRow, chats: BrowsedChats): ChatKind {
 }
 
 /**
- * Chats that have the typed text in their name or team, apart from the ones that are listed. Words
+ * Reads the words that can be in a name, without what says when, from whom or of which kind. Words
  * in quotes have to be found exactly as they are, which the search itself does.
  */
+export function readNameWords({ query, words }: SearchAnswerView): string {
+  return query.includes('"') ? "" : words.join(" ");
+}
+
+/** Chats that have the words in their name or team, apart from the ones that are listed. */
 function findByName(
   chats: BrowsedChats,
   search: { readonly kind: ChatKind; readonly query: string },
   listed: ReadonlyArray<SearchRow>,
 ) {
   const { kind, query } = search;
-  if (!WORD_RE.test(query) || query.includes('"')) return { count: 0, unlisted: [] };
+  if (!WORD_RE.test(query)) return { count: 0, unlisted: [] };
   const named = findChatsOfKind(chats, { kind, accountId: undefined, text: query });
   const listedIds = new Set(
     listed.map((row) => (row.kind === "result" ? row.result.chatId : undefined)),
@@ -63,18 +70,15 @@ function groupKind(
   };
 }
 
-/** Only when that shows everyone who is listed too, as some have no chat yet. */
+/** Lets the people open everyone a name finds, when those are not all listed. */
 function letPeopleOpen(group: SearchRowGroup, chats: BrowsedChats, query: string): SearchRowGroup {
   const { count, unlisted } = findByName(chats, { kind: "people", query }, group.rows);
-  const hasEveryListed = count - unlisted.length === group.rows.length;
-  return unlisted.length === 0 || !hasEveryListed
-    ? group
-    : { ...group, more: toMore("people", query, count) };
+  return unlisted.length === 0 ? group : { ...group, more: toMore("people", query, count) };
 }
 
 /**
  * Puts channels and group chats under headings of their own, with some that only the name finds,
- * and lets a heading open all of them when there are more.
+ * and lets a heading open everything the name finds when there is more.
  */
 export function splitChats(
   groups: ReadonlyArray<SearchRowGroup>,
