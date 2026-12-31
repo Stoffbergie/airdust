@@ -1,4 +1,4 @@
-import { Mic, type LucideIcon, UserRound, Video } from "lucide-react";
+import { type LucideIcon, Mic, MicOff, UserRound, Video, VideoOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { useMediaInput } from "../lib/useMediaInput.ts";
@@ -32,11 +32,13 @@ function CameraPicture({ stream }: { readonly stream: MediaStream }) {
 
 function MediaButton(props: {
   readonly label: string;
-  readonly Icon: LucideIcon;
+  readonly OnIcon: LucideIcon;
+  readonly OffIcon: LucideIcon;
   readonly control: MediaControl;
 }) {
-  const { label, Icon, control } = props;
+  const { label, OnIcon, OffIcon, control } = props;
   const isOn = control.input.status !== "off";
+  const Icon = isOn ? OnIcon : OffIcon;
   return (
     <button
       type="button"
@@ -45,17 +47,11 @@ function MediaButton(props: {
       onClick={() => (isOn ? control.turnOff() : void control.turnOn())}
       className={`airdust-press relative flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-white ${
         isOn
-          ? "bg-[rgb(18_18_20/0.62)] text-white backdrop-blur-[14px] hover:bg-[rgb(18_18_20/0.8)]"
-          : "bg-white text-[#17181a] hover:bg-white/90"
+          ? "bg-white text-[#17181a] hover:bg-white/90"
+          : "bg-[rgb(255_255_255/0.12)] text-white backdrop-blur-[14px] hover:bg-[rgb(255_255_255/0.2)]"
       }`}
     >
       <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
-      {!isOn && (
-        <span
-          aria-hidden="true"
-          className="absolute h-[2px] w-6 rotate-45 rounded-full bg-current shadow-[0_0_0_2px_#fff]"
-        />
-      )}
     </button>
   );
 }
@@ -86,8 +82,8 @@ export function CallPreview(props: {
         <MicrophoneLevel stream={microphone.input.stream} />
       )}
       <div className="absolute inset-x-0 bottom-[18px] flex justify-center gap-2.5">
-        <MediaButton label="Microphone" Icon={Mic} control={microphone} />
-        <MediaButton label="Camera" Icon={Video} control={camera} />
+        <MediaButton label="Microphone" OnIcon={Mic} OffIcon={MicOff} control={microphone} />
+        <MediaButton label="Camera" OnIcon={Video} OffIcon={VideoOff} control={camera} />
       </div>
     </div>
   );

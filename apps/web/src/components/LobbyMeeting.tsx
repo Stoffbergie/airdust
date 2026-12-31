@@ -5,11 +5,20 @@ import type { LobbyEventState } from "../lib/useLobbyEvent.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 /** Who was invited and when it starts. It keeps its place while the event is read. */
-export function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly clock: Clock }) {
-  const { loaded, clock } = props;
+export function LobbyMeeting(props: {
+  readonly loaded: LobbyEventState;
+  readonly clock: Clock;
+  /** The account that joins, when there are more it could have been. */
+  readonly joinsAs: string | undefined;
+}) {
+  const { loaded, clock, joinsAs } = props;
   const meetingCall = useEventCall(loaded.event);
   if (loaded.status === "loading" || loaded.status === "none") {
-    return <div className="h-[38px] flex-1" />;
+    return (
+      <p className="flex h-[38px] min-w-0 flex-1 items-center text-[13px] text-ink-muted">
+        {joinsAs !== undefined && <span className="truncate">Joining as {joinsAs}</span>}
+      </p>
+    );
   }
   if (loaded.status === "missing") {
     return (
@@ -35,7 +44,9 @@ export function LobbyMeeting(props: { readonly loaded: LobbyEventState; readonly
       )}
       <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink">
         {people !== undefined && <span className="block truncate">{people}</span>}
-        <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{start}</span>
+        <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
+          {[start, joinsAs && `as ${joinsAs}`].filter(Boolean).join(" · ")}
+        </span>
       </p>
     </>
   );

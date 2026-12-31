@@ -8,7 +8,7 @@ import { joinCall, findCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
 import { useClock } from "../lib/useClock.ts";
 import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
 import { useMediaInput } from "../lib/useMediaInput.ts";
-import { CallAccountPicker } from "./CallAccountPicker.tsx";
+import { CallAccountPicker, nameCertainAccount } from "./CallAccountPicker.tsx";
 import { CallDeviceNote } from "./CallDeviceNote.tsx";
 import { CallDevicePickers } from "./CallDevicePickers.tsx";
 import { CallPreview } from "./CallPreview.tsx";
@@ -45,8 +45,11 @@ export function CallLobby(props: {
   const link = liveUrl ?? joinUrl;
   const { choices, meant } = findCallAccounts(link, props.accounts, event);
   const [chosen, setChosen] = useState<{ readonly id: string; readonly link: string }>();
-  const account = chosen?.link === link ? choices.find(({ id }) => id === chosen.id) : meant;
+  const picked = chosen?.link === link ? choices.find(({ id }) => id === chosen.id) : undefined;
+  const account = meant ?? picked;
   const isRead = loaded.status !== "loading";
+  const isAccountAsked = meant === undefined && choices.length > 0;
+  const joinsAs = isRead ? nameCertainAccount(meant, choices) : undefined;
   const isAccountMissing = account === undefined && choices.length > 0;
   const lobby = { ...props.call, title: liveTitle };
   const meeting = { lobby, link: liveUrl, event, account };
@@ -93,7 +96,7 @@ export function CallLobby(props: {
           me={event?.attendees.find((person) => person.role === "You")}
         />
         <div className="flex w-full max-w-[760px] items-center gap-3">
-          <LobbyMeeting loaded={loaded} clock={clock} />
+          <LobbyMeeting loaded={loaded} clock={clock} joinsAs={joinsAs} />
           <button
             ref={joinRef}
             type="button"
@@ -111,15 +114,17 @@ export function CallLobby(props: {
             speakerId={speakerId}
             onChooseSpeaker={setSpeakerId}
           />
-          {isRead && liveUrl !== undefined && (choices.length > 1 || isAccountMissing) && (
+          <CallDeviceNote controls={{ camera, microphone }} />
+        </div>
+        {isRead && liveUrl !== undefined && isAccountAsked && (
+          <div className="-mt-4 flex w-full max-w-[760px]">
             <CallAccountPicker
               accounts={choices}
               chosen={account}
               onChoose={(id) => setChosen({ id, link })}
             />
-          )}
-          <CallDeviceNote controls={{ camera, microphone }} />
-        </div>
+          </div>
+        )}
       </div>
     </dialog>
   );

@@ -27,15 +27,15 @@ import { PopMenu } from "../ui/pop-menu.tsx";
 interface DeviceButtonProps extends Omit<ComponentProps<"button">, "aria-label" | "className"> {
   readonly label: string;
   readonly icon: LucideIcon;
-  readonly isLoud: boolean;
+  readonly isOn: boolean;
   readonly isSmall: boolean;
 }
 
 /**
- * One of the round buttons. A loud one stands out, for what is worth to know during a call. It can
- * be the trigger of a `PopMenu`.
+ * One of the round buttons. One that is on stands out, as others hear or see that. It can be the
+ * trigger of a `PopMenu`.
  */
-function DeviceButton({ label, icon: Icon, isLoud, isSmall, ...button }: DeviceButtonProps) {
+function DeviceButton({ label, icon: Icon, isOn, isSmall, ...button }: DeviceButtonProps) {
   return (
     <button
       type="button"
@@ -43,7 +43,7 @@ function DeviceButton({ label, icon: Icon, isLoud, isSmall, ...button }: DeviceB
       aria-label={label}
       className={`airdust-press flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-40 ${
         isSmall ? "h-8 w-8" : "h-[46px] w-[46px]"
-      } ${isLoud ? "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85" : "bg-soft text-ink hover:bg-soft-strong"}`}
+      } ${isOn ? "bg-ink text-[var(--sheet-canvas)] hover:bg-ink/85" : "bg-soft text-ink hover:bg-soft-strong"}`}
     >
       <Icon size={isSmall ? 16 : 20} strokeWidth={1.7} aria-hidden="true" />
     </button>
@@ -62,7 +62,7 @@ function CameraButton({ call, isSmall = false }: ButtonsProps) {
     <DeviceButton
       label={isOn ? "Turn camera off" : "Turn camera on"}
       icon={isOn ? Video : VideoOff}
-      isLoud={false}
+      isOn={isOn}
       isSmall={isSmall}
       onClick={toggleCamera}
     />
@@ -94,7 +94,7 @@ function ScreenButton({ call, isSmall = false }: ButtonsProps) {
       <DeviceButton
         label="Stop sharing"
         icon={ScreenShareOff}
-        isLoud
+        isOn
         isSmall={isSmall}
         onClick={stopSharing}
       />
@@ -111,7 +111,7 @@ function ScreenButton({ call, isSmall = false }: ButtonsProps) {
         <DeviceButton
           label="Share screen"
           icon={ScreenShare}
-          isLoud={false}
+          isOn={false}
           isSmall={false}
           disabled={call.status !== "joined"}
         />
@@ -128,7 +128,7 @@ export function CallButtons({ call, isSmall = false }: ButtonsProps) {
       <DeviceButton
         label={isMicrophoneOn ? "Mute" : "Unmute"}
         icon={isMicrophoneOn ? Mic : MicOff}
-        isLoud={!isMicrophoneOn}
+        isOn={isMicrophoneOn}
         isSmall={isSmall}
         onClick={toggleMicrophone}
       />

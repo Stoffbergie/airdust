@@ -16,9 +16,18 @@ function nameAccount(account: AccountSummary, accounts: ReadonlyArray<AccountSum
   return `${label} (${company.slice(0, COMPANY_ID_LENGTH)})`;
 }
 
+/** Names the account that certainly joins, when there are others it could have been. */
+export function nameCertainAccount(
+  account: AccountSummary | undefined,
+  accounts: ReadonlyArray<AccountSummary>,
+): string | undefined {
+  if (account === undefined || accounts.length < 2) return undefined;
+  return nameAccount(account, accounts);
+}
+
 /**
- * Chooses whom to join as. Shown whenever there are several accounts, with nobody chosen when it is
- * not certain which one is meant.
+ * Chooses whom to join as, with nobody chosen at first. Only for when it is not certain which
+ * account is meant, as one that is certain could only be changed to a wrong one.
  */
 export function CallAccountPicker(props: {
   readonly accounts: ReadonlyArray<AccountSummary>;
