@@ -801,6 +801,52 @@
   }
 }
 
+@keyframes airdust-reaction-add {
+  0% {
+    transform: scale(0.6) rotate(-14deg);
+  }
+  45% {
+    transform: scale(1.45) rotate(9deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes airdust-reaction-remove {
+  40% {
+    transform: scale(0.72);
+  }
+}
+
+@keyframes airdust-count-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--from));
+  }
+}
+
+.airdust-reaction-add {
+  animation: airdust-reaction-add 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.airdust-reaction-remove {
+  animation: airdust-reaction-remove 200ms ease-out;
+}
+
+.airdust-count-up,
+.airdust-count-down {
+  animation: airdust-count-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.airdust-count-up {
+  --from: 9px;
+}
+
+.airdust-count-down {
+  --from: -9px;
+}
+
 .airdust-notice-enter {
   animation: airdust-fade-in 140ms ease-out both;
 }

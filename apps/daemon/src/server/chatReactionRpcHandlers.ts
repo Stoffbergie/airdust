@@ -1,0 +1,29 @@
+import { toggleOwnReaction } from "../adapters/chatReactions.ts";
+import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
+import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
+import { queryReactors } from "../store/ReactorsQuery.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { chatClock, str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+/** Handlers for the reactions on a message. */
+export const CHAT_REACTION_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "chat.toggleReaction": async (ctx, p) => {
+    const itemId = str(p, "itemId");
+    const emoji = str(p, "emoji", "👍");
+    if (ctx.mode === "live") {
+      await toggleOwnReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
+      return { ok: true };
+    }
+    const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
+    setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+    forgetEmojiCount(ctx.store.db, itemId);
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "chat.getReactors": (ctx, p) => {
+    const reaction = { itemId: str(p, "itemId"), emoji: str(p, "emoji") };
+    return queryReactors(ctx.store.db, reaction, chatClock(ctx)) ?? null;
+  },
+};

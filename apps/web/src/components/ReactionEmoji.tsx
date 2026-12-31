@@ -21,15 +21,10 @@ export function ReactionEmoji({ emoji }: { readonly emoji: string }) {
         name={emojiName}
         version={ownEmoji.version}
         alt={emojiName}
-        title={emojiName}
         className="size-4 shrink-0"
         fallbackClassName="max-w-[16ch] truncate"
       />
     );
   }
-  return (
-    <span className="max-w-[16ch] truncate" title={emojiName}>
-      {emojiName}
-    </span>
-  );
+  return <span className="max-w-[16ch] truncate">{emojiName}</span>;
 }

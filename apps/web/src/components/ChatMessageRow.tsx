@@ -188,7 +188,7 @@ export function ChatMessageRow(props: {
             onClose={() => setIsAskingToDelete(false)}
           />
         )}
-        <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
+        <ChatReactionsBar itemId={msg.id} reactions={msg.reactions} onToggleReaction={react} />
         {openThread !== undefined && <ChatRepliesRow msg={msg} onOpen={openThread} />}
       </div>
       {isDelivered && (

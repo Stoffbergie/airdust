@@ -3,7 +3,7 @@ import type { ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { OwnEmoji } from "../../store/ownEmoji.ts";
-import { toPersonKey } from "../../store/personPictures.ts";
+import { SELF_PERSON, toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { readAnsweredExternalId } from "../../store/quotedThreads.ts";
 import { chatBodyToText } from "../chatBody.ts";
@@ -61,6 +61,18 @@ function readFiles(
   return [...addTeamsVoiceCards(media, properties), ...cardFiles, ...readTeamsFiles(properties)];
 }
 
+/** Reads when each person reacted, in the form reactions are stored in. */
+function readReactionTimes(
+  users: ReadonlyArray<Record<string, unknown>>,
+  selfMri: string,
+): Record<string, number> {
+  const times = users.map((user) => {
+    const mri = asString(user["mri"]).toLowerCase();
+    return [mri === selfMri ? SELF_PERSON : toPersonKey(mri), Number(user["time"])] as const;
+  });
+  return Object.fromEntries(times.filter(([, atMs]) => atMs > 0));
+}
+
 function readReactions(
   properties: Record<string, unknown>,
   selfMri: string,
@@ -68,13 +80,15 @@ function readReactions(
   return asRecords(properties["emotions"])
     .map((emotion) => {
       const key = asString(emotion["key"]);
-      const mris = asRecords(emotion["users"]).map((user) => asString(user["mri"]).toLowerCase());
+      const users = asRecords(emotion["users"]);
+      const mris = users.map((user) => asString(user["mri"]).toLowerCase());
       return {
         emoji: teamsReactionKeyToEmoji(key),
         key,
         count: mris.length,
         meReacted: mris.includes(selfMri.toLowerCase()),
         by: listReactors(mris, selfMri.toLowerCase()),
+        times: readReactionTimes(users, selfMri.toLowerCase()),
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);

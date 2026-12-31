@@ -2,6 +2,7 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
 import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
+import { SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -29,7 +30,12 @@ function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
 
 function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
   const own = b.meReacted ? b : a;
-  return { ...own, count: a.count + b.count, by: [...(a.by ?? []), ...(b.by ?? [])] };
+  return {
+    ...own,
+    count: a.count + b.count,
+    by: [...(a.by ?? []), ...(b.by ?? [])],
+    times: { ...a.times, ...b.times },
+  };
 }
 
 function parseStoredReactions(stored: string): Array<ChatReactionView> {
@@ -139,12 +145,14 @@ export function setOwnChatReaction(
     ({ emoji, key }) => emoji === own.emoji && (key ?? own.key) === (own.key ?? key),
   );
   if ((existing?.meReacted ?? false) === own.isOn) return;
+  const { [SELF_PERSON]: _, ...othersTimes } = existing?.times ?? {};
   const updated: ChatReactionView = {
     emoji: own.emoji,
     key: existing?.key ?? own.key,
     count: (existing?.count ?? 0) + (own.isOn ? 1 : -1),
     meReacted: own.isOn,
     by: existing?.by,
+    times: own.isOn ? { ...othersTimes, [SELF_PERSON]: Date.now() } : othersTimes,
   };
   const next =
     existing === undefined

@@ -7,7 +7,6 @@ import {
   editOwnChatMessage,
   readOwnChatMessage,
 } from "../adapters/chatOwnMessages.ts";
-import { toggleOwnReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
   askForOlderMessages,
@@ -23,10 +22,9 @@ import {
 } from "../outbox/heldChat.ts";
 import { readMessageText, readWritten } from "../outbox/writtenContent.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
-import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
-import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
 import { CHAT_DETAILS_RPC_HANDLERS } from "./chatDetailsRpcHandlers.ts";
+import { CHAT_REACTION_RPC_HANDLERS } from "./chatReactionRpcHandlers.ts";
 import { CHAT_READ_RPC_HANDLERS } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, optStr, refuse, reportStaged, str } from "./rpcHelpers.ts";
@@ -124,18 +122,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (result.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, result);
   },
-  "chat.toggleReaction": async (ctx, p) => {
-    const itemId = str(p, "itemId");
-    const emoji = str(p, "emoji", "👍");
-    if (ctx.mode === "live") {
-      await toggleOwnReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
-      return { ok: true };
-    }
-    const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
-    setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
-    forgetEmojiCount(ctx.store.db, itemId);
-    return mutate(ctx);
-  },
+  ...CHAT_REACTION_RPC_HANDLERS,
   "chat.openForEditing": (ctx, p) => readOwnChatMessage(ctx.store, str(p, "itemId")),
   "chat.editMessage": async (ctx, p) => {
     const { written = [] } = readMessageText(p);
