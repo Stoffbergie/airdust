@@ -1,20 +1,52 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { CallPersonView } from "@airdust/contracts";
 
-import { listSpeakingSounds } from "./liveCall.ts";
+import type { CallSound } from "./callSound.ts";
+import { readSound } from "./liveCall.ts";
 
-const READ_EVERY_MS = 300;
+const READ_EVERY_MS = 100;
+/** Someone goes on speaking through the short silences between words. */
+const SPEAKS_ON_MS = 700;
 
-/** Who of the others in the call speaks right now. It only looks while the window can be seen. */
-export function useSpeakers(others: ReadonlyArray<CallPersonView>): ReadonlySet<string> {
-  const [sounds, setSounds] = useState("");
+export interface Speakers {
+  readonly ids: ReadonlySet<string>;
+  /** How loud someone is now, from 0 to 1. Reading it does not draw anything anew. */
+  readonly readLoudness: (personId: string) => number;
+}
+
+function findLoudness(person: CallPersonView, sound: CallSound, isAlone: boolean): number {
+  if (person.isMuted) return 0;
+  if (person.isSelf) return sound.own;
+  const own = sound.others.filter(({ id }) => isAlone || person.soundIds.includes(id));
+  return Math.max(0, ...own.map(({ loudness }) => loudness));
+}
+
+/** Who in the call speaks right now. It only looks while the window can be seen. */
+export function useSpeakers(people: ReadonlyArray<CallPersonView>): Speakers {
+  const [speaking, setSpeaking] = useState<ReadonlyArray<string>>([]);
+  const loudnessRef = useRef<ReadonlyMap<string, number>>(new Map());
+  const heardAtRef = useRef(new Map<string, number>());
+  const take = useEffectEvent((sound: CallSound) => {
+    const now = performance.now();
+    const isAlone = people.filter(({ isSelf }) => !isSelf).length === 1;
+    const levels = people.map(
+      (person) => [person.id, findLoudness(person, sound, isAlone)] as const,
+    );
+    loudnessRef.current = new Map(levels);
+    for (const [id, loudness] of levels) if (loudness > 0) heardAtRef.current.set(id, now);
+    const latest = people
+      .filter(({ isMuted }) => !isMuted)
+      .map(({ id }) => id)
+      .filter((id) => now - (heardAtRef.current.get(id) ?? -SPEAKS_ON_MS) < SPEAKS_ON_MS);
+    setSpeaking((before) => (before.join() === latest.join() ? before : latest));
+  });
   useEffect(() => {
     let timer: number | undefined;
     const follow = () => {
       window.clearInterval(timer);
       if (document.hidden) return;
-      timer = window.setInterval(() => setSounds(listSpeakingSounds().join()), READ_EVERY_MS);
+      timer = window.setInterval(() => void readSound().then(take), READ_EVERY_MS);
     };
     follow();
     document.addEventListener("visibilitychange", follow);
@@ -23,11 +55,6 @@ export function useSpeakers(others: ReadonlyArray<CallPersonView>): ReadonlySet<
       document.removeEventListener("visibilitychange", follow);
     };
   }, []);
-  const heard = new Set(sounds === "" ? [] : sounds.split(",").map(Number));
-  const isAlone = others.length === 1;
-  const speakers = others.filter(
-    ({ isMuted, soundIds }) =>
-      !isMuted && heard.size > 0 && (isAlone || soundIds.some((id) => heard.has(id))),
-  );
-  return new Set(speakers.map(({ id }) => id));
+  const readLoudness = useCallback((id: string) => loudnessRef.current.get(id) ?? 0, []);
+  return { ids: new Set(speaking), readLoudness };
 }

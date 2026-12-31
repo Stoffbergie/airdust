@@ -6,9 +6,6 @@ const RELAY_SETTLES_MS = 200;
 const DIRECT_LIMIT_MS = 3000;
 const RELAY_LIMIT_MS = 8000;
 const LOOK_AGAIN_MS = 50;
-const SPOKE_WITHIN_MS = 400;
-/** Sixty decibels below the loudest, under which nobody hears a voice. */
-const QUIET_LEVEL = 0.001;
 
 /** Opens the microphone, or the usual one when the chosen one is gone. */
 export function openMicrophone(deviceId: string | undefined): Promise<OpenedDevice> {
@@ -40,21 +37,6 @@ export async function limitSound(sender: RTCRtpSender): Promise<void> {
     encoding.networkPriority = "high";
   }
   await sender.setParameters(parameters);
-}
-
-/**
- * Finds whose sound is heard right now. A meeting names everyone it mixes in, and a call between
- * two only has the other side.
- */
-export function findSpeakingSounds(receiver: RTCRtpReceiver): ReadonlyArray<number> {
-  if (receiver.track.kind !== "audio") return [];
-  const mixed = receiver.getContributingSources();
-  const sources = mixed.length > 0 ? mixed : receiver.getSynchronizationSources();
-  const now = performance.now();
-  return sources
-    .filter(({ timestamp }) => now - timestamp <= SPOKE_WITHIN_MS)
-    .filter(({ audioLevel }) => (audioLevel ?? 1) > QUIET_LEVEL)
-    .map(({ source }) => source);
 }
 
 /** Whether an address of this kind goes along: one of a relay, or one seen from the internet. */

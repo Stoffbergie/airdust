@@ -10,13 +10,14 @@ import type {
 } from "@airdust/contracts";
 
 import type { MediaProblem } from "../useMediaInput.ts";
+import { type CallSound, readCallSound, SILENCE } from "./callSound.ts";
 import { isSomeoneElse } from "./callState.ts";
 import { ConnectionLines } from "./ConnectionLines.ts";
 import { createPeer } from "./createPeer.ts";
 import { Microphone } from "./Microphone.ts";
 import { noteCall } from "./noteCall.ts";
 import { OthersSound } from "./OthersSound.ts";
-import { findSpeakingSounds, gatherAddresses, hasAddress, preferPlainOpus } from "./ownSound.ts";
+import { gatherAddresses, hasAddress, preferPlainOpus } from "./ownSound.ts";
 import { addPictureLines } from "./pictureLines.ts";
 import { SentPictures } from "./SentPictures.ts";
 
@@ -196,9 +197,8 @@ export class CallConnection {
     await this.others.choose(speakerId);
   }
 
-  listSpeakingSounds(): ReadonlyArray<number> {
-    const { peer } = this;
-    return peer === undefined ? [] : peer.getReceivers().flatMap(findSpeakingSounds);
+  async readSound(): Promise<CallSound> {
+    return this.peer === undefined ? SILENCE : readCallSound(this.peer);
   }
 
   close(): void {
