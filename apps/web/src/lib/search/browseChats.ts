@@ -71,15 +71,10 @@ export function listBrowseRows(chats: BrowsedChats): Array<SearchRow> {
   });
 }
 
-/** The newest of what was read and what the lists know, which also have what is not sent yet. */
-function findLatest(chat: Chat, read: ChannelLatestView | undefined) {
-  const known = "lastMessage" in chat ? chat.lastMessage : chat.lastForUser;
-  return (known?.atMs ?? 0) > (read?.atMs ?? 0) ? known : read;
-}
-
 function toRow(chat: Chat, latest: ChannelLatestView | undefined): SearchResultRow {
   const { id, source, accountId, name: title } = chat;
-  const { atMs = 0, preview: note = "" } = findLatest(chat, latest) ?? {};
+  const { atMs = 0, preview: note = "" } =
+    ("lastMessage" in chat ? chat.lastMessage : latest) ?? {};
   const result: SearchResultView = {
     id,
     kind: "chat",

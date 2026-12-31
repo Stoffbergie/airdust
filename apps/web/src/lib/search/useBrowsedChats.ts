@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelLatestView } from "@airdust/contracts";
 
-import { WORD_GAP } from "../chatSearch.ts";
+import { splitTypedWords } from "../chatSearch.ts";
 import {
   type BrowsedChats,
   buildBrowsedGroups,
@@ -72,7 +72,7 @@ export function useBrowsedChats(options: {
     choices,
     /** The account after the chosen one, and all of them after the last. */
     nextAccountId: accountIds[(accountIds.indexOf(accountId) + 1) % accountIds.length],
-    words: kind === undefined ? [] : text.split(WORD_GAP),
+    words: kind === undefined ? [] : splitTypedWords(text),
     hint: kind === undefined ? "" : describeKeys(choices.length > 1),
     open: (next: ChatKind) => {
       setKind(next);

@@ -1,15 +1,20 @@
-const ACCENTS = /[\u0300-\u036f]/g;
-/** What is between words. Marks belong to the letter they are on. */
-export const WORD_GAP = /[^\p{L}\p{M}\p{N}]+/u;
+/** Accents, and what says whether a symbol is drawn in colour. */
+const UNTOLD_MARKS = /[\u0300-\u036f\ufe0e\ufe0f]/g;
+/** Marks belong to the letter they are on, and one on a symbol is no word. */
+const WORDS = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
 
 function foldText(text: string): string {
-  return text.normalize("NFD").replace(ACCENTS, "").toLowerCase();
+  return text.normalize("NFD").replace(UNTOLD_MARKS, "").toLowerCase();
 }
 
 function splitWords(text: string): ReadonlyArray<string> {
-  return foldText(text)
-    .split(WORD_GAP)
-    .filter((word) => word !== "");
+  return text.match(WORDS) ?? [];
+}
+
+/** What was typed as the words to look for, or as it is without any words, such as for an emoji. */
+export function splitTypedWords(query: string): ReadonlyArray<string> {
+  const words = splitWords(query);
+  return words.length > 0 ? words : [query.trim()];
 }
 
 /**
@@ -17,8 +22,8 @@ function splitWords(text: string): ReadonlyArray<string> {
  * an emoji, the text has to have it somewhere.
  */
 export function matchesWordStarts(text: string, query: string): boolean {
-  const words = splitWords(text);
-  const typedWords = splitWords(query);
+  const words = splitWords(foldText(text));
+  const typedWords = splitWords(foldText(query));
   if (typedWords.length === 0) return foldText(text).includes(foldText(query.trim()));
   return typedWords.every((typed) => words.some((word) => word.startsWith(typed)));
 }
