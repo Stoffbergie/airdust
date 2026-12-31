@@ -82,7 +82,7 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
             {status === "reconnecting" && (
               <span className="text-[13px] text-ink-muted">Reconnecting…</span>
             )}
-            {call.isRecorded && status === "joined" && <RecordingMark />}
+            <RecordingMark isRecorded={call.isRecorded && status === "joined"} />
           </>
         }
       >
