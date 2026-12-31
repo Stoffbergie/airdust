@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
@@ -41,7 +41,6 @@ interface ChatThreadDrawerProps {
   readonly allowSend: boolean;
   /** Whether a reply quotes one of its messages, as in a Teams chat, which has no threads. */
   readonly isThreadedByQuotes: boolean;
-  readonly notice?: ReactNode;
   readonly actions: ChatMessageActions;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onEnableSend: () => void;
@@ -148,7 +147,6 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           actions={threadActions}
         />
       </ChatScrollArea>
-      {props.notice}
       {box.canReply && (
         <ChatMessageBox
           channelId={channelId}

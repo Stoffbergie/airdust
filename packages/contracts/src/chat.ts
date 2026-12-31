@@ -64,8 +64,6 @@ export const DirectMessageView = Schema.Struct({
   ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
-  /** The thread to open with it, because its newest unread reply is only there. */
-  unreadThreadId: Schema.optional(Schema.String),
   /** Set while a message written here was not delivered, or waits for a connection. */
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
@@ -263,6 +261,8 @@ export const ChatMessageView = Schema.Struct({
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,
+  /** How many of the stored replies are for the person and not read yet. Absent for none. */
+  unreadReplies: Schema.optional(Schema.Number),
   /** Only in the timeline, and absent while a later reply is still missing here. */
   lastReply: Schema.optional(
     Schema.Struct({ author: Schema.String, isSelf: Schema.Boolean, time: Schema.String }),

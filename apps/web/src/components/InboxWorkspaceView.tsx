@@ -193,11 +193,9 @@ function ActiveInboxDetailPane(
         directMessages={props.directMessages}
         conversation={props.conversation}
         conversationActions={props.conversationActions}
-        openedMention={props.openedMention}
         triage={props}
         messageBoxRef={props.chatFocus.chatBoxRef}
         clickCount={props.chatFocus.clickCount}
-        onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         onOpenChat={props.onOpenChannel}
       />
     );

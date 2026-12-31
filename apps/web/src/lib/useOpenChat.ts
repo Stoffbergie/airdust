@@ -13,6 +13,7 @@ import { hasTextsInPlace } from "./sendReply.ts";
 import { type ChatLoading, type ChatVisit, useChatLoader } from "./useChatLoader.ts";
 import type { useInboxFeed } from "./useInboxFeed.ts";
 import { useItemInView } from "./useItemInView.ts";
+import { markOpenedRead } from "./useReadState.ts";
 import type {
   ChatEntry,
   DirectMessageThread,
@@ -38,6 +39,8 @@ export interface OpenConversation {
   readonly channelId: string;
   /** False while it is only previewed, and once it was marked unread again. It stays unread then. */
   readonly isOpened: boolean;
+  /** The same for the open thread, which is also read while the row leads to another place. */
+  readonly isThreadOpened: boolean;
   readonly isCurrentVisitLoaded: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly threadParentId: string | null;
@@ -211,6 +214,34 @@ function createThreadFollower(place: OpenChatPlace, feed: InboxFeed): (parentId:
   };
 }
 
+/** Opens a thread, or closes it. An unread row that leads to that thread is read at once. */
+function createThreadPicker(
+  place: OpenChatPlace,
+  feed: InboxFeed,
+): (parentId: string | null) => void {
+  if (place.section === "chats") return place.setActiveThreadParentId;
+  const { pickRowThread, selectedInboxItem: row, openedMention } = feed;
+  return (parentId) => {
+    pickRowThread(parentId);
+    const isOfRow = parentId !== null && parentId === openedMention.newestThreadId;
+    if (row !== null && isOfRow) markOpenedRead(row);
+  };
+}
+
+const NOT_OPENED = { isOpened: false, isThreadOpened: false };
+
+/** Whether the conversation and the open thread are read while they are on screen. */
+function describeOpened(
+  place: OpenChatPlace,
+  feed: InboxFeed,
+): Pick<OpenConversation, "isOpened" | "isThreadOpened"> {
+  const { newestThreadId, hasNewer, isNewerElsewhere } = feed.openedMention;
+  const isUnread = feed.selectedInboxItem?.unread === true;
+  const isOpened = place.section === "chats" || (!isUnread && !isNewerElsewhere);
+  const isRowElsewhere = hasNewer && feed.rowThreadId !== newestThreadId;
+  return { isOpened, isThreadOpened: isOpened || isRowElsewhere };
+}
+
 /** Keeps the conversation that is open loaded, from the Inbox or the search, and says what is open. */
 export function useOpenChat(
   place: OpenChatPlace,
@@ -235,8 +266,7 @@ export function useOpenChat(
   useItemInView(revision > 0, { ...place, ...feed, ...visit, isPaused, isTimelineHidden });
   const { openQuoted, forgetPress } = useQuotedMessage(visit);
   const isInChats = place.section === "chats";
-  const isUnread = feed.selectedInboxItem?.unread === true;
-  const selectThread = isInChats ? place.setActiveThreadParentId : feed.pickRowThread;
+  const selectThread = createThreadPicker(place, feed);
   useMovedThread(visit, loaded.threadMessages, createThreadFollower(place, feed));
   const showMessage = (message: FocusedChatMessage) => {
     pickMessage(message);
@@ -251,7 +281,7 @@ export function useOpenChat(
   return {
     ...loaded,
     channelId: visit.channelId,
-    isOpened: !isPaused && (isInChats || (!isUnread && !isNewerElsewhere)),
+    ...(isPaused ? NOT_OPENED : describeOpened(place, feed)),
     threadParentId: visit.threadParentId,
     isThreadPicked: isInChats || feed.isRowThreadPicked,
     focusedMessage: visit.openedMessage ?? rowMessage,

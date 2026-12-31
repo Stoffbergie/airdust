@@ -1,4 +1,4 @@
-import { IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
+import { IS_FOR_PERSON_SQL, IS_UNREAD_SQL } from "../store/ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL, comesToInbox, readDefaultNotifyRule } from "../store/chatNotify.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import { IS_SKIPPED_SQL } from "../store/quotedThreads.ts";
@@ -16,8 +16,7 @@ import { comesWithPosts, type ParsedChatMessage } from "./chatMessage.ts";
 import { buildChatMessageId, type ChatMessageTarget } from "./chatMessageStore.ts";
 
 const IS_UNREAD_FOR_PERSON_SQL = `(i.flags_mask & ${String(READ_FLAG | 8)}) = 0
-  AND (c.kind = 'dm' OR (i.flags_mask & ${String(MENTION_FLAG | UNNAMED_FLAG)}) != 0 OR ${COMES_TO_INBOX_SQL}
-    OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))`;
+  AND (${IS_FOR_PERSON_SQL} OR (i.flags_mask & ${String(UNNAMED_FLAG)}) != 0)`;
 
 /**
  * Marks the messages `i` that match as read when they are for the person, or may be once everyone

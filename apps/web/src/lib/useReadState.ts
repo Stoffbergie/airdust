@@ -77,7 +77,8 @@ function useHeldUnread(
     return ok;
   };
   const isOpened = conversation.isOpened && !isHeldUnread;
-  return { conversation: { ...conversation, isOpened }, setUnread };
+  const isThreadOpened = conversation.isThreadOpened && !isHeldUnread;
+  return { conversation: { ...conversation, isOpened, isThreadOpened }, setUnread };
 }
 
 interface ReadingOptions {

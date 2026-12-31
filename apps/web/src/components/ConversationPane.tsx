@@ -43,8 +43,6 @@ export interface ConversationPaneProps extends ConversationActions {
   readonly heading: ChatHeading | undefined;
   /** Buttons at the end of the header. */
   readonly triage?: ReactNode;
-  /** Stands above the message box. */
-  readonly notice?: ReactNode;
   readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   /** Goes up when its row in the list is clicked, also when it is open already. */
   readonly clickCount: number;
@@ -210,7 +208,6 @@ export function ConversationPane(props: ConversationPaneProps) {
               onLoadOlder={conversation.loadOlderMessages}
             />
           </ChatSpotlightContext>
-          {props.notice}
           {heading !== undefined && (
             <ConversationMessageBox key={channelId} view={props} heading={heading} self={self} />
           )}
