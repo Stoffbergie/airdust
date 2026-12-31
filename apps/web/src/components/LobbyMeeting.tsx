@@ -44,8 +44,13 @@ export function LobbyMeeting(props: {
       )}
       <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink">
         {people !== undefined && <span className="block truncate">{people}</span>}
-        <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
-          {[start, joinsAs && `as ${joinsAs}`].filter(Boolean).join(" · ")}
+        <span className="flex flex-wrap text-[13px] leading-[18px] text-ink-muted">
+          <span className="max-w-full truncate">{start}</span>
+          {joinsAs !== undefined && (
+            <span className="max-w-full break-words before:mx-1 before:content-['·']">
+              as {joinsAs}
+            </span>
+          )}
         </span>
       </p>
     </>

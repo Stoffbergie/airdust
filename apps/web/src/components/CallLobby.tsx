@@ -4,7 +4,7 @@ import type { AccountSummary } from "@airdust/contracts";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { closeCallLobby, type LobbyCall } from "../lib/callLobby.ts";
-import { joinCall, findCallAccounts, needsTeamsApp } from "../lib/joinCall.ts";
+import { type CallAccounts, findCallAccounts, joinCall, needsTeamsApp } from "../lib/joinCall.ts";
 import { useClock } from "../lib/useClock.ts";
 import { type LobbyEventState, useLobbyEvent, useOnceRead } from "../lib/useLobbyEvent.ts";
 import { useMediaInput } from "../lib/useMediaInput.ts";
@@ -20,6 +20,14 @@ function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | u
   if (loaded.status === "loading" || loaded.status === "none") return initialUrl;
   if (loaded.status === "missing" || loaded.event.isCancelled) return undefined;
   return findVideoCallUrl(loaded.event);
+}
+
+/** Whom to join as. What the person picked stays theirs to change, also when the event says who. */
+function pickAccount({ choices, meant }: CallAccounts, chosenId: string | undefined) {
+  const picked = choices.find(({ id }) => id === chosenId);
+  return picked === undefined
+    ? { account: meant, certain: meant }
+    : { account: picked, certain: undefined };
 }
 
 /**
@@ -43,13 +51,15 @@ export function CallLobby(props: {
   const microphone = useMediaInput("microphone");
   const [speakerId, setSpeakerId] = useState<string>();
   const link = liveUrl ?? joinUrl;
-  const { choices, meant } = findCallAccounts(link, props.accounts, event);
+  const found = findCallAccounts(link, props.accounts, event);
+  const { choices } = found;
   const [chosen, setChosen] = useState<{ readonly id: string; readonly link: string }>();
-  const picked = chosen?.link === link ? choices.find(({ id }) => id === chosen.id) : undefined;
-  const account = meant ?? picked;
+  const chosenId = chosen?.link === link ? chosen.id : undefined;
   const isRead = loaded.status !== "loading";
-  const isAccountAsked = meant === undefined && choices.length > 0;
-  const joinsAs = isRead ? nameCertainAccount(meant, choices) : undefined;
+  const isJoinable = isRead && liveUrl !== undefined;
+  const { account, certain } = pickAccount(found, chosenId);
+  const isAccountAsked = certain === undefined && choices.length > 0;
+  const joinsAs = isJoinable ? nameCertainAccount(certain, choices) : undefined;
   const isAccountMissing = account === undefined && choices.length > 0;
   const lobby = { ...props.call, title: liveTitle };
   const meeting = { lobby, link: liveUrl, event, account };
@@ -116,7 +126,7 @@ export function CallLobby(props: {
           />
           <CallDeviceNote controls={{ camera, microphone }} />
         </div>
-        {isRead && liveUrl !== undefined && isAccountAsked && (
+        {isJoinable && isAccountAsked && (
           <div className="-mt-4 flex w-full max-w-[760px]">
             <CallAccountPicker
               accounts={choices}

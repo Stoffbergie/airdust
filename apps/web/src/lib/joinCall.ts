@@ -10,7 +10,10 @@ import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 type Accounts = ReadonlyArray<AccountSummary>;
 
-/** Lists the accounts a link names: the tenant of a Teams meeting, or the workspace of a huddle. */
+/**
+ * Lists the accounts a link names: the workspace of a huddle, or the tenant of a Teams meeting.
+ * That tenant is of who planned it, so it does not tell which account was invited.
+ */
 function listNamedAccounts(link: string, candidates: Accounts): Accounts {
   const words = unwrapLink(link).toLowerCase();
   return candidates.filter(({ id }) => {
@@ -38,7 +41,7 @@ function mergeSignIns(accounts: Accounts): Accounts {
 }
 
 /** Whom a call can be joined as, and which of them is certainly meant. */
-interface CallAccounts {
+export interface CallAccounts {
   readonly choices: Accounts;
   /** Nothing when it is not certain, which only the person can say. */
   readonly meant: AccountSummary | undefined;
@@ -70,12 +73,11 @@ export function findCallAccounts(
   );
   const ownAddresses = listOwnAddresses(event, accounts);
   const owners = candidates.filter(({ address }) => ownAddresses.has(address.toLowerCase()));
-  const namesMe = event?.attendees.some(({ role }) => role === "You") === true;
-  const isForAnother = app === "teams" && owners.length === 0 && namesMe;
+  const isUntold = app === "teams" && owners.length === 0;
   const told = combineNamed(owners, listNamedAccounts(ownLink ?? link, candidates));
   const fitting = told.length > 0 ? told : candidates;
   const merge = ownLink === undefined ? mergeSignIns : (same: Accounts) => same;
-  const [first, ...others] = merge(isForAnother ? candidates : fitting);
+  const [first, ...others] = merge(isUntold ? candidates : fitting);
   return {
     choices: merge([...new Set([...fitting, ...candidates])]),
     meant: others.length === 0 ? first : undefined,
