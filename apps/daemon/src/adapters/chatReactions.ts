@@ -12,6 +12,7 @@ import {
   whileReactionWaits,
 } from "../store/chatReactions.ts";
 import { forgetEmojiCount } from "../store/mostUsedEmoji.ts";
+import { SELF_PERSON } from "../store/personPictures.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatChangeWords,
@@ -201,7 +202,8 @@ async function setProviderReaction(
     });
   };
   const show = (isShown: boolean) => {
-    setOwnChatReaction(store, itemId, { emoji, key, isOn: isShown });
+    const atMs = existing?.times?.[SELF_PERSON];
+    setOwnChatReaction(store, itemId, { emoji, key, isOn: isShown, atMs });
     onShown();
   };
   try {

@@ -17,7 +17,8 @@ export const CHAT_REACTION_RPC_HANDLERS: Record<string, RpcHandler> = {
       return { ok: true };
     }
     const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
-    setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+    const isOn = own?.meReacted !== true;
+    setOwnChatReaction(ctx.store, itemId, { emoji, isOn, atMs: ctx.nowMs() });
     forgetEmojiCount(ctx.store.db, itemId);
     ctx.onMutate();
     return { ok: true };

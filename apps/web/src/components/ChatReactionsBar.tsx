@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { ChatReactorsView } from "@airdust/contracts";
 
+import { useReactionMoves } from "../lib/useReactionMoves.ts";
 import { useReactors } from "../lib/useReactors.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { PeopleWithTimes } from "./PeopleWithTimes.tsx";
@@ -36,9 +37,9 @@ function ReactorsCard(props: { readonly emoji: string; readonly reactors: ChatRe
   );
 }
 
-/** Plays when a click changes the reaction, and never for what comes in from others. */
-function describeMotion(wasOwn: boolean | undefined, isOwn: boolean) {
-  if (wasOwn === undefined || wasOwn === isOwn) return { emoji: "", count: "" };
+/** Plays for the person's own reaction, and never for what comes in from others. */
+function describeMotion(hasMoved: boolean, isOwn: boolean) {
+  if (!hasMoved) return { emoji: "", count: "" };
   return isOwn
     ? { emoji: "airdust-reaction-add", count: "airdust-count-up" }
     : { emoji: "airdust-reaction-remove", count: "airdust-count-down" };
@@ -47,17 +48,18 @@ function describeMotion(wasOwn: boolean | undefined, isOwn: boolean) {
 function ReactionPill(props: {
   readonly itemId: string;
   readonly reaction: Reaction;
+  /** Whether the person changed it while it is on screen. */
+  readonly hasMoved: boolean;
   readonly onToggle: ToggleReaction;
 }) {
-  const { itemId, reaction, onToggle } = props;
+  const { itemId, reaction, hasMoved, onToggle } = props;
   const { emoji, count, meReacted } = reaction;
   const [isPointedAt, setIsPointedAt] = useState(false);
-  const [wasOwn, setWasOwn] = useState<boolean>();
-  const [isRolling, setIsRolling] = useState(false);
-  const reactors = useReactors(itemId, reaction, isPointedAt);
-  const motion = describeMotion(wasOwn, meReacted);
+  const [isOpen, setIsOpen] = useState(false);
+  const reactors = useReactors(itemId, reaction, isPointedAt || isOpen);
+  const motion = describeMotion(hasMoved, meReacted);
   return (
-    <HoverCard delay={220} closeDelay={120}>
+    <HoverCard delay={220} closeDelay={120} onOpenChange={setIsOpen}>
       <HoverCardTrigger
         render={
           <button
@@ -68,11 +70,7 @@ function ReactionPill(props: {
             onPointerLeave={() => setIsPointedAt(false)}
             onFocus={() => setIsPointedAt(true)}
             onBlur={() => setIsPointedAt(false)}
-            onClick={() => {
-              setWasOwn(meReacted);
-              setIsRolling(true);
-              onToggle?.(emoji);
-            }}
+            onClick={() => onToggle?.(emoji)}
             className={`airdust-press inline-flex h-6 items-center gap-[5px] rounded-full pr-[9px] pl-1.5 text-[12px] font-semibold text-ink enabled:cursor-pointer ${
               meReacted ? "bg-soft-strong" : "bg-ink/4 enabled:hover:bg-ink/8"
             }`}
@@ -81,9 +79,8 @@ function ReactionPill(props: {
               <ReactionEmoji emoji={emoji} isUntitled />
             </span>
             <span
-              key={count}
-              onAnimationEnd={() => setIsRolling(false)}
-              className={`inline-block tabular-nums ${isRolling ? motion.count : ""}`}
+              key={`count ${String(meReacted)}`}
+              className={`inline-block tabular-nums ${motion.count}`}
             >
               {count}
             </span>
@@ -103,16 +100,28 @@ export function ChatReactionsBar(props: {
   readonly onToggleReaction: ToggleReaction;
 }) {
   const { itemId, reactions, onToggleReaction } = props;
-  if (reactions.length === 0) return null;
+  const { moved, leaving, finishLeaving } = useReactionMoves(reactions);
+  if (reactions.length === 0 && leaving.length === 0) return null;
   return (
     <div className="mt-1 -ml-1 flex flex-wrap items-center gap-1">
       {reactions.map((reaction) => (
         <ReactionPill
-          key={reaction.key ?? reaction.emoji}
+          key={reaction.emoji}
           itemId={itemId}
           reaction={reaction}
+          hasMoved={moved.has(reaction.emoji)}
           onToggle={onToggleReaction}
         />
+      ))}
+      {leaving.map(({ emoji }) => (
+        <span
+          key={emoji}
+          aria-hidden
+          onAnimationEnd={() => finishLeaving(emoji)}
+          className="airdust-reaction-leave inline-flex h-6 items-center rounded-full bg-ink/4 px-1.5"
+        >
+          <ReactionEmoji emoji={emoji} />
+        </span>
       ))}
     </div>
   );

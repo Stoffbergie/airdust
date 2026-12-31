@@ -819,6 +819,13 @@
   }
 }
 
+@keyframes airdust-reaction-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
 @keyframes airdust-count-in {
   from {
     opacity: 0;
@@ -832,6 +839,10 @@
 
 .airdust-reaction-remove {
   animation: airdust-reaction-remove 200ms ease-out;
+}
+
+.airdust-reaction-leave {
+  animation: airdust-reaction-leave 180ms ease-in forwards;
 }
 
 .airdust-count-up,

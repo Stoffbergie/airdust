@@ -15,6 +15,20 @@ interface ReactedMessageRow {
   readonly reactions_json: string;
 }
 
+/** The picture of a person, or the one their account came with. */
+function readPictureUrl(db: DatabaseSync, accountId: string, id: string): string | undefined {
+  const picture = readPersonPictureUrl(db, accountId, id);
+  if (picture !== undefined) return picture;
+  const endpoint = sqlGet<{ readonly avatar_url: string }>(
+    db,
+    `SELECT avatar_url FROM identity_endpoints
+     WHERE account_id = ? AND lower(value_norm) = ? AND avatar_url IS NOT NULL LIMIT 1`,
+    accountId,
+    id,
+  );
+  return endpoint?.avatar_url;
+}
+
 /** Lists who gave a message one reaction, the person first, and when as far as that is told. */
 export function queryReactors(
   db: DatabaseSync,
@@ -44,7 +58,7 @@ export function queryReactors(
         id,
         name,
         ...buildSenderVisual(name),
-        avatarUrl: readPersonPictureUrl(db, accountId, id),
+        avatarUrl: readPictureUrl(db, accountId, id),
         reactedAt: atMs === undefined ? undefined : formatChatSince(atMs, clock),
       };
     }),

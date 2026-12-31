@@ -147,16 +147,25 @@ function isTeamsMessage(store: StoreDb, itemId: string): boolean {
   return item?.source === "teams";
 }
 
-function withOwnTime(times: ChatReactionView["times"], isOn: boolean): ChatReactionView["times"] {
+function withOwnTime(
+  times: ChatReactionView["times"],
+  { isOn, atMs = Date.now() }: { readonly isOn: boolean; readonly atMs?: number | undefined },
+): ChatReactionView["times"] {
   const { [SELF_PERSON]: _, ...othersTimes } = times ?? {};
-  return isOn ? { ...othersTimes, [SELF_PERSON]: Date.now() } : othersTimes;
+  return isOn ? { ...othersTimes, [SELF_PERSON]: atMs } : othersTimes;
 }
 
 /** Shows the person's own reaction on a stored message, or takes it away. */
 export function setOwnChatReaction(
   store: StoreDb,
   itemId: string,
-  own: { readonly emoji: string; readonly key?: string | undefined; readonly isOn: boolean },
+  own: {
+    readonly emoji: string;
+    readonly key?: string | undefined;
+    readonly isOn: boolean;
+    /** When it was added, unless that is now. */
+    readonly atMs?: number | undefined;
+  },
 ): void {
   const reactions = parseStoredReactions(readStoredReactions(store, itemId));
   const existing = reactions.find(
@@ -169,7 +178,7 @@ export function setOwnChatReaction(
     count: (existing?.count ?? 0) + (own.isOn ? 1 : -1),
     meReacted: own.isOn,
     by: existing?.by,
-    times: isTeamsMessage(store, itemId) ? withOwnTime(existing?.times, own.isOn) : existing?.times,
+    times: isTeamsMessage(store, itemId) ? withOwnTime(existing?.times, own) : existing?.times,
   };
   const next =
     existing === undefined
