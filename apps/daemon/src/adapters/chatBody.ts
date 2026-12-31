@@ -37,6 +37,7 @@ const STYLE_KEYS = [
   "heading",
   "mention",
   "groupId",
+  "everyoneId",
   "isForMe",
   "personId",
   "href",

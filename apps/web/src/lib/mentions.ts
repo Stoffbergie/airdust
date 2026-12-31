@@ -40,6 +40,9 @@ function findMentions(
   );
 }
 
+/** How much of "everyone" has to be typed. With less, a person with such a name is more likely. */
+const MIN_EVERYONE_TYPED = 3;
+
 /**
  * Finds what reaches everyone, by its name or by that word itself. Before anything is typed it only
  * comes behind people, so that Enter never picks it by accident.
@@ -49,7 +52,8 @@ function findEveryone(
   typed: string,
 ): ReadonlyArray<MentionPerson> {
   if (typed === "" && here.length === 0) return [];
-  const isAsked = "everyone".startsWith(typed.trim().toLowerCase());
+  const word = typed.trim().toLowerCase();
+  const isAsked = word.length >= MIN_EVERYONE_TYPED && "everyone".startsWith(word);
   return isAsked ? everyone : findMentions(everyone, typed);
 }
 

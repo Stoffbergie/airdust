@@ -79,7 +79,8 @@ const SPAN_READERS: Record<string, SpanReader> = {
   usergroup: (element, names) => readUserGroupMention(asString(element["usergroup_id"]), names),
   broadcast: (element, names) => {
     names.onEveryone?.();
-    return { text: `@${asString(element["range"])}`, mention: true };
+    const everyoneId = asString(element["range"]);
+    return { text: `@${everyoneId}`, mention: true, everyoneId };
   },
 };
 

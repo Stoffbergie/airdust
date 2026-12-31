@@ -1,6 +1,7 @@
 import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
 
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 
 import {
   ChatBodyBuilder,
@@ -20,7 +21,7 @@ export type PicturesInText = ReadonlyMap<string, Array<string>>;
 interface Context {
   readonly kind: ChatBodyBlock["kind"];
   readonly style: Omit<ChatTextSpan, "text">;
-  /** Who each mention names, by the number it has in the message. */
+  /** Who each mention names, or that it is everyone, by the number it has in the message. */
   readonly people: ReadonlyMap<string, string>;
   readonly pictures: PicturesInText;
   /** How many lists it is in, inside the same quote. */
@@ -79,8 +80,9 @@ function resolveContext(element: Element, outer: Context): Context {
     return { people, pictures, kind, listDepth, style };
   }
   if (readAttribute(element, "itemtype") === MENTION_TYPE) {
-    const personId = people.get(readAttribute(element, "itemid"))?.toLowerCase();
-    const style = { ...outer.style, mention: true, personId };
+    const id = people.get(readAttribute(element, "itemid"))?.toLowerCase();
+    const named = isEveryoneMention(id) ? { everyoneId: id } : { personId: id };
+    const style = { ...outer.style, mention: true, ...named };
     return { people, pictures, kind, listDepth, style };
   }
   const style = { ...outer.style, ...STYLE_BY_TAG[element.tagName] };

@@ -7,7 +7,10 @@ export const WrittenSpan = Schema.Struct({
   italic: Schema.optional(Schema.Boolean),
   underline: Schema.optional(Schema.Boolean),
   href: Schema.optional(Schema.String),
-  /** The person this text names: their id in Teams or Slack, or their address in a mail. */
+  /**
+   * The person this text names: their id in Teams or Slack, or their address in a mail. It is
+   * `here`, `channel` or `everyone` when it reaches everyone in the chat.
+   */
   mentionId: Schema.optional(Schema.String),
   /** The name of a workspace's own emoji. The text says it the way Slack does, as `:name:`. */
   emoji: Schema.optional(Schema.String),
