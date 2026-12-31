@@ -1,7 +1,31 @@
-const ACCENTS = /[\u0300-\u036f]/g;
+/** Accents, and what says whether a symbol is drawn in colour. */
+const UNTOLD_MARKS = /[\u0300-\u036f\ufe0e\ufe0f]/g;
+/** Marks belong to the letter they are on, and one on a symbol is no word. */
+const WORDS = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu;
 
 function foldText(text: string): string {
-  return text.normalize("NFD").replace(ACCENTS, "").toLowerCase();
+  return text.normalize("NFD").replace(UNTOLD_MARKS, "").toLowerCase();
+}
+
+function splitWords(text: string): ReadonlyArray<string> {
+  return text.match(WORDS) ?? [];
+}
+
+/** What was typed as the words to look for, or as it is without any words, such as for an emoji. */
+export function splitTypedWords(query: string): ReadonlyArray<string> {
+  const words = splitWords(query);
+  return words.length > 0 ? words : [query.trim()];
+}
+
+/**
+ * Whether every typed word starts a word of the text, in any order. Without any words, such as for
+ * an emoji, the text has to have it somewhere.
+ */
+export function matchesWordStarts(text: string, query: string): boolean {
+  const words = splitWords(foldText(text));
+  const typedWords = splitWords(foldText(query));
+  if (typedWords.length === 0) return foldText(text).includes(foldText(query.trim()));
+  return typedWords.every((typed) => words.some((word) => word.startsWith(typed)));
 }
 
 /** Finds people by how any of their names start, in any order. */
@@ -9,11 +33,5 @@ export function findPeople<Person extends { readonly name: string }>(
   people: ReadonlyArray<Person>,
   query: string,
 ): ReadonlyArray<Person> {
-  const words = foldText(query.trim())
-    .split(/[\s-]+/)
-    .filter((word) => word.length > 0);
-  return people.filter((person) => {
-    const names = foldText(person.name).split(/[\s-]+/);
-    return words.every((word) => names.some((name) => name.startsWith(word)));
-  });
+  return people.filter(({ name }) => matchesWordStarts(name, query));
 }

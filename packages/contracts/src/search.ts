@@ -117,6 +117,14 @@ export const SearchResultView = Schema.Struct({
 });
 export type SearchResultView = typeof SearchResultView.Type;
 
+/** The newest message of a channel, for the list of all channels. */
+export const ChannelLatestView = Schema.Struct({
+  chatId: Schema.String,
+  atMs: Schema.Number,
+  preview: Schema.String,
+});
+export type ChannelLatestView = typeof ChannelLatestView.Type;
+
 /** A search close to one that found nothing, and what it would find. */
 export const CloseSearchView = Schema.Struct({
   query: Schema.String,

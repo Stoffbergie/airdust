@@ -8,17 +8,20 @@ import {
   useState,
 } from "react";
 
+import { listBrowseRows, toBrowseKey } from "../../lib/search/browseChats.ts";
 import { findPlacesOfNamesakes } from "../../lib/search/chatPlaces.ts";
 import { createSearchActions, openSearchResult } from "../../lib/search/openSearchResult.ts";
 import { listRecentResults } from "../../lib/search/recentResults.ts";
-import type { SearchRow } from "../../lib/search/searchRows.ts";
+import type { SearchCommandActions } from "../../lib/search/searchCommands.ts";
+import { buildFirstGroups, type SearchRow } from "../../lib/search/searchRows.ts";
 import { findCompletion, findUnderstood } from "../../lib/search/typedText.ts";
+import { useBrowsedChats } from "../../lib/search/useBrowsedChats.ts";
 import { useSearchPreview } from "../../lib/search/useSearchPreview.ts";
 import { useSearchRows } from "../../lib/search/useSearchRows.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { findOpenAccount } from "../../lib/useEmailDraft.ts";
 import { OverlayShell } from "../ui/overlay-shell.tsx";
-import { SearchField } from "./SearchField.tsx";
+import { SearchHead } from "./SearchHead.tsx";
 import { SearchPreviewPane } from "./SearchPreviewPane.tsx";
 import { SearchResultList, toRowId } from "./SearchResultList.tsx";
 
@@ -46,6 +49,40 @@ function SearchStatus(props: { readonly hasFailed: boolean; readonly isEmpty: bo
       {props.hasFailed ? "Search is not available right now." : "No results"}
     </p>
   );
+}
+
+function listFirstGroups(
+  ws: Workspace,
+  accountId: string | undefined,
+  actions: SearchCommandActions,
+) {
+  const things = { ...ws, nextEvent: ws.snapshot?.nextUpcomingEvent };
+  return buildFirstGroups(listRecentResults(things, accountId), listBrowseRows(ws), actions);
+}
+
+/** Enter opens the selected line, the arrows go to another one, and Tab is for the preview. */
+function useListKeys(options: {
+  readonly rows: Pick<ReturnType<typeof useSearchRows>, "runSelected" | "moveSelection">;
+  readonly preview: ReturnType<typeof useSearchPreview>;
+  readonly listRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { rows, preview, listRef } = options;
+  return (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      rows.runSelected();
+      return;
+    }
+    if (preview.takeKey(event)) return;
+    const step = ARROW_STEPS[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    rows.moveSelection(step);
+    window.requestAnimationFrame(() => {
+      const selected = listRef.current?.querySelector('[aria-selected="true"]');
+      selected?.scrollIntoView({ block: "nearest" });
+    });
+  };
 }
 
 /** The window with the list in it, which gets wider to have the preview beside that. */
@@ -90,52 +127,56 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   const account = ws.accounts.find(({ id }) => id === accountId);
 
   const actions = createSearchActions(ws, accountId);
+  const browsed = useBrowsedChats({ chats: ws, text, revision: ws.revision });
+  const leaveKind = () => {
+    changeText("");
+    rows.select(toBrowseKey(browsed.kind));
+    browsed.close();
+  };
+  const chooseAccount = (chosenId: string | undefined) => {
+    backToTop();
+    browsed.chooseAccount(chosenId);
+  };
   const run = (row: SearchRow) => {
-    if (row.kind === "close") {
-      changeText(row.close.query);
-      inputRef.current?.focus();
-      return;
+    if (row.kind === "browse") {
+      browsed.open(row.chatKind);
+      searchFor("");
+    } else if (row.kind === "close") searchFor(row.close.query);
+    else {
+      onClose();
+      if (row.kind === "command") row.command.run();
+      else openSearchResult(ws, row.result, actions);
     }
-    onClose();
-    if (row.kind === "command") row.command.run();
-    else openSearchResult(ws, row.result, actions);
   };
   const { groups, answer, hasFailed, ...rows } = useSearchRows({
     text,
     accountId,
     revision: ws.revision,
-    listRecent: () =>
-      listRecentResults({ ...ws, nextEvent: ws.snapshot?.nextUpcomingEvent }, accountId),
+    listFirstGroups: () => listFirstGroups(ws, accountId, actions),
+    browsedGroups: browsed.groups,
     actions,
     onRun: run,
   });
+  const isAnswered = answer !== undefined || browsed.kind !== undefined;
   const preview = useSearchPreview({ ...rows, revision: ws.revision });
+  const handleKeyDown = useListKeys({ rows, preview, listRef });
   const rowContext = {
-    ...useRowContext(ws, answer?.query ?? text, answer?.words ?? []),
+    ...useRowContext(ws, answer?.query ?? text, answer?.words ?? browsed.words),
+    isUnderPlace: browsed.kind === "channels",
     isPreviewOpen: preview.isOpen,
     onTogglePreview: preview.toggle,
   };
   const changeText = (next: string) => {
     setText(next);
+    backToTop();
+  };
+  const searchFor = (next: string) => {
+    changeText(next);
+    inputRef.current?.focus();
+  };
+  const backToTop = () => {
     rows.select(undefined);
     listRef.current?.scrollTo({ top: 0 });
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      rows.runSelected();
-      return;
-    }
-    if (preview.takeKey(event)) return;
-    const step = ARROW_STEPS[event.key];
-    if (step === undefined) return;
-    event.preventDefault();
-    rows.moveSelection(step);
-    window.requestAnimationFrame(() => {
-      const selected = listRef.current?.querySelector('[aria-selected="true"]');
-      selected?.scrollIntoView({ block: "nearest" });
-    });
   };
 
   const pane = preview.isOpen ? (
@@ -149,22 +190,24 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   ) : undefined;
   return (
     <SearchFrame pane={pane} inputRef={inputRef} onClose={onClose}>
-      <SearchField
+      <SearchHead
         text={text}
-        placeholder={
-          account === undefined ? "Search" : `Search ${account.label || account.address}`
-        }
+        account={account}
+        browsed={browsed}
+        onLeaveKind={leaveKind}
+        onChooseAccount={chooseAccount}
         understood={findUnderstood(text, answer)}
         completion={findCompletion(text, answer)}
         inputRef={inputRef}
         listId={listId}
-        previewHint={preview.hint}
+        keyHint={preview.hint}
         selectedId={toRowId(listId, rows.selected?.key)}
         onChangeText={changeText}
         onKeyDown={handleKeyDown}
       />
-      <SearchStatus hasFailed={hasFailed} isEmpty={answer !== undefined && groups.length === 0} />
+      <SearchStatus hasFailed={hasFailed} isEmpty={isAnswered && groups.length === 0} />
       <SearchResultList
+        key={`${browsed.kind ?? ""}:${browsed.accountId ?? ""}`}
         listId={listId}
         listRef={listRef}
         groups={groups}

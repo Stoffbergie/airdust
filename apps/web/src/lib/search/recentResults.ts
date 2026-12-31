@@ -11,7 +11,7 @@ interface RecentThings extends Pick<
   readonly nextEvent: NextEvent | undefined;
 }
 
-const MAX_RECENT = 8;
+const MAX_RECENT = 6;
 
 function eventToResult({ id, accountId, title, note, startAt }: NextEvent): SearchResultView {
   return {
