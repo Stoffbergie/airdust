@@ -14,6 +14,7 @@ import { readAgentIcon } from "@airdust/shared/agentIcon";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import { readSendsAt } from "../outbox/sendGrace.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { reopenUnsentDraft } from "../store/draftApprovals.ts";
@@ -255,4 +256,14 @@ export function applyInboxUndo(
         .run(nowMs, id);
     }
   });
+}
+
+/** Has a message that was just queued go out, and answers when that is, if it is known. */
+export function reportStaged(
+  ctx: DaemonRpcContext,
+  staged: { readonly outboxId: string; readonly state: string },
+): unknown {
+  ctx.onOutboxStaged?.();
+  ctx.onMutate();
+  return { ...staged, sendsAt: readSendsAt(ctx.store, staged.outboxId) };
 }

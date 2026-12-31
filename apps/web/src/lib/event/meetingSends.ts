@@ -5,7 +5,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { tell } from "../headerNotices.ts";
 import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
-import { showFailure, undoTime } from "../notices.ts";
+import { showFailure, tellQueued } from "../notices.ts";
 
 /** Something that is on its way to others, and when it goes. */
 export interface QueuedSend {
@@ -59,9 +59,9 @@ export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: st
   if (state !== "pending_undo") {
     throw new KnownFailure("A newer change already took the place of this one");
   }
-  tell(sendsAt === undefined ? WAITING_FOR_NETWORK : label, {
-    ...undoTime(sendsAt),
-    action: { label: "Undo", onAction: () => void takeBackSend(outboxId) },
+  tellQueued(sendsAt === undefined ? WAITING_FOR_NETWORK : label, sendsAt, {
+    label: "Undo",
+    onAction: () => void takeBackSend(outboxId),
   });
 }
 

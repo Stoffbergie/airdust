@@ -8,7 +8,8 @@ import type { Operation } from "./ScopeGuard.ts";
 import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 /** What becomes of what a connection sends without asking. */
-export const GOES_OUT_SOON = "goes out in one minute, unless the person or you stop it";
+export const GOES_OUT_SOON =
+  "goes out when the time the person keeps to stop it is over, one minute at most";
 
 const PROBLEMS = {
   notFound:

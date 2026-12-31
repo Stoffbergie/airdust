@@ -47,6 +47,7 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 - **An app that needs something says so in the list** in amber, "Sign in" or "No access". One that is off or was never connected is muted. One that is well says nothing.
 - **Every app page has the same order:** its accounts, what comes in, the app itself, then what Airdust can change, which stays within reach while the app is off.
 - **A switch lives in one place.** What is about one app is on the page of that app. What is about all of them, like sending, is on a page above.
+- **A choice that gives up a safeguard** is amber with a warning sign for as long as it is on, and pointing at it says what is given up, as Instant under Time to undo does.
 - **Rows that belong together share one soft fill** with a name above it. A row says under its name what the switch does when the name does not.
 - **A choice that can be seen is a picture:** the themes, the inbox list and the app icon.
 

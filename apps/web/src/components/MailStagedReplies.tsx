@@ -70,6 +70,13 @@ function describeProgress(reply: StagedReply, departure: Departure, isOffline: b
   return `Sending in ${String(secondsLeft)} ${secondsLeft === 1 ? "second" : "seconds"}`;
 }
 
+/** Whether a reply leaves now, so that there is nothing left to take back. */
+function isLeaving(reply: StagedReply, departure: Departure, isOffline: boolean): boolean {
+  if (isOffline || departure === "waits-for-network") return false;
+  const isQueued = reply.outboxState === "pending_undo" && reply.reason === undefined;
+  return isQueued && departure.secondsLeft === 0;
+}
+
 function useVisibleReplyUndo(
   replyId: string,
   isUndoable: boolean,
@@ -139,6 +146,7 @@ function StagedReplyButtons({
       setBusy(false);
     }
   };
+  if (isLeaving(reply, departure, actions.isOffline)) return null;
   if (reply.outboxState === "pending_undo") {
     const waitsForNetwork =
       departure === "waits-for-network" ||

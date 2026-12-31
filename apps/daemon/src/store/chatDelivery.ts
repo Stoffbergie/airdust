@@ -4,7 +4,7 @@ import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
 import { WHATSAPP_REASONS } from "../adapters/whatsapp/whatsappReasons.ts";
 import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
-import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
+import { isSentAtOnce, KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
@@ -219,10 +219,20 @@ function describeAgentSend(
   };
 }
 
+/** Offers no way back for a message that has no time to undo. */
+function describeUndo(
+  db: DatabaseSync,
+  delivery: ChatDeliveryView | undefined,
+): ChatDeliveryView | undefined {
+  if (delivery?.canTakeBack !== true || !isSentAtOnce(db, delivery.outboxId)) return delivery;
+  return { ...delivery, canTakeBack: undefined };
+}
+
 /** Tells how far a message has come, with what only shows from the rest of the outbox. */
 export function describeShownDelivery(
   db: DatabaseSync,
   row: ChatOutboxRow,
 ): ChatDeliveryView | undefined {
-  return describeAgentSend(db, describePartDelivery(db, describeChatDelivery(row)));
+  const delivery = describePartDelivery(db, describeChatDelivery(row));
+  return describeAgentSend(db, describeUndo(db, delivery));
 }

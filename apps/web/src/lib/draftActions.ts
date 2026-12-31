@@ -5,7 +5,13 @@ import type { WrittenText } from "@airdust/contracts";
 import { tell } from "./headerNotices.ts";
 import type { QueuedMail } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
-import { describeFailure, type FailureNotice, showFailure, undoTime } from "./notices.ts";
+import {
+  describeFailure,
+  type FailureNotice,
+  goesAtOnce,
+  showFailure,
+  undoTime,
+} from "./notices.ts";
 import { keepReplyUndo } from "./replyUndo.ts";
 import { readRowName, readShownList, type ShownList, showRowNotice } from "./rowNotices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -109,7 +115,9 @@ async function finishStandaloneApproval(
   const leaving = ctx.leaveList(inboxId);
   const isUndoneInChat =
     list === undefined && shouldOpen && showsAsMessage === true && res.state === "pending_undo";
-  if (item !== undefined && item !== null && !isUndoneInChat) {
+  if (item !== undefined && item !== null && !isUndoneInChat && goesAtOnce(res.sendsAt)) {
+    tell(`${readRowName(item)}: Sending`);
+  } else if (item !== undefined && item !== null && !isUndoneInChat) {
     showRowNotice({
       item,
       name: readRowName(item),

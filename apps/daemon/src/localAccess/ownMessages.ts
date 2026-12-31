@@ -85,7 +85,7 @@ export const withdrawOwnMessage: Operation = (scoped, params) => {
   const { id, subject, state } = message;
   if (!isWithdrawn) {
     const goingOut = message.isSentByAgent
-      ? "Its minute is over, so it goes out as soon as it can"
+      ? "The time to stop it is over, so it goes out as soon as it can"
       : "The person approved it, so only they can stop it";
     const whenQueued = message.isInCalendar
       ? "The event is in the calendar already, and its invites still go out"

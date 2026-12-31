@@ -4,6 +4,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { DRAFT_EVENT_KINDS_SQL } from "../store/meetingPayload.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { undoMsSql } from "../store/undoTimes.ts";
 import { isBehindStuckPartSql } from "./outboxLanes.ts";
 import { WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 
@@ -12,7 +13,7 @@ const MAIL_GRACE_MS = 8_000;
 const CONFIRMATION_WAIT_MS = 10 * 60_000;
 const CHAT_GRACE_MS = 5_000;
 /** Nobody read a reply that a connection sends by itself, so there is more time to stop it. */
-export const AGENT_GRACE_MS = 60_000;
+const AGENT_GRACE_MS = 60_000;
 
 const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
   OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
@@ -22,9 +23,9 @@ const IS_SENT_BY_AGENT_SQL = `(kind IN ('agent_draft_approve', 'chat_message', '
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */
 const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
-  WHEN ${IS_SENT_BY_AGENT_SQL} THEN ${String(AGENT_GRACE_MS)}
-  WHEN ${IS_MAIL_SQL} THEN ${String(MAIL_GRACE_MS)}
-  ELSE ${String(CHAT_GRACE_MS)} END)`;
+  WHEN ${IS_SENT_BY_AGENT_SQL} THEN ${undoMsSql("agents", AGENT_GRACE_MS)}
+  WHEN ${IS_MAIL_SQL} THEN ${undoMsSql("own", MAIL_GRACE_MS)}
+  ELSE ${undoMsSql("own", CHAT_GRACE_MS)} END)`;
 
 /** SQL that leaves out what a connection sends by itself until its time to be stopped is over. */
 export function isNotAgentsYetSql(nowMs: number): string {
@@ -74,6 +75,28 @@ export function readSendsAt(store: StoreDb, outboxId: string): number | undefine
     outboxId,
   );
   return row?.at ?? undefined;
+}
+
+/** Keeps when each queued message goes out, so that another time to undo only counts from now on. */
+export function keepSendTimes(store: StoreDb): void {
+  store.db.exec(
+    `UPDATE outbox SET send_at = ${SENDS_AT_SQL}
+     WHERE state IN ('pending_undo', 'dispatching') AND send_at IS NULL`,
+  );
+}
+
+/**
+ * Whether a queued message goes out at once, because the person chose to have no time to undo. One
+ * that waits for a connection or for Mail can still be taken back.
+ */
+export function isSentAtOnce(db: StoreDb["db"], outboxId: string): boolean {
+  const row = sqlGet(
+    db,
+    `SELECT 1 FROM outbox
+     WHERE id = ? AND ${SENDS_AT_SQL} <= created_at AND provider_ref IS NULL`,
+    outboxId,
+  );
+  return row !== undefined;
 }
 
 /** Gives up the time left to undo a mail, so that it goes out at once. That can be done once. */

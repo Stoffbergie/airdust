@@ -2,9 +2,8 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
-import { tell } from "./headerNotices.ts";
 import { describeHeldMail, WAITING_FOR_NETWORK } from "./heldMailActions.ts";
-import { showFailure, undoTime } from "./notices.ts";
+import { goesAtOnce, showFailure, tellQueued } from "./notices.ts";
 import { showSendingMail } from "./sendingMailRow.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
@@ -61,11 +60,12 @@ export async function stageNewMail(
     const isInList =
       state === "pending_undo" &&
       sendsAt !== undefined &&
+      !goesAtOnce(sendsAt) &&
       showSendingMail({ ...input, outboxId, sendsAt }, undo);
     if (isInList) return true;
-    tell(describeStagedMail(staged), {
-      ...undoTime(sendsAt),
-      action: { label: "Cancel", onAction: () => void undo() },
+    tellQueued(describeStagedMail(staged), sendsAt, {
+      label: "Cancel",
+      onAction: () => void undo(),
     });
     return true;
   } catch (err) {

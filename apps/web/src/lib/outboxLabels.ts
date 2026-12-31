@@ -9,7 +9,7 @@ import {
   WAITING_FOR_MAIL,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import { showFailure, undoTime } from "./notices.ts";
+import { showFailure, tellQueued } from "./notices.ts";
 import { endReplyUndo } from "./replyUndo.ts";
 
 const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
@@ -282,10 +282,7 @@ export async function sendFromOutbox(
       tell(isOnlyAdded ? "This is in your calendar" : "This was already sent");
     } else if (res.state === "pending_undo" && onCancel !== undefined) {
       const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
-      tell(text, {
-        ...undoTime(res.sendsAt),
-        action: { label: "Cancel", onAction: onCancel },
-      });
+      tellQueued(text, res.sendsAt, { label: "Cancel", onAction: onCancel });
     }
     return true;
   } catch (err) {

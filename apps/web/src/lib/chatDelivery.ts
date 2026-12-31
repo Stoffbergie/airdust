@@ -290,14 +290,13 @@ export function announceChatSend(
   options?: {
     readonly useRememberedBox?: boolean;
     readonly keepSeparate?: boolean;
+    readonly isSentAtOnce?: boolean;
   },
 ): void {
+  const onAction = () => void takeBackChatMessage(outboxId, draftKey, options);
   tell(label, {
     id: sendNoticeId(outboxId),
-    action: {
-      label: "Undo",
-      onAction: () => void takeBackChatMessage(outboxId, draftKey, options),
-    },
+    ...(options?.isSentAtOnce !== true && { action: { label: "Undo", onAction } }),
   });
 }
 
