@@ -9,6 +9,7 @@ import {
 import type { BrowseRow, SearchRow, SearchRowGroup } from "./searchRows.ts";
 
 const MAX_BY_NAME = 3;
+const WORD_RE = /[\p{L}\p{N}]/u;
 
 /** The kind of chat a line is from. A line under its chat is of the same kind. */
 function kindOf(row: SearchRow, chats: BrowsedChats): ChatKind {
@@ -19,37 +20,49 @@ function kindOf(row: SearchRow, chats: BrowsedChats): ChatKind {
   return direct?.isGroup === true ? "groups" : "people";
 }
 
-function countChats(rows: ReadonlyArray<SearchRow>): number {
-  return rows.filter((row) => row.kind === "result" && row.underChat === undefined).length;
+/** Chats that have the typed text in their name or team, apart from the ones that are listed. */
+function findByName(
+  chats: BrowsedChats,
+  search: { readonly kind: ChatKind; readonly query: string },
+  listed: ReadonlyArray<SearchRow>,
+) {
+  const { kind, query } = search;
+  if (!WORD_RE.test(query)) return { count: 0, unlisted: [] };
+  const named = findChatsOfKind(chats, { kind, accountId: undefined, text: query });
+  const listedIds = new Set(
+    listed.map((row) => (row.kind === "result" ? row.result.chatId : undefined)),
+  );
+  return { count: named.length, unlisted: named.filter(({ id }) => !listedIds.has(id)) };
 }
 
-function findMore(
-  chats: BrowsedChats,
-  search: { readonly kind: ChatKind; readonly query: string; readonly listed: number },
-): BrowseRow | undefined {
-  const { kind, query, listed } = search;
-  const { length: count } = findChatsOfKind(chats, { kind, accountId: undefined, text: query });
-  if (count <= listed) return undefined;
+function toMore(kind: ChatKind, query: string, count: number): BrowseRow {
   return { kind: "browse", key: toBrowseKey(kind), chatKind: kind, count, query };
 }
 
-/** What was found in chats of one kind, with chats that have the typed text in their name or team. */
+/** What was found in chats of one kind, with some more that only their name or team finds. */
 function groupKind(
   chats: BrowsedChats,
   search: { readonly kind: "channels" | "groups"; readonly query: string },
   found: ReadonlyArray<SearchRow>,
 ): SearchRowGroup {
   const { kind, query } = search;
-  const keys = new Set(found.map(({ key }) => key));
-  const byName = findChatsOfKind(chats, { kind, accountId: undefined, text: query })
+  const { count, unlisted } = findByName(chats, search, found);
+  const byName = unlisted
     .map((chat) => toChatRow(chat, undefined))
-    .filter(({ key }) => !keys.has(key))
     .toSorted((a, b) => (b.result.atMs ?? 0) - (a.result.atMs ?? 0))
-    .slice(0, Math.max(0, MAX_BY_NAME - countChats(found)))
+    .slice(0, MAX_BY_NAME)
     .map((row) => ({ ...row, result: { ...row.result, note: "" } }));
-  const rows = [...found, ...byName];
-  const more = findMore(chats, { kind, query, listed: countChats(rows) });
-  return { heading: CHAT_KIND_LABELS[kind], rows, more };
+  const hasMore = unlisted.length > byName.length;
+  return {
+    heading: CHAT_KIND_LABELS[kind],
+    rows: [...found, ...byName],
+    more: hasMore ? toMore(kind, query, count) : undefined,
+  };
+}
+
+function letPeopleOpen(group: SearchRowGroup, chats: BrowsedChats, query: string): SearchRowGroup {
+  const { count, unlisted } = findByName(chats, { kind: "people", query }, group.rows);
+  return unlisted.length === 0 ? group : { ...group, more: toMore("people", query, count) };
 }
 
 /**
@@ -67,11 +80,9 @@ export function splitChats(
   const split = Array.from(byKind, ([kind, rows]) =>
     kind === "people" ? { heading: "Chats", rows } : groupKind(chats, { kind, query }, rows),
   ).filter(({ rows }) => rows.length > 0);
-  const withPeople = groups.map((group) =>
-    group.heading === CHAT_KIND_LABELS.people
-      ? { ...group, more: findMore(chats, { kind: "people", query, listed: group.rows.length }) }
-      : group,
+  const others = groups.map((group) =>
+    group.heading === CHAT_KIND_LABELS.people ? letPeopleOpen(group, chats, query) : group,
   );
-  if (chatGroup === undefined) return [...withPeople, ...split];
-  return withPeople.flatMap((group) => (group.heading === "Chats" ? split : [group]));
+  if (chatGroup === undefined) return [...others, ...split];
+  return others.flatMap((group) => (group === chatGroup ? split : [group]));
 }
