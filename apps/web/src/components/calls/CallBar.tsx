@@ -14,7 +14,7 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
     >
       <button
         type="button"
-        aria-label={`Back to ${lobby.title}${call.isRecorded ? ", being recorded" : ""}`}
+        aria-label={`Back to ${lobby.title}${status === "joined" && call.isRecorded ? ", being recorded" : ""}`}
         onClick={showCall}
         className="airdust-press flex min-w-0 cursor-pointer flex-col items-start rounded-[8px] px-2 py-1 text-left hover:bg-soft"
       >
