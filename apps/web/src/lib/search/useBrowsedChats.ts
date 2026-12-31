@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelLatestView } from "@airdust/contracts";
 
+import { WORD_GAP } from "../chatSearch.ts";
 import {
   type BrowsedChats,
   buildBrowsedGroups,
@@ -45,18 +46,22 @@ export function useBrowsedChats(options: {
   const { text, revision } = options;
   const { channels, directMessages, accounts } = options.chats;
   const [kind, setKind] = useState<ChatKind>();
-  const [accountId, setAccountId] = useState<string>();
+  const [chosenId, setAccountId] = useState<string>();
   const latest = useChannelsLatest(kind === "channels", revision);
   const chats = useMemo(
     () => ({ channels, directMessages, accounts }),
     [channels, directMessages, accounts],
   );
+  const choices = useMemo(
+    () => (kind === undefined ? [] : listAccountsWith(chats, kind)),
+    [chats, kind],
+  );
+  const accountId = choices.find(({ id }) => id === chosenId)?.id;
   const groups = useMemo(
     () =>
       kind === undefined ? undefined : buildBrowsedGroups(chats, { kind, accountId, text }, latest),
     [chats, kind, accountId, text, latest],
   );
-  const choices = kind === undefined ? [] : listAccountsWith(chats, kind);
   const accountIds = [undefined, ...choices.map(({ id }) => String(id))];
   return {
     kind,
@@ -67,7 +72,7 @@ export function useBrowsedChats(options: {
     choices,
     /** The account after the chosen one, and all of them after the last. */
     nextAccountId: accountIds[(accountIds.indexOf(accountId) + 1) % accountIds.length],
-    words: kind === undefined ? [] : text.split(/\s+/),
+    words: kind === undefined ? [] : text.split(WORD_GAP),
     hint: kind === undefined ? "" : describeKeys(choices.length > 1),
     open: (next: ChatKind) => {
       setKind(next);

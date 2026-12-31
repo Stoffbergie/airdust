@@ -47,7 +47,7 @@ export function SearchHead(props: SearchHeadProps) {
   const { kind } = browsed;
   const handleKeyDown: SearchHeadProps["onKeyDown"] = (event) => {
     const goesBack = event.key === "Backspace" && field.text === "";
-    const changesAccount = event.key === "Tab" && event.shiftKey;
+    const changesAccount = event.key === "Tab" && event.shiftKey && browsed.choices.length > 1;
     if (kind === undefined || (!goesBack && !changesAccount)) {
       onKeyDown(event);
       return;

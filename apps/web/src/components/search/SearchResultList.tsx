@@ -32,11 +32,13 @@ function useRenderedPart(groups: ReadonlyArray<SearchRowGroup>, selectedKey: str
   const selectedIndex = groups
     .flatMap(({ rows }) => rows)
     .findIndex(({ key }) => key === selectedKey);
+  const rendered = Math.max(count, selectedIndex + ROWS_AT_ONCE);
   return {
-    groups: takeRows(groups, Math.max(count, selectedIndex + ROWS_AT_ONCE)),
+    groups: takeRows(groups, rendered),
     onScroll: ({ currentTarget }: UIEvent<HTMLDivElement>) => {
       const { scrollHeight, scrollTop, clientHeight } = currentTarget;
-      if (scrollHeight - scrollTop - clientHeight < NEAR_THE_END_PX) setCount(count + ROWS_AT_ONCE);
+      if (scrollHeight - scrollTop - clientHeight < NEAR_THE_END_PX)
+        setCount(rendered + ROWS_AT_ONCE);
     },
   };
 }
