@@ -27,7 +27,7 @@ export function CallTile(props: {
 }) {
   const { person, isSpeaking, readLoudness, stream, width, height } = props;
   const { initials, tint } = buildSenderVisual(person.name);
-  const readOwn = useCallback(() => readLoudness(person.id), [readLoudness, person.id]);
+  const readPersonLoudness = useCallback(() => readLoudness(person.id), [readLoudness, person.id]);
   const hasPicture = stream !== undefined;
   const name = (
     <span
@@ -41,7 +41,7 @@ export function CallTile(props: {
       {isSpeaking && (
         <>
           <SoundBars
-            readLoudness={readOwn}
+            readLoudness={readPersonLoudness}
             className="h-4 shrink-0 gap-[2px]"
             barClassName="w-[2px] bg-current"
           />

@@ -45,7 +45,10 @@ export function useSpeakers(people: ReadonlyArray<CallPersonView>): Speakers {
     let timer: number | undefined;
     const follow = () => {
       window.clearInterval(timer);
-      if (document.hidden) return;
+      if (document.hidden) {
+        setSpeaking([]);
+        return;
+      }
       timer = window.setInterval(() => void readSound().then(take), READ_EVERY_MS);
     };
     follow();
