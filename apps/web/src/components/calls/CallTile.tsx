@@ -43,7 +43,7 @@ export function CallTile(props: {
           <SoundBars
             readLoudness={readOwn}
             className="h-4 shrink-0 gap-[2px]"
-            barClassName="w-[2.5px] bg-current"
+            barClassName="w-[2px] bg-current"
           />
           <span className="sr-only">Speaking</span>
         </>
