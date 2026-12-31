@@ -213,7 +213,8 @@ function findShown({ bubbles, shown, anchors }, messages, wanted) {
 /**
  * Whether the conversation in a window is the one that is meant: by its name or number, and by the
  * messages in it. Where somebody else has the same name, messages that are not in the other
- * conversation have to tell them apart. One found by its number has the name it was found under.
+ * conversation have to tell them apart. One found by its number has the name it was found under. The
+ * person's own conversation can have any name before "(You)", so its messages have to tell.
  */
 function isRightChat(window, chat) {
   const header = readHeader(window);
@@ -223,7 +224,8 @@ function isRightChat(window, chat) {
     names.includes(header) ||
     (chat.phone !== "" && header.replace(/\D/g, "") === chat.phone) ||
     (chat.isSelf && header.startsWith(names[0]));
-  if (!isNamed && chat.foundLabel !== header) return false;
+  const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
+  if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
   if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
   const bubbles = listBubbles(window).reverse().map(readLabel);
   const isKnown = (readings) => chat.messages.some((message) => isLike(readings, message));
@@ -233,7 +235,7 @@ function isRightChat(window, chat) {
   );
   const isTold = isNamed
     ? !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
-    : telling.length > 0 || bubbles.every(isKnown);
+    : telling.length > 0 || (chat.foundLabel === header && bubbles.every(isKnown));
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
