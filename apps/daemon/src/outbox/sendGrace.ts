@@ -22,7 +22,7 @@ const IS_SENT_BY_AGENT_SQL = `(kind IN ('agent_draft_approve', 'chat_message', '
   AND payload_json ->> '$.sentByAgent' = 1)`;
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */
-const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
+export const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
   WHEN ${IS_SENT_BY_AGENT_SQL} THEN ${undoMsSql("agents", AGENT_GRACE_MS)}
   WHEN ${IS_MAIL_SQL} THEN ${undoMsSql("own", MAIL_GRACE_MS)}
   ELSE ${undoMsSql("own", CHAT_GRACE_MS)} END)`;
@@ -77,11 +77,14 @@ export function readSendsAt(store: StoreDb, outboxId: string): number | undefine
   return row?.at ?? undefined;
 }
 
-/** Keeps when each queued message goes out, so that another time to undo only counts from now on. */
+/**
+ * Keeps when each queued message goes out, so that another time to undo only counts from now on.
+ * One that was taken back can be queued again as it was.
+ */
 export function keepSendTimes(store: StoreDb): void {
   store.db.exec(
     `UPDATE outbox SET send_at = ${SENDS_AT_SQL}
-     WHERE state IN ('pending_undo', 'dispatching') AND send_at IS NULL`,
+     WHERE state IN ('pending_undo', 'dispatching', 'cancelled') AND send_at IS NULL`,
   );
 }
 

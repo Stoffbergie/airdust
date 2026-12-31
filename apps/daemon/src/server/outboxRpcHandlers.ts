@@ -88,8 +88,9 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     const result = await sendOutboxItem(ctx.store, outboxId, hasSentCopy);
     await ctx.connectivity.check();
     ctx.onOutboxStaged?.();
+    const sendsAt = readSendsAt(ctx.store, outboxId);
     ctx.onSendNow?.();
-    return mutate(ctx, { ...result, sendsAt: readSendsAt(ctx.store, outboxId) });
+    return mutate(ctx, { ...result, sendsAt });
   },
   "outbox.sendNow": (ctx, p) => {
     const result = sendQueuedMailNow(ctx.store, str(p, "outboxId"));

@@ -18,7 +18,6 @@ import type { AttachmentPlace } from "../store/scopedAttachments.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
-import { readUndoTimes } from "../store/undoTimes.ts";
 import { answerAccessCall, explainRefusedToken, isAccessCall } from "./accessCalls.ts";
 import { AccessRequests } from "./AccessRequests.ts";
 import { readAgentFile } from "./agentFiles.ts";
@@ -95,8 +94,7 @@ export class LocalAgentCalls {
     this.uploads = new AgentUploads(host);
     this.outbox = outbox;
     this.onUsed = onUsed;
-    const undoMs = readUndoTimes(host.store.db).agents * 1000;
-    takeBackAgentReplies(host.store, { queuedBefore: Date.now() - undoMs });
+    takeBackAgentReplies(host.store, { dueBefore: Date.now() });
   }
 
   /** Whether a connection may read the chats that tell whether a meeting is on. */

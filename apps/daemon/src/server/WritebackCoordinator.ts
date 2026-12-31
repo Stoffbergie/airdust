@@ -150,7 +150,7 @@ export class WritebackCoordinator {
     } finally {
       lane.isBusy = false;
       if (lane.isAskedAgain) void this.runLane(name);
-      else this.scheduleOutboxSweep();
+      else this.scheduleOutboxSweep(Date.now() - SWEEP_MARGIN_MS);
     }
   }
 
@@ -177,8 +177,12 @@ export class WritebackCoordinator {
     }
   }
 
-  /** Sends the next message once it can no longer be undone, or has it wait while offline. */
-  scheduleOutboxSweep(): void {
+  /**
+   * Sends the next message once it can no longer be undone, or has it wait while offline. Leaves
+   * out what was due before `dueAfterMs`, so that a message that stays queued is not tried on and
+   * on.
+   */
+  scheduleOutboxSweep(dueAfterMs = 0): void {
     if (this.closed) return;
     const { revision } = this.store;
     takeBackAgentReplies(this.store);
@@ -190,7 +194,7 @@ export class WritebackCoordinator {
       this.outboxTimer = undefined;
     }
     const now = Date.now();
-    const next = nextSendAt(this.store, now - SWEEP_MARGIN_MS);
+    const next = nextSendAt(this.store, dueAfterMs);
     if (next === undefined) return;
     this.outboxTimer = setTimeout(
       () => {
