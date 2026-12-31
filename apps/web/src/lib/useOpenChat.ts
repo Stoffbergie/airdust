@@ -214,16 +214,17 @@ function createThreadFollower(place: OpenChatPlace, feed: InboxFeed): (parentId:
   };
 }
 
-/** Opens a thread, or closes it. An unread row that leads to that thread is read at once. */
+/** Opens a thread, or closes it. An unread row that leads to it is read, unless it was open already. */
 function createThreadPicker(
   place: OpenChatPlace,
   feed: InboxFeed,
 ): (parentId: string | null) => void {
   if (place.section === "chats") return place.setActiveThreadParentId;
-  const { pickRowThread, selectedInboxItem: row, openedMention } = feed;
+  const { pickRowThread, rowThreadId, selectedInboxItem: row, openedMention } = feed;
   return (parentId) => {
     pickRowThread(parentId);
-    const isOfRow = parentId !== null && parentId === openedMention.newestThreadId;
+    const isJustOpened = parentId !== null && parentId !== rowThreadId;
+    const isOfRow = isJustOpened && parentId === openedMention.newestThreadId;
     if (row !== null && isOfRow) markOpenedRead(row);
   };
 }
