@@ -29,6 +29,8 @@ let liveCall: LiveCall | null = null;
 let connection: CallConnection | undefined;
 let watched: ReadonlyArray<WantedPicture> = [];
 let connectedAtMs: number | undefined;
+/** When this side last came in, also after the connection was lost. */
+let enteredAtMs = 0;
 let lostAtMs = 0;
 let triesSinceLoss = 0;
 let endPause: (() => void) | undefined;
@@ -135,6 +137,7 @@ function enter(): void {
     change({ status: "joining" });
     return;
   }
+  enteredAtMs = Date.now();
   change({ status: "joined", joinedAtMs: liveCall.joinedAtMs ?? Date.now() });
   showOwnPictures();
 }
@@ -158,7 +161,7 @@ function takePeople(people: ReadonlyArray<CallPersonView>): void {
   const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
   const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
   if (isTakenOver && screen.track !== undefined) screen.turnOff();
-  if (liveCall !== null) announceNewcomers(liveCall, people);
+  if (liveCall !== null) announceNewcomers({ ...liveCall, enteredAtMs }, people);
   change({ people });
   if (liveCall?.status === "joining") enter();
 }

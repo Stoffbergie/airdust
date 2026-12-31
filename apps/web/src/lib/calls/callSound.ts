@@ -29,18 +29,19 @@ async function measureLevel(
 
 /**
  * Finds whose sound is heard right now. A meeting names everyone it mixes in, and a call between
- * two only has the other side. Teams leaves out how loud each of them is, so then the sound that
- * came out of the mix says it.
+ * two only has the other side. The browser also keeps who spoke before, with an older time. Teams
+ * leaves out how loud each of them is, so then the sound that came out of the mix says it.
  */
 async function readOthers(receiver: RTCRtpReceiver): Promise<ReadonlyMap<number, number>> {
   const mixed = receiver.getContributingSources();
   const sources = mixed.length > 0 ? mixed : receiver.getSynchronizationSources();
-  const now = performance.now();
-  const recent = sources.filter(({ timestamp }) => now - timestamp <= SPOKE_WITHIN_MS);
-  if (recent.length === 0) return new Map();
+  const newest = Math.max(0, ...sources.map(({ timestamp }) => timestamp));
+  const now = performance.timeOrigin + performance.now();
+  if (now - newest > SPOKE_WITHIN_MS) return new Map();
+  const heard = sources.filter(({ timestamp }) => timestamp === newest);
   const mixLevel = await measureLevel(receiver, "inbound-rtp");
   return new Map(
-    recent.map(({ source, audioLevel }) => [source, toLoudness(audioLevel ?? mixLevel)]),
+    heard.map(({ source, audioLevel }) => [source, toLoudness(audioLevel ?? mixLevel)]),
   );
 }
 

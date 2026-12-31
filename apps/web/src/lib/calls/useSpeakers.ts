@@ -35,6 +35,7 @@ export function useSpeakers(people: ReadonlyArray<CallPersonView>): Speakers {
     );
     loudnessRef.current = new Map(levels);
     for (const [id, loudness] of levels) if (loudness > 0) heardAtRef.current.set(id, now);
+    for (const { id, isMuted } of people) if (isMuted) heardAtRef.current.delete(id);
     const latest = people
       .filter(({ isMuted }) => !isMuted)
       .map(({ id }) => id)
@@ -43,13 +44,22 @@ export function useSpeakers(people: ReadonlyArray<CallPersonView>): Speakers {
   });
   useEffect(() => {
     let timer: number | undefined;
+    let isReading = false;
+    const read = async () => {
+      if (isReading) return;
+      isReading = true;
+      const sound = await readSound().finally(() => {
+        isReading = false;
+      });
+      if (!document.hidden) take(sound);
+    };
     const follow = () => {
       window.clearInterval(timer);
       if (document.hidden) {
         setSpeaking([]);
         return;
       }
-      timer = window.setInterval(() => void readSound().then(take), READ_EVERY_MS);
+      timer = window.setInterval(() => void read(), READ_EVERY_MS);
     };
     follow();
     document.addEventListener("visibilitychange", follow);

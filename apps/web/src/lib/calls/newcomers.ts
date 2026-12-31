@@ -39,9 +39,12 @@ async function playJoinSound(speakerId: string | undefined): Promise<void> {
 }
 
 /** Lets the reader hear that someone came into the call they are in. */
-export function announceNewcomers(call: LiveCall, people: ReadonlyArray<CallPersonView>): void {
+export function announceNewcomers(
+  call: LiveCall & { readonly enteredAtMs: number },
+  people: ReadonlyArray<CallPersonView>,
+): void {
   const now = Date.now();
-  if (call.status !== "joined" || now - (call.joinedAtMs ?? now) < SETTLES_MS) return;
+  if (call.status !== "joined" || now - call.enteredAtMs < SETTLES_MS) return;
   const known = new Set(call.people.map(({ id }) => id));
   const hasNewcomer = people.some((person) => isSomeoneElse(person) && !known.has(person.id));
   if (!hasNewcomer || now - lastPlayedAtMs < QUIET_AFTER_MS) return;
