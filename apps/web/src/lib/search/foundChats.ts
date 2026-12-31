@@ -20,14 +20,17 @@ function kindOf(row: SearchRow, chats: BrowsedChats): ChatKind {
   return direct?.isGroup === true ? "groups" : "people";
 }
 
-/** Chats that have the typed text in their name or team, apart from the ones that are listed. */
+/**
+ * Chats that have the typed text in their name or team, apart from the ones that are listed. Words
+ * in quotes have to be found exactly as they are, which the search itself does.
+ */
 function findByName(
   chats: BrowsedChats,
   search: { readonly kind: ChatKind; readonly query: string },
   listed: ReadonlyArray<SearchRow>,
 ) {
   const { kind, query } = search;
-  if (!WORD_RE.test(query)) return { count: 0, unlisted: [] };
+  if (!WORD_RE.test(query) || query.includes('"')) return { count: 0, unlisted: [] };
   const named = findChatsOfKind(chats, { kind, accountId: undefined, text: query });
   const listedIds = new Set(
     listed.map((row) => (row.kind === "result" ? row.result.chatId : undefined)),
@@ -60,9 +63,13 @@ function groupKind(
   };
 }
 
+/** Only when that shows everyone who is listed too, as some have no chat yet. */
 function letPeopleOpen(group: SearchRowGroup, chats: BrowsedChats, query: string): SearchRowGroup {
   const { count, unlisted } = findByName(chats, { kind: "people", query }, group.rows);
-  return unlisted.length === 0 ? group : { ...group, more: toMore("people", query, count) };
+  const hasEveryListed = count - unlisted.length === group.rows.length;
+  return unlisted.length === 0 || !hasEveryListed
+    ? group
+    : { ...group, more: toMore("people", query, count) };
 }
 
 /**

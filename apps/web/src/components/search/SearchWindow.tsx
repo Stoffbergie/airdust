@@ -139,7 +139,7 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   const run = (row: SearchRow) => {
     if (row.kind === "browse") {
       browsed.open(row.chatKind);
-      searchFor(row.query);
+      searchFor(row.query === "" ? "" : text);
     } else if (row.kind === "close") searchFor(row.close.query);
     else {
       onClose();
