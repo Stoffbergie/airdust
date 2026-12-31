@@ -173,6 +173,7 @@ export {
   CloseSearchView,
   ContactSuggestionView,
   GlobalSearchResponse,
+  ChannelLatestView,
   SearchAnswerView,
   SearchHitView,
   SearchPartKind,

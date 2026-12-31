@@ -5,6 +5,7 @@ import type {
   SearchResultView,
 } from "@airdust/contracts";
 
+import type { ChatKind } from "./browseChats.ts";
 import { putUnderChats } from "./chatRows.ts";
 import {
   findCommands,
@@ -26,8 +27,17 @@ export interface SearchResultRow {
   readonly isPassedOver?: boolean;
 }
 
+/** Opens every chat of a kind. */
+interface BrowseRow {
+  readonly kind: "browse";
+  readonly key: string;
+  readonly chatKind: ChatKind;
+  readonly count: number;
+}
+
 /** A line of the search window. Its key stays the same wherever the line moves. */
 export type SearchRow =
+  | BrowseRow
   | SearchResultRow
   | { readonly kind: "command"; readonly key: string; readonly command: SearchCommand }
   | { readonly kind: "close"; readonly key: string; readonly close: CloseSearchView };
@@ -87,10 +97,12 @@ function withoutEmpty(groups: ReadonlyArray<SearchRowGroup>): Array<SearchRowGro
 /** The lines before anything is typed. */
 export function buildFirstGroups(
   recent: ReadonlyArray<SearchResultView>,
+  browseRows: ReadonlyArray<SearchRow>,
   actions: SearchCommandActions,
 ): Array<SearchRowGroup> {
   return withoutEmpty([
     { heading: "Recent", rows: toResultRows(recent) },
+    { heading: "Browse", rows: browseRows },
     groupCommands("Actions", listFirstCommands(actions)),
   ]);
 }

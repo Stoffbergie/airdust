@@ -1,11 +1,8 @@
 import { useRef, useState } from "react";
 
-import type { SearchResultView } from "@airdust/contracts";
-
 import { findCommands, type SearchCommandActions } from "./searchCommands.ts";
 import {
   buildAnswerGroups,
-  buildFirstGroups,
   findFirstRow,
   type SearchRow,
   type SearchRowGroup,
@@ -36,11 +33,14 @@ export function useSearchRows(options: {
   readonly accountId: string | undefined;
   readonly revision: number;
   /** Reads what to offer before anything is typed, which nobody waits for while typing. */
-  readonly listRecent: () => ReadonlyArray<SearchResultView>;
+  readonly listFirstGroups: () => ReadonlyArray<SearchRowGroup>;
+  /** Shown instead while the chats of one kind are open. */
+  readonly browsedGroups: ReadonlyArray<SearchRowGroup> | undefined;
   readonly actions: SearchCommandActions;
   readonly onRun: (row: SearchRow) => void;
 }) {
-  const { text, listRecent, actions, onRun } = options;
+  const { listFirstGroups, browsedGroups, actions, onRun } = options;
+  const text = browsedGroups === undefined ? options.text : "";
   const [selectedKey, setSelectedKey] = useState<string>();
   const isEnterWaiting = useRef(false);
   const reply = useSearchAnswer({
@@ -57,7 +57,7 @@ export function useSearchRows(options: {
   });
   const typedGroups = buildAnswerGroups(text, reply?.answer, actions);
   const showsTyped = text.trim() !== "" && (reply !== undefined || typedGroups.length > 0);
-  const groups = showsTyped ? typedGroups : buildFirstGroups(listRecent(), actions);
+  const groups = browsedGroups ?? (showsTyped ? typedGroups : listFirstGroups());
   const rows = listRows(groups);
   const keptIndex = rows.findIndex(({ key }) => key === selectedKey);
   const defaultRow = findFirstRow(groups.find((group) => group.isFallback !== true)?.rows ?? []);
