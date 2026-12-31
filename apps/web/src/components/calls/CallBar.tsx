@@ -2,6 +2,7 @@ import { isRinging, type LiveCall } from "../../lib/calls/callState.ts";
 import { showCall } from "../../lib/calls/liveCall.ts";
 import { CallButtons } from "./CallButtons.tsx";
 import { CallTime } from "./CallTime.tsx";
+import { RecordingMark } from "./RecordingMark.tsx";
 
 /** The call that goes on while something else is on screen. Its name goes back to it. */
 export function CallBar({ call }: { readonly call: LiveCall }) {
@@ -18,7 +19,12 @@ export function CallBar({ call }: { readonly call: LiveCall }) {
         className="airdust-press flex min-w-0 cursor-pointer flex-col items-start rounded-[8px] px-2 py-1 text-left hover:bg-soft"
       >
         <span className="w-full truncate text-[13.5px] font-semibold text-ink">{lobby.title}</span>
-        {status === "joined" && joinedAtMs !== undefined && <CallTime sinceMs={joinedAtMs} />}
+        {status === "joined" && joinedAtMs !== undefined && (
+          <span className="flex items-center gap-2">
+            <CallTime sinceMs={joinedAtMs} />
+            {call.isRecorded && <RecordingMark />}
+          </span>
+        )}
         {status === "waiting" && (
           <span className="text-[13px] text-ink-muted">Waiting to be let in</span>
         )}

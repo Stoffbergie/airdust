@@ -66,6 +66,7 @@ export const CallEvent = Schema.Union([
     kind: Schema.Literal("people"),
     people: Schema.Array(CallPersonView),
     hasViewers: Schema.Boolean,
+    isRecorded: Schema.Boolean,
   }),
   /** Which pictures come in now, or are asked for. */
   Schema.Struct({ kind: Schema.Literal("pictures"), pictures: Schema.Array(CallPicture) }),

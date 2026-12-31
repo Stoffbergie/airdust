@@ -12,7 +12,6 @@ import {
   describeMeetingAddress,
   describeMute,
   describeSoundAddress,
-  OWN_PICTURE_MIDS,
 } from "./callBodies.ts";
 import { CallLine, type CallLineOptions } from "./CallLine.ts";
 import { describeCodes, logCall, logCallFailure } from "./callLog.ts";
@@ -26,7 +25,6 @@ import { insistOnGoodbye } from "./goodbye.ts";
 import { readAcceptance, readOffer, type TeamsAcceptance, type TeamsOffer } from "./mediaNews.ts";
 import { ENDINGS, NOT_COMING, type OutgoingCall } from "./OutgoingCall.ts";
 import { OwnPictures } from "./ownPictures.ts";
-import { toTeamsSdp } from "./toTeamsSdp.ts";
 
 /** What a call needs from outside: whose it is, and where its news goes. */
 export interface TeamsCallOptions extends Pick<
@@ -132,7 +130,7 @@ export class TeamsCall {
     }
     this.ownSdp = sdp;
     const address = line.links.roster.rosterUpdate;
-    const invitation = describeJoin(found, line, this.describeSound(sdp));
+    const invitation = describeJoin(found, line, describeMedia(sdp, this.mediaLegId));
     try {
       await this.askMeeting(found.joinUrl, invitation, this.requireAllowed);
     } catch (error) {
@@ -158,7 +156,7 @@ export class TeamsCall {
     if (offered === undefined || line === undefined) return;
     this.offered = undefined;
     this.ownSdp = sdp;
-    const mediaAnswer = { sender: line.self, mediaContent: this.describeSound(sdp) };
+    const mediaAnswer = { sender: line.self, mediaContent: describeMedia(sdp, this.mediaLegId) };
     try {
       await line.post(offered.answerUrl, { mediaAnswer }, this.requireAllowed);
     } catch (error) {
@@ -212,10 +210,6 @@ export class TeamsCall {
     }
   };
 
-  private describeSound(sdp: string) {
-    return describeMedia(toTeamsSdp(sdp, OWN_PICTURE_MIDS.screen), this.mediaLegId);
-  }
-
   /** Every answer about the meeting also says where to post next, and who is there. */
   private async askMeeting(
     url: string,
@@ -224,6 +218,7 @@ export class TeamsCall {
   ): Promise<Record<string, unknown>> {
     const answer = asRecord(await this.line?.post(url, body, beforeAttempt));
     this.meetingLinks = { ...this.meetingLinks, ...asRecord(answer["links"]) };
+    this.roster.updateMeeting(answer);
     if (!this.isOver) this.updateMembers(asRecord(answer["roster"]));
     return answer;
   }
@@ -288,6 +283,9 @@ export class TeamsCall {
     if (this.isOver) return;
     if (ENDINGS.has(event)) this.takeEnding(event, body);
     if (event === "rosterUpdate") this.updateMembers(body);
+    if (event === "conversationUpdate" && this.roster.updateMeeting(body)) {
+      this.options.emit(this.roster.describe());
+    }
     if (event === "controlVideoStreaming") this.limitOwnPictures(body);
     if (event === "mediaRenegotiation") this.takeOffer(readOffer(body));
     if (event === "acceptance") await this.accept(readAcceptance(body["callAcceptance"]));
@@ -329,10 +327,10 @@ export class TeamsCall {
     if (change !== undefined && change.presence !== "gone") {
       this.setWaiting(change.presence === "waiting");
     }
-    const people = this.roster.listPeople();
-    emit({ kind: "people", people, hasViewers: this.roster.hasViewers() });
+    const shown = this.roster.describe();
+    emit(shown);
     this.pictures.follow(this.roster.members);
-    if (this.outgoing?.isLeftAlone(people) === true) this.hangUp({ kind: "ended" });
+    if (this.outgoing?.isLeftAlone(shown.people) === true) this.hangUp({ kind: "ended" });
   }
 
   private limitOwnPictures(body: Record<string, unknown>): void {

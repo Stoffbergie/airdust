@@ -72,7 +72,7 @@ interface PreparedCall {
 /** What happens in a call, for the screen that shows it. */
 export interface CallListener {
   readonly onConnected: () => void;
-  readonly onPeople: (people: ReadonlyArray<CallPersonView>) => void;
+  readonly onPeople: (people: ReadonlyArray<CallPersonView>, isRecorded: boolean) => void;
   readonly onPictures: (pictures: ReadonlyArray<ShownPicture>) => void;
   readonly onMicrophone: (isOn: boolean, problem?: MediaProblem) => void;
   /** Which device is used now, or none when it is the usual one. */
@@ -302,7 +302,7 @@ export class CallConnection {
   private async receive(event: CallEvent): Promise<void> {
     if (event.kind === "people") {
       this.noteAnswer(event.people);
-      this.listener.onPeople(event.people);
+      this.listener.onPeople(event.people, event.isRecorded);
       this.hasViewers = event.hasViewers;
       await this.tryPicture(() => this.sent?.sendTo(event.hasViewers));
     }

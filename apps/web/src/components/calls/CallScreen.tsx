@@ -14,6 +14,7 @@ import { CallHeader } from "./CallHeader.tsx";
 import { CallProblems } from "./CallProblems.tsx";
 import { CallStage } from "./CallStage.tsx";
 import { CallTime } from "./CallTime.tsx";
+import { RecordingMark } from "./RecordingMark.tsx";
 
 const WAY_OUT = "airdust-press h-[38px] cursor-pointer rounded-full px-5 text-[14px] font-semibold";
 
@@ -81,6 +82,7 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
             {status === "reconnecting" && (
               <span className="text-[13px] text-ink-muted">Reconnecting…</span>
             )}
+            {call.isRecorded && status === "joined" && <RecordingMark />}
           </>
         }
       >
