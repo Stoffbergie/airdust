@@ -41,6 +41,7 @@
     "./webLinks": "./src/webLinks.ts",
     "./writeMarkdown": "./src/writeMarkdown.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
+    "./everyoneMention": "./src/everyoneMention.ts",
     "./writtenText": "./src/writtenText.ts",
     "./zoneClock": "./src/zoneClock.ts"
   },

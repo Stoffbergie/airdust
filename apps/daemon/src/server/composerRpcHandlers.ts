@@ -33,7 +33,10 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.listUsedEmoji": (ctx, p) => listUsedEmoji(ctx.store.db, str(p, "accountId")),
   "chat.listTeamsReactionEmoji": () => listTeamsReactionEmoji(),
   "chat.listNewChatOptions": (ctx) => queryNewChatDirectory(ctx.store.db),
-  "chat.listPeopleToMention": (ctx, p) => queryPeopleToMention(ctx.store.db, str(p, "channelId")),
+  "chat.listPeopleToMention": (ctx, p) =>
+    queryPeopleToMention(ctx.store.db, str(p, "channelId"), {
+      isInThread: p["isInThread"] === true,
+    }),
   "chat.openOrCreate": (ctx, p) =>
     openOrCreateChat(ctx, {
       channelId: optStr(p, "channelId"),

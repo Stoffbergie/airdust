@@ -47,6 +47,7 @@ interface LockedComposerBarProps {
   readonly column?: string | undefined;
   /** The chat it is in, whose people the text can name. */
   readonly channelId?: string | undefined;
+  readonly isInThread?: boolean | undefined;
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
@@ -109,10 +110,10 @@ function useReplyDraft(
 
 /** Whom the text can name: who is in the chat, or who gets the reply. */
 function findMentionable(
-  { channelId, contacts = NO_CONTACTS, lockedAccount }: LockedComposerBarProps,
+  { channelId, isInThread, contacts = NO_CONTACTS, lockedAccount }: LockedComposerBarProps,
   people: MailPeople | undefined,
 ): MentionSource {
-  if (channelId !== undefined) return { channelId };
+  if (channelId !== undefined) return { channelId, isInThread };
   return { people: people === undefined ? [] : listMentionable(people, contacts, lockedAccount) };
 }
 

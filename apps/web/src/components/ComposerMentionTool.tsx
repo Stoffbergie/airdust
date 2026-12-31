@@ -34,7 +34,7 @@ function MentionRow({
   const person = people[index];
   if (person === undefined) return null;
   const mailAddress = person.id.includes("@") ? person.id : undefined;
-  const emailDetail = isDuplicate ? (mailAddress ?? person.email) : undefined;
+  const detail = person.reach ?? (isDuplicate ? (mailAddress ?? person.email) : undefined);
   return (
     <button
       ref={index === activeIndex ? scrollToActive : undefined}
@@ -43,7 +43,7 @@ function MentionRow({
       role="option"
       aria-selected={index === activeIndex}
       tabIndex={-1}
-      title={emailDetail === undefined ? person.name : `${person.name} (${emailDetail})`}
+      title={detail === undefined ? person.name : `${person.name} (${detail})`}
       onMouseDown={(event) => event.preventDefault()}
       onMouseMove={() => onPoint(index)}
       onClick={() => onChoose(person)}
@@ -58,9 +58,9 @@ function MentionRow({
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate leading-tight">{person.name}</span>
-        {emailDetail !== undefined && (
+        {detail !== undefined && (
           <span className="block truncate text-[12px] leading-tight font-normal text-ink-muted">
-            {emailDetail}
+            {detail}
           </span>
         )}
       </span>

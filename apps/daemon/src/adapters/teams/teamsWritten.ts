@@ -1,4 +1,5 @@
 import type { WrittenText } from "@airdust/contracts";
+import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 import { joinMentions, splitAtPictures } from "@airdust/shared/writtenText";
 
 import { escapeHtml, type HtmlFlavor, renderWrittenHtml } from "../../outbox/writtenHtml.ts";
@@ -11,8 +12,20 @@ interface TeamsMention {
   readonly "@type": typeof MENTION_TYPE;
   readonly itemid: string;
   readonly mri: string;
-  readonly mentionType: "person";
+  readonly mentionType: "person" | "everyone" | "channel";
   readonly displayName: string;
+}
+
+/** Finds whom a mention notifies: a person, or everyone, for whom Teams takes the chat itself. */
+function readNamed(
+  mentionId: string | undefined,
+  chatId: string,
+): Pick<TeamsMention, "mri" | "mentionType"> | undefined {
+  if (isEveryoneMention(mentionId) && mentionId !== "here") {
+    return { mri: chatId, mentionType: mentionId };
+  }
+  if (mentionId === undefined || !PERSON_ID_RE.test(mentionId)) return undefined;
+  return { mri: mentionId, mentionType: "person" };
 }
 
 const NOTHING_DRAWN: ReadonlyMap<string, string> = new Map();
@@ -31,7 +44,7 @@ interface TeamsDrawings {
  */
 export function toTeamsContent(
   written: WrittenText,
-  { pictures = NOTHING_DRAWN, companyEmoji }: TeamsDrawings,
+  { chatId, pictures = NOTHING_DRAWN, companyEmoji }: TeamsDrawings & { readonly chatId: string },
 ): {
   readonly content: string;
   readonly mentions: ReadonlyArray<TeamsMention>;
@@ -42,11 +55,11 @@ export function toTeamsContent(
     textTag: "p",
     quoteTag: "blockquote",
     renderTarget: ({ href, mentionId, text, emoji = "" }, html) => {
-      if (mentionId !== undefined && PERSON_ID_RE.test(mentionId)) {
+      const named = readNamed(mentionId, chatId);
+      if (named !== undefined) {
         const itemid = String(mentions.length);
         const displayName = text.replace(/^@/, "");
-        const mention = { itemid, mri: mentionId, mentionType: "person", displayName } as const;
-        mentions.push({ "@type": MENTION_TYPE, ...mention });
+        mentions.push({ "@type": MENTION_TYPE, itemid, ...named, displayName });
         return `<span itemtype="${MENTION_TYPE}" itemscope itemid="${itemid}">${escapeHtml(displayName)}</span>`;
       }
       if (href !== undefined) return `<a href="${escapeHtml(href)}">${html}</a>`;

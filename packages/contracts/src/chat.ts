@@ -91,6 +91,8 @@ export const ChatTextSpan = Schema.Struct({
   personId: Schema.optional(Schema.String),
   /** The group a mention names, in lower case. */
   groupId: Schema.optional(Schema.String),
+  /** Set for a mention of everyone in this chat, as the `mentionId` it is written with. */
+  everyoneId: Schema.optional(Schema.String),
   /** The mention names a group the signed-in person is in. */
   isForMe: Schema.optional(Schema.Boolean),
   href: Schema.optional(Schema.String),

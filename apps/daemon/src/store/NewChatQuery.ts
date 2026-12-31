@@ -14,6 +14,7 @@ import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { listEveryoneToMention } from "./everyoneToMention.ts";
 import { queryMailedPeople } from "./mailedPeople.ts";
 import { listGroupsToMention } from "./mentionGroups.ts";
 import {
@@ -244,15 +245,26 @@ function readAccountPeople(
 }
 
 /** Lists whom a message in a chat can name, those written with last first. */
-export function queryPeopleToMention(db: DatabaseSync, channelId: string): PeopleToMentionView {
+export function queryPeopleToMention(
+  db: DatabaseSync,
+  channelId: string,
+  { isInThread }: { readonly isInThread: boolean },
+): PeopleToMentionView {
   const chat = sqlGet<{
     readonly account_id: string;
+    readonly source: string;
+    readonly name: string;
     readonly kind: string;
     readonly meta_json: string;
-  }>(db, `SELECT account_id, kind, meta_json FROM containers WHERE id = ?`, channelId);
+  }>(
+    db,
+    `SELECT account_id, source, name, kind, meta_json FROM containers WHERE id = ?`,
+    channelId,
+  );
   const account = readEnabledChatAccounts(db).find(({ id }) => id === chat?.account_id);
-  if (account === undefined)
-    return { isRead: true, isComplete: true, here: [], groups: [], others: [] };
+  if (chat === undefined || account === undefined) {
+    return { isRead: true, isComplete: true, here: [], groups: [], everyone: [], others: [] };
+  }
   const { excludedKeys } = readAccountKeySets(db, account);
   const memberKeys = new Set(listChatMemberKeys(db, channelId));
   const here: Array<ChatPersonToMention> = [];
@@ -270,9 +282,9 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     const isHere = memberKeys.has(id) || dmId === channelId;
     (isHere ? here : others).push({ id, name, email, initials, tint, avatarUrl });
   }
-  const meta = parseJsonSafe<ChatContainerMeta>(chat?.meta_json ?? "", {});
-  const isInChannel = chat?.kind === "channel";
-  const groups = isInChannel ? listGroupsToMention(account.id, meta.workspaceTeamId) : [];
+  const meta = parseJsonSafe<ChatContainerMeta>(chat.meta_json, {});
+  const isChannel = chat.kind === "channel";
+  const groups = isChannel ? listGroupsToMention(account.id, meta.workspaceTeamId) : [];
   const isWithOnePerson = people.some(
     ({ personId, dmId }) => personId !== undefined && dmId === channelId,
   );
@@ -281,6 +293,7 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     isComplete: meta.hasAllMembers === true || isWithOnePerson,
     here,
     groups,
+    everyone: listEveryoneToMention(db, { ...chat, id: channelId, isInThread }),
     others,
   };
 }

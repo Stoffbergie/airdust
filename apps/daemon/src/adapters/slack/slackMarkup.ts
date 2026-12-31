@@ -1,4 +1,5 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 
 import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
@@ -25,7 +26,6 @@ const CODE_FENCE = /```([\s\S]*?)```/;
 const QUOTE_PREFIX = /^(?:&gt;|>) ?/;
 const OPEN_QUOTE_PREFIX = /^(?:&gt;|>){3} ?/;
 const USER_GROUP_PREFIX = "subteam^";
-const EVERYONE: ReadonlySet<string> = new Set(["here", "channel", "everyone"]);
 const ANGLE = "<(?<angle>[^<>\\n]+)>";
 const CODE = "`(?<code>[^`\\n]+)`";
 const EMOJI = ":(?<emoji>[a-z0-9_+'-]+(?:::skin-tone-\\d)?):";
@@ -64,8 +64,10 @@ function readBroadcast(id: string, label: string, names: SlackNames): ChatTextSp
     return readUserGroupMention(id.slice(USER_GROUP_PREFIX.length), names, label);
   }
   if (id.startsWith("date^")) return { text: label };
-  if (EVERYONE.has(id)) names.onEveryone?.();
-  return { text: label || `@${id.split("^")[0] ?? id}`, mention: true };
+  const mention = { text: label || `@${id.split("^")[0] ?? id}`, mention: true };
+  if (!isEveryoneMention(id)) return mention;
+  names.onEveryone?.();
+  return { ...mention, everyoneId: id };
 }
 
 function readAngleToken(token: string, names: SlackNames): ChatTextSpan {

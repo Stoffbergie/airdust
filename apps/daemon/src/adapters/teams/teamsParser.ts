@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
+import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { OwnEmoji } from "../../store/ownEmoji.ts";
@@ -111,16 +112,23 @@ function listCompanyEmoji(
   return used.length > 0 ? used : undefined;
 }
 
+function readMentionType(mention: Record<string, unknown>): string {
+  return asString(mention["mentionType"]).toLowerCase();
+}
+
+/** Whether a mention points to another channel than the one its message is in. */
+function isElsewhere(raw: Record<string, unknown>, mention: Record<string, unknown>): boolean {
+  const place = asString(raw["conversationid"]) || asString(raw["conversationLink"]);
+  const mri = asString(mention["mri"]);
+  const isHere = place.includes(mri) || place.includes(encodeURIComponent(mri));
+  return readMentionType(mention) === "channel" && place.length > 0 && !isHere;
+}
+
 /** Whether a message names all who are here. One that points to another channel does not. */
 function isForEveryone(raw: Record<string, unknown>): boolean {
-  const place = asString(raw["conversationid"]) || asString(raw["conversationLink"]);
-  return asRecords(asRecord(raw["properties"])["mentions"]).some((mention) => {
-    const type = asString(mention["mentionType"]).toLowerCase();
-    const mri = asString(mention["mri"]);
-    const isHere = place.includes(mri) || place.includes(encodeURIComponent(mri));
-    const isElsewhere = type === "channel" && place.length > 0 && !isHere;
-    return SHARED_MENTION_TYPES.has(type) && !isElsewhere;
-  });
+  return asRecords(asRecord(raw["properties"])["mentions"]).some(
+    (mention) => SHARED_MENTION_TYPES.has(readMentionType(mention)) && !isElsewhere(raw, mention),
+  );
 }
 
 function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
@@ -130,11 +138,15 @@ function isMentioned(properties: Record<string, unknown>, selfMri: string): bool
   );
 }
 
-/** Finds who each mention in a message names, by the number it has there. */
+/** Finds who each mention in a message names, or that it is everyone, by the number it has there. */
 export function readMentionedPeople(raw: Record<string, unknown>): ReadonlyMap<string, string> {
-  const mentions = asRecords(asRecord(raw["properties"])["mentions"])
-    .map((mention) => [String(mention["itemid"]), asString(mention["mri"])] as const)
-    .filter(([, mri]) => mri.startsWith("8:"));
+  const mentions = asRecords(asRecord(raw["properties"])["mentions"]).flatMap((mention) => {
+    const mri = asString(mention["mri"]);
+    const type = readMentionType(mention);
+    const isEveryone = isEveryoneMention(type) && !isElsewhere(raw, mention);
+    if (!isEveryone && !mri.startsWith("8:")) return [];
+    return [[String(mention["itemid"]), isEveryone ? type : mri] as const];
+  });
   return new Map(mentions);
 }
 

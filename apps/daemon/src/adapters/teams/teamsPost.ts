@@ -37,6 +37,7 @@ export async function postTeamsMessage(
   const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
   const written = nameCompanyEmoji(linkAddresses(message.written), message.companyEmojiKeys.keys());
   const { content, mentions } = toTeamsContent(written, {
+    chatId: message.conversationId,
     pictures: message.pictures.htmlByFileId,
     companyEmoji: drawCompanyEmoji(session, message.companyEmojiKeys),
   });

@@ -75,6 +75,7 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
     <LockedComposerBar
       isChat
       channelId={channelId}
+      isInThread={parentId !== undefined}
       draftKey={boxKey}
       inputRef={boxRef}
       accountId={props.accountId}

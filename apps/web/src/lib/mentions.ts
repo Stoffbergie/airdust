@@ -8,7 +8,7 @@ export type MentionPerson = ChatPersonToMention;
 
 /** Whom a message can name: who is in a chat, or who gets the mail. */
 export type MentionSource =
-  | { readonly channelId: string }
+  | { readonly channelId: string; readonly isInThread?: boolean | undefined }
   | { readonly people: ReadonlyArray<MentionPerson> };
 
 const QUERY_RE = /(?:^|[\s(])@(?<name>|[^\s@]{1,40}(?:\s[^\s@]{0,40}){0,4})$/u;
@@ -40,16 +40,41 @@ function findMentions(
   );
 }
 
-/** Finds whom to offer for what is typed. Those who are here come first. */
+/** How much of "everyone" has to be typed. With less, a person with such a name is more likely. */
+const MIN_EVERYONE_TYPED = 3;
+
+/**
+ * Finds what reaches everyone, by its name or by that word itself, which `@here` is not as it only
+ * reaches those who are active. Before anything is typed it only comes behind people, so that Enter
+ * never picks it by accident.
+ */
+function findEveryone(
+  { everyone, here }: PeopleToMentionView,
+  typed: string,
+): ReadonlyArray<MentionPerson> {
+  if (typed === "" && here.length === 0) return [];
+  const word = typed.trim().toLowerCase();
+  const isAsked = word.length >= MIN_EVERYONE_TYPED && "everyone".startsWith(word);
+  return isAsked ? everyone.filter(({ id }) => id !== "here") : findMentions(everyone, typed);
+}
+
+/**
+ * Finds whom to offer for what is typed. Those who are here come first, and people before what
+ * reaches everyone. While it is not known who is here, that is behind all of them.
+ */
 export function findPeopleToMention(
   people: PeopleToMentionView,
   typed: string,
 ): PeopleToMentionView {
+  const here = [...findMentions(people.here, typed), ...findMentions(people.groups, typed)];
+  const others = findMentions(people.others, typed).slice(0, MAX_OTHERS);
+  const everyone = findEveryone(people, typed);
   return {
     ...people,
-    here: [...findMentions(people.here, typed), ...findMentions(people.groups, typed)],
+    here: people.isComplete ? [...here, ...everyone] : here,
     groups: [],
-    others: findMentions(people.others, typed).slice(0, MAX_OTHERS),
+    everyone: [],
+    others: people.isComplete ? others : [...others, ...everyone],
   };
 }
 

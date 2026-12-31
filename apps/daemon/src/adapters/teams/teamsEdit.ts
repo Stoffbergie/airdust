@@ -59,15 +59,16 @@ async function fetchRawMessage(
 
 /** What an edited message keeps, and how the emoji of a company are drawn in it, by their name. */
 interface KeptParts extends ReturnType<typeof splitKeptParts> {
+  readonly chatId: string;
   readonly companyEmoji: ReadonlyMap<string, string>;
 }
 
 function toEditedMessage(
   raw: Record<string, unknown>,
-  { quote, media, companyEmoji }: KeptParts,
+  { quote, media, chatId, companyEmoji }: KeptParts,
   written: WrittenText,
 ) {
-  const { content, mentions } = toTeamsContent(written, { companyEmoji });
+  const { content, mentions } = toTeamsContent(written, { chatId, companyEmoji });
   return {
     content: `${quote}${content}${media}`,
     messagetype: "RichText/Html",
@@ -143,6 +144,7 @@ export async function openTeamsMessage(
   const companyEmojiKeys = new Map([...message.companyEmojiKeys, ...usedKeys]);
   const kept = {
     ...parts,
+    chatId: message.conversationId,
     companyEmoji: drawCompanyEmoji(session, companyEmojiKeys),
   };
   const text = toMessageToEdit(raw, kept);

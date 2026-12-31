@@ -254,7 +254,9 @@ export function nameMentions(
   if (channelId.startsWith("whatsapp:")) refuseMentions({ text, written });
   if (channelId.startsWith("whatsapp:") || !text.includes("@")) return { text, written };
   const lines = written ?? readPlainText(text);
-  const { groups, others, isComplete, ...known } = queryPeopleToMention(store.db, channelId);
+  const { groups, others, isComplete, ...known } = queryPeopleToMention(store.db, channelId, {
+    isInThread: false,
+  });
   const here = [...known.here, ...groups];
   const everyone = [...here, ...others].filter(({ name }) => name !== "");
   const byTypedName = Map.groupBy(everyone, ({ name }) => name.normalize().toLowerCase());
