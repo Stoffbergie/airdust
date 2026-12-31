@@ -23,29 +23,11 @@ export interface RecentFile extends AttachedFileItem {
 /** A file from this Mac, or one that was sent before. */
 export type PickedFile = File | RecentFile;
 
-/** Which files a conversation takes. Teams keeps all others in SharePoint, out of reach here. */
-export type AcceptedFiles = "any" | "pictures";
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif"];
 
-/** Says which files an account can send. */
-export function findAcceptedFiles(accountId: string | undefined): AcceptedFiles {
-  return accountId?.startsWith("teams:") === true ? "pictures" : "any";
-}
-
-/** The pictures Teams takes. */
-export const PICTURE_TYPES = "image/png,image/jpeg,image/gif";
-
+/** Whether a file is shown in a message as a picture by every app. */
 export function isPicture(file: File | AttachedFileItem): boolean {
-  return PICTURE_TYPES.split(",").includes(file instanceof File ? file.type : file.mimeType);
-}
-
-/** Leaves out files that cannot be sent from here, and says so. */
-export function keepAccepted(
-  files: ReadonlyArray<PickedFile>,
-  accepted: AcceptedFiles,
-): ReadonlyArray<PickedFile> {
-  if (accepted === "any" || files.every(isPicture)) return files;
-  tell("Teams takes PNG, JPEG and GIF pictures from here. Send other files in Teams itself");
-  return files.filter(isPicture);
+  return PICTURE_TYPES.includes(file instanceof File ? file.type : file.mimeType);
 }
 
 function readSize(file: PickedFile): number {

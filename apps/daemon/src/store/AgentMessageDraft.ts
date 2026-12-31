@@ -185,7 +185,7 @@ function createChatMessageDraft(
   const request = { ...given, ...nameMentions(store, channelId, given) };
   const { connectionId, text } = request;
   if (isTooLong(accountId, request)) return { ok: false, problem: "tooLong" };
-  validateChatFiles(source, request.files ?? []);
+  validateChatFiles(request.files ?? []);
   const subject = `Message in ${name}`;
   const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
   const same = waiting.find((message) => saysTheSame(message, request));

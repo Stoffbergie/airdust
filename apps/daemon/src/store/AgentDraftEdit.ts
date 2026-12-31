@@ -210,7 +210,7 @@ export function editWaitingDraft(
   }
   const message = given.message && finishMessage(store, draft, given.message);
   const edit = { ...given, message };
-  if (draft.kind === "chat") validateChatFiles(draft.source ?? "", edit.files ?? []);
+  if (draft.kind === "chat") validateChatFiles(edit.files ?? []);
   const next = applyEdit(draft, edit);
   const problem = findProblem(draft, next, edit);
   if (problem !== undefined) return { ok: false, problem };

@@ -57,7 +57,7 @@ export function createAgentChatDraft(
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   const { text, written } = nameMentions(store, channelId, request);
   if (isTooLong(accountId, { text, written })) return { ok: false, problem: "tooLong" };
-  validateChatFiles(chat.source, request.files ?? []);
+  validateChatFiles(request.files ?? []);
   const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };

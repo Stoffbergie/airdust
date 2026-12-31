@@ -44,6 +44,7 @@ const FAILURE_REASONS: Record<string, string> = {
   attachments_unsupported: "Files cannot be sent from here yet.",
   denied: "The sign-in could not be read.",
   blocked_file_type: "Files of this kind are not allowed here.",
+  file_not_shared: "A file could not be shared with everyone here, so nothing was sent.",
   file_missing: "One of its files is no longer available.",
   file_type_not_allowed: "Files of this kind are not allowed here.",
   file_upload_size_restricted: "One of its files is too large.",
@@ -55,7 +56,8 @@ const FAILURE_REASONS: Record<string, string> = {
   msg_too_long: "The message is too long.",
   not_in_channel: "You are not in this channel.",
   offline: "There is no connection.",
-  only_pictures: "Teams keeps files in SharePoint, so only pictures can be sent from here.",
+  onedrive_signed_out:
+    "Teams is not signed in to your OneDrive any more. Open a file from a chat in Teams, then try again.",
   rate_limited: "Too many messages were sent at once.",
   refused: "This account may not post here.",
   restricted_action: "You are not allowed to post here.",

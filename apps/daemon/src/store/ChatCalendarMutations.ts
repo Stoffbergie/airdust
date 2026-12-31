@@ -168,7 +168,7 @@ export function stageChatMessage(
       if (prior !== undefined) return prior;
       refuse("Message is empty");
     }
-    validateChatFiles(ch.source, attachments);
+    validateChatFiles(attachments);
     beforeStage?.();
     return writeNewStagedChat(store, ch, payloadBase, attachments);
   });

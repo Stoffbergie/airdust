@@ -3,7 +3,7 @@ import { memo, type ReactNode, type RefObject } from "react";
 
 import { canUnderline } from "../lib/draftText.ts";
 import { useIsOffline } from "../lib/networkContext.ts";
-import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
+import type { PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats, useHasSelectedText } from "../lib/useActiveFormats.ts";
 import type { Mentions } from "../lib/useMentions.ts";
 import { isWhatsApp } from "../lib/whatsappSending.ts";
@@ -38,7 +38,6 @@ export interface ComposerBarProps {
   readonly accountId: string | undefined;
   readonly isDisabled?: boolean | undefined;
   readonly setupOffer?: WhatsAppSetupOffer | undefined;
-  readonly acceptedFiles?: AcceptedFiles | undefined;
   readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: () => void;
@@ -130,7 +129,6 @@ export function ComposerBar(props: ComposerBarProps) {
           <ComposerAttachMenu
             boxRef={boxRef}
             accountId={props.accountId}
-            accepted={props.acceptedFiles ?? "any"}
             onAttach={onAttachFiles}
           />
         )}

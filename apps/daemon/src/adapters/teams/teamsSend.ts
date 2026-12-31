@@ -1,6 +1,5 @@
-// @effect-diagnostics globalFetch:off globalDate:off
 import type { WrittenText } from "@airdust/contracts";
-import { linkAddresses, readPlainText } from "@airdust/shared/writtenText";
+import { readPlainText } from "@airdust/shared/writtenText";
 
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type {
@@ -12,24 +11,15 @@ import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { classifyChatProblem } from "../chatProblem.ts";
-import {
-  classifyChatSendError,
-  classifyChatSendStatus,
-  classifyUnsentError,
-} from "../chatSendFailure.ts";
+import { classifyChatSendError, classifyUnsentError } from "../chatSendFailure.ts";
 import { asString } from "../jsonValue.ts";
-import {
-  ensureTeamsSession,
-  TEAMS_USER_AGENT,
-  type TeamsApiDeps,
-  type TeamsAuthSession,
-} from "./teamsApi.ts";
-import { drawCompanyEmoji, nameCompanyEmoji, readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
-import { pinnedTeamsFetch } from "./teamsHttp.ts";
+import { ensureTeamsSession, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+import { readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
 import { isTeamsPicture, uploadTeamsPictures } from "./teamsPictures.ts";
+import { postTeamsMessage } from "./teamsPost.ts";
 import { findTeamsReplyPlace, type TeamsReplyQuote } from "./teamsReplyPlace.ts";
-import { toTeamsContent } from "./teamsWritten.ts";
+import { type SharedFiles, shareTeamsFiles } from "./teamsSharedFiles.ts";
+import { describeUploadFailure } from "./teamsUploadFailure.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
@@ -103,73 +93,56 @@ function validateTeamsTarget(
   };
 }
 
-async function postTeamsMessageDirect(
-  session: TeamsAuthSession,
-  args: {
-    readonly conversationId: string;
-    readonly written: WrittenText;
-    readonly companyEmojiKeys: ReadonlyMap<string, string>;
-    readonly quote: TeamsReplyQuote | undefined;
-    readonly pictures: Pick<
-      Awaited<ReturnType<typeof uploadTeamsPictures>>,
-      "ids" | "htmlByFileId"
-    >;
-    readonly rootMessageId?: string | undefined;
-    readonly clientMessageId: string;
-  },
-  deps?: TeamsApiDeps,
-): Promise<OutboxDeliveryOutcome> {
-  const targetConv =
-    args.rootMessageId !== undefined && args.rootMessageId.length > 0
-      ? `${args.conversationId};messageid=${args.rootMessageId}`
-      : args.conversationId;
-  const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
-  const written = nameCompanyEmoji(linkAddresses(args.written), args.companyEmojiKeys.keys());
-  const { content, mentions } = toTeamsContent(written, {
-    pictures: args.pictures.htmlByFileId,
-    companyEmoji: drawCompanyEmoji(session, args.companyEmojiKeys),
-  });
-  const response = await pinnedTeamsFetch(
-    url,
-    {
-      method: "POST",
-      headers: {
-        Authentication: `skypetoken=${session.skypeToken}`,
-        "Content-Type": "application/json",
-        "User-Agent": TEAMS_USER_AGENT,
-      },
-      body: JSON.stringify({
-        content: `${args.quote?.html ?? ""}${content}`,
-        messagetype: "RichText/Html",
-        contenttype: "RichText/Html",
-        amsreferences: args.pictures.ids,
-        clientmessageid: args.clientMessageId,
-        imdisplayname: session.displayName,
-        properties: {
-          importance: "",
-          ...(mentions.length > 0 && { mentions: JSON.stringify(mentions) }),
-          ...(args.quote && { qtdMsgs: args.quote.quotedMessages }),
-        },
-      }),
-    },
-    deps?.fetchImpl ?? fetch,
-  );
-  if (!response.ok) return classifyChatSendStatus(response.status);
-  const body = (await response.json()) as Record<string, unknown>;
-  const arrival =
-    typeof body["OriginalArrivalTime"] === "number"
-      ? body["OriginalArrivalTime"]
-      : (deps?.nowMs?.() ?? Date.now());
-  return { status: "confirmed", providerRef: `teams:${String(arrival)}` };
+interface TeamsMessage {
+  readonly row: ChatOutboxMessage;
+  readonly target: Extract<ReturnType<typeof validateTeamsTarget>, { readonly ok: true }>;
+  readonly findRefusal: SendCheck;
 }
 
-/** Nobody sees a picture before a message names it, so a failure here never leaves a message. */
-function describeUploadFailure(err: unknown): OutboxDeliveryOutcome {
-  const outcome = classifyChatSendError(err);
-  if (outcome.status === "failed") return outcome;
-  const problem = classifyChatProblem(err);
-  const isAboutAccount = problem === "signed_out" || problem === "rate_limited";
-  return { status: "failed", reason: `error:${isAboutAccount ? problem : "upload_failed"}` };
+/** Uploads what goes with a message and posts it. Takes back the files of one that did not go. */
+async function sendWithFiles(
+  store: StoreDb,
+  session: TeamsAuthSession,
+  { row, target, findRefusal }: TeamsMessage,
+  deps?: TeamsApiDeps,
+): Promise<OutboxDeliveryOutcome> {
+  const files = row.files ?? [];
+  const { externalId: conversationId } = target;
+  let pictures: Awaited<ReturnType<typeof uploadTeamsPictures>>;
+  let shared: SharedFiles;
+  try {
+    pictures = await uploadTeamsPictures(
+      session,
+      conversationId,
+      files.filter(isTeamsPicture),
+      deps,
+    );
+    const others = files.filter((file) => !isTeamsPicture(file));
+    shared = await shareTeamsFiles(pictures.session, conversationId, others, deps);
+  } catch (err) {
+    return describeUploadFailure(err);
+  }
+  const refusal = findRefusal();
+  if (refusal !== undefined) {
+    await shared.takeBack();
+    return { status: "failed", reason: refusal };
+  }
+  const outcome = await postTeamsMessage(
+    shared.session,
+    {
+      conversationId,
+      written: target.written,
+      companyEmojiKeys: readCompanyEmojiKeys(store, row.accountId),
+      quote: target.quote,
+      pictures,
+      fileCards: shared.cards,
+      rootMessageId: target.parentExternalId,
+      clientMessageId: buildChatClientMessageId("teams", row.id),
+    },
+    deps,
+  ).catch(classifyChatSendError);
+  if (outcome.status === "failed") await shared.takeBack();
+  return outcome;
 }
 
 /**
@@ -190,37 +163,11 @@ export async function sendTeamsOutboxRow(
   const target = validateTeamsTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
   if (!isTeamsSessionUnlocked()) return { status: "failed", reason: "error:signed_out" };
-  const files = row.files ?? [];
-  if (!files.every(isTeamsPicture)) return { status: "failed", reason: "error:only_pictures" };
   let session: TeamsAuthSession;
   try {
     session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);
   } catch (err) {
     return classifyUnsentError(err);
   }
-  let pictures: Awaited<ReturnType<typeof uploadTeamsPictures>>;
-  try {
-    pictures = await uploadTeamsPictures(session, target.externalId, files, deps);
-  } catch (err) {
-    return describeUploadFailure(err);
-  }
-  const refusal = findRefusal();
-  if (refusal !== undefined) return { status: "failed", reason: refusal };
-  try {
-    return await postTeamsMessageDirect(
-      pictures.session,
-      {
-        conversationId: target.externalId,
-        written: target.written,
-        companyEmojiKeys: readCompanyEmojiKeys(store, row.accountId),
-        quote: target.quote,
-        pictures,
-        rootMessageId: target.parentExternalId,
-        clientMessageId: buildChatClientMessageId("teams", row.id),
-      },
-      deps,
-    );
-  } catch (err) {
-    return classifyChatSendError(err);
-  }
+  return sendWithFiles(store, session, { row, target, findRefusal }, deps);
 }

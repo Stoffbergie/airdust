@@ -11,7 +11,6 @@ import type { NewMessage } from "../useOpenOverMail.ts";
 import type { AccountSummary } from "../workspaceTypes.ts";
 import { type Everyone, useEveryone } from "./directory.ts";
 import { hasWrittenAnything, toDraftRecipients } from "./draftRecipients.ts";
-import { lacksPictures } from "./messageFiles.ts";
 import type { Recipient } from "./recipients.ts";
 import { useRecipients } from "./useRecipients.ts";
 import { type ChatPlace, needsNewChat, useSendChat } from "./useSendChat.ts";
@@ -91,8 +90,7 @@ export function useMessageDraft(
   const allowSend = ws.snapshot?.allowSend ?? false;
   const place = way?.kind === "chat" ? { everyone, people, way } : undefined;
   const isUnknown = place?.everyone.state === "failed";
-  const hasWrongFile = place !== undefined && lacksPictures(draft.attachments, place.way.key);
-  const isChatReady = !hasWrongFile && isReadyForChat(mail, place, allowSend);
+  const isChatReady = isReadyForChat(mail, place, allowSend);
   const isMailReady = way?.kind === "mail" && mail.canSend && !people.some(isWrong);
   return {
     ...mail,
@@ -100,7 +98,6 @@ export function useMessageDraft(
     everyone,
     mailAccounts,
     allowSend,
-    hasWrongFile,
     error:
       chat.error ??
       (isUnknown ? { text: "Could not load people. Close this and try again." } : undefined),

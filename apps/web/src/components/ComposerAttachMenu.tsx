@@ -12,7 +12,7 @@ import { type RefObject, useRef, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
-import { type AcceptedFiles, type PickedFile, PICTURE_TYPES } from "../lib/outgoingFiles.ts";
+import type { PickedFile } from "../lib/outgoingFiles.ts";
 import { useRecentFiles } from "../lib/recentFiles.ts";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { FileKindIcon } from "./ui/file-kind-icon.tsx";
@@ -28,19 +28,15 @@ export function ComposerAttachMenu(props: {
   readonly boxRef: RefObject<HTMLElement | null>;
   /** The account it goes out from. Only files sent from it before are offered. */
   readonly accountId: string | undefined;
-  readonly accepted: AcceptedFiles;
   readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   useDismissOnCover(isOpen, () => setIsOpen(false));
   const mediaRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const takesAny = props.accepted === "any";
-  const recent = useRecentFiles(props.accountId, isOpen).filter(
-    (file) => takesAny || PICTURE_TYPES.includes(file.mimeType),
-  );
+  const recent = useRecentFiles(props.accountId, isOpen);
   const pickers = [
-    { ref: mediaRef, accept: takesAny ? "image/*,video/*" : PICTURE_TYPES },
+    { ref: mediaRef, accept: "image/*,video/*" },
     { ref: fileRef, accept: undefined },
   ];
   return (
@@ -60,14 +56,12 @@ export function ComposerAttachMenu(props: {
         <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         <MenuItem value="media" className={ROW} onSelect={() => mediaRef.current?.click()}>
           <Image size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-          {takesAny ? "Photo or video" : "Photo"}
+          Photo or video
         </MenuItem>
-        {takesAny && (
-          <MenuItem value="file" className={ROW} onSelect={() => fileRef.current?.click()}>
-            <FileIcon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-            File from this Mac
-          </MenuItem>
-        )}
+        <MenuItem value="file" className={ROW} onSelect={() => fileRef.current?.click()}>
+          <FileIcon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          File from this Mac
+        </MenuItem>
         {recent.length > 0 && (
           <>
             <MenuSeparator className="mx-[11px] my-[5px] h-px bg-hairline" />

@@ -175,7 +175,6 @@ export function MessageComposer(props: MessageComposerProps) {
         accountId={props.accountId}
         isDisabled={props.isDisabled}
         setupOffer={setup.offer}
-        acceptedFiles={files?.accepted}
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}
         onSend={handleSend}
