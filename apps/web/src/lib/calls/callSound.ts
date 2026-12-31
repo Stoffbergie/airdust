@@ -3,19 +3,15 @@ const SPOKE_WITHIN_MS = 400;
 const QUIET_DB = -50;
 const LOUD_DB = -15;
 
-/** A sound in the call, from 0 for silent to 1 for loud. */
-export interface HeardSound {
-  readonly id: number;
-  readonly loudness: number;
-}
-
-/** What is heard at one moment: the own microphone, and everyone else by the id of their sound. */
+/** How loud the call is at one moment, from 0 for silent to 1 for loud. */
 export interface CallSound {
+  /** The own microphone. */
   readonly own: number;
-  readonly others: ReadonlyArray<HeardSound>;
+  /** Everyone else, by the id of their sound. */
+  readonly others: ReadonlyMap<number, number>;
 }
 
-export const SILENCE: CallSound = { own: 0, others: [] };
+export const SILENCE: CallSound = { own: 0, others: new Map() };
 
 function toLoudness(level: number): number {
   if (level <= 0) return 0;
@@ -36,19 +32,16 @@ async function measureLevel(
  * two only has the other side. Teams leaves out how loud each of them is, so then the sound that
  * came out of the mix says it.
  */
-async function readOthers(receiver: RTCRtpReceiver): Promise<ReadonlyArray<HeardSound>> {
+async function readOthers(receiver: RTCRtpReceiver): Promise<ReadonlyMap<number, number>> {
   const mixed = receiver.getContributingSources();
   const sources = mixed.length > 0 ? mixed : receiver.getSynchronizationSources();
   const now = performance.now();
   const recent = sources.filter(({ timestamp }) => now - timestamp <= SPOKE_WITHIN_MS);
-  if (recent.length === 0) return [];
+  if (recent.length === 0) return new Map();
   const mixLevel = await measureLevel(receiver, "inbound-rtp");
-  return recent
-    .map(({ source, audioLevel }) => ({
-      id: source,
-      loudness: toLoudness(audioLevel ?? mixLevel),
-    }))
-    .filter(({ loudness }) => loudness > 0);
+  return new Map(
+    recent.map(({ source, audioLevel }) => [source, toLoudness(audioLevel ?? mixLevel)]),
+  );
 }
 
 /** Reads how loud everyone in the call is right now. The sound is the first line of a call. */

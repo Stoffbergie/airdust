@@ -18,8 +18,8 @@ export interface Speakers {
 function findLoudness(person: CallPersonView, sound: CallSound, isAlone: boolean): number {
   if (person.isMuted) return 0;
   if (person.isSelf) return sound.own;
-  const own = sound.others.filter(({ id }) => isAlone || person.soundIds.includes(id));
-  return Math.max(0, ...own.map(({ loudness }) => loudness));
+  if (isAlone) return Math.max(0, ...sound.others.values());
+  return Math.max(0, ...person.soundIds.map((id) => sound.others.get(id) ?? 0));
 }
 
 /** Who in the call speaks right now. It only looks while the window can be seen. */
