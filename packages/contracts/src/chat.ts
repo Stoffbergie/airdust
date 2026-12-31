@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { ChatSourceId } from "./accounts.ts";
 import { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
+import { ChatReactionView } from "./chatReactions.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 import { BusyStretch } from "./meetings.ts";
 import { WrittenText } from "./written.ts";
@@ -74,17 +75,6 @@ export const DirectMessageView = Schema.Struct({
   presence: ChatPresence,
 });
 export type DirectMessageView = typeof DirectMessageView.Type;
-
-/** Reaction pill count on a chat message. */
-export const ChatReactionView = Schema.Struct({
-  emoji: Schema.String,
-  key: Schema.optional(Schema.String),
-  count: Schema.Number,
-  meReacted: Schema.Boolean,
-  /** Ids of others who reacted, as far as they are known. */
-  by: Schema.optional(Schema.Array(Schema.String)),
-});
-export type ChatReactionView = typeof ChatReactionView.Type;
 
 /** Run of message text sharing one style. */
 export const ChatTextSpan = Schema.Struct({

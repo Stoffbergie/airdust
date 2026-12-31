@@ -7,7 +7,12 @@ import { OwnEmoji } from "./ui/own-emoji.tsx";
 const EMOJI_NAME = /^:?([\p{L}\p{N}_+' -]+):?$/u;
 
 /** The emoji of a reaction: a sign, the picture a workspace made, or its name without one. */
-export function ReactionEmoji({ emoji }: { readonly emoji: string }) {
+export function ReactionEmoji(props: {
+  readonly emoji: string;
+  /** Leaves out the name on hover, where a card opens there. */
+  readonly isUntitled?: boolean | undefined;
+}) {
+  const { emoji, isUntitled = false } = props;
   const { accountId, revision } = useContext(ChatPersonContext);
   const ownEmoji = useOwnEmojiCatalog(accountId, revision);
   const [, emojiName] = EMOJI_NAME.exec(emoji) ?? [];
@@ -21,14 +26,14 @@ export function ReactionEmoji({ emoji }: { readonly emoji: string }) {
         name={emojiName}
         version={ownEmoji.version}
         alt={emojiName}
-        title={emojiName}
+        title={isUntitled ? undefined : emojiName}
         className="size-4 shrink-0"
         fallbackClassName="max-w-[16ch] truncate"
       />
     );
   }
   return (
-    <span className="max-w-[16ch] truncate" title={emojiName}>
+    <span className="max-w-[16ch] truncate" title={isUntitled ? undefined : emojiName}>
       {emojiName}
     </span>
   );

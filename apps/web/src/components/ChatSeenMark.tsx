@@ -4,27 +4,12 @@ import type { ReactNode } from "react";
 
 import type { ChatSeenView } from "@airdust/contracts";
 
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { PeopleWithTimes } from "./PeopleWithTimes.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
-type Reader = ChatSeenView["by"][number];
-
-function ReaderList(props: { readonly title: string; readonly readers: ReadonlyArray<Reader> }) {
-  if (props.readers.length === 0) return null;
-  return (
-    <section>
-      <h4 className="text-[12.5px] leading-[18px] font-medium text-ink-muted">{props.title}</h4>
-      <ul className="mt-1">
-        {props.readers.map(({ id, name, initials, tint, avatarUrl, seenAt }) => (
-          <li key={id} className="flex min-h-9 items-center gap-2.5 text-[14px] leading-5">
-            <AvatarBadge initials={initials} tint={tint} avatarUrl={avatarUrl} size="md" />
-            <span className="min-w-0 flex-1 truncate font-medium text-ink">{name}</span>
-            <span className="text-[12.5px] text-ink-muted tabular-nums">{seenAt}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+/** Names people with when they saw the message, as far as that is known. */
+function listWithTimes(readers: ChatSeenView["by"]) {
+  return readers.map(({ seenAt, ...person }) => ({ ...person, at: seenAt }));
 }
 
 function describeSeen({ by, others }: ChatSeenView, sentAt: string): string {
@@ -55,8 +40,8 @@ function GroupReaders({ seen, icon }: { readonly seen: ChatSeenView; readonly ic
         collisionPadding={12}
         className="airdust-popover-enter airdust-raised z-40 flex max-h-[360px] w-[290px] flex-col gap-3 overflow-y-auto rounded-[14px] px-4 py-3.5 outline-none"
       >
-        <ReaderList title="Seen" readers={seen.by} />
-        <ReaderList title="No sign yet" readers={seen.others} />
+        <PeopleWithTimes title="Seen" people={listWithTimes(seen.by)} />
+        <PeopleWithTimes title="No sign yet" people={listWithTimes(seen.others)} />
       </HoverCardContent>
     </HoverCard>
   );

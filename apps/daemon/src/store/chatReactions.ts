@@ -2,6 +2,7 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
 import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
+import { SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -29,7 +30,12 @@ function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
 
 function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
   const own = b.meReacted ? b : a;
-  return { ...own, count: a.count + b.count, by: [...(a.by ?? []), ...(b.by ?? [])] };
+  return {
+    ...own,
+    count: a.count + b.count,
+    by: [...(a.by ?? []), ...(b.by ?? [])],
+    times: a.times || b.times ? { ...a.times, ...b.times } : undefined,
+  };
 }
 
 function parseStoredReactions(stored: string): Array<ChatReactionView> {
@@ -128,11 +134,38 @@ export function hasOutdatedReactions(
   return readStoredReactions(store, itemId) !== JSON.stringify(downloaded);
 }
 
+/**
+ * Only Teams tells when others reacted, so only there a time of the person's own belongs beside
+ * them.
+ */
+function isTeamsMessage(store: StoreDb, itemId: string): boolean {
+  const item = sqlGet<{ readonly source: string }>(
+    store.db,
+    `SELECT source FROM items WHERE id = ?`,
+    itemId,
+  );
+  return item?.source === "teams";
+}
+
+function withOwnTime(
+  times: ChatReactionView["times"],
+  { isOn, atMs = Date.now() }: { readonly isOn: boolean; readonly atMs?: number | undefined },
+): ChatReactionView["times"] {
+  const { [SELF_PERSON]: _, ...othersTimes } = times ?? {};
+  return isOn ? { ...othersTimes, [SELF_PERSON]: atMs } : othersTimes;
+}
+
 /** Shows the person's own reaction on a stored message, or takes it away. */
 export function setOwnChatReaction(
   store: StoreDb,
   itemId: string,
-  own: { readonly emoji: string; readonly key?: string | undefined; readonly isOn: boolean },
+  own: {
+    readonly emoji: string;
+    readonly key?: string | undefined;
+    readonly isOn: boolean;
+    /** When it was added, unless that is now. */
+    readonly atMs?: number | undefined;
+  },
 ): void {
   const reactions = parseStoredReactions(readStoredReactions(store, itemId));
   const existing = reactions.find(
@@ -145,6 +178,7 @@ export function setOwnChatReaction(
     count: (existing?.count ?? 0) + (own.isOn ? 1 : -1),
     meReacted: own.isOn,
     by: existing?.by,
+    times: isTeamsMessage(store, itemId) ? withOwnTime(existing?.times, own) : existing?.times,
   };
   const next =
     existing === undefined

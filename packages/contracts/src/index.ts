@@ -87,7 +87,6 @@ export {
   ChatNotifyView,
   ChatMessageView,
   ChatPersonView,
-  ChatReactionView,
   ChatTextSpan,
   AnsweredMessage,
   DirectMessageView,
@@ -209,3 +208,4 @@ export {
   NewChatPersonOption,
   NewChatTargetOption,
 } from "./newChat.ts";
+export { ChatReactionView, ChatReactorsView } from "./chatReactions.ts";

@@ -3,7 +3,7 @@ import type { ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { OwnEmoji } from "../../store/ownEmoji.ts";
-import { toPersonKey } from "../../store/personPictures.ts";
+import { SELF_PERSON, toPersonKey } from "../../store/personPictures.ts";
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { readAnsweredExternalId } from "../../store/quotedThreads.ts";
 import { chatBodyToText } from "../chatBody.ts";
@@ -61,6 +61,19 @@ function readFiles(
   return [...addTeamsVoiceCards(media, properties), ...cardFiles, ...readTeamsFiles(properties)];
 }
 
+/** Reads when the person and the others that are kept reacted. */
+function readReactionTimes(
+  users: ReadonlyArray<Record<string, unknown>>,
+  { selfMri, by }: { readonly selfMri: string; readonly by: ReadonlyArray<string> },
+): Record<string, number> {
+  const kept = new Set([SELF_PERSON, ...by]);
+  const times = users.map((user) => {
+    const mri = asString(user["mri"]).toLowerCase();
+    return [mri === selfMri ? SELF_PERSON : toPersonKey(mri), Number(user["time"])] as const;
+  });
+  return Object.fromEntries(times.filter(([id, atMs]) => atMs > 0 && kept.has(id)));
+}
+
 function readReactions(
   properties: Record<string, unknown>,
   selfMri: string,
@@ -68,13 +81,17 @@ function readReactions(
   return asRecords(properties["emotions"])
     .map((emotion) => {
       const key = asString(emotion["key"]);
-      const mris = asRecords(emotion["users"]).map((user) => asString(user["mri"]).toLowerCase());
+      const users = asRecords(emotion["users"]);
+      const self = selfMri.toLowerCase();
+      const mris = users.map((user) => asString(user["mri"]).toLowerCase());
+      const by = listReactors(mris, self);
       return {
         emoji: teamsReactionKeyToEmoji(key),
         key,
         count: mris.length,
-        meReacted: mris.includes(selfMri.toLowerCase()),
-        by: listReactors(mris, selfMri.toLowerCase()),
+        meReacted: mris.includes(self),
+        by,
+        times: readReactionTimes(users, { selfMri: self, by }),
       };
     })
     .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
