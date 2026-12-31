@@ -5,6 +5,8 @@ import { fetchTeamsMemberIds, fetchTeamsPeople } from "./teamsPeople.ts";
 
 const SELF_CHAT_ID = "48:notes";
 const CHANNEL_ID = /@thread\.(?:tacv2|skype)$/;
+/** The other ending is also one of older group chats. */
+const ONLY_CHANNEL_ID = /@thread\.tacv2$/;
 const COMPANY_PERSON = "8:orgid:";
 const TEAM_CLAIM = "c:0o.c|federateddirectoryclaimprovider|";
 
@@ -12,7 +14,10 @@ function refuseSharing(): OneDriveError {
   return new OneDriveError({ operation: "sharing", problem: "not_shared" });
 }
 
-/** A private or shared channel has its own members, so its team is not who should get the file. */
+/**
+ * A private or shared channel has its own members, so its team is not who should get the file. A
+ * channel only counts as one for the whole team when Teams says so.
+ */
 async function findTeam(
   session: TeamsAuthSession,
   conversationId: string,
@@ -22,8 +27,9 @@ async function findTeam(
   const response = await requestTeams(session, { operation: "channel", url }, deps);
   const properties = asRecord(asRecord(await response.json())["properties"]);
   const threadType = asString(properties["threadType"]);
-  if (threadType !== "space" && threadType !== "topic") return undefined;
-  const spaceType = asString(properties["spaceType"]).toLowerCase() || "standard";
+  const isChannel = threadType === "space" || threadType === "topic";
+  if (!isChannel && !ONLY_CHANNEL_ID.test(conversationId)) return undefined;
+  const spaceType = asString(properties["spaceType"]).toLowerCase();
   const isForWholeTeam =
     threadType === "space"
       ? spaceType === "standard"
@@ -38,10 +44,10 @@ async function findMembers(
   conversationId: string,
   deps?: TeamsApiDeps,
 ): Promise<ReadonlyArray<FileReceiver>> {
-  const { personIds } = await fetchTeamsMemberIds(session, conversationId, deps);
+  const { personIds, isComplete } = await fetchTeamsMemberIds(session, conversationId, deps);
   const ownId = session.selfMri.toLowerCase();
   const others = personIds.filter((id) => id !== ownId);
-  if (others.length === 0) throw refuseSharing();
+  if (!isComplete || others.length === 0) throw refuseSharing();
   const emails = new Map<string, string>();
   const noteEmails: Parameters<typeof fetchTeamsPeople>[2] = (people) => {
     for (const { personId, email } of people) emails.set(personId, email.toLowerCase());

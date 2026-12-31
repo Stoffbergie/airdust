@@ -128,7 +128,7 @@ async function sendWithFiles(
     return { status: "failed", reason: refusal };
   }
   const outcome = await postTeamsMessage(
-    pictures.session,
+    shared.session,
     {
       conversationId,
       written: target.written,

@@ -7,18 +7,18 @@ import {
   type UploadedFile,
   uploadToOneDrive,
 } from "./oneDrive.ts";
-import type { TeamsApiDeps, TeamsAuthSession } from "./teamsApi.ts";
+import { ensureTeamsSession, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { findFileReceivers } from "./teamsFileReceivers.ts";
 import { formatTeamsAccountId } from "./tokenCrypto.ts";
 
 /** Files that a message can name, because the people who get it can open them. */
 export interface SharedFiles {
   readonly cards: ReadonlyArray<Record<string, unknown>>;
+  /** Still good to post with, however long the files took. */
+  readonly session: TeamsAuthSession;
   /** Ends the access to them, when the message did not go. */
   readonly takeBack: () => Promise<void>;
 }
-
-const NOTHING_SHARED: SharedFiles = { cards: [], takeBack: () => Promise.resolve() };
 
 /** Describes a file the way the Teams app does, so that it shows and opens like one from there. */
 function toFileCard(
@@ -72,7 +72,7 @@ export async function shareTeamsFiles(
   files: ReadonlyArray<FileToSend>,
   deps?: TeamsApiDeps,
 ): Promise<SharedFiles> {
-  if (files.length === 0) return NOTHING_SHARED;
+  if (files.length === 0) return { cards: [], session, takeBack: () => Promise.resolve() };
   const { tenantId, oid, upn } = session;
   const person = { accountId: formatTeamsAccountId(tenantId, oid), tenantId, upn };
   const receivers = await findFileReceivers(session, conversationId, deps);
@@ -84,9 +84,10 @@ export async function shareTeamsFiles(
     for (const file of uploaded) {
       cards.push(toFileCard(drive, file, await shareFromOneDrive(drive, file, receivers)));
     }
+    const current = await ensureTeamsSession(tenantId, oid, deps);
+    return { cards, session: current, takeBack: () => removeAll(drive, uploaded) };
   } catch (error) {
     await removeAll(drive, uploaded);
     throw error;
   }
-  return { cards, takeBack: () => removeAll(drive, uploaded) };
 }

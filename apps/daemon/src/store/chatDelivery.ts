@@ -57,7 +57,7 @@ const FAILURE_REASONS: Record<string, string> = {
   not_in_channel: "You are not in this channel.",
   offline: "There is no connection.",
   onedrive_signed_out:
-    "Teams is not signed in to your OneDrive any more. Open a file in Teams, then try again.",
+    "Teams is not signed in to your OneDrive any more. Open a file from a chat in Teams, then try again.",
   rate_limited: "Too many messages were sent at once.",
   refused: "This account may not post here.",
   restricted_action: "You are not allowed to post here.",
