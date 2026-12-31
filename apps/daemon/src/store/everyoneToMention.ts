@@ -11,20 +11,25 @@ interface MentionPlace {
   readonly source: string;
   readonly kind: string;
   readonly name: string;
+  readonly isInThread: boolean;
 }
 
 function toMention(id: EveryoneMentionId, name: string, reach: string): ChatPersonToMention {
   return { id, name, reach, initials: "@", tint: "e" };
 }
 
-/** Lists what reaches everyone in a chat, by what its own app calls it. A direct chat has none. */
+/**
+ * Lists what reaches everyone in a chat, by what its own app calls it. A direct chat has none, and
+ * neither has a thread in Slack, which notifies nobody that way.
+ */
 export function listEveryoneToMention(
   db: DatabaseSync,
   chat: MentionPlace,
 ): ReadonlyArray<ChatPersonToMention> {
-  const { id, source, kind, name } = chat;
+  const { id, source, kind, name, isInThread } = chat;
   const isChannel = kind === "channel";
   if (source === "slack" && isChannel) {
+    if (isInThread) return [];
     return [
       toMention("here", "here", "Everyone who is active now"),
       toMention("channel", "channel", "Everyone in this channel"),

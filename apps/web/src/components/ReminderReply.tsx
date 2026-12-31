@@ -42,6 +42,7 @@ export function ReminderReply(props: ReminderReplyProps) {
       column={COLUMN}
       draftKey={draftKey}
       channelId={channelId}
+      isInThread={parentId !== undefined}
       label={`Tell ${name}`}
       accountId={origin.accountId}
       notice={heading}

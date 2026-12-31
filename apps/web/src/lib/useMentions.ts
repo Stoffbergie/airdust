@@ -31,7 +31,9 @@ function usePeopleToMention(
   isWanted: boolean,
 ): PeopleToMentionView | undefined {
   const [found, setFound] = useState<{ channelId: string; people: PeopleToMentionView }>();
-  const channelId = source !== undefined && "channelId" in source ? source.channelId : undefined;
+  const chat = source !== undefined && "channelId" in source ? source : undefined;
+  const channelId = chat?.channelId;
+  const isInThread = chat?.isInThread === true;
   useEffect(() => {
     if (!isWanted || channelId === undefined) return undefined;
     let isCurrent = true;
@@ -39,6 +41,7 @@ function usePeopleToMention(
     const load = async () => {
       known = await callDaemonRpc<PeopleToMentionView>("chat.listPeopleToMention", {
         channelId,
+        isInThread,
       });
       const isKnown = known.isRead || known.here.length > 0;
       if (isCurrent && isKnown) setFound({ channelId, people: known });
@@ -58,7 +61,7 @@ function usePeopleToMention(
     return () => {
       isCurrent = false;
     };
-  }, [channelId, isWanted]);
+  }, [channelId, isInThread, isWanted]);
   if (source === undefined) return NOBODY;
   if ("people" in source) return { ...NOBODY, here: source.people };
   return found?.channelId === channelId ? found?.people : undefined;

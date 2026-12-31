@@ -245,7 +245,11 @@ function readAccountPeople(
 }
 
 /** Lists whom a message in a chat can name, those written with last first. */
-export function queryPeopleToMention(db: DatabaseSync, channelId: string): PeopleToMentionView {
+export function queryPeopleToMention(
+  db: DatabaseSync,
+  channelId: string,
+  { isInThread }: { readonly isInThread: boolean },
+): PeopleToMentionView {
   const chat = sqlGet<{
     readonly account_id: string;
     readonly source: string;
@@ -289,7 +293,7 @@ export function queryPeopleToMention(db: DatabaseSync, channelId: string): Peopl
     isComplete: meta.hasAllMembers === true || isWithOnePerson,
     here,
     groups,
-    everyone: listEveryoneToMention(db, { ...chat, id: channelId }),
+    everyone: listEveryoneToMention(db, { ...chat, id: channelId, isInThread }),
     others,
   };
 }
