@@ -48,7 +48,7 @@ function MediaButton(props: {
       className={`airdust-press relative flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-white ${
         isOn
           ? "bg-white text-[#17181a] hover:bg-white/90"
-          : "bg-[rgb(255_255_255/0.12)] text-white backdrop-blur-[14px] hover:bg-[rgb(255_255_255/0.2)]"
+          : "bg-[rgb(60_60_64/0.76)] text-white backdrop-blur-[14px] hover:bg-[rgb(78_78_82/0.86)]"
       }`}
     >
       <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
