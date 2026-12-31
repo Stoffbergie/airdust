@@ -1,6 +1,7 @@
 import type { CallLinks } from "./callLinks.ts";
 import type { FoundCall } from "./callTarget.ts";
 import type { Meeting } from "./meeting.ts";
+import { toTeamsSdp } from "./toTeamsSdp.ts";
 
 const SDP_TYPE = "application/sdp-ngc-1.0";
 /** What Teams on the web says that its calls can do. */
@@ -46,8 +47,10 @@ const FIRST_STATE = {
   },
 };
 
+/** The sound and pictures of this side, from what the window offers or answers. */
 export function describeMedia(sdp: string, mediaLegId: string) {
-  return { contentType: SDP_TYPE, blob: sdp, mediaLegId };
+  const blob = toTeamsSdp(sdp, OWN_PICTURE_MIDS.screen);
+  return { contentType: SDP_TYPE, blob, mediaLegId };
 }
 
 /** Asks where a meeting is held and who is in it, without going in. */

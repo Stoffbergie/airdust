@@ -8,7 +8,7 @@ import type { SharedThing } from "../desktopHost.ts";
 import { announceDevices, findProblem } from "../useMediaInput.ts";
 import type { CallConnection, CallDeviceKind, CallRequest } from "./CallConnection.ts";
 import { type CallSound, SILENCE } from "./callSound.ts";
-import { type DeviceChoice, isRinging, type LiveCall } from "./callState.ts";
+import { type DeviceChoice, isOtherSharing, isRinging, type LiveCall } from "./callState.ts";
 import { announceNewcomers } from "./newcomers.ts";
 import { OwnPicture } from "./OwnPicture.ts";
 import { openCamera, openScreen } from "./ownVideo.ts";
@@ -86,10 +86,6 @@ function showOwnPictures(): void {
   showOwnPicture("screen", screen);
 }
 
-function isOtherSharing({ isSelf, isSharing }: CallPersonView): boolean {
-  return !isSelf && isSharing;
-}
-
 /** Closing or reloading the window would leave the call, so the window asks first. */
 function askBeforeLeaving(event: BeforeUnloadEvent): void {
   event.preventDefault();
@@ -157,12 +153,12 @@ function end(): void {
  * One screen is shared at a time, so whoever starts to share takes over from this side. A choice
  * that is still being made goes on, and then takes over from them.
  */
-function takePeople(people: ReadonlyArray<CallPersonView>): void {
+function takePeople(people: ReadonlyArray<CallPersonView>, isRecorded: boolean): void {
   const before = new Set(liveCall?.people.filter(isOtherSharing).map(({ id }) => id));
   const isTakenOver = people.some((person) => isOtherSharing(person) && !before.has(person.id));
   if (isTakenOver && screen.track !== undefined) screen.turnOff();
   if (liveCall !== null) announceNewcomers({ ...liveCall, enteredAtMs }, people);
-  change({ people });
+  change({ people, isRecorded });
   if (liveCall?.status === "joining") enter();
 }
 
@@ -273,7 +269,13 @@ async function reconnect(): Promise<void> {
 export async function startCall(lobby: LobbyCall, request: CallRequest): Promise<void> {
   letGo();
   const { isMicrophoneOn, isCameraOn } = request;
-  const nobody = { people: [], pictures: [], camera: { isOn: false }, screen: { isOn: false } };
+  const nobody = {
+    isRecorded: false,
+    people: [],
+    pictures: [],
+    camera: { isOn: false },
+    screen: { isOn: false },
+  };
   show({ lobby, request, status: "joining", ...nobody, isMicrophoneOn });
   if (isCameraOn) void camera.turnOn();
   window.addEventListener("beforeunload", askBeforeLeaving);

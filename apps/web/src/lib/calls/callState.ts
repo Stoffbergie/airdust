@@ -16,6 +16,7 @@ export interface LiveCall {
   /** Whom the reader tried to call while in this call, which has to end first. */
   readonly nextCallee?: string | undefined;
   readonly joinedAtMs?: number | undefined;
+  readonly isRecorded: boolean;
   readonly people: ReadonlyArray<CallPersonView>;
   readonly pictures: ReadonlyArray<ShownPicture>;
   readonly isMicrophoneOn: boolean;
@@ -45,4 +46,9 @@ export function isSomeoneElse({ isSelf, isOtherDevice }: CallPersonView): boolea
 export function isRinging({ request, status, people }: LiveCall): boolean {
   if (request.callee === undefined || status !== "joining") return false;
   return !people.some(isSomeoneElse);
+}
+
+/** Whether a screen of someone else, or of another own device, is shared. */
+export function isOtherSharing({ isSelf, isSharing }: CallPersonView): boolean {
+  return !isSelf && isSharing;
 }
