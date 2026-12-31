@@ -75,6 +75,13 @@ function trueOrAbsent(flag: number): true | undefined {
   return flag === 1 ? true : undefined;
 }
 
+/** A draft for a chat with one person shows who it goes to. */
+function findRowPicture(row: InboxRowSql, findPicture: FindPictureUrl): string | undefined {
+  const isDraftForPerson = row.kind === "agent" && row.peer_value !== null;
+  const picture = isDraftForPerson ? findPicture(row.account_id, row.peer_value) : undefined;
+  return picture ?? findSenderAvatarUrl(findPicture, row);
+}
+
 function mapInboxRow(
   row: InboxRowSql,
   liveNowMs: number | undefined,
@@ -97,7 +104,7 @@ function mapInboxRow(
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
-    avatarUrl: findSenderAvatarUrl(findPicture, row),
+    avatarUrl: findRowPicture(row, findPicture),
     presence: readPersonPresenceForRow(row),
     channelId: row.channel_id ?? undefined,
     threadParentId: readThreadParentId(row),
