@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@airdust/shared": "workspace:*",
-    "electron": "45.6.1"
+    "electron": "45.8.2"
   },
   "devDependencies": {
     "@types/node": "catalog:",

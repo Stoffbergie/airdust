@@ -9,8 +9,8 @@ import { toAccountIndexKey } from "./accountKey.ts";
 const decodeAccountId = Schema.decodeSync(AccountId);
 
 describe("toAccountIndexKey", () => {
-  it("always emits a single lowercase alphanumeric FTS5 token", () => {
-    fc.assert(
+  it("always emits a single lowercase alphanumeric FTS5 token", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1 }), (raw) => {
         const key = toAccountIndexKey(decodeAccountId(raw));
         expect(key).toMatch(/^acc[0-9a-f]{8}$/);
