@@ -1,6 +1,7 @@
 import { Check, X } from "lucide-react";
 import { type KeyboardEvent, useContext, useEffect, useRef } from "react";
 
+import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { hasWords } from "../lib/draftText.ts";
 import {
@@ -65,7 +66,7 @@ export function MessageEditor(props: {
         written={edit.written}
         onChange={(written) => changeEdit(edit, written)}
         accountId={accountId}
-        mentionable={{ channelId }}
+        mentionable={{ channelId, isInThread: edit.boxKey !== chatDraftKey(channelId) }}
         sendKey="enter"
         allowSend
         canSend={!isSaving}
