@@ -128,7 +128,7 @@ export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: 
   const actions = createSearchActions(ws, accountId);
   const browsed = useBrowsedChats({ chats: ws, text, revision: ws.revision });
   const leaveKind = () => {
-    changeText("");
+    backToTop();
     if (browsed.kind !== undefined) rows.select(toBrowseKey(browsed.kind));
     browsed.close();
   };
