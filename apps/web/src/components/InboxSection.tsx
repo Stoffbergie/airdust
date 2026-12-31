@@ -59,6 +59,7 @@ function describeOpenedChat(ws: Workspace) {
       at: undefined,
       isReactedTo: false,
       newestAt: 0,
+      newestThreadId: null,
       hasNewer: false,
       isNewerElsewhere: false,
     },

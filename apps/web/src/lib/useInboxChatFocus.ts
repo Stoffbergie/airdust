@@ -23,7 +23,7 @@ export function useInboxChatFocus(picking: InboxPicking): {
   readonly pickItem: InboxPicking["onSelectItem"];
   /**
    * Writes in what is open. When the row leads to another place than when it was opened, a thread
-   * or the main chat, it goes there first.
+   * or the main chat, it goes there first. So it does for an unread thread that was closed.
    */
   readonly clickSelected: (id: string) => void;
 } {
@@ -46,9 +46,11 @@ export function useInboxChatFocus(picking: InboxPicking): {
     const row = findRow(id);
     const hasMovedOn = row !== undefined && row.threadParentId !== selectedItem?.threadParentId;
     const isShown = (row?.threadParentId ?? null) === openThreadId;
+    const isUnreadThread = row?.unread === true && row.threadParentId !== undefined;
     const isDraft = row?.kind === "agent" || row?.draftId !== undefined;
     const isDraftHidden = isDraft && !isShown;
-    if (isDraftHidden || (hasMovedOn && !isShown)) pickItem(id, { markRead: true });
+    if (isDraftHidden || ((hasMovedOn || isUnreadThread) && !isShown))
+      pickItem(id, { markRead: true });
     else writeInChat(id, openThreadId);
   };
   return { chatBoxRef, clickCount: clicks?.count ?? 0, pickItem, clickSelected };

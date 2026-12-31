@@ -196,11 +196,9 @@ function isChatMentionReady(
   if (item?.kind !== "channel") return true;
   if (openedMention.isNewerElsewhere) return false;
   if (!openedMention.hasNewer) return true;
-  const mentionThreadId = item.threadParentId ?? null;
-  if (mentionThreadId !== null && conversation.threadParentId !== mentionThreadId) {
-    return false;
-  }
-  const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
+  if (openedMention.newestThreadId === null && conversation.isTimelineHidden) return false;
+  const shown =
+    openedMention.newestThreadId === null ? conversation.messages : conversation.threadMessages;
   return shown.some((message) => message.createdAt >= openedMention.newestAt);
 }
 /** The open item of the inbox, unless something newer in it is not on screen yet. */

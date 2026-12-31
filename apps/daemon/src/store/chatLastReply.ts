@@ -2,8 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatMessageView } from "@airdust/contracts";
 
+import { IS_FOR_PERSON_SQL, IS_UNREAD_SQL } from "./ChatListQuery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
-import { sqlGet } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
 
 interface LastReplyRow {
   readonly sender_name: string;
@@ -36,4 +38,24 @@ export function readLastReply(
     isSelf: reply.is_self === 1,
     time: formatChatActivityTime(reply.created_at, clock),
   };
+}
+
+/** Counts the unread replies for the person in each of the threads that start with these messages. */
+export function countUnreadReplies(
+  db: DatabaseSync,
+  parentIds: ReadonlyArray<string>,
+): ReadonlyMap<string, number> {
+  if (parentIds.length === 0) return new Map();
+  const rows = sqlAll<{ readonly parent_id: string; readonly count: number }>(
+    db,
+    `SELECT i.parent_item_id AS parent_id, count(*) AS count
+     FROM items i JOIN containers c ON c.id = i.container_id
+     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
+     WHERE i.parent_item_id IN (SELECT value FROM json_each(?))
+       AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = 0
+       AND ${IS_FOR_PERSON_SQL} AND ${IS_UNREAD_SQL}
+     GROUP BY i.parent_item_id`,
+    JSON.stringify(parentIds),
+  );
+  return new Map(rows.map(({ parent_id, count }) => [parent_id, count]));
 }

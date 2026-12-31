@@ -95,10 +95,9 @@ export function ConversationSideContent(props: {
       isThreadedByQuotes={heading?.isDirectMessage === true && heading.source !== "slack"}
       onEnableSend={view.onEnableSend}
       loading={conversation.loading}
-      isOpened={conversation.isOpened}
+      isOpened={conversation.isThreadOpened}
       focusCount={conversation.isThreadPicked ? view.clickCount + 1 : view.clickCount}
       focusedMessage={conversation.focusedMessage}
-      notice={pane.isCovered ? view.notice : undefined}
       revision={view.revision}
       actions={actions}
       messageBoxRef={messageBoxRef}

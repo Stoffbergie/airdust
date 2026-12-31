@@ -3,7 +3,6 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { findChatHeading } from "../lib/chatHeading.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
 import type { ChatChannel, DirectMessageThread, InboxItem } from "../lib/workspaceTypes.ts";
-import { ChatNotice } from "./ChatNotice.tsx";
 import { type ChatTriage, ChatTriageButtons } from "./ChatTriageButtons.tsx";
 import { type ConversationActions, ConversationPane } from "./ConversationPane.tsx";
 
@@ -20,20 +19,6 @@ interface ChatStreamViewProps {
   readonly inboxItem: InboxItem | undefined;
   readonly triage: ChatTriage;
   readonly onSelectChannel: (id: string) => void;
-}
-
-/** Leads to a thread with an unread reply while that is closed, as it is in a narrow window. */
-function UnreadThreadNotice({ conversation, directMessages }: ChatStreamViewProps) {
-  const { channelId, threadParentId, selectThread } = conversation;
-  const unreadThreadId = directMessages.find(({ id }) => id === channelId)?.unreadThreadId;
-  if (unreadThreadId === undefined || unreadThreadId === threadParentId) return null;
-  return (
-    <ChatNotice
-      title="Unread reply"
-      text="in a thread of this chat"
-      onOpen={() => selectThread(unreadThreadId)}
-    />
-  );
 }
 
 /** Puts the cursor in the message box of a chat that was opened, unless a message or thread was. */
@@ -79,7 +64,6 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       }}
       heading={findChatHeading(props, conversation.channelId)}
       triage={inboxItem !== undefined && <ChatTriageButtons item={inboxItem} triage={triage} />}
-      notice={<UnreadThreadNotice {...props} />}
       messageBoxRef={messageBoxRef}
       visitCount={visitCount}
       clickCount={isForWriting ? props.openCount : 0}

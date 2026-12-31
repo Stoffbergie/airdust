@@ -16,11 +16,12 @@ import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { type FindPictureUrl, findPicturesFor } from "./personPictures.ts";
-import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
+import { filterByIds, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import {
   DELETED_FLAG,
   HAS_QUOTED_THREADS_SQL,
+  MENTION_FLAG,
   IS_THREAD_REPLY_SQL,
   READ_FLAG,
 } from "./shownInChannel.ts";
@@ -63,6 +64,11 @@ export const IS_UNREAD_SQL = `CASE
   WHEN (i.flags_mask & ${String(READ_FLAG)}) != 0 THEN 0
   ELSE ${IS_THREAD_REPLY_SQL} OR i.created_at > ${READ_UP_TO_SQL} END`;
 
+/** SQL that is true for a message `i` in conversation `c`, with inbox row `n`, for the person. */
+export const IS_FOR_PERSON_SQL = `(c.kind = 'dm' OR (i.flags_mask & ${String(MENTION_FLAG)}) != 0
+  OR ${COMES_TO_INBOX_SQL}
+  OR i.id = (SELECT target_id FROM inbox_items WHERE id = 'chat-inbox:' || c.id))`;
+
 /** Unread mentions of the user in conversation `c`. */
 const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
@@ -99,16 +105,6 @@ const UNREAD_QUOTED_REPLIES_SQL = `FROM items i
   WHERE ${HAS_QUOTED_THREADS_SQL} AND i.container_id = c.id
     AND i.parent_item_id IS NOT NULL AND (i.flags_mask & 648) = 0
     AND i.created_at > ${SETTLED_UP_TO_SQL} AND NOT (n.target_id IS i.id AND n.unread = 0)`;
-
-/**
- * The thread with the newest unread reply of direct message `c`, with inbox row `n`. That row can
- * have been marked unread for a reply that was read before.
- */
-const UNREAD_THREAD_SQL = `IIF(${HAS_QUOTED_THREADS_SQL} AND n.unread = 1 AND n.thread_id != c.id
-    AND n.state IN ('open', 'snoozed')
-    AND NOT EXISTS (SELECT 1 ${UNREAD_QUOTED_REPLIES_SQL} AND i.created_at > n.arrived_at),
-  n.thread_id,
-  (SELECT i.parent_item_id ${UNREAD_QUOTED_REPLIES_SQL} ORDER BY i.created_at DESC LIMIT 1))`;
 
 /**
  * Unread messages of direct message `c`. At least one while its inbox row is unread or a newer
@@ -249,16 +245,6 @@ function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"]
   return livePresence ?? ((row.presence ?? "unknown") as DirectMessageView["presence"]);
 }
 
-function readUnreadThread(db: DatabaseSync, chatId: string): string | undefined {
-  const row = sqlGet<{ readonly thread_id: string | null }>(
-    db,
-    `SELECT ${UNREAD_THREAD_SQL} AS thread_id FROM containers c
-     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
-    chatId,
-  );
-  return row?.thread_id ?? undefined;
-}
-
 function toDirectMessageView(
   db: DatabaseSync,
   clock: ChatClock,
@@ -284,7 +270,6 @@ function toDirectMessageView(
       preview: row.last_ms === null ? row.topic : describeLastMessage(row, isGroup),
     },
     unread: row.unread_count,
-    unreadThreadId: row.unread_count > 0 ? readUnreadThread(db, row.id) : undefined,
     ...readChatFlags(row),
     isUnsavedPerson: row.person_kind === UNSAVED_PERSON_KIND || undefined,
     presence: readDmPresence(row),

@@ -13,7 +13,7 @@ import {
   WITH_UNSENT_SQL,
 } from "./chatDelivery.ts";
 import { queryMessageFiles } from "./chatFiles.ts";
-import { readLastReply } from "./chatLastReply.ts";
+import { countUnreadReplies, readLastReply } from "./chatLastReply.ts";
 import { readMessageBody } from "./chatMessageBody.ts";
 import { isStoredWithPosts } from "./chatNotify.ts";
 import { createAnswerDescriber, createQuoteLinker } from "./chatQuotes.ts";
@@ -287,6 +287,10 @@ export function queryChatMessages(
   const isQuotedThread =
     options.parentId !== undefined && isThreadedByQuotes(db, options.channelId);
   const describeAnswer = createAnswerDescriber();
+  const unreadReplies = countUnreadReplies(
+    db,
+    rows.flatMap(({ id, reply_count }) => (reply_count > 0 ? [id] : [])),
+  );
   let prevSender = "";
   let prevAt = 0;
   let prevDayLabel = "";
@@ -303,6 +307,7 @@ export function queryChatMessages(
     const message = isQuotedThread ? describeAnswer(hydrated, writer) : hydrated;
     return {
       ...message,
+      unreadReplies: unreadReplies.get(row.id),
       lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,
       blocks: linkQuotes(linkChannels(message.blocks)),
     };

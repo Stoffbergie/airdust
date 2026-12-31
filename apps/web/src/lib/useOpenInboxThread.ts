@@ -10,6 +10,8 @@ export interface OpenedMention {
   readonly isReactedTo: boolean;
   /** When the message was written that the row leads to now. */
   readonly newestAt: number;
+  /** The thread that message is in, or null when it is in the conversation itself. */
+  readonly newestThreadId: string | null;
   readonly hasNewer: boolean;
   readonly isNewerElsewhere: boolean;
 }
@@ -56,8 +58,8 @@ function isSameOpening(
 }
 
 /**
- * A newer reply in the thread of the row is elsewhere too, once that thread was closed. Nothing is
- * newer without a row, or in one that shows what the person wrote.
+ * Something newer is elsewhere while it is in a thread that is not the open one. Nothing is newer
+ * without a row, or in one that shows what the person wrote.
  */
 function describeOpenedMention(
   selected: InboxItem | null,
@@ -72,17 +74,23 @@ function describeOpenedMention(
   const { at, isReactedTo, isInOtherThread, seenUpTo, shownThreadId } = opened;
   const leadsTo = { at, isReactedTo };
   if (selected === null) {
-    return { ...leadsTo, newestAt: 0, hasNewer: false, isNewerElsewhere: false };
+    return {
+      ...leadsTo,
+      newestAt: 0,
+      newestThreadId: null,
+      hasNewer: false,
+      isNewerElsewhere: false,
+    };
   }
   const { kind, unread, threadParentId } = selected;
   const linkedAt = readLinkedMessageAt(selected);
   const isNewerHere = kind === "channel" && unread && linkedAt > seenUpTo;
-  const isThreadClosed = threadParentId !== undefined && threadParentId !== shownThreadId;
-  const isNewerInOther =
-    isInOtherThread && at !== linkedAt && (unread || linkedAt > (at ?? Infinity));
-  const isNewerElsewhere = isNewerInOther || (isNewerHere && isThreadClosed);
-  const hasNewer = isNewerElsewhere || isNewerHere;
-  return { ...leadsTo, newestAt: linkedAt, hasNewer, isNewerElsewhere };
+  const isNewerInOther = isInOtherThread && unread && at !== linkedAt;
+  const newestThreadId = threadParentId ?? null;
+  const isThreadClosed = newestThreadId !== null && newestThreadId !== shownThreadId;
+  const hasNewer = isNewerInOther || isNewerHere;
+  const isNewerElsewhere = hasNewer && isThreadClosed;
+  return { ...leadsTo, newestAt: linkedAt, newestThreadId, hasNewer, isNewerElsewhere };
 }
 
 /**

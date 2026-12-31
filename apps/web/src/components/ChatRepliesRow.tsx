@@ -2,18 +2,22 @@ import { describeLastReply, describeReplies } from "../lib/chatReplyLabel.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-/** The thread under a message: who wrote in it, how many replies, and on hover the last one. */
+/**
+ * The thread under a message: who wrote in it, how many replies, and the last one, on hover or
+ * while something in it is unread.
+ */
 export function ChatRepliesRow(props: { readonly msg: ChatEntry; readonly onOpen: () => void }) {
   const { msg } = props;
   const label = describeReplies(msg);
   if (label === undefined) return null;
   const lastReply = describeLastReply(msg);
+  const isUnread = msg.unreadReplies !== undefined;
   return (
     <button
       type="button"
       title={lastReply}
       onClick={props.onOpen}
-      className="group/replies mt-1 -ml-2 flex max-w-full cursor-pointer items-center gap-[9px] rounded-[9px] py-[3px] pr-3 pl-2 text-[13px] leading-[22px] font-semibold text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-ink/5 focus-visible:bg-ink/5"
+      className={`group/replies mt-1 -ml-2 flex max-w-full cursor-pointer items-center gap-[9px] rounded-[9px] py-[3px] pr-3 pl-2 text-[13px] leading-[22px] font-semibold transition-colors duration-[180ms] ease-out ${isUnread ? "bg-soft text-ink hover:bg-soft-strong focus-visible:bg-soft-strong" : "text-ink-secondary hover:bg-ink/5 focus-visible:bg-ink/5"}`}
     >
       {msg.replierAvatars.length > 0 && (
         <span className="flex shrink-0 -space-x-1.5">
@@ -28,7 +32,9 @@ export function ChatRepliesRow(props: { readonly msg: ChatEntry; readonly onOpen
         </span>
       )}
       <span className="shrink-0">{label}</span>
-      <span className="truncate font-normal text-ink-muted tabular-nums opacity-0 transition-opacity duration-[180ms] ease-out group-hover/replies:opacity-100 group-focus-visible/replies:opacity-100">
+      <span
+        className={`truncate font-normal tabular-nums ${isUnread ? "text-ink-secondary" : "text-ink-muted opacity-0 transition-opacity duration-[180ms] ease-out group-hover/replies:opacity-100 group-focus-visible/replies:opacity-100"}`}
+      >
         {lastReply}
       </span>
     </button>
