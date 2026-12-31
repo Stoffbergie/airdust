@@ -178,6 +178,17 @@ export const NetworkView = Schema.Struct({
 });
 export type NetworkView = typeof NetworkView.Type;
 
+/**
+ * How many of its emails or chats a source has read, of the ones it found, and how much of its
+ * first read is over, from 0 to 1. That read can end before all of them were read.
+ */
+export const FirstReadCount = Schema.Struct({
+  done: Schema.Number,
+  total: Schema.Number,
+  share: Schema.Number,
+});
+export type FirstReadCount = typeof FirstReadCount.Type;
+
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
@@ -186,6 +197,8 @@ export const WorkspaceSnapshot = Schema.Struct({
   calendarFirstSyncPending: Schema.optional(Schema.Boolean),
   openInboxCount: Schema.optional(Schema.Number),
   unreadInboxCount: Schema.optional(Schema.Number),
+  /** By chat account, and `mail` for all of it. Only until the welcome is over. */
+  firstReads: Schema.optional(Schema.Record(Schema.String, FirstReadCount)),
   syncedMailCount: Schema.optional(Schema.Number),
   syncedCalendarEventCount: Schema.optional(Schema.Number),
   ...SafetySwitches.fields,

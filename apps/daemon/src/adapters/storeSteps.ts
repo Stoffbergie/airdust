@@ -33,9 +33,11 @@ export function* inSteps<T>(
 export async function runSteps(
   steps: Iterable<void>,
   shouldStop: () => boolean = () => false,
+  onStep?: () => void,
 ): Promise<void> {
   for (const _ of steps) {
     await NodeTimersPromises.setImmediate();
     if (shouldStop()) return;
+    onStep?.();
   }
 }

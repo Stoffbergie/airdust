@@ -176,17 +176,6 @@ export function formatReconnectLabel(
   return `${sourceTitle} (${shown})`;
 }
 
-/** Computes bounded sync progress percentage across active source rows. */
-export function computeSyncProgress(
-  rows: ReadonlyArray<{ readonly ratio: number }>,
-  isSettled: boolean,
-): number {
-  if (isSettled) return 100;
-  if (rows.length === 0) return 50;
-  const sum = rows.reduce((total, row) => total + row.ratio, 0);
-  return Math.min(96, Math.max(12, Math.round((sum / rows.length) * 100)));
-}
-
 /** Formats the subtitle for the Nearly there screen when one or more accounts need sign-in. */
 export function formatNeedsSignInSubtitle(
   targets: ReadonlyArray<{ readonly label: string }>,

@@ -136,11 +136,12 @@ export function pickConversationsToDownload(
     isFullPass,
   }: { readonly accountId: string; readonly maxChanged: number; readonly isFullPass: boolean },
 ) {
-  const changed = conversations
-    .filter((listed) => hasNewActivity(metas, listed))
+  const allChanged = conversations.filter((listed) => hasNewActivity(metas, listed));
+  const changedCount = allChanged.length;
+  const changed = allChanged
     .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
     .slice(0, maxChanged);
-  if (!isFullPass) return { changed, rechecked: [] };
+  if (!isFullPass) return { changed, changedCount, rechecked: [] };
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
   const isTurnOfQuietOnes = takeRecheckTurn(accountId);
   const canWait = (listed: ListedChatConversation) =>
@@ -162,5 +163,5 @@ export function pickConversationsToDownload(
     )
     .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
     .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
-  return { changed, rechecked };
+  return { changed, changedCount, rechecked };
 }

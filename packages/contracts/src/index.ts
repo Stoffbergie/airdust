@@ -182,6 +182,7 @@ export { SearchPreviewView } from "./searchPreview.ts";
 export {
   DaemonPushEvent,
   DaemonRpcRequest,
+  FirstReadCount,
   NetworkView,
   NoteSummaryView,
   OutboxEntryView,

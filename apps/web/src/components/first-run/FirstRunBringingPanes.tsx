@@ -9,18 +9,12 @@ function isWarningStatus(status: FirstRunSyncRow["status"]): boolean {
   return status === "needs_sign_in" || status === "problem" || status === "offline";
 }
 
-function SyncStatusRing({
-  row,
-  progress,
-}: {
-  readonly row: FirstRunSyncRow;
-  readonly progress: number;
-}) {
+function SyncStatusRing({ row }: { readonly row: FirstRunSyncRow }) {
   if (isWarningStatus(row.status)) {
     return <AlertCircle size={26} className="first-run-warn" aria-hidden="true" />;
   }
-  const isDone = row.status === "done" && progress >= 100;
-  const pct = Math.min(92, Math.round(row.ratio * progress));
+  const isDone = row.status === "done";
+  const pct = Math.min(92, Math.round(row.ratio * 100));
   const offset = isDone ? 0 : Math.round(72 - (72 * pct) / 100);
   return (
     <span
@@ -74,7 +68,6 @@ function SyncFeedPane({ feed }: { readonly feed: ReadonlyArray<FirstRunFeedRow> 
 
 function SyncSourcesPane(props: {
   readonly rows: ReadonlyArray<FirstRunSyncRow>;
-  readonly progress: number;
   readonly calendarDay: string;
   readonly calendarMonth: string | undefined;
 }) {
@@ -100,7 +93,7 @@ function SyncSourcesPane(props: {
             <b>{row.title}</b>
             <small>{row.countLabel}</small>
           </span>
-          <SyncStatusRing row={row} progress={props.progress} />
+          <SyncStatusRing row={row} />
         </div>
       ))}
     </div>
@@ -111,7 +104,6 @@ function SyncSourcesPane(props: {
 export function FirstRunBringingPanes(props: {
   readonly feed: ReadonlyArray<FirstRunFeedRow>;
   readonly rows: ReadonlyArray<FirstRunSyncRow>;
-  readonly progress: number;
   readonly calendarDay: string;
   readonly calendarMonth: string | undefined;
 }) {
@@ -120,7 +112,7 @@ export function FirstRunBringingPanes(props: {
       <SyncFeedPane feed={props.feed} />
       <SyncSourcesPane
         rows={props.rows}
-        progress={props.progress}
+
         calendarDay={props.calendarDay}
         calendarMonth={props.calendarMonth}
       />

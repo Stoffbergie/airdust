@@ -27,7 +27,7 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 
 The setup of a new Mac is black in every theme, with one ball of dust behind it (`lib/dustBall.ts`).
 
-- **The dust is the progress.** It floats loose at the welcome and gathers on the ball with every step. While accounts sync it follows the real progress, and at "All clear" the ball is whole.
+- **The dust is the progress.** It floats loose at the welcome and gathers on the ball with every step. While accounts sync it follows the real progress, and at "All clear" the ball is whole. The bar under it counts only what was still to come when it started, goes fast at first and slower at the end, and never back. Each app says how far it is in its own numbers, as in "12 of 48 chats".
 - **One ball, never cut.** It glides from its place in one step to its place in the next, always beside or below the words and never behind them.
 - **White on black.** Buttons, dots and progress are white, cards are a dark fill. The only colours are those of the apps, of a macOS switch or question that is shown, and amber for something that needs attention.
 - **Less movement** keeps the ball still and puts it in place at once.
