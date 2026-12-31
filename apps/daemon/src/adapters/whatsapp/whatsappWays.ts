@@ -37,7 +37,11 @@ export interface SendMeans {
 export async function findSendMeans(parts: MessageParts): Promise<SendMeans | string> {
   const { hasText, hasFiles, isAnswer } = parts;
   if (!hasText && !hasFiles) return "empty_message_body";
-  const [mayUseWindow, shortcutId] = await Promise.all([hasWindowAccess(), findSendShortcut()]);
+  const isForShortcut = hasText && !isAnswer;
+  const [mayUseWindow, shortcutId] = await Promise.all([
+    hasWindowAccess(),
+    isForShortcut ? findSendShortcut() : undefined,
+  ]);
   if ((hasFiles || isAnswer) && !mayUseWindow) return "whatsapp_no_access";
   if (!mayUseWindow && shortcutId === undefined) return "whatsapp_no_access";
   return { mayUseWindow, shortcutId };

@@ -186,16 +186,20 @@ function findAnchors(shown, messages) {
   const isInOrder = sure.every((one, index) => index === 0 || one.message > sure[index - 1].message);
   return isInOrder ? [{ bubble: -1, message: -1, isEnd: true }, ...sure] : [];
 }
+/** Reads the bubbles in sight once, the newest first, and which of them are certain. */
+function readBubbles(window, messages) {
+  const bubbles = listBubbles(window).reverse();
+  const shown = bubbles.map(readLabel);
+  return { bubbles, shown, anchors: findAnchors(shown, messages) };
+}
 /**
- * Finds the bubble of one message. Without words and a time that only it has, it is known by its
+ * Finds the bubble of one message. Without a longer text that nothing else has, it is known by its
  * place between two others that are certain, when every bubble there is like the message in that
  * place.
  */
-function findShown(bubbles, messages, wanted) {
-  const shown = bubbles.map(readLabel);
-  const paired = pairUp(shown, messages).indexOf(wanted);
-  if (paired >= 0) return bubbles[paired];
-  const anchors = findAnchors(shown, messages);
+function findShown({ bubbles, shown, anchors }, messages, wanted) {
+  const sure = anchors.find(({ message }) => message === wanted);
+  if (sure) return bubbles[sure.bubble];
   const newer = anchors.filter(({ message }) => message <= wanted).at(-1);
   const older = anchors.find(({ message }) => message >= wanted);
   if (!newer || !older) return undefined;

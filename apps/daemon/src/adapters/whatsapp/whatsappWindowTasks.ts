@@ -142,14 +142,17 @@ function findBubble(window, chat, messageId) {
   const table = until(3, () => find(window, MESSAGES)) || refuse("whatsapp_message_not_found");
   const wanted = chat.messages.findIndex(({ id }) => id === messageId);
   if (wanted < 0) refuse("whatsapp_message_not_found");
-  const look = () => findShown(listBubbles(window).reverse(), chat.messages, wanted);
-  const isPast = () =>
-    findAnchors(listBubbles(window).reverse().map(readLabel), chat.messages).some(({ message }) => message > wanted);
-  let bubble = look();
+  const look = () => {
+    const seen = readBubbles(window, chat.messages);
+    const isPast = seen.anchors.some(({ message }) => message > wanted);
+    return { bubble: findShown(seen, chat.messages, wanted), isPast };
+  };
+  let { bubble } = look();
   if (!bubble) goToEnd(table, "AXScrollDownByPage");
-  for (let pages = 0; !bubble && pages < Math.min(MAX_PAGES, wanted + 2); pages += 1) {
-    bubble = look();
-    if (bubble || isPast() || !ax.act(table, "AXScrollUpByPage")) break;
+  for (let pages = 0; !bubble && pages < MAX_PAGES; pages += 1) {
+    const seen = look();
+    bubble = seen.bubble;
+    if (bubble || seen.isPast || !ax.act(table, "AXScrollUpByPage")) break;
     ax.wait(0.35);
   }
   if (!bubble) {
