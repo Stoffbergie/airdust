@@ -1,4 +1,5 @@
 import type { ChannelLatestView, SearchResultView } from "@airdust/contracts";
+import { readTeamName } from "@airdust/shared/chatPlace";
 
 import { matchesWordStarts } from "../chatSearch.ts";
 import type { AccountSummary, ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
@@ -15,7 +16,6 @@ export const CHAT_KIND_LABELS: Record<ChatKind, string> = {
 };
 
 const CHAT_KINDS = ["channels", "groups", "people"] as const;
-const PLACE_SEPARATOR = " · ";
 
 /** Where the chats to browse come from. */
 export interface BrowsedChats {
@@ -88,13 +88,6 @@ function toRow(chat: Chat, latest: ChannelLatestView | undefined): SearchResultR
   return { kind: "result", key: `chat:${id}`, result };
 }
 
-/** The team a channel is in, without the organisation before it when only one account is shown. */
-function nameTeam({ workspaceName }: Chat, isOneAccount: boolean): string {
-  const start = workspaceName.indexOf(PLACE_SEPARATOR);
-  if (!isOneAccount || start < 0) return workspaceName;
-  return workspaceName.slice(start + PLACE_SEPARATOR.length);
-}
-
 /** Channels by team and name, group chats and people by when something was last written. */
 export function buildBrowsedGroups(
   chats: BrowsedChats,
@@ -110,7 +103,11 @@ export function buildBrowsedGroups(
     return [{ heading: "Latest first", rows }];
   }
   const byName = found.toSorted((a, b) => a.name.localeCompare(b.name));
-  const teams = Map.groupBy(byName, (chat) => nameTeam(chat, list.accountId !== undefined));
+  const teams = Map.groupBy(byName, (chat) =>
+    list.accountId === undefined
+      ? chat.workspaceName
+      : readTeamName(chat.source, chat.workspaceName),
+  );
   return Array.from(teams, ([heading, inTeam]) => ({
     heading,
     rows: inTeam.map((chat) => toRow(chat, latest.get(chat.id))),

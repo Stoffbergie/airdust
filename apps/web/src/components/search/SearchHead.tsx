@@ -29,14 +29,13 @@ function SearchScope(props: { readonly name: string; readonly onLeave: () => voi
 
 interface SearchHeadProps extends Omit<
   ComponentProps<typeof SearchField>,
-  "scope" | "placeholder" | "onKeyDown"
+  "scope" | "placeholder"
 > {
   /** The one account the search looks in, or nothing for all of them. */
   readonly account: AccountSummary | undefined;
   readonly browsed: ReturnType<typeof useBrowsedChats>;
   readonly onLeaveKind: () => void;
   readonly onChooseAccount: (accountId: string | undefined) => void;
-  readonly onKeyDown: ComponentProps<typeof SearchField>["onKeyDown"];
 }
 
 /**
