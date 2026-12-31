@@ -229,9 +229,9 @@ async function sendByShortcut(
 async function runWhenFree(
   message: OutgoingMessage,
   path: string,
-  { describeChat, waitMs, ...steps }: HandOverSteps & WindowWay & { readonly waitMs: number },
+  { describeChat, ...steps }: HandOverSteps & WindowWay,
 ): Promise<WindowAnswer> {
-  const deadline = Date.now() + waitMs;
+  const deadline = Date.now() + FREE_WAIT_MS;
   let isLeft = false;
   let waitsFor: string | undefined;
   for (;;) {
@@ -258,34 +258,13 @@ async function runWhenFree(
   }
 }
 
-/**
- * Sends in WhatsApp's window, or by the shortcut at once when that did nothing and there is one. A
- * message that WhatsApp got before may still stand in its box, which only the window can empty.
- */
-async function sendInWindow(
-  message: OutgoingMessage,
-  { shortcut: backup, ...way }: WindowWay,
-  steps: HandOverSteps,
-): Promise<WindowAnswer> {
-  const shortcut = message.wasHandedOver ? undefined : backup;
-  const waitMs = shortcut === undefined ? FREE_WAIT_MS : 0;
-  const answer = await withNamedFile(message.file, (path) =>
-    runWhenFree(message, path, { ...way, ...steps, waitMs }),
-  );
-  const { reason, mayBeSent, isLeft } = answer;
-  const hasDoneNothing = reason !== undefined && !mayBeSent && isLeft !== true;
-  if (shortcut === undefined || !hasDoneNothing) return answer;
-  forgetHandedOver(message.store, message.outboxId);
-  return sendByShortcut(message, shortcut, steps);
-}
-
 async function passOn(
   message: OutgoingMessage,
   way: SendWay,
   steps: HandOverSteps,
 ): Promise<WindowAnswer> {
-  if ("describeChat" in way) return sendInWindow(message, way, steps);
-  return sendByShortcut(message, way, steps);
+  if ("shortcutId" in way) return sendByShortcut(message, way, steps);
+  return withNamedFile(message.file, (path) => runWhenFree(message, path, { ...way, ...steps }));
 }
 
 /**
