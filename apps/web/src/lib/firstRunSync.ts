@@ -34,7 +34,10 @@ export interface FirstRunSyncRow {
   readonly title: string;
   readonly countLabel: string;
   readonly status: "syncing" | "done" | "needs_sign_in" | "problem" | "offline";
+  /** How much of its first read is over, from 0 to 1. */
   readonly ratio: number;
+  /** How full its ring is, when it says how many it has read of the ones it found. */
+  readonly ringShare?: number | undefined;
   readonly notice?: string | undefined;
 }
 
@@ -176,7 +179,11 @@ function shouldIncludeSource(args: {
 
 function buildSyncingRow(
   id: ConfiguredSourceId,
-  read: { readonly label: string; readonly share: number },
+  read: {
+    readonly label: string;
+    readonly share: number;
+    readonly ringShare?: number | undefined;
+  },
   isOffline: boolean,
 ): FirstRunSyncRow {
   if (isOffline && isChatSource(id) && id !== "whatsapp") {
@@ -194,6 +201,7 @@ function buildSyncingRow(
     countLabel: read.label,
     status: "syncing",
     ratio: read.share,
+    ringShare: read.ringShare,
   };
 }
 
@@ -247,13 +255,13 @@ function buildSourceRow(
   if (isReading) {
     const measured = countForSource({ ...args, matching: healthyAccounts });
     const { firstReads = {} } = args;
-    const label = describeFirstRead(id, firstReads, healthyAccounts) ?? measured.label;
+    const counted = describeFirstRead(id, firstReads, healthyAccounts);
     const share = measureShare(id, {
       firstReads,
       matching: healthyAccounts,
       count: measured.count,
     });
-    return buildSyncingRow(id, { label, share }, args.isOffline);
+    return buildSyncingRow(id, { label: measured.label, share, ...counted }, args.isOffline);
   }
   if (isSourceProblem(id, healthyAccounts, source)) return buildProblemRow(id, source);
   const measured = countForSource({ ...args, matching: healthyAccounts });

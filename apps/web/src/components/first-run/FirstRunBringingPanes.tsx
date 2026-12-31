@@ -14,7 +14,7 @@ function SyncStatusRing({ row }: { readonly row: FirstRunSyncRow }) {
     return <AlertCircle size={26} className="first-run-warn" aria-hidden="true" />;
   }
   const isDone = row.status === "done";
-  const pct = Math.min(92, Math.round(row.ratio * 100));
+  const pct = Math.min(92, Math.round((row.ringShare ?? row.ratio) * 100));
   const offset = isDone ? 0 : Math.round(72 - (72 * pct) / 100);
   return (
     <span

@@ -34,12 +34,12 @@ export function measureShare(
   return shares.reduce((total, share) => total + share, 0) / Math.max(1, shares.length);
 }
 
-/** Says how far a source is in its own numbers, once it knows how much there is. */
+/** Says how far a source is in its own numbers, with its ring, once it knows how much there is. */
 export function describeFirstRead(
   id: ConfiguredSourceId,
   firstReads: FirstReads,
   matching: ReadonlyArray<AccountSummary>,
-): string | undefined {
+): { readonly label: string; readonly ringShare: number } | undefined {
   const ids = id === "mail" ? ["mail"] : matching.map((account) => account.id);
   const counts = ids.flatMap((key) => firstReads[key] ?? []);
   const total = counts.reduce((sum, count) => sum + count.total, 0);
@@ -47,7 +47,7 @@ export function describeFirstRead(
   const done = counts.reduce((sum, count) => sum + count.done, 0);
   const noun =
     id === "mail" ? pluralCount(total, "email", "emails") : pluralCount(total, "chat", "chats");
-  return `${done.toLocaleString("en-US")} of ${noun}`;
+  return { label: `${done.toLocaleString("en-US")} of ${noun}`, ringShare: done / total };
 }
 
 /** How much of everything is here, with what takes longer counting for more. */

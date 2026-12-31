@@ -1,4 +1,4 @@
-import { MAIL_COUNT_ID, noteFirstReadCount } from "../store/firstReadCounts.ts";
+import { MAIL_COUNT_ID, noteFirstReadCount, readFirstReadCount } from "../store/firstReadCounts.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { TableReads } from "../store/TableChanges.ts";
@@ -242,13 +242,16 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   return step.value;
 }
 
-/** Has the mail read so far shown twice a second, however fast the steps are. */
+/** Has the mail read so far shown twice a second at most, and only when more of it was read. */
 function showMailSoFar(store: StoreDb, onSoFar: () => void): () => void {
   let shownAtMs = performance.now();
+  let shown = readFirstReadCount(MAIL_COUNT_ID);
   return () => {
     const nowMs = performance.now();
-    if (nowMs - shownAtMs < SHOW_EVERY_MS) return;
+    const count = readFirstReadCount(MAIL_COUNT_ID);
+    if (count === shown || nowMs - shownAtMs < SHOW_EVERY_MS) return;
     shownAtMs = nowMs;
+    shown = count;
     store.bumpRevision();
     onSoFar();
   };

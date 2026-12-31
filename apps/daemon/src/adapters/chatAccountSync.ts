@@ -31,7 +31,7 @@ import {
 import {
   type ChatAccountSyncResult,
   type ChatPassProgress,
-  countConversations,
+  startReadCount,
   describePass,
 } from "./chatPassResult.ts";
 import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
@@ -186,14 +186,15 @@ interface ChatAccountSyncOptions {
 async function downloadConversations(
   store: StoreDb,
   driver: ChatDriver,
-  conversations: Iterable<ListedChatConversation>,
+  conversations: ReadonlyArray<ListedChatConversation>,
   options: Pick<ChatAccountSyncOptions, "isStillOn" | "onStored"> & {
     readonly progress: ChatPassProgress;
     readonly stopAtMs: number;
     readonly onDownload?: () => void;
+    readonly onRead?: () => void;
   },
 ): Promise<void> {
-  const { isStillOn, onStored, progress, stopAtMs, onDownload } = options;
+  const { isStillOn, onStored, progress, stopAtMs, onDownload, onRead } = options;
   let failedInARow = 0;
   for (const listed of conversations) {
     if (!isStillOn() || failedInARow === MAX_FAILED_IN_A_ROW) return;
@@ -206,6 +207,7 @@ async function downloadConversations(
     failedInARow = hasFailed ? failedInARow + 1 : 0;
     progress.tried += 1;
     if (hasFailed) progress.failed += 1;
+    else onRead?.();
     if (changed) {
       progress.changed = true;
       onStored?.();
@@ -274,8 +276,8 @@ export async function syncChatAccount(
     const known = readAccountChatMetas(store, accountId);
     const picked = pickConversationsToDownload(known, eligible, { accountId, ...plan });
     const stopAtMs = isLimited ? Infinity : Date.now() + READ_MS;
-    const counted = countConversations(accountId, { ...picked, stopAtMs });
-    await downloadConversations(store, driver, counted, {
+    await downloadConversations(store, driver, picked.changed, {
+      onRead: startReadCount(accountId, { ...picked, stopAtMs }),
       ...pass,
       stopAtMs,
       onDownload,

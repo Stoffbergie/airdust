@@ -48,10 +48,10 @@ export function describePass(
 }
 
 /**
- * Hands out the conversations of a pass one by one, and notes how far the first read is for a
- * window that waits. It is over once all of them were read or its time is up.
+ * Counts the conversations that a pass has read, for a window that waits for the first ones. That
+ * read is over once all of them were read or its time is up.
  */
-export function* countConversations(
+export function startReadCount(
   accountId: string,
   pass: {
     readonly changed: ReadonlyArray<ListedChatConversation>;
@@ -59,13 +59,15 @@ export function* countConversations(
     readonly changedCount: number;
     readonly stopAtMs: number;
   },
-): Generator<ListedChatConversation, void> {
+): () => void {
   const { changed, changedCount: total, stopAtMs } = pass;
   const startedAtMs = Date.now();
-  for (const [done, listed] of changed.entries()) {
+  let done = 0;
+  noteFirstReadCount(accountId, { done, total, share: 0 });
+  return () => {
+    done += 1;
     const timeShare = (Date.now() - startedAtMs) / (stopAtMs - startedAtMs);
     const share = Math.min(1, Math.max(done / changed.length, timeShare));
     noteFirstReadCount(accountId, { done, total, share });
-    yield listed;
-  }
+  };
 }
