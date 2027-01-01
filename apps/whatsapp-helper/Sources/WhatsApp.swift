@@ -104,5 +104,6 @@ enum Key: CGKeyCode {
     case delete = 51
     case escape = 53
     case left = 123
+    case right = 124
     case up = 126
 }

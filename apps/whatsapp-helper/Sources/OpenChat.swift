@@ -7,10 +7,16 @@ private let boxSeconds = 0.8
 /// WhatsApp puts back what the person had written there a moment after the box itself.
 private let draftSeconds = 0.3
 
+/// Looks for the box each time, as waking WhatsApp can put another one in its place.
 private func focusSearch(in app: WhatsApp) throws -> Element {
-    guard let window = ChatWindow(of: app), let box = window.searchBox,
-        try app.assure(in: window.window, { app.press(.f, with: .maskCommand) }, { box.isOn(kAXFocusedAttribute) })
-    else { throw Refusal("whatsapp_window_changed") }
+    guard let window = ChatWindow(of: app) else { throw Refusal("whatsapp_no_window") }
+    func findFocused() -> Element? {
+        guard let box = window.again().searchBox, box.isOn(kAXFocusedAttribute) else { return nil }
+        return box
+    }
+    _ = try app.assure(
+        in: window.window, { app.press(.f, with: .maskCommand) }, { findFocused() != nil })
+    guard let box = findFocused() else { throw Refusal("whatsapp_window_changed") }
     return box
 }
 

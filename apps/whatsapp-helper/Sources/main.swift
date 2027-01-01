@@ -3,7 +3,7 @@ import Foundation
 
 /// Something to do in WhatsApp, one line of JSON each.
 struct Task: Decodable {
-    enum Kind: String, Decodable { case access, text, answer, change, open, close }
+    enum Kind: String, Decodable { case access, text, answer, change, react, open, close }
     let kind: Kind
     let chat: Chat?
     let text: String?
@@ -11,6 +11,8 @@ struct Task: Decodable {
     let messageId: String?
     /// The text a changed message has until then.
     let original: String?
+    let emoji: String?
+    let isOn: Bool?
     /// Whether an earlier try can have left the text in WhatsApp's box.
     let mayBeLeft: Bool?
 }
@@ -32,12 +34,29 @@ struct Answer: Encodable {
     var tookMs = 0
 }
 
-private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
-    if task.kind == .text { return .new }
+/// Finds the message a task is for, which keys only reach when it is the newest.
+private func findNewest(for task: Task, in chat: Chat) throws -> KnownMessage {
     guard let message = chat.messages.first, message.id == task.messageId, !message.words.isEmpty
     else { throw Refusal("whatsapp_other_message") }
+    return message
+}
+
+private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
+    if task.kind == .text { return .new }
+    let message = try findNewest(for: task, in: chat)
     if task.kind == .answer { return .answer(message) }
     return .change(message, from: toComparable(task.original ?? ""))
+}
+
+/// Opens a conversation. One that was open may be scrolled up, and shows its newest messages again
+/// once it was closed.
+private func openAtNewest(_ chat: Chat, for task: Task, in app: WhatsApp) throws -> OpenedChat {
+    let opened = try open(chat, in: app)
+    let isForNewest = task.kind == .answer || task.kind == .change || task.kind == .react
+    guard isForNewest, let newest = chat.messages.first, !opened.window.again().endsWith(newest)
+    else { return opened }
+    try closeChat(in: app)
+    return try open(chat, in: app)
 }
 
 private func run(_ task: Task, progress: inout Progress) throws {
@@ -50,17 +69,16 @@ private func run(_ task: Task, progress: inout Progress) throws {
         names: given.names, phone: given.phone, isSelf: given.isSelf,
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
-    var opened = try open(chat, in: app)
+    let opened = try openAtNewest(chat, for: task, in: app)
+    /// After a change or a reaction the box hears nothing until the conversation was opened again.
+    let isDeafAfter = task.kind == .change || task.kind == .react
+    defer { if isDeafAfter, app.isOutOfSight { try? closeChat(in: app) } }
+    if task.kind == .react, let emoji = task.emoji, let isOn = task.isOn {
+        let message = try findNewest(for: task, in: chat)
+        return try react(Reaction(emoji: emoji, isOn: isOn), to: message, in: opened, of: app)
+    }
     guard let text = task.text else { return }
     let purpose = try findPurpose(of: task, in: chat)
-    /// A conversation that was open may be scrolled up, and shows its newest messages again once it
-    /// was closed.
-    if task.kind != .text, let newest = chat.messages.first, !opened.window.again().endsWith(newest) {
-        try closeChat(in: app)
-        opened = try open(chat, in: app)
-    }
-    /// After a change the box hears nothing until the conversation was opened again.
-    defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
     if task.mayBeLeft == true { clearLeft(text, in: app) }
     try send(text, as: purpose, to: opened, in: app, progress: &progress)
 }

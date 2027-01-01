@@ -106,7 +106,7 @@ private func isPrepared(_ purpose: Purpose, in window: ChatWindow) -> Bool {
 }
 
 /// Finds the open conversation with nothing begun in its box.
-private func findEmptyBox(in app: WhatsApp) throws -> ChatWindow {
+func findEmptyBox(in app: WhatsApp) throws -> ChatWindow {
     let found = until(1) { () -> ChatWindow? in
         let window = ChatWindow(of: app)
         return window?.composer == nil ? nil : window

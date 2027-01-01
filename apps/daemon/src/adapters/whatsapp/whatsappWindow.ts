@@ -34,8 +34,18 @@ const CLOSE_CHAT_AFTER_MS = 30_000;
 export const FREE_INTERVAL_MS = 3000;
 export const FREE_WAIT_MS = 60_000;
 const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked", "whatsapp_uncovered"]);
+/**
+ * Why a reaction goes through the menu of the message, which has every emoji, needs no box and is
+ * there for older messages too.
+ */
+const NEEDS_MENU = new Set([
+  "whatsapp_not_offered",
+  "whatsapp_draft",
+  "whatsapp_read_only",
+  "whatsapp_other_message",
+]);
 
-/** Whether WhatsApp's window cannot be used at this moment, while it may be a little later. */
+/** Whether something cannot be done in WhatsApp at this moment, while it may be a little later. */
 export function isFreeLater(reason: string): boolean {
   return NOT_FREE.has(reason);
 }
@@ -96,7 +106,8 @@ function closeChatLater(): void {
 /** Whether keys alone can do something. They only reach the newest message, by its words. */
 function isForKeys(task: WindowTask, { messages: [newest] }: WindowChat): boolean {
   if (task.kind === "text" || task.kind === "change") return true;
-  return task.kind === "answer" && newest?.id === task.messageId && newest.words !== "";
+  if (task.kind !== "answer" && task.kind !== "react") return false;
+  return newest?.id === task.messageId && newest.words !== "";
 }
 
 async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
@@ -110,7 +121,9 @@ async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<str
 
 async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
   if (isForKeys(task, chat) && (await canTypeOutOfSight())) {
-    return runByKeys(task, chat);
+    const answer = await runByKeys(task, chat);
+    const needsMenu = task.kind === "react" && NEEDS_MENU.has(String(answer["reason"]));
+    if (!needsMenu) return answer;
   }
   if (task.kind === "change") return { reason: "whatsapp_in_use", mayBeSent: false };
   return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
