@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useRoomForWritten } from "./useRoomForWritten.ts";
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
 const NEWEST_MARGIN_PX = 40;
@@ -152,22 +153,20 @@ export function useTimelineScroll(options: {
   }, [openedMessage, newestMessageId]);
 
   const justWrittenId = isNewestSending ? newestMessageId : "";
-  useLayoutEffect(() => {
-    if (justWrittenId.length > 0) followingRef.current = TO_THE_END;
-  }, [justWrittenId]);
-
-  useLayoutEffect(settle, [oldestMessageId, justWrittenId, settle]);
+  const showNewest = useCallback(() => {
+    followingRef.current = TO_THE_END;
+    setIdAtEnd(newestMessageId);
+    settle();
+  }, [newestMessageId, settle]);
+  useRoomForWritten({ viewportRef, contentRef, justWrittenId, showNewest });
+  useLayoutEffect(settle, [oldestMessageId, settle]);
   useResizeEffect(settle, viewportRef, contentRef);
 
   return {
     viewportRef,
     contentRef,
     isNewestVisible: newestMessageId.length === 0 || idAtEnd === newestMessageId,
-    showNewest: () => {
-      followingRef.current = TO_THE_END;
-      setIdAtEnd(newestMessageId);
-      settle();
-    },
+    showNewest,
     onScroll: () => {
       const viewport = viewportRef.current;
       const content = contentRef.current;
