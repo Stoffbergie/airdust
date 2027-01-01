@@ -209,11 +209,12 @@ const AGENTS_PAUSED: LocalAccessResult = {
 const UNKNOWN_TOKEN_NOTE =
   "Airdust does not know this token, or its access was revoked. Run connect with the same airdust program to ask again";
 
-/** Says what became of asking to connect when a token opens nothing yet, or nothing else is known. */
+/** Says why a token opens nothing: all are paused, or asking to connect has no yes yet. */
 export function explainRefusedToken(
-  requests: AccessRequests,
+  { store, accessRequests: requests }: AccessHost,
   token: string,
 ): LocalAccessResult | undefined {
+  if (store.macKeyProblem !== undefined) return AGENTS_PAUSED;
   const own = describeRequest(requests, { tokenHash: hashBearerToken(token) });
   if (own === undefined || own.state === "approved") return undefined;
   return { ok: false, code: "unauthorized", message: `Not connected yet. ${own.note}` };
