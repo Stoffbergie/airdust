@@ -29,6 +29,13 @@ export function openChat(ws: Workspace, chatId: string): void {
   ws.setSection("chats");
 }
 
+/** Shows a chat while the keyboard goes through a list. It stays unread, and gets no cursor. */
+export function previewChat(ws: Workspace, chatId: string): void {
+  openChat(ws, chatId);
+  ws.reopenChat(null, null);
+  ws.setChatPreviewed(true);
+}
+
 /** What the search field can start in this workspace. */
 export function createSearchActions(
   ws: Workspace,

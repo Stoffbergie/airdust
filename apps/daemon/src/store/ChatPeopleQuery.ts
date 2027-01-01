@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatPeopleView } from "@airdust/contracts";
 
 import { sqlAll } from "./queryRows.ts";
+import { readRepeatedChats } from "./repeatedChats.ts";
 import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
 
 const MEMBERS_SQL = `SELECT m.container_id AS chat_id, p.name FROM chat_members m
@@ -19,7 +20,8 @@ const WRITERS_SQL = `SELECT i.container_id AS chat_id, i.sender_name AS name FRO
 
 /**
  * Reads who is in every chat, as far as it is known here: its members once they were read, and
- * whoever wrote in it. Names stand once in a list, as most people are in several chats.
+ * whoever wrote in it. A chat that Slack lists twice has the people of both, as only one of them is
+ * shown. Names stand once in a list, as most people are in several chats.
  */
 export function queryChatPeople(db: DatabaseSync): ChatPeopleView {
   const rows = sqlAll<{ readonly chat_id: string; readonly name: string }>(
@@ -32,6 +34,9 @@ export function queryChatPeople(db: DatabaseSync): ChatPeopleView {
     const place = places.get(name) ?? places.size;
     places.set(name, place);
     (chats[chat_id] ??= []).push(place);
+  }
+  for (const [chatId, copies] of readRepeatedChats(db)) {
+    for (const copy of copies) (chats[copy] ??= []).push(...(chats[chatId] ?? []));
   }
   return { names: [...places.keys()], chats };
 }

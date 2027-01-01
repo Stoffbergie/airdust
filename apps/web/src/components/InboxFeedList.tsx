@@ -221,7 +221,7 @@ export function InboxFeedList(props: InboxFeedListProps) {
         if (scrollHeight - scrollTop - clientHeight < LOAD_MORE_DISTANCE) props.onReachEnd?.();
       }}
       style={{ gap: sizes.rowGap, paddingTop: sizes.padding }}
-      className="relative isolate flex flex-1 flex-col overflow-y-auto px-2 pb-2 outline-none select-none [overflow-anchor:none] focus-visible:outline-none"
+      className="relative isolate flex flex-1 scroll-pt-9 scroll-pb-2 flex-col overflow-y-auto px-2 pb-2 outline-none select-none [overflow-anchor:none] focus-visible:outline-none"
     >
       <HoverGlide
         rows=".airdust-row, .airdust-line"

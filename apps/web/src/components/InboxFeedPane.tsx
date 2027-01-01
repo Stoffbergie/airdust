@@ -4,7 +4,7 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { useEscapeFrom } from "../lib/calls/useEscapeFrom.ts";
 import type { InboxLines } from "../lib/look.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
-import { type ChatFinderSource, useChatFinder } from "../lib/useChatFinder.ts";
+import { type ChatFinder, type ChatFinderSource, useChatFinder } from "../lib/useChatFinder.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
@@ -55,7 +55,7 @@ function openFoundRow(
   if (found === undefined) return;
   const isListed = props.items.some((item) => item.id === found.id);
   if (isListed || found.channelId === undefined) props.onSelectItem(found.id, options);
-  else props.chatFinder?.onOpenChat(found.channelId);
+  else props.chatFinder?.onOpenChat(found.channelId, { isForWriting: options.markRead });
 }
 
 /** Takes a click on the found row that is open already, which the list may not have. */
@@ -73,18 +73,17 @@ function clickFoundRow(
     );
 }
 
-/** Walks through the found rows that the list has too, in place of the list below them. */
-function useFoundRowKeys(
-  props: InboxFeedPaneProps,
-  found: ReadonlyArray<InboxItem> | undefined,
-): void {
-  const listedIds = new Set(props.items.map(({ id }) => id));
-  const rows = (found ?? []).filter(({ id }) => listedIds.has(id));
+/** Walks through the found rows, in place of the list below them, and opens each one. */
+function useFoundRowKeys(props: InboxFeedPaneProps, finder: ChatFinder): void {
+  const { found = [] } = finder;
+  const openId = finder.openedRowId ?? props.selectedId;
   const move = (step: number) => {
-    const next = rows[Math.max(0, rows.findIndex(({ id }) => id === props.selectedId) + step)];
-    if (next !== undefined) props.onSelectItem(next.id, { markRead: false });
+    const place = Math.max(0, found.findIndex(({ id }) => id === openId) + step);
+    if (found[place] === undefined || found[place].id === openId) return;
+    finder.pointAt(place);
+    openFoundRow(props, found[place], { markRead: false });
   };
-  const isOn = found !== undefined && props.shortcutsDisabled !== true;
+  const isOn = finder.found !== undefined && props.shortcutsDisabled !== true;
   useSingleKeyShortcuts(isOn, {
     j: () => move(1),
     k: () => move(-1),
@@ -101,7 +100,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const finder = useChatFinder(chatFinder, rows);
   useEscapeFrom(paneRef, finder.isOpen ? finder.close : undefined);
-  useFoundRowKeys(props, finder.found);
+  useFoundRowKeys(props, finder);
   const selectedId = finder.openedRowId ?? props.selectedId;
   const hoverPeek = useHoverPeek(finder.found ?? items, selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{

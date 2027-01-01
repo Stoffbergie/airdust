@@ -7,7 +7,7 @@ import {
 import { groupAccounts } from "../lib/accountGroups.ts";
 import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
-import { openChat } from "../lib/search/openSearchResult.ts";
+import { openChat, previewChat } from "../lib/search/openSearchResult.ts";
 import { useFailedMailRows } from "../lib/sentMailRow.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { ChatFinderSource } from "../lib/useChatFinder.ts";
@@ -49,7 +49,10 @@ function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
     directMessages: ws.directMessages,
     clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
     openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
-    onOpenChat: (chatId) => openChat(ws, chatId),
+    onOpenChat: (chatId, { isForWriting }) => {
+      if (isForWriting) openChat(ws, chatId);
+      else previewChat(ws, chatId);
+    },
     onSearchMessages: (text) => {
       ws.setSearchedText(text);
       ws.setActiveModal("command-palette");
