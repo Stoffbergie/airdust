@@ -102,26 +102,32 @@ function useSetupView(): WhatsAppSetupView | undefined {
 
 /**
  * Follows the steps that set WhatsApp up, and tells once when the last one was done meanwhile.
- * There are none for somebody who had everything already.
+ * Where the person asked to add it already, that is also told when nothing was missing.
  */
-export function useWhatsAppSetup(onDone: () => void): {
+export function useWhatsAppSetup({
+  onDone,
+  isAsked = false,
+}: {
+  readonly onDone: () => void;
+  readonly isAsked?: boolean;
+}): {
   readonly view: WhatsAppSetupView | undefined;
   readonly isMissing: boolean;
 } {
   const view = useSetupView();
   const isKnown = view !== undefined;
   const isMissing = isKnown && findNextStep(view) !== undefined;
-  const wasMissingRef = useRef(false);
+  const isWantedRef = useRef(isAsked);
   const finish = useEffectEvent(onDone);
   useEffect(() => {
     if (!isKnown) return;
     if (isMissing) {
-      wasMissingRef.current = true;
+      isWantedRef.current = true;
       return;
     }
     putWhatsAppAway();
-    if (!wasMissingRef.current) return;
-    wasMissingRef.current = false;
+    if (!isWantedRef.current) return;
+    isWantedRef.current = false;
     finish();
   }, [isKnown, isMissing]);
   return { view, isMissing };

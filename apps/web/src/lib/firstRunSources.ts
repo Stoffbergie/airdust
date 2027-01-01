@@ -267,12 +267,10 @@ export interface FirstRunTilesArgs {
   readonly signingIn: Readonly<Record<ChatSourceId, boolean>>;
 }
 
-/** Builds the source tiles shown in onboarding. WhatsApp has one when it is on this Mac. */
+/** Builds the source tiles shown in onboarding. */
 export function buildFirstRunTiles(args: FirstRunTilesArgs): Array<FirstRunTileData> {
   const byId = new Map(args.sources.map((source) => [source.id, source]));
-  const hasWhatsApp = args.accounts.some(({ source }) => source === "whatsapp");
-  const shown = SOURCE_ORDER.filter((id) => id !== "whatsapp" || hasWhatsApp);
-  return shown.map((id) => {
+  return SOURCE_ORDER.map((id) => {
     const source = byId.get(id);
     if (id === "mail") {
       return buildMailTile({

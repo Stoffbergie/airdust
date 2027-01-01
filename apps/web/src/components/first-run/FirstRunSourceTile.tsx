@@ -1,10 +1,12 @@
 import type { CSSProperties, Ref } from "react";
 
+import { isNewWhatsApp } from "../../lib/firstRunPopover.ts";
 import type { FirstRunSourceItem, FirstRunTileData } from "../../lib/firstRunSources.ts";
 import { FailureText } from "../FailureText.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { WhatsAppSetupLink } from "../WhatsAppSetupLink.tsx";
+import { FirstRunWhatsAppSetup } from "./FirstRunWhatsAppSetup.tsx";
 
 interface FirstRunSourceTileProps {
   readonly tile: FirstRunTileData;
@@ -15,6 +17,8 @@ interface FirstRunSourceTileProps {
   /** Set while the person has to sign in to the app first. */
   readonly onOpenApp?: (() => void) | undefined;
   readonly onToggleTile: (next: boolean) => void;
+  /** Called once WhatsApp has all it needs. */
+  readonly onSetUp: () => void;
   readonly onToggleItem: (item: FirstRunSourceItem, next: boolean) => void;
   readonly onToggleOpen: () => void;
   readonly onRetry?: (() => void) | undefined;
@@ -92,6 +96,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           ref={mainRef as Ref<HTMLButtonElement>}
           type="button"
           className="first-run-pickall airdust-no-drag"
+          aria-expanded={isNewWhatsApp(tile) ? isOpen : undefined}
           aria-label={describeAdding(tile, props.onOpenApp !== undefined)}
           onClick={() => props.onToggleTile(true)}
         >
@@ -164,6 +169,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           onCancel={() => props.onToggleTile(true)}
         />
       )}
+      {isOpen && isNewWhatsApp(tile) && <FirstRunWhatsAppSetup onDone={props.onSetUp} />}
     </div>
   );
 }
