@@ -234,6 +234,7 @@ function stageElectronApp(
     version: String(desktopPkg["version"] ?? "0.1.0"),
     description: "Fast, local-first macOS mail, chat, and calendar client.",
     main: "dist-electron/main.cjs",
+    changes: Number(process.env["AIRDUST_CHANGES"] ?? 0),
   });
   buildIcns(
     NodePath.join(desktopDir, "resources/icon.png"),

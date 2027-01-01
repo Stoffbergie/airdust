@@ -25,7 +25,17 @@ export interface DesktopUpdateCheckResult {
   readonly currentVersion: string;
   readonly latestVersion?: string | undefined;
   readonly releaseUrl?: string | undefined;
+  /** This copy cannot put the new version in its own place. */
+  readonly isByHand?: boolean | undefined;
 }
+
+/** A newer version. Once it is ready, a restart is all it takes. */
+export interface DesktopUpdate {
+  readonly version: string;
+  readonly isReady: boolean;
+}
+
+export type DesktopRestartAnswer = "restarting" | "unsent" | "failed";
 
 export interface DesktopAttachmentResult {
   readonly ok: boolean;
@@ -128,6 +138,9 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly onDraftLinkPointed?: ((listener: (link: PointedLink) => void) => () => void) | undefined;
   readonly takeWindowPicture?: (() => Promise<Uint8Array<ArrayBuffer>>) | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
+  readonly getUpdate?: (() => Promise<DesktopUpdate | undefined>) | undefined;
+  readonly onUpdateChanged?: ((listener: () => void) => () => void) | undefined;
+  readonly restartToUpdate?: (() => Promise<DesktopRestartAnswer>) | undefined;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
   readonly print: (job: DesktopPrintJob) => Promise<{
     readonly ok: boolean;
@@ -252,6 +265,22 @@ export async function confirmDesktopPrivilegedAction(
     return { ok: false, error: "Desktop confirmation channel is unavailable" };
   }
   return fn({ method, params });
+}
+
+/** Calls back with the newer version that is known now, and each time that changes. */
+export function followDesktopUpdate(
+  onChange: (update: DesktopUpdate | undefined) => void,
+): () => void {
+  const { getUpdate, onUpdateChanged } = desktopBridge() ?? {};
+  if (getUpdate === undefined || onUpdateChanged === undefined) return () => undefined;
+  const read = () => void getUpdate().then(onChange, () => undefined);
+  read();
+  return onUpdateChanged(read);
+}
+
+/** Opens Airdust again as the newer version, unless something still has to go out. */
+export async function restartDesktopToUpdate(): Promise<DesktopRestartAnswer> {
+  return (await desktopBridge()?.restartToUpdate?.()) ?? "failed";
 }
 
 /** Queries GitHub Releases via the Electron main process to check whether a newer release exists. */

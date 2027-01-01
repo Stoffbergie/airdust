@@ -82,6 +82,12 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (result.cancelled && result.keptUncertain !== true) ctx.onSendNow?.();
     return mutate(ctx, result);
   },
+  "outbox.hasUnsent": (ctx) =>
+    ctx.store.db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM outbox WHERE state IN ('pending_undo', 'dispatching', 'staged_no_send')) AS hasUnsent`,
+      )
+      .get(),
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
   "outbox.send": async (ctx, p) => {
     const outboxId = str(p, "outboxId");
