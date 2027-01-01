@@ -10,6 +10,7 @@ import type {
 import { readTeamName } from "@airdust/shared/chatPlace";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { searchUnstoredMail, type UnstoredMail } from "../adapters/mail/SearchMailQuery.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
@@ -24,7 +25,6 @@ import {
 } from "./SearchEntityQueries.ts";
 import { searchCalendarMatches } from "./SearchEventQuery.ts";
 import { findItemRows, type FoundItemRow, mayHaveMore } from "./SearchItemQuery.ts";
-import { searchUnstoredMail, type UnstoredMail } from "./SearchMailQuery.ts";
 import { isLimited, narrowSearch, readWholeAddress, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import { correctSpelling } from "./SearchSpelling.ts";

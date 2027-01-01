@@ -2,17 +2,17 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
-import { contentIdKey } from "../adapters/formats/mimeDecoding.ts";
+import { decodeLosslessBlob } from "../../store/blobCodec.ts";
+import { formatBytesLabel, sqlGet } from "../../store/queryRows.ts";
+import { htmlToParagraphs } from "../formats/htmlText.ts";
+import { contentIdKey } from "../formats/mimeDecoding.ts";
 import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
   type ParsedEmlxMessage,
-} from "../adapters/mail/emlxParser.ts";
-import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
-import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
-import { decodeLosslessBlob } from "./blobCodec.ts";
-import { formatBytesLabel, sqlGet } from "./queryRows.ts";
+} from "./emlxParser.ts";
+import { sanitizeMailHtml } from "./sanitizeMailHtml.ts";
+import { readMessageFile } from "./storedMailFiles.ts";
 
 export interface HydratedMailBody {
   readonly paragraphs: Array<string>;

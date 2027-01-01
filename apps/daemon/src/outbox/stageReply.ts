@@ -1,7 +1,10 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import {
+  type AuthoredMailThread,
+  queryMailThreadDetail,
+} from "../adapters/mail/MailDetailQuery.ts";
 import { stageMailReply, validateMailRecipients } from "../store/InboxMutations.ts";
-import { type AuthoredMailThread, queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { SignedMail } from "./mailSignature.ts";
 import { saveQuote } from "./originalMail.ts";

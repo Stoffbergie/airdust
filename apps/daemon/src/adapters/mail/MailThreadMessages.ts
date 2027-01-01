@@ -4,19 +4,15 @@ import type { AttachmentView, AvatarTint, MailThreadMessage } from "@airdust/con
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { isForwardSubject } from "@airdust/shared/mailHistory";
 
+import { isFormForMe } from "../../outbox/mailParties.ts";
 import {
-  findLeftOut,
-  pickCopies,
-  readMailConversation,
-} from "../adapters/mail/mailConversation.ts";
-import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import {
-  bareMessageId,
-  type CurrentMailMessage,
-  type StoredMailFile,
-} from "../adapters/mail/storedMailFiles.ts";
-import { isFormForMe } from "../outbox/mailParties.ts";
+  identityOfCurrent,
+  identityOfStored,
+  shownFolderMessageId,
+  shownMessageId,
+} from "../../store/mailIdentity.ts";
+import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "../../store/ownMail.ts";
+import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
 import {
   type HydratedMailBody,
   deferredMailBody,
@@ -24,20 +20,16 @@ import {
   hydrateStoredMailBody,
   missingMailBody,
 } from "./MailBodyHydrator.ts";
+import { findLeftOut, pickCopies, readMailConversation } from "./mailConversation.ts";
 import {
   describeCorrespondence,
   matchCorrespondence,
   type MailCorrespondence,
 } from "./mailCorrespondence.ts";
-import {
-  identityOfCurrent,
-  identityOfStored,
-  shownFolderMessageId,
-  shownMessageId,
-} from "./mailIdentity.ts";
+import type { FolderEnvelopeDetailRow } from "./mailFolderEnvelope.ts";
 import { createMailLinker } from "./mailLink.ts";
-import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "./ownMail.ts";
-import { formatBytesLabel, sqlAll } from "./queryRows.ts";
+import { personMeta } from "./mailSyncHelpers.ts";
+import { bareMessageId, type CurrentMailMessage, type StoredMailFile } from "./storedMailFiles.ts";
 
 interface RawMailItemRow extends StoredMailFile {
   readonly rowid: number;

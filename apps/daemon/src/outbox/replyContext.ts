@@ -9,15 +9,15 @@ import {
 import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
-import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import {
   type AuthoredMailThread,
   queryMailThreadDetail,
   queryMailThreadMessages,
-} from "../store/MailDetailQuery.ts";
-import type { AuthoredMailMessage } from "../store/MailThreadMessages.ts";
+} from "../adapters/mail/MailDetailQuery.ts";
+import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
+import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
+import type { AuthoredMailMessage } from "../adapters/mail/MailThreadMessages.ts";
+import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
 import { readOwnPictureUrl } from "../store/personPictures.ts";
 import { sqlGet } from "../store/queryRows.ts";

@@ -1,4 +1,4 @@
-import { decodeEntities, htmlToParagraphs } from "../adapters/formats/htmlText.ts";
+import { decodeEntities, htmlToParagraphs } from "../formats/htmlText.ts";
 
 const LINK_LIMIT = 20;
 const WEB_LINK =

@@ -4,12 +4,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { withoutHistory } from "@airdust/shared/mailHistory";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
+import { sqlGet } from "../../store/queryRows.ts";
+import { formatLocalIso, type ReadRequest, type ScopedItem } from "../../store/ScopedItem.ts";
+import { type Page, withoutPadding } from "../../store/scopedPages.ts";
 import { writeMailPerson } from "./mailCorrespondence.ts";
 import { listThreadEntries, type MailThreadKey, type ThreadEntry } from "./MailThreadMessages.ts";
-import { sqlGet } from "./queryRows.ts";
-import { formatLocalIso, type ReadRequest, type ScopedItem } from "./ScopedItem.ts";
 import { listMailLinks } from "./scopedMailLinks.ts";
-import { type Page, withoutPadding } from "./scopedPages.ts";
 
 const MAIL_MESSAGE_LIMIT = 20;
 const MAX_TEXT_LENGTH = 10_000;

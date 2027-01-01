@@ -4,19 +4,21 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailThreadDetail } from "@airdust/contracts";
 import { formatMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
-import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
-import { bareMessageId } from "../adapters/mail/storedMailFiles.ts";
-import { listFileNames } from "../outbox/outgoingFiles.ts";
-import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
+import { listFileNames } from "../../outbox/outgoingFiles.ts";
+import { KNOWN_SENDS_AT_SQL } from "../../outbox/sendGrace.ts";
 import {
   LOOKING_FOR_ANSWERS,
   readUnsentReason,
   WAITING_FOR_NETWORK,
-} from "../outbox/waitReasons.ts";
+} from "../../outbox/waitReasons.ts";
+import { queryOwnMailAddresses, resolveMailAuthor } from "../../store/ownMail.ts";
+import { readOwnPictureUrl } from "../../store/personPictures.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { isWrittenByMe } from "./mailCorrespondence.ts";
+import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
+import { inGeneration, readCurrentGeneration } from "./mailIndexGeneration.ts";
 import { createMailLinker } from "./mailLink.ts";
+import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
 import {
   type AuthoredMailMessage,
   mapLiveMessage,
@@ -24,9 +26,7 @@ import {
   queryThreadMessages,
   type ShownThread,
 } from "./MailThreadMessages.ts";
-import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
-import { readOwnPictureUrl } from "./personPictures.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { bareMessageId } from "./storedMailFiles.ts";
 
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
 

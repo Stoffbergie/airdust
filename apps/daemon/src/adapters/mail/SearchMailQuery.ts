@@ -4,29 +4,29 @@ import type { AvatarTint, SearchHitView } from "@airdust/contracts";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import {
+  isSameMessage,
+  shownFolderMessageId,
+  type StoredMailIdentity,
+} from "../../store/mailIdentity.ts";
+import { queryOwnMailAddresses } from "../../store/ownMail.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { buildRangeCondition, limitToFiles } from "../../store/searchConditions.ts";
+import type { SearchContext } from "../../store/SearchEngine.ts";
+import { limitFound } from "../../store/SearchItemQuery.ts";
+import { formatSearchRecencyTime, scoreSearchHit } from "../../store/searchScoring.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import {
   BACKGROUND_LOCK_WAIT_MS,
   type MailEnvelopeRecord,
   readNewestRowId,
   withEnvelopeIndex,
-} from "../adapters/mail/envelopeReader.ts";
-import {
-  inGeneration,
-  readCurrentGeneration,
-  readInboxIdNaming,
-} from "../adapters/mail/mailIndexGeneration.ts";
-import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
-import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
-import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextIndex.ts";
-import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
-import { isSameMessage, shownFolderMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
-import { queryOwnMailAddresses } from "./ownMail.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
-import { buildRangeCondition, limitToFiles } from "./searchConditions.ts";
-import type { SearchContext } from "./SearchEngine.ts";
-import { limitFound } from "./SearchItemQuery.ts";
-import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
-import type { StoreDb } from "./StoreDb.ts";
+} from "./envelopeReader.ts";
+import { inGeneration, readCurrentGeneration, readInboxIdNaming } from "./mailIndexGeneration.ts";
+import { findEnvelopeIndex } from "./mailPaths.ts";
+import { searchAppleMail } from "./mailSearchReader.ts";
+import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
+import { indexNewMailTexts, type ReadableMail } from "./mailTextIndex.ts";
+import { dropMailWordIndex, withMailWordIndex } from "./mailWordIndex.ts";
 
 const MAX_SHOWN_LENGTH = 500;
 const MAX_MATCHES = 40;
