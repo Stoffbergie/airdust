@@ -14,10 +14,12 @@ private enum PartId {
     static let searchBox = "TokenizedSearchBar_TextView"
     static let closeSearch = "TokenizedSearchBar_DeleteButton"
     static let foundChat = "ChatListSearchView_ChatResult"
+    static let reaction = "ReactionsTray_ReactionButton"
     static let editor = "MultiSend_BackButton"
 }
 private let maxLookedAt = 4000
 private let telling = 3
+private let quickReactions = 6
 
 /// What tells a conversation apart from all others in WhatsApp's window.
 struct Chat: Decodable {
@@ -91,6 +93,9 @@ struct ChatWindow {
     var hasEditor: Bool { first(PartId.editor) != nil }
     /// Whether the box has a message in it that was sent before, to change it.
     var isChanging: Bool { first(PartId.cancel) != nil }
+    /// What WhatsApp offers to react with: six quick ones, then those the person used before.
+    var reactions: [Part] { parts.filter { $0.id == PartId.reaction } }
+    var offersReactions: Bool { reactions.count >= quickReactions }
     var foundChats: [Part] { parts.filter { $0.id == PartId.foundChat } }
 
     var composer: Composer? {
