@@ -8,7 +8,7 @@ const FILL_CLASS =
 
 function nameButton({ update, answer, isRestarting }: ReturnType<typeof useAppUpdate>): string {
   if (isRestarting) return "Restarting";
-  if (answer === "unsent") return "Still sending, try again";
+  if (answer === "unsent") return "Something is not sent yet";
   if (answer === "unsaved") return "A draft is not saved yet";
   return `Update to ${update?.version ?? "the new version"}`;
 }

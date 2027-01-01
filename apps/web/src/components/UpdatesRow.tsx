@@ -12,7 +12,7 @@ function describeUpdate({ update, answer }: ReturnType<typeof useAppUpdate>): st
   if (answer === "failed") return "The update could not be put in place";
   if (update === undefined) return undefined;
   if (!update.isReady) return `Downloading ${update.version}`;
-  if (answer === "unsent") return "Something is still being sent. Try again when it is out";
+  if (answer === "unsent") return "Something is not sent yet. Try again when it is out";
   if (answer === "unsaved") return "A draft is not saved on this Mac. Send or copy it first";
   return `${update.version} is ready`;
 }

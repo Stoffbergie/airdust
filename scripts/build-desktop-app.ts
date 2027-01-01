@@ -143,6 +143,15 @@ function buildElectronBuilderConfig(options: {
   };
 }
 
+/** Tells the updater which of two builds is newer. A copy of the code without its history has none. */
+function countChanges(): string | undefined {
+  const counted = NodeChildProcess.spawnSync("git", ["rev-list", "--count", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  return counted.status === 0 ? counted.stdout.trim() : undefined;
+}
+
 function stageElectronApp(
   artifacts: { readonly daemonBin: string; readonly cliBin: string; readonly helperBin: string },
   developerIdentity: string | null,
@@ -156,7 +165,7 @@ function stageElectronApp(
   );
   const desktopPkg = readJson(NodePath.join(desktopDir, "package.json"));
   const electronPkg = readJson(NodePath.join(electronDir, "package.json"));
-  const changes = process.env["AIRDUST_CHANGES"];
+  const changes = process.env["AIRDUST_CHANGES"] ?? countChanges();
   writeJson(NodePath.join(stageDir, "package.json"), {
     name: "airdust",
     productName: PRODUCT_NAME,
