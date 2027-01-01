@@ -73,7 +73,7 @@ function clickFoundRow(
     );
 }
 
-/** Walks through the found rows that the list has too, in place of the list below them. */
+/** Walks through the found rows that the list has too. They are drawn last, over that list. */
 function useFoundRowKeys(
   props: InboxFeedPaneProps,
   found: ReadonlyArray<InboxItem> | undefined,
@@ -82,7 +82,10 @@ function useFoundRowKeys(
   const rows = (found ?? []).filter(({ id }) => listedIds.has(id));
   const move = (step: number) => {
     const next = rows[Math.max(0, rows.findIndex(({ id }) => id === props.selectedId) + step)];
-    if (next !== undefined) props.onSelectItem(next.id, { markRead: false });
+    if (next === undefined) return;
+    props.onSelectItem(next.id, { markRead: false });
+    const drawn = document.querySelectorAll(`[data-inbox-id="${CSS.escape(next.id)}"]`);
+    [...drawn].at(-1)?.scrollIntoView({ block: "nearest" });
   };
   const isOn = found !== undefined && props.shortcutsDisabled !== true;
   useSingleKeyShortcuts(isOn, {
