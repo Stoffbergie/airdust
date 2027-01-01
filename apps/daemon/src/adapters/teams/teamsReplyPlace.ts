@@ -85,21 +85,17 @@ function quoteMessage(
 }
 
 /**
- * Finds the quote a reply in a chat goes out with. A message that was picked to be answered is the
- * only one that is quoted then. Otherwise it is the one that was chosen when the reply was written,
- * or else the first of the thread.
+ * Finds the quote a reply in a chat goes out with: of the message that was picked to be answered,
+ * or else of the one that was chosen when the reply was written. Nothing else is quoted in its
+ * place.
  */
 function findQuote(
   store: StoreDb,
   thread: TeamsThread,
   payload: ChatOutboxMessage["payload"],
 ): TeamsReplyQuote | undefined {
-  const answersId = asString(payload["answersId"]);
-  if (answersId.length > 0) return quoteMessage(store, thread, answersId);
-  return (
-    quoteMessage(store, thread, asString(payload["quotesId"])) ??
-    quoteMessage(store, thread, thread.parentId)
-  );
+  const chosenId = asString(payload["answersId"]) || asString(payload["quotesId"]);
+  return quoteMessage(store, thread, chosenId || thread.parentId);
 }
 
 /**

@@ -57,7 +57,7 @@ function describeMissingReplies(
   loadStatus: ReturnType<typeof useOpenedThread>,
 ): string | undefined {
   const { parentMessage, replies } = props;
-  if (parentMessage === undefined && replies.length === 0 && loadStatus !== "loading") {
+  if (parentMessage === undefined && replies.length === 0 && loadStatus === "empty") {
     return DELETED_NOTE;
   }
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
