@@ -4,9 +4,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SafetySwitches } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { discardWaitingMailWriteback } from "../adapters/mail/MailWritebackQueue.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { heldStateSql } from "./heldState.ts";
-import { discardWaitingMailWriteback } from "./MailWritebackQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 

@@ -4,13 +4,13 @@ import type { MailThreadMessage } from "@airdust/contracts";
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 import { repeatsOtherMail } from "@airdust/shared/mailHistory";
 
-import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
 import { asksForAnswer, queryReplyTargets, readListKind } from "../outbox/replyContext.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { isClosingMessage } from "./closingMessage.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
+import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { listThreadEntries } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";

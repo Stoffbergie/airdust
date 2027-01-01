@@ -3,9 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, NoteLinkTarget } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { queryDirectMessages } from "./ChatListQuery.ts";
+import { shownMessageId } from "./mailIdentity.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { formatEventStart } from "./searchScoring.ts";

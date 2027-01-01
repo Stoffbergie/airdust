@@ -9,14 +9,14 @@ import {
   readMailByMessageId,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
+import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import {
   messageIdForms,
   shownFolderMessageId,
   shownMessageId,
   type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
+} from "./mailIdentity.ts";
 import { queryItemAttachments, readLiveBody } from "./MailThreadMessages.ts";
 import { findNamedItemId, resolveItemId } from "./OpenedItemQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";

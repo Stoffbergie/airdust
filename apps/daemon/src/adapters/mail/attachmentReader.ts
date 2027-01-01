@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
+import { shownMessageId } from "../../store/mailIdentity.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -11,7 +12,6 @@ import {
   type ParsedEmlxMessage,
 } from "./emlxParser.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
-import { shownMessageId } from "./mailIdentity.ts";
 import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
 
 /** Decoded mail attachment payload returned over loopback `/api/attachments`. */

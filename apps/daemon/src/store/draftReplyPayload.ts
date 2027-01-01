@@ -9,15 +9,15 @@ import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
-import {
-  shownFolderIdOfStored,
-  shownFolderMessageId,
-  type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
 import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import type { DraftReplyLink } from "./AgentReplyDraft.ts";
+import {
+  shownFolderIdOfStored,
+  shownFolderMessageId,
+  type StoredMailIdentity,
+} from "./mailIdentity.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 

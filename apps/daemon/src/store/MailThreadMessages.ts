@@ -10,12 +10,6 @@ import {
   readMailConversation,
 } from "../adapters/mail/mailConversation.ts";
 import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
-import {
-  identityOfCurrent,
-  identityOfStored,
-  shownFolderMessageId,
-  shownMessageId,
-} from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import {
   bareMessageId,
@@ -35,6 +29,12 @@ import {
   matchCorrespondence,
   type MailCorrespondence,
 } from "./mailCorrespondence.ts";
+import {
+  identityOfCurrent,
+  identityOfStored,
+  shownFolderMessageId,
+  shownMessageId,
+} from "./mailIdentity.ts";
 import { createMailLinker } from "./mailLink.ts";
 import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "./ownMail.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";

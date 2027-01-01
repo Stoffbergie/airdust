@@ -1,5 +1,6 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { listMoveFolders } from "../adapters/mail/mailFolderMove.ts";
 import { prepareForward } from "../outbox/forwardMail.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import {
@@ -18,7 +19,6 @@ import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageNewMail, validateMailRecipients } from "../store/InboxMutations.ts";
 import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { listMoveFolders } from "./mailFolderMove.ts";
 import {
   listMailFolderRpc,
   optStr,

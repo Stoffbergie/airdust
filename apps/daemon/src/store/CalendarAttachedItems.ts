@@ -7,8 +7,8 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { moveMailMeeting } from "./MailMeetings.ts";
 import { toSeriesUid } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";

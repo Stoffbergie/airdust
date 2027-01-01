@@ -3,6 +3,8 @@ import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
 import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
+import { MailTriageWriteback } from "../adapters/mail/MailTriageWriteback.ts";
+import { QuietMail } from "../adapters/mail/QuietMail.ts";
 import { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
@@ -16,8 +18,6 @@ import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
-import { MailTriageWriteback } from "./MailTriageWriteback.ts";
-import { QuietMail } from "./QuietMail.ts";
 
 const SWEEP_MARGIN_MS = 50;
 const LANES = ["with_files", "whatsapp", "without_files"] as const;

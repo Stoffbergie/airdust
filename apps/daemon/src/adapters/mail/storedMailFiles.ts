@@ -1,3 +1,8 @@
+import {
+  isNumberedMessageId,
+  isSameMessage,
+  type StoredMailIdentity,
+} from "../../store/mailIdentity.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import {
   findEnvelopeIndex,
@@ -7,7 +12,6 @@ import {
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { isNumberedMessageId, isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 
 /** A stored message and the file it was last read from. */

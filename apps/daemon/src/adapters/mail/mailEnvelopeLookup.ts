@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { DatabaseSync } from "node:sqlite";
 
+import {
+  isSameMessage,
+  messageIdForms,
+  type StoredMailIdentity,
+} from "../../store/mailIdentity.ts";
 import { hasTable, sqlGet } from "../../store/queryRows.ts";
 import {
   type MailEnvelopeRecord,
@@ -9,7 +14,6 @@ import {
   readMailboxCatalog,
 } from "./envelopeReader.ts";
 import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
-import { isSameMessage, messageIdForms, type StoredMailIdentity } from "./mailIdentity.ts";
 import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts";
 
 /** Where Apple Mail keeps a stored message now, under the number it has there now. */

@@ -1,9 +1,9 @@
 import type { RefusedMailMove } from "@airdust/contracts";
 
-import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { setAbsentInboxItemState, setInboxItemState } from "./InboxMutations.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
-import type { StoreDb } from "./StoreDb.ts";
+import { setAbsentInboxItemState, setInboxItemState } from "../../store/InboxMutations.ts";
+import type { StoredMailIdentity } from "../../store/mailIdentity.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
 
 /** Supported native Apple Mail triage writeback operations. */
 export type MailWritebackAction =
