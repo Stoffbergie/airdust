@@ -32,7 +32,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
 }: InboxRowProps) {
   const item = useMarkedItem(loadedItem);
   const cue = resolveRowCue(item, rsvp);
-  const isUnread = item.unread || item.unreadInSettled !== undefined;
+  const isUnread = item.unread || item.hasUnreadInSettled === true;
   const hasActions = !isFolderRow(item);
   const reached = useReachedRow();
   const hasCopyNote = useAgentCopyNote(item.id) !== undefined;

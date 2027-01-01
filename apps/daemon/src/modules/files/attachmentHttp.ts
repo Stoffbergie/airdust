@@ -5,11 +5,12 @@ import { readFileType } from "@airdust/shared/files/fileTypes";
 
 import { sendJson } from "../../server/httpHelpers.ts";
 import { getMailReader } from "../appModules.ts";
+import { findOlderFiles } from "../chat/messages/chatOlderFiles.ts";
 import { isChatItem } from "../chat/store/messages/chatFiles.ts";
 import { FILE_ID_RE, readOutgoingFile, readOutgoingId } from "../outbox/outgoingFiles.ts";
 import { readSentPart } from "./byteRange.ts";
 import { serveChatFile } from "./chatFileHttp.ts";
-import { type ChatFileSize, findChatFile } from "./chatFileSource.ts";
+import { type ChatFileSize, type ChatFileSource, findChatFile } from "./chatFileSource.ts";
 import { buildFileHeaders, canShowInline } from "./fileHeaders.ts";
 import { sniffRasterImage } from "./rasterImage.ts";
 import type { KeptFilesSource } from "./store/keptFiles.ts";
@@ -56,10 +57,31 @@ interface FileExchange {
   readonly res: NodeHttp.ServerResponse;
 }
 
+/**
+ * Finds the file of a chat message. The small picture of one that was stored before Airdust kept
+ * where files are is looked up first.
+ */
+async function findChatFileToServe(
+  { store }: KeptFilesSource,
+  part: { readonly itemId: string; readonly partId: string },
+  { parsedUrl, res }: FileExchange,
+): Promise<ChatFileSource | undefined> {
+  const size = readSize(parsedUrl);
+  const file = findChatFile(store, part, size);
+  if (file === undefined || file.url !== undefined || size !== "preview") return file;
+  const message = { containerId: file.containerId, messageId: part.itemId };
+  await findOlderFiles(store, message, () => !res.closed).catch(() => undefined);
+  return findChatFile(store, part, size);
+}
+
 interface FileThatWasRead {
   readonly filename: string;
   readonly mimeType: string;
   readonly bytes: Buffer;
+}
+
+function sayReadFailed(res: NodeHttp.ServerResponse): void {
+  if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Attachment read failed" });
 }
 
 /** Sends a file, unless it is not there or the window asks to show what it cannot. */
@@ -90,6 +112,22 @@ function readUnsentFile(dataDir: string, id: string): FileThatWasRead | undefine
   return bytes && mimeType ? { filename: "file", mimeType, bytes } : undefined;
 }
 
+/** Sends a file of a chat message, from this Mac while it is on its way out. */
+async function serveChatPart(
+  source: KeptFilesSource,
+  part: { readonly itemId: string; readonly partId: string },
+  exchange: FileExchange,
+): Promise<void> {
+  const file = await findChatFileToServe(source, part, exchange);
+  const outgoingId = readOutgoingId(file?.url);
+  if (file === undefined || outgoingId === undefined) {
+    await serveChatFile(file, { source, ...part, ...exchange });
+    return;
+  }
+  const bytes = readOutgoingFile(source.dataDir, outgoingId);
+  sendFile(bytes && { filename: file.name, mimeType: file.mimeType, bytes }, exchange);
+}
+
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
 export function serveAttachmentHttpRequest(
   source: KeptFilesSource,
@@ -110,14 +148,7 @@ export function serveAttachmentHttpRequest(
       return;
     }
     if (isChatItem(store.db, parsed.itemId)) {
-      const file = findChatFile(store, parsed, readSize(parsedUrl));
-      const outgoingId = readOutgoingId(file?.url);
-      if (file === undefined || outgoingId === undefined) {
-        void serveChatFile(file, { source, ...parsed, ...exchange });
-        return;
-      }
-      const bytes = readOutgoingFile(source.dataDir, outgoingId);
-      sendFile(bytes && { filename: file.name, mimeType: file.mimeType, bytes }, exchange);
+      serveChatPart(source, parsed, exchange).catch(() => sayReadFailed(res));
       return;
     }
     const attachment = getMailReader().messages.readAttachment(store, parsed.itemId, parsed.partId);
@@ -129,8 +160,6 @@ export function serveAttachmentHttpRequest(
     const mimeType = readFileType({ name: sentName, mimeType: attachment.mimeType });
     sendFile({ filename, mimeType, bytes }, exchange);
   } catch {
-    if (!res.headersSent) {
-      sendJson(res, 500, { ok: false, error: "Attachment read failed" });
-    }
+    sayReadFailed(res);
   }
 }

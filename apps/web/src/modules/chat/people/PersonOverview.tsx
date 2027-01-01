@@ -18,7 +18,9 @@ import { ChatPersonContext } from "./chatPersonContext.ts";
 import { type ChatPersonFallback, resolvePersonIdentity } from "./chatPersonIdentity.ts";
 import { PersonDayBar } from "./PersonDayBar.tsx";
 
-function PersonHead(props: ReturnType<typeof resolvePersonIdentity>) {
+function PersonHead(
+  props: ReturnType<typeof resolvePersonIdentity> & { readonly isUnsaved: boolean },
+) {
   const { name, role, email, initials, tint, avatarUrl } = props;
   return (
     <div className="flex items-center gap-3.5">
@@ -31,6 +33,9 @@ function PersonHead(props: ReturnType<typeof resolvePersonIdentity>) {
           </p>
         )}
         {email !== undefined && <CopyAddress email={email} />}
+        {props.isUnsaved && (
+          <p className="text-[13.5px] leading-[19px] text-ink-muted">Not in your contacts</p>
+        )}
       </div>
     </div>
   );
@@ -104,6 +109,8 @@ function NextTogether(props: {
 export function PersonOverview(props: {
   readonly fallback: ChatPersonFallback;
   readonly person: ChatPersonView | null;
+  /** True for someone who is not in the address book of the app. */
+  readonly isUnsaved?: boolean;
 }) {
   const { person } = props;
   const app = useContext(EventFormAppContext);
@@ -114,7 +121,7 @@ export function PersonOverview(props: {
   return (
     <>
       <div className="flex flex-col gap-5">
-        <PersonHead role={role} {...look} />
+        <PersonHead role={role} {...look} isUnsaved={props.isUnsaved === true} />
         {(other?.callUrl !== undefined || canPlan) && (
           <div className="flex flex-wrap gap-2">
             {other?.callUrl !== undefined && (

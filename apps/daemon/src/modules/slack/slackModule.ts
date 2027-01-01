@@ -14,6 +14,7 @@ import {
   unlockSlackSession,
 } from "./signIn/slackSessionReader.ts";
 import { saveThreadsRead } from "./slackDeepReads.ts";
+import { readSlackTopic } from "./slackTopic.ts";
 import { listSlackJobs, lookForSlackNews, syncLiveSlackAsync } from "./syncSlack.ts";
 
 function findSlackOnThisMac(): AppOnThisMac | undefined {
@@ -52,6 +53,7 @@ export const slackModule: ChatAppModule = {
     gapMs: 1000,
     deliver: (store, message, findRefusal) => sendSlackOutboxRow(store, message, findRefusal),
   },
+  readTopic: readSlackTopic,
   ownPresence: SLACK_OWN_PRESENCE,
   requireLength: ({ written }) => {
     if (written !== undefined) requireSlackLength(written);

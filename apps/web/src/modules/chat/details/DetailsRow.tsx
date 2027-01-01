@@ -16,7 +16,7 @@ export function DetailsRow(props: {
     <>
       <span
         aria-hidden="true"
-        className="inline-flex w-[18px] shrink-0 justify-center text-ink-muted"
+        className="inline-flex min-w-[18px] shrink-0 justify-center text-ink-muted"
       >
         {props.icon}
       </span>

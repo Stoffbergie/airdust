@@ -118,6 +118,7 @@ export function queryRecentFiles(
     ...toAttachment(db, row),
     messageId: row.item_id,
     parentId: row.parent_item_id ?? undefined,
+    sentAtMs: row.created_at,
     sent: formatChatSent(
       { name: row.sender_name, isSelf: row.is_self === 1, atMs: row.created_at },
       clock,

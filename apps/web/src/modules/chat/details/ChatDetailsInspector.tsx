@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
-import { Icon } from "../../../ui/icons/icon.tsx";
 import type {
   ChannelDetailsView,
   ChatEntry,
@@ -10,13 +9,15 @@ import { KeptTone } from "../../writing/KeptTone.tsx";
 import { ChatSidePane } from "../conversation/ChatSidePane.tsx";
 import { ChatMemberFinder, SHORT_LIST_LENGTH } from "../finder/ChatMemberFinder.tsx";
 import type { LookedAtDetail } from "../finder/chatSpotlight.ts";
-import { toFileUrl } from "../messages/messageFiles.ts";
 import { useChatMembers } from "../people/useChatMembers.ts";
 import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
+import { ChatTopic } from "./ChatTopic.tsx";
 import { DetailsSection } from "./DetailsSection.tsx";
 import { SharedFiles } from "./SharedFiles.tsx";
 import { SharedLinks } from "./SharedLinks.tsx";
+import { SharedPhotos } from "./SharedPhotos.tsx";
 import { ShowAllButton } from "./ShowAllButton.tsx";
+import { useSteadyShared } from "./useSteadyShared.ts";
 
 interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
@@ -33,48 +34,6 @@ interface ChatDetailsInspectorProps {
   readonly onShowMessage: (message: FocusedChatMessage) => void;
   readonly onLookAt: (detail: LookedAtDetail) => void;
   readonly onClose: () => void;
-}
-
-/** The latest photos. One goes to the message it came with, where it can be seen large. */
-function SharedPhotos(props: {
-  readonly photos: ChannelDetailsView["sharedPhotos"];
-  readonly onShowMessage: ChatDetailsInspectorProps["onShowMessage"];
-}) {
-  const [notShownIds, setNotShownIds] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    const retry = () => setNotShownIds((ids) => (ids.size === 0 ? ids : new Set()));
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, []);
-  if (props.photos.length === 0) return null;
-  return (
-    <DetailsSection title="Photos">
-      <div className="flex flex-wrap gap-2">
-        {props.photos.map(({ id, name, messageId, parentId = null }) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={`Show photo ${name}`}
-            onClick={() => props.onShowMessage({ messageId, threadParentId: parentId })}
-            className="group/photo inline-flex size-[76px] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] bg-soft text-ink-muted"
-          >
-            {notShownIds.has(id) ? (
-              <Icon name="image" size="large" />
-            ) : (
-              <img
-                src={toFileUrl(messageId, id, "preview")}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setNotShownIds((ids) => new Set([...ids, id]))}
-                className="size-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
-              />
-            )}
-          </button>
-        ))}
-      </div>
-    </DetailsSection>
-  );
 }
 
 /** Everyone in a conversation, or those who wrote there while nobody says who is in it. */
@@ -141,6 +100,7 @@ function People(
 /** Who or what a conversation is with, what was sent in it, and what comes into the inbox. */
 export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
   const { details, onLookAt } = props;
+  const { photos, files } = useSteadyShared(details);
   const paneRef = useRef<HTMLDivElement>(null);
   const notifyLookedAtRef = useRef(false);
   const personLookedAtRef = useRef<string | undefined>(undefined);
@@ -164,11 +124,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
       <div ref={paneRef} className="relative flex-1 overflow-y-auto">
         <div data-pane-content className="flex flex-col gap-7 px-6 pt-[22px] pb-6">
           {props.overview}
-          {details.topic.length > 0 && (
-            <p className="text-[14.5px] leading-[22px] [overflow-wrap:anywhere] text-ink">
-              {details.topic}
-            </p>
-          )}
+          <ChatTopic blocks={details.topic} onOpenChat={props.onOpenChat} />
           <People
             {...props}
             paneRef={paneRef}
@@ -179,8 +135,8 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
           />
           <KeptTone receivers={[details.channelId]} revision={props.revision} />
           <SharedLinks channelId={details.channelId} messages={props.messages} />
-          <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
-          <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />
+          <SharedPhotos photos={photos} onShowMessage={props.onShowMessage} />
+          <SharedFiles files={files} onShowMessage={props.onShowMessage} />
           <ChatNotifyChoice
             channelId={details.channelId}
             notify={details.notify}

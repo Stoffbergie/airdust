@@ -84,6 +84,29 @@ async function readFilesOfPage(
   return { isReached, hasRead: true };
 }
 
+/** The last search for the place of a file in each conversation. */
+const lastSearches = new Map<string, Promise<void>>();
+
+/**
+ * Looks up where the files of a message are. A conversation does so one after the other, as one
+ * answer often has those of many messages, which then need no search of their own.
+ */
+export function findOlderFiles(
+  store: StoreDb,
+  message: { readonly containerId: string; readonly messageId: string },
+  isStillWanted: () => boolean,
+): Promise<void> {
+  const { containerId, messageId } = message;
+  const searchNow = async () => {
+    if (isStillWanted()) await readOlderFiles(store, containerId, messageId);
+  };
+  const search = (lastSearches.get(containerId) ?? Promise.resolve()).then(searchNow, searchNow);
+  lastSearches.set(containerId, search);
+  return search.finally(() => {
+    if (lastSearches.get(containerId) === search) lastSearches.delete(containerId);
+  });
+}
+
 /**
  * Downloads the messages around one that was stored before Airdust kept where files are, so they
  * can be shown. What is still without a place after that is no longer there, and not asked for

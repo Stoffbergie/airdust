@@ -392,6 +392,7 @@ const SharedFileView = Schema.Struct({
   parentId: Schema.optional(Schema.String),
   /** Who sent it and when, such as `Thabo, 09:39`. */
   sent: Schema.String,
+  sentAtMs: Schema.Number,
 });
 
 /** A web address that was sent in a conversation. */
@@ -410,7 +411,7 @@ export const ChannelDetailsView = Schema.Struct({
   name: Schema.String,
   sourceLabel: Schema.String,
   /** What a channel is for. Empty when nobody wrote that, and in a chat. */
-  topic: Schema.String,
+  topic: Schema.Array(ChatBodyBlock),
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   notify: ChatNotifyView,

@@ -7,6 +7,7 @@ import { readTeamName } from "@airdust/shared/chat/chatPlace";
 import { readKept } from "../../store/keptReads.ts";
 import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
 import { CHAT_SOURCES_SQL } from "../chat/store/chatSourcesSql.ts";
+import { readTopicText } from "../chat/store/list/chatTopic.ts";
 import { mergeFoundCopies } from "../chat/store/list/repeatedChats.ts";
 import {
   shownFolderIdOfStored,
@@ -46,13 +47,18 @@ export function searchChannels(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
 ): GlobalSearchResponse["channels"] {
-  const channels = sqlAll<GlobalSearchResponse["channels"][number]>(
+  const channels = sqlAll<
+    GlobalSearchResponse["channels"][number] & { readonly account_id: string }
+  >(
     ctx.db,
-    `SELECT id, source, name, topic, workspace_name AS workspaceName FROM containers
+    `SELECT id, account_id, source, name, topic, workspace_name AS workspaceName FROM containers
      WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel' AND is_included = 1
      ORDER BY name, workspace_name`,
     ...accountIds,
-  );
+  ).map(({ account_id, ...channel }) => ({
+    ...channel,
+    topic: readTopicText(ctx.db, { ...channel, account_id }),
+  }));
   const matches = (text: string) => matchesEveryTerm(foldText(text), ctx.foldedTerms);
   const named = channels.filter((row) => matches(row.name));
   const byTopic = channels.filter((row) => matches(`${row.name}\n${row.topic}`));

@@ -19,12 +19,10 @@ import type { InboxLines } from "../../settings/look.ts";
 import { InboxFeedGroup } from "./InboxFeedGroup.tsx";
 import {
   groupItems,
-  hasNothingNew,
   INBOX_SIZES,
   type InboxGroup,
   isGroupNear,
   measureGroupSpace,
-  NOTHING_NEW_HEIGHT,
   useHeldRows,
 } from "./inboxRows.ts";
 import { resolveRowName } from "./inboxRowText.ts";
@@ -121,18 +119,6 @@ function useGroupsToRender(
   return { near, kept };
 }
 
-/** Says that there is nothing new, above the settled chats. */
-function NothingNew() {
-  return (
-    <div
-      style={{ height: NOTHING_NEW_HEIGHT }}
-      className="shrink-0 px-2.5 pt-2.5 text-[12.5px] leading-4 text-ink-muted"
-    >
-      Nothing new
-    </div>
-  );
-}
-
 /** What the whole list and the rows that a search found have in common. */
 export interface InboxRowListProps {
   readonly selectedId: string | null;
@@ -227,7 +213,6 @@ export function InboxFeedList(props: InboxFeedListProps) {
         rows=".airdust-row, .airdust-line"
         className={`bg-surface-hover ${lines === "one" ? "rounded-[7px]" : "rounded-[8px]"}`}
       />
-      {hasNothingNew(items, { lines, isChats }) && <NothingNew />}
       {near.map((place, order) => (
         <Fragment key={groups[place]!.name}>
           <GroupSpace

@@ -151,9 +151,6 @@ export function ChatHeaderBar(props: {
               onShowPerson={props.onShowPerson}
             />
           )}
-          {heading.isUnsavedPerson === true && (
-            <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
-          )}
           {shown !== undefined && <PartnerState shown={shown} partner={partner} />}
           {props.isMuted && (
             <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">

@@ -3,6 +3,7 @@ import type { ChatSourceId, SearchResultView, SourceKind } from "@airdust/contra
 import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
 import { describeEvent } from "../calendar/store/describeEvent.ts";
 import { readFirstName } from "../chat/store/list/ChatListQuery.ts";
+import { readTopicText } from "../chat/store/list/chatTopic.ts";
 import { mergeFoundCopies } from "../chat/store/list/repeatedChats.ts";
 import type { StoredMailIdentity } from "../mail/store/mailIdentity.ts";
 import { buildVisibleItemCondition, resolveSearchTargetId } from "./SearchEntityQueries.ts";
@@ -289,7 +290,7 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
         source: row.source,
         accountId: row.account_id,
         title: row.name,
-        note: row.last_ms === null ? row.topic : "",
+        note: row.last_ms === null ? readTopicText(ctx.db, row) : "",
         atMs: activityMs,
         isInChannel: row.kind === "channel",
         chatId: row.id,
