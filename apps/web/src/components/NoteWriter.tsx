@@ -1,11 +1,10 @@
 import { Trash2 } from "lucide-react";
-import { type KeyboardEvent, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
-import type { SaveProblem } from "../lib/notes/noteSaver.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import type { PagePlace } from "../lib/notes/pageTree.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
@@ -16,15 +15,10 @@ import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteItemIcons } from "./NoteItemIcons.tsx";
 import { NotePagesInside } from "./NotePagesInside.tsx";
-import { NotePath } from "./NotePath.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
+import { NoteTitle } from "./NoteTitle.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-
-const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
-  "not-saved": "Not saved yet",
-  "too-long": "Too long to save",
-};
 
 interface NoteWriterProps {
   readonly note: NoteSummaryView;
@@ -59,13 +53,6 @@ export function NoteWriter(props: NoteWriterProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const hasPagesInside = place.inside.length > 0;
   const isNew = document.title === "" && document.blocks.length === 0;
-  const pressTitleKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") event.currentTarget.blur();
-    if (event.key !== "Enter" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    focusText();
-  };
   const remove = async () => {
     if (isDeleting) return;
     setIsDeleting(true);
@@ -92,25 +79,16 @@ export function NoteWriter(props: NoteWriterProps) {
       <NoteHeader
         note={note}
         title={
-          <>
-            <NotePath pages={place.path} onOpenNote={onOpenNote} />
-            <input
-              value={title}
-              aria-label="Note name"
-              placeholder="Title"
-              autoFocus={isNew}
-              readOnly={isDeleting}
-              spellCheck={false}
-              onChange={(event) => changeTitle(event.target.value)}
-              onKeyDown={pressTitleKey}
-              className="note-title -ml-1.5 max-w-full min-w-[60px] truncate rounded-[7px] px-1.5 py-0.5 text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink outline-none placeholder:text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_4%,transparent)] focus:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]"
-            />
-            {problem !== undefined && (
-              <span role="status" className="shrink-0 text-[12.5px] text-ink-muted">
-                {PROBLEM_LABELS[problem]}
-              </span>
-            )}
-          </>
+          <NoteTitle
+            title={title}
+            problem={problem}
+            path={place.path}
+            isNew={isNew}
+            isLocked={isDeleting}
+            onChange={changeTitle}
+            onLeave={focusText}
+            onOpenNote={onOpenNote}
+          />
         }
         actions={
           <NoteShare
