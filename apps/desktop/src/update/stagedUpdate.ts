@@ -1,12 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeChildProcess from "node:child_process";
-import * as NodeFS from "node:fs";
-import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import * as Electron from "electron";
+import * as OriginalFS from "original-fs";
 
 import type { Release } from "./updateFeed.ts";
 
@@ -30,7 +29,7 @@ function imagePath(version: string): string {
 }
 
 export function isPartlyDownloaded(version: string): boolean {
-  return NodeFS.existsSync(imagePath(version));
+  return OriginalFS.existsSync(imagePath(version));
 }
 
 /** Refuses an app that is not ours, that macOS would not open, or that has another version. */
@@ -75,7 +74,7 @@ async function downloadImage(release: Release, image: string): Promise<void> {
     await download;
   } catch (error) {
     const isRefused = (error as { readonly code?: unknown }).code === CURL_HTTP_ERROR;
-    if (isRefused) await NodeFSP.rm(image, { force: true });
+    if (isRefused) await OriginalFS.promises.rm(image, { force: true });
     throw error;
   } finally {
     Electron.app.off("will-quit", stop);
@@ -83,7 +82,9 @@ async function downloadImage(release: Release, image: string): Promise<void> {
 }
 
 async function copyAppFromImage(image: string, app: string): Promise<void> {
-  const mount = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "airdust-update-"));
+  const mount = await OriginalFS.promises.mkdtemp(
+    NodePath.join(NodeOS.tmpdir(), "airdust-update-"),
+  );
   const attach = ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount, image];
   try {
     await runFile("/usr/bin/hdiutil", attach);
@@ -93,36 +94,39 @@ async function copyAppFromImage(image: string, app: string): Promise<void> {
       await runFile("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]);
     }
   } finally {
-    await NodeFSP.rmdir(mount);
+    await OriginalFS.promises.rmdir(mount);
   }
 }
 
 async function removeOtherUpdates(version: string): Promise<void> {
-  const names = await NodeFSP.readdir(updatesDir());
+  const names = await OriginalFS.promises.readdir(updatesDir());
   const others = names.filter((name) => name !== version && name !== `${version}.dmg`);
   await Promise.all(
     others.map((name) =>
-      NodeFSP.rm(NodePath.join(updatesDir(), name), { recursive: true, force: true }),
+      OriginalFS.promises.rm(NodePath.join(updatesDir(), name), { recursive: true, force: true }),
     ),
   );
 }
 
 /** Forgets a prepared update that is no longer whole, so the next check prepares it again. */
 export async function removeStagedUpdate(version: string): Promise<void> {
-  await NodeFSP.rm(NodePath.dirname(stagedAppPath(version)), { recursive: true, force: true });
+  await OriginalFS.promises.rm(NodePath.dirname(stagedAppPath(version)), {
+    recursive: true,
+    force: true,
+  });
 }
 
 /** Has the release ready for a restart: downloaded, checked and out of its disk image. */
 export async function stageRelease(release: Release): Promise<void> {
   const app = stagedAppPath(release.version);
-  if (NodeFS.existsSync(app)) {
+  if (OriginalFS.existsSync(app)) {
     try {
       return await checkOurApp(app, release.version);
     } catch {
       await removeStagedUpdate(release.version);
     }
   }
-  await NodeFSP.mkdir(updatesDir(), { recursive: true, mode: 0o700 });
+  await OriginalFS.promises.mkdir(updatesDir(), { recursive: true, mode: 0o700 });
   await removeOtherUpdates(release.version);
   const image = imagePath(release.version);
   const unchecked = NodePath.join(updatesDir(), "unchecked", "Airdust.app");
@@ -130,10 +134,10 @@ export async function stageRelease(release: Release): Promise<void> {
   try {
     await copyAppFromImage(image, unchecked);
     await checkOurApp(unchecked, release.version);
-    await NodeFSP.mkdir(NodePath.dirname(app), { recursive: true });
-    await NodeFSP.rename(unchecked, app);
+    await OriginalFS.promises.mkdir(NodePath.dirname(app), { recursive: true });
+    await OriginalFS.promises.rename(unchecked, app);
   } finally {
-    await NodeFSP.rm(image, { force: true });
-    await NodeFSP.rm(NodePath.dirname(unchecked), { recursive: true, force: true });
+    await OriginalFS.promises.rm(image, { force: true });
+    await OriginalFS.promises.rm(NodePath.dirname(unchecked), { recursive: true, force: true });
   }
 }
