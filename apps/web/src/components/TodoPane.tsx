@@ -86,7 +86,7 @@ function ToDoRow(props: { readonly reminder: ReminderSummaryView; readonly tasks
 /** The line to type a new task in. What is not added yet stands under it. */
 function NewTask({ newTask }: { readonly newTask: CalendarTasks["newTask"] }) {
   return (
-    <div className="shrink-0 px-2">
+    <div className="max-h-1/2 shrink-0 overflow-y-auto px-2">
       <div className="flex h-10 items-center gap-2.5 px-2.5 text-ink-muted">
         <Icon name="plus" />
         <input

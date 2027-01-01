@@ -34,6 +34,8 @@ export interface ReminderTools extends ReminderStepActions {
   readonly revision: number;
   readonly calendars: PersonCalendars;
   readonly replies: ReminderReplyActions;
+  /** Whether this is the sample data, which cannot be changed. */
+  readonly isSampleMode: boolean;
   readonly isChangeAllowed: boolean;
   readonly onAllowChanges: () => Promise<boolean>;
   readonly onRefresh: () => Promise<void>;
@@ -75,6 +77,7 @@ export function toReminderTools(ws: Workspace): ReminderTools {
       onSendChat: ws.stageChatMessage,
       onSendMail: ws.stageMailReply,
     },
+    isSampleMode: ws.snapshot?.mode === "local-fixtures",
     isChangeAllowed: ws.snapshot?.allowReminderChanges === true,
     onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),
     onRefresh: ws.refreshSnapshot,

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { tell } from "./headerNotices.ts";
 import { showFailure } from "./notices.ts";
 import { offerReminderAccess } from "./reminderAccess.ts";
 import type { ReminderTools } from "./reminderTools.ts";
@@ -54,6 +55,10 @@ export function useNewTask(tools: ReminderTools) {
     setWords,
     unadded,
     onAdd: () => {
+      if (tools.isSampleMode) {
+        tell("Sample mode cannot change Apple Reminders.");
+        return;
+      }
       setWords("");
       void add(words.trim());
     },
