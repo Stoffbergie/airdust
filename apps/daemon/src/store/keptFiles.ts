@@ -11,7 +11,9 @@ import type { StoreDb } from "./StoreDb.ts";
 
 /** Maximum size of a single file kept on this Mac. */
 export const MAX_KEPT_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_KEPT_BYTES = 200 * 1024 * 1024;
+const MAX_FOLDER_BYTES = 200 * 1024 * 1024;
+/** Leaves room in the folder for the largest file while it is being saved. */
+const MAX_KEPT_BYTES = MAX_FOLDER_BYTES - MAX_KEPT_FILE_BYTES;
 const KEPT_AFTER_CLEANING_BYTES = 0.9 * MAX_KEPT_BYTES;
 const META_LENGTH_BYTES = 4;
 const UNFINISHED = ".tmp";
@@ -89,7 +91,6 @@ async function readStart(handle: NodeFS.promises.FileHandle): Promise<OpenedKept
 /** Opens a kept file, which also makes it the last one to be dropped. The caller closes it. */
 export async function openKeptFile(place: KeptFilePlace): Promise<OpenedKeptFile | undefined> {
   if (!mayKeepFiles(place.source)) return undefined;
-  void lookOnce(place.source);
   let handle: NodeFS.promises.FileHandle | undefined;
   try {
     handle = await NodeFS.promises.open(toPath(place), "r");
@@ -171,8 +172,8 @@ async function removeFolders(dataDir: string, staying: ReadonlySet<string>): Pro
   }
 }
 
-/** Deletes the files of accounts that are no longer in Airdust, the first time any are used. */
-async function lookOnce({ store, dataDir }: KeptFilesSource): Promise<void> {
+/** Deletes the files of accounts that are no longer in Airdust, and what does not fit, once. */
+export async function tidyKeptFilesOnce({ store, dataDir }: KeptFilesSource): Promise<void> {
   firstLook ??= (async () => {
     const accounts = sqlAll<{ readonly id: string }>(store.db, `SELECT id FROM accounts`);
     const owners = [EVERYBODY, ...accounts.map(({ id }) => id)];
@@ -200,7 +201,7 @@ export async function keepFile(
   const path = toPath(place);
   const unfinishedPath = `${path}.${NodeCrypto.randomBytes(4).toString("hex")}${UNFINISHED}`;
   try {
-    await lookOnce(place.source);
+    await tidyKeptFilesOnce(place.source);
     await NodeFS.promises.mkdir(NodePath.dirname(path), { recursive: true });
     await NodeFS.promises.writeFile(unfinishedPath, content);
     if (!isWanted()) throw new KnownFailure("The files were cleared meanwhile");
