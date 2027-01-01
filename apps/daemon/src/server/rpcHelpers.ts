@@ -13,7 +13,7 @@ import {
 import { readAgentIcon } from "@airdust/shared/agentIcon";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { waitsForNetwork } from "../outbox/sendTimes.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
 import { CHAT_INBOX_PREFIX } from "../store/chatsWithoutRow.ts";
@@ -207,7 +207,7 @@ export function listMailFolderRpc(
     return [];
   }
   const labels = new Map(accRows.map((a) => [a.id, a.label || a.address]));
-  return readMailFolderItems({
+  return getMailReader().folders.readItems({
     role,
     accountId,
     folderId,

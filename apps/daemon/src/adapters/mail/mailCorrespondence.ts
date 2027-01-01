@@ -5,7 +5,7 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import { isFormForMe } from "../../outbox/mailParties.ts";
 import { type MailAuthor, queryOwnMailAddresses, resolveMailAuthor } from "../../store/ownMail.ts";
-import type { HydratedMailBody } from "./MailBodyHydrator.ts";
+import type { MailBody } from "../mailReading.ts";
 import type { MailConversation } from "./mailConversation.ts";
 import type { MailRecipients } from "./mailFolderEnvelope.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
@@ -106,7 +106,7 @@ function toMailPeople(
 
 /** Says who wrote a message and who got it: as its file has it, or else as Apple Mail's index has. */
 export function describeCorrespondence(
-  body: HydratedMailBody,
+  body: MailBody,
   { isOwn, recipients, ownAddresses }: MailCorrespondence,
 ): Pick<MailThreadMessage, "isOwn" | "to" | "cc"> {
   const written = { to: body.toList, cc: body.ccList };

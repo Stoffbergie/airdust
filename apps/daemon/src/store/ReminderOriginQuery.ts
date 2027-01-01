@@ -5,11 +5,6 @@ import { isChatSource } from "@airdust/shared/chatSources";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { getMailReader } from "../adapters/appModules.ts";
-import {
-  readMailByMessageId,
-  readShownFolderMessage,
-} from "../adapters/mail/mailFolderEnvelope.ts";
-import { queryItemAttachments, readLiveBody } from "../adapters/mail/MailThreadMessages.ts";
 import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import {
@@ -83,14 +78,17 @@ function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView 
     avatarUrl: readSenderAvatarUrl(db, row),
     sentAt: row.created_at,
     text: row.snippet,
-    attachments: queryItemAttachments(db, row.item_id).filter((file) => !file.isInline),
+    attachments: getMailReader()
+      .messages.listStoredAttachments(db, row.item_id)
+      .filter((file) => !file.isInline),
   };
 }
 
 function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOriginView {
-  const { initials, tint } = getMailReader().describeSender(env);
+  const { messages, describeSender } = getMailReader();
+  const { initials, tint } = describeSender(env);
   const targetId = shownFolderMessageId(env);
-  const body = readLiveBody(readShownFolderMessage(targetId) ?? env);
+  const body = messages.readBody(env);
   return {
     targetId,
     source: "mail",
@@ -127,7 +125,8 @@ function readCopyOrigin(
 function readShownCopies(db: DatabaseSync, messageId: string): ReadonlyArray<MailEnvelopeRecord> {
   const accounts = sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`);
   const enabled = new Set(accounts.map(({ id }) => id));
-  return readMailByMessageId(messageId).filter((mail) => enabled.has(mail.accountId));
+  const copies = getMailReader().messages.findByMessageId(messageId);
+  return copies.filter((mail) => enabled.has(mail.accountId));
 }
 
 interface StoredCopyRow extends StoredMailIdentity {

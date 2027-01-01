@@ -9,7 +9,6 @@ import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { getMailReader } from "../adapters/appModules.ts";
-import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import type { DraftReplyLink } from "./AgentReplyDraft.ts";
 import {
@@ -138,7 +137,9 @@ export function buildChatDraftWritten(
 
 function findAnsweredEnvelope(accountId: string, reply: DraftReplyLink) {
   if (reply.inReplyTo === undefined) return undefined;
-  const matches = readMailByMessageId(reply.inReplyTo).filter((env) => env.accountId === accountId);
+  const matches = getMailReader()
+    .messages.findByMessageId(reply.inReplyTo)
+    .filter((env) => env.accountId === accountId);
   return (
     matches.find((env) => isSameShownMessage(shownFolderMessageId(env), reply.answeredItemId)) ??
     matches[0]
@@ -178,7 +179,8 @@ function saveAnsweredQuote(store: StoreDb, reply: DraftReplyLink) {
   const dataDir = NodePath.dirname(store.dbPath);
   const quote = saveQuote(store, dataDir, answeredItemId);
   if (quote !== undefined || inReplyTo === undefined) return quote;
-  const copyIds = readMailByMessageId(inReplyTo)
+  const copyIds = getMailReader()
+    .messages.findByMessageId(inReplyTo)
     .map(shownFolderMessageId)
     .filter((id) => isSameShownMessage(id, answeredItemId));
   for (const id of copyIds) {

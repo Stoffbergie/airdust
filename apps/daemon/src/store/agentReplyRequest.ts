@@ -1,4 +1,4 @@
-import { isFiledOutOfSight } from "../adapters/mail/mailFolderEnvelope.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { type AnsweredMessage, isAnswered } from "../outbox/alreadyAnswered.ts";
 import { canReadHeaders } from "../outbox/replyContext.ts";
 import type { AgentText } from "./agentDraftRow.ts";
@@ -72,7 +72,7 @@ export function findObstacle(
     readonly isPartial?: boolean | undefined;
   },
 ): DraftProblem | undefined {
-  if (isFiledOutOfSight(message.answeredItemId)) return "unknownMessage";
+  if (getMailReader().messages.isFiledOutOfSight(message.answeredItemId)) return "unknownMessage";
   if (isAlreadyWaiting(store, connectionId, message)) return "alreadyWaiting";
   if (isSentUnseen !== true) return undefined;
   if (isAnswered(store, message)) return "alreadyAnswered";

@@ -13,8 +13,8 @@ import {
 } from "../../store/mailIdentity.ts";
 import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "../../store/ownMail.ts";
 import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
+import type { MailBody } from "../mailReading.ts";
 import {
-  type HydratedMailBody,
   deferredMailBody,
   hydrateMailBodyFromEmlx,
   hydrateStoredMailBody,
@@ -115,7 +115,7 @@ export interface MailDetailContext {
 }
 
 /** Reads the text and attachments of a message from its file, when Apple Mail keeps one. */
-export function readLiveBody(env: FolderEnvelopeDetailRow): HydratedMailBody {
+export function readLiveBody(env: FolderEnvelopeDetailRow): MailBody {
   if (env.emlxPath === undefined) return missingMailBody(env.summary);
   return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary);
 }

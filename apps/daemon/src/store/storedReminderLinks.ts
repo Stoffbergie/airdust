@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import {
   isCompletedMessage,
   isNumberedMessageId,
@@ -96,7 +96,7 @@ export function resolveReminderLink(db: DatabaseSync, shownId: string): Reminder
   if (row !== undefined) return { itemId: row.id, messageId: null };
   if (!shownId.startsWith("folder-row-"))
     throw new KnownFailure("That message is no longer in Airdust");
-  const env = readShownFolderMessage(shownId);
+  const env = getMailReader().messages.findByShownId(shownId);
   if (env === undefined) {
     throw new KnownFailure(
       "Apple Mail no longer shows this message here. Open it again and try once more",

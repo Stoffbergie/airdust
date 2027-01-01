@@ -10,7 +10,7 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
-import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
@@ -162,7 +162,7 @@ function listMailFolders(
 ): WorkspaceSnapshot["mailFolders"] {
   if (mode !== "live" || permissions.fullDiskAccess === "denied") return [];
   const mailAccounts = accounts.filter((a) => a.source === "mail" && a.enabled);
-  return discoverMailFolders(undefined, new Set(mailAccounts.map((a) => a.id)));
+  return getMailReader().folders.list(new Set(mailAccounts.map((a) => a.id)));
 }
 
 function querySyncedMailCount(db: DatabaseSync): number {

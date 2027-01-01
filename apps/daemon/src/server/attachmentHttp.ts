@@ -3,7 +3,7 @@ import type * as NodeHttp from "node:http";
 
 import { readFileType } from "@airdust/shared/fileTypes";
 
-import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { sniffRasterImage } from "../adapters/rasterImage.ts";
 import { FILE_ID_RE, readOutgoingFile, readOutgoingId } from "../outbox/outgoingFiles.ts";
 import { isChatItem } from "../store/chatFiles.ts";
@@ -120,7 +120,7 @@ export function serveAttachmentHttpRequest(
       sendFile(bytes && { filename: file.name, mimeType: file.mimeType, bytes }, exchange);
       return;
     }
-    const attachment = readMailAttachmentBytes(store, parsed.itemId, parsed.partId);
+    const attachment = getMailReader().messages.readAttachment(store, parsed.itemId, parsed.partId);
     if (attachment === undefined) {
       sendFile(undefined, exchange);
       return;

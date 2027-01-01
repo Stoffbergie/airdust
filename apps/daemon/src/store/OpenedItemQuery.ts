@@ -3,21 +3,18 @@ import type { DatabaseSync } from "node:sqlite";
 import type { InboxItemView } from "@airdust/contracts";
 import { isSameShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-import {
-  readMailFolderEnvelopeById,
-  readShownFolderMessage,
-} from "../adapters/mail/mailFolderEnvelope.ts";
-import { toFolderItem } from "../adapters/mail/mailFolders.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { queryInboxItemById } from "./InboxQueries.ts";
 import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
 function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefined {
+  const { messages, folders } = getMailReader();
   const rowId = /^(?:folder|mail)-row-(\d+)$/.exec(id)?.[1];
   const envelope =
     rowId === undefined
-      ? readShownFolderMessage(id.replace(/^mail-row-/, "folder-row-"))
-      : readMailFolderEnvelopeById(Number(rowId));
+      ? messages.findByShownId(id.replace(/^mail-row-/, "folder-row-"))
+      : messages.findByRowId(Number(rowId));
   if (envelope === undefined) return undefined;
   const account = sqlGet<{ readonly label: string }>(
     db,
@@ -26,7 +23,7 @@ function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefi
   );
   if (account === undefined) return undefined;
   const accountLabels = new Map([[envelope.accountId, account.label]]);
-  return { ...toFolderItem(envelope, accountLabels), unread: false, flagged: false };
+  return { ...folders.toItem(envelope, accountLabels), unread: false, flagged: false };
 }
 
 interface StoredMessageRow extends StoredMailIdentity {
