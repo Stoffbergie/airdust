@@ -25,7 +25,6 @@ import {
 import { runSendShortcut } from "./whatsappShortcut.ts";
 import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
-import type { WindowChat } from "./whatsappWindowChat.ts";
 import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
 /** A message is there within a moment, so only what takes longer is looked for with more rest. */
@@ -243,15 +242,16 @@ function canTryAgain(
 
 /**
  * Finds what sends a text that the window did not. An answer loses its quote that way, so that is
- * only for the newest message, which it still stands under.
+ * only for the newest message by now, which it still stands under.
  */
-function findOtherWay(
-  { answersId }: OutgoingMessage,
+async function findOtherWay(
+  message: OutgoingMessage,
   { otherwise, withoutQuote }: WindowWay,
-  { reason, chat }: { readonly reason: string; readonly chat: WindowChat | undefined },
-): ShortcutWay | undefined {
-  const isOnNewest = chat?.messages[0]?.id === answersId;
-  return reason === CHAT_NOT_FOUND && isOnNewest ? (withoutQuote ?? otherwise) : otherwise;
+  reason: string,
+): Promise<ShortcutWay | undefined> {
+  if (reason !== CHAT_NOT_FOUND || withoutQuote === undefined) return otherwise;
+  const chat = await lookInChat(message);
+  return chat?.newest.at(-1)?.externalId === message.answersId ? withoutQuote : otherwise;
 }
 
 /** Takes back the note that WhatsApp got a message, when no try left anything there. */
@@ -275,13 +275,11 @@ async function runWhenFree(
   let waitsFor: string | undefined;
   for (;;) {
     const stop: { reason?: string | undefined } = {};
-    let chat: WindowChat | undefined;
     const task = toTask(message, path, message.wasHandedOver || isLeft);
     const answer = await runInWindow(async () => {
       const isTooLate = waitsFor !== undefined && Date.now() >= deadline;
       stop.reason = isTooLate ? waitsFor : findStop(message, await lookInChat(message), steps);
-      chat = stop.reason === undefined ? way.describeChat() : undefined;
-      return chat;
+      return stop.reason === undefined ? way.describeChat() : undefined;
     }, task);
     if (stop.reason !== undefined) {
       return { reason: stop.reason, mayBeSent: false, isLeft };
@@ -290,7 +288,7 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
-    const otherwise = findOtherWay(message, way, { reason, chat });
+    const otherwise = await findOtherWay(message, way, reason);
     if (otherwise !== undefined && !mayBeSent && !isLeft) {
       forgetUnsent(message, isLeft);
       return sendByShortcut({ ...message, mayLackQuote: true }, otherwise, steps);

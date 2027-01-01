@@ -4,9 +4,9 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_busy: "WhatsApp is in the middle of something else.",
   whatsapp_chat_not_found: "Not found in WhatsApp. Open the chat there once, then try again.",
   whatsapp_closed: "WhatsApp could not be opened.",
-  whatsapp_draft: "Unfinished message there. Send or clear it in WhatsApp, then try again.",
+  whatsapp_draft: "Unfinished text there. Send or clear it in WhatsApp, then try again.",
   whatsapp_file_refused: "WhatsApp did not take the file.",
-  whatsapp_in_use: "You were using WhatsApp. Try again when you are done there.",
+  whatsapp_in_use: "WhatsApp was in use. Try again when you are done there.",
   whatsapp_left: "The new text may still be in the message box of WhatsApp.",
   whatsapp_locked: "Your Mac was locked. Try again now.",
   whatsapp_message_not_found: "The message could not be found in WhatsApp.",
@@ -29,10 +29,11 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_read_only: "Nobody can write in this chat now.",
   whatsapp_open_namesake:
     "The chat open in WhatsApp shares its name with another one. Open a different chat there first.",
-  whatsapp_same_name: "Several chats have this name. Send this one in WhatsApp itself.",
+  whatsapp_same_name:
+    "Name is not unique. Several chats have it, so do this one in WhatsApp itself.",
   whatsapp_signed_out: "WhatsApp is not signed in to this account.",
   whatsapp_uncovered:
-    "WhatsApp could not stay hidden. Make the window in front larger, then try again.",
+    "Window too small. WhatsApp hides behind the one in front, so make that larger and try again.",
   whatsapp_unreadable: "WhatsApp cannot be read right now.",
   whatsapp_window_changed: "The window of WhatsApp was not as expected.",
 };

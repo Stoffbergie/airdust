@@ -166,7 +166,10 @@ struct ChatWindow {
     /// saved stands there by their number, which nobody else has. WhatsApp can also have a name of
     /// its own for someone, so the only one it found by their number counts too.
     func matches(for chat: Chat, foundBy words: String) -> [Part] {
-        let exact = foundChats.filter { isNumber($0.label, chat.phone) }
+        let exact = foundChats.filter { row in
+            let name = row.label.range(of: ", ").map { row.label[..<$0.lowerBound] }
+            return isNumber(name.map(String.init) ?? row.label, chat.phone)
+        }
         if !exact.isEmpty { return exact }
         let name = clean(chat.names.first ?? "")
         let ends = chat.isSelf ? [",", " ("] : [","]

@@ -14,7 +14,7 @@ export interface WindowWay {
   readonly describeChat: () => WindowChat;
   /** What sends a text instead while the window cannot be used. */
   readonly otherwise?: ShortcutWay | undefined;
-  /** What sends an answer without its quote when the window cannot find the chat. */
+  /** What sends an answer to a number, without its quote, when the window cannot find the chat. */
   readonly withoutQuote?: ShortcutWay | undefined;
 }
 
@@ -88,7 +88,7 @@ export function pickWay(
   const describeChat = () => describeWindowChat(session, place);
   const isForShortcut = isText && (!wasHandedOver || !mayUseWindow);
   const shortcut = shortcutId !== undefined && isForShortcut ? { shortcutId, to } : undefined;
-  if (isAnswer) return { describeChat, withoutQuote: shortcut };
+  if (isAnswer) return { describeChat, withoutQuote: to.startsWith("+") ? shortcut : undefined };
   if (shortcut !== undefined && !(mayUseWindow && isOutOfSight)) return shortcut;
   return { describeChat, otherwise: shortcut };
 }

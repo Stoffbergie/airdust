@@ -144,9 +144,11 @@ function listSearches(
   { names, phone }: Pick<WindowChat, "names" | "phone">,
 ): ReadonlyArray<string> {
   const known = [...names, people.nameOf(peerId)];
+  const written = people.findWrittenNumber(peerId) ?? "";
+  const isTheirs = written.replaceAll(/\D/g, "") === phone;
   const searches = people.isSaved(peerId)
     ? [phone, ...known]
-    : [people.findWrittenNumber(peerId) ?? "", ...known, phone];
+    : [isTheirs ? written : "", ...known, phone];
   return [...new Set(searches.map(toShownName))].filter((words) => words !== "");
 }
 
