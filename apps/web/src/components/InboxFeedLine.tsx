@@ -54,7 +54,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
         label={resolveRowName(item)}
         data-inbox-id={item.id}
         data-pointed={isPointed === true ? "" : undefined}
-        className={`airdust-row flex h-[30px] w-full cursor-pointer scroll-mt-9 scroll-mb-2 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] leading-[18px] outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
+        className={`airdust-row flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-[7px] px-2 text-left text-[13px] leading-[18px] outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
       >
         <span className="flex w-7 shrink-0 [zoom:0.72] justify-center">
           <InboxRowPicture item={item} />

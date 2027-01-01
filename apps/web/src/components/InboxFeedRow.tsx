@@ -55,7 +55,7 @@ export const InboxFeedRow = memo(function InboxFeedRow({
         label={resolveRowName(item)}
         data-inbox-id={item.id}
         data-pointed={isPointed === true ? "" : undefined}
-        className={`airdust-row flex h-[52px] w-full cursor-pointer scroll-mt-8 scroll-mb-2 items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
+        className={`airdust-row flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
       >
         <InboxRowPicture item={item} />
         <div className="min-w-0 flex-1">
