@@ -43,7 +43,7 @@ export function EventFormFields(props: FieldsProps) {
         todayKey={view.todayKey}
         useUtc={useUtc}
         busyDays={view.busyDays}
-        canBeAllDay
+        canBeAllDay={form.times.isAllDay || target.event?.isAllDay === true}
         isTaken={(startAt) => !isFree({ startAt, endAt: startAt + QUARTER_MS }, avoid)}
         onShowMonth={view.setMonthKey}
         onChange={(times) => setState((current) => moveForm(current, times, useUtc))}
