@@ -70,9 +70,8 @@ private func run(_ task: Task, progress: inout Progress) throws {
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
     let opened = try openAtNewest(chat, for: task, in: app)
-    /// After a change or a reaction the box hears nothing until the conversation was opened again.
-    let isDeafAfter = task.kind == .change || task.kind == .react
-    defer { if isDeafAfter, app.isOutOfSight { try? closeChat(in: app) } }
+    /// After a change the box hears nothing until the conversation was opened again.
+    defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
     if task.kind == .react, let emoji = task.emoji, let isOn = task.isOn {
         let message = try findNewest(for: task, in: chat)
         return try react(Reaction(emoji: emoji, isOn: isOn), to: message, in: opened, of: app)

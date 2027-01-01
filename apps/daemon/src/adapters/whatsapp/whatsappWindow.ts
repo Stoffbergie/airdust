@@ -35,14 +35,15 @@ export const FREE_INTERVAL_MS = 3000;
 export const FREE_WAIT_MS = 60_000;
 const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked", "whatsapp_uncovered"]);
 /**
- * Why a reaction goes through the menu of the message, which has every emoji, needs no box and is
- * there for older messages too.
+ * Why a reaction goes through the menu of the message, which has every emoji, needs no box, is
+ * there for older messages too, and comes with a slower way to find the chat.
  */
 const NEEDS_MENU = new Set([
   "whatsapp_not_offered",
   "whatsapp_draft",
   "whatsapp_read_only",
   "whatsapp_other_message",
+  "whatsapp_chat_not_found",
 ]);
 
 /** Whether something cannot be done in WhatsApp at this moment, while it may be a little later. */

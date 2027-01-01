@@ -52,8 +52,14 @@ func react(
     guard opened.isStillShown(in: window.again()), window.again().endsWith(message) else {
         throw Refusal("whatsapp_other_message")
     }
-    defer { closeTray(in: window, of: app) }
     var rightAt: Date?
+    /// The box hears nothing after this until the conversation was opened again.
+    defer {
+        if rightAt != nil {
+            closeTray(in: window, of: app)
+            if app.isOutOfSight { try? closeChat(in: app) }
+        }
+    }
     var pressedAt: Date?
     var choice: Choice?
     /// Presses the key that opens the reactions of the newest message, if that is still the right one.
