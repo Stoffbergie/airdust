@@ -79,7 +79,11 @@ export function measureStoreSize(homeDir: string): SpeedMeasurements {
     enabled: true,
   });
   const readBytes = () =>
-    Number(store.db.prepare(`SELECT sum(pgsize) AS bytes FROM dbstat`).get()?.["bytes"]);
+    Number(
+      store.db
+        .prepare(`SELECT page_count * page_size AS bytes FROM pragma_page_count, pragma_page_size`)
+        .get()?.["bytes"],
+    );
   const emptyBytes = readBytes();
   for (let first = 0; first < MESSAGE_COUNT; first += MESSAGES_PER_PAGE) {
     const page = Array.from({ length: MESSAGES_PER_PAGE }, (_, index) => toMessage(first + index));
