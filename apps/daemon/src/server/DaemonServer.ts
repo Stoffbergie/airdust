@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
+import { findAppFilesAt } from "../adapters/appModules.ts";
 import { callHost } from "./CallHost.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
@@ -20,7 +21,6 @@ import {
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
-import { receiveNotePicture } from "./noteFileHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { chooseToken, prepareDataDir, writeTokenFile } from "./prepareDataDir.ts";
 import { endChatFiles, findFileRoute } from "./storedFileHttp.ts";
@@ -244,9 +244,10 @@ export class DaemonServer {
       await receiveOutgoingFile(this.runtime.dataDir, req, res, parsedUrl);
       return true;
     }
-    if (pathname === "/api/note-files") {
+    const appFiles = findAppFilesAt(pathname);
+    if (appFiles !== undefined) {
       if (!this.verifyUiRequestBoundary(req, res, false)) return true;
-      await receiveNotePicture(this.runtime.dataDir, req, res, parsedUrl);
+      await appFiles.receive(this.runtime.dataDir, req, res, parsedUrl);
       return true;
     }
     if (pathname === "/api/shutdown") {

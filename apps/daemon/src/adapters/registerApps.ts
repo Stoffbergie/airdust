@@ -1,7 +1,8 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import type { ChatAppModule } from "./appModule.ts";
-import { registerChatApp } from "./appModules.ts";
+import { registerChatApp, registerMacApp } from "./appModules.ts";
+import { notesModule } from "./notes/notesModule.ts";
 import { slackModule } from "./slack/slackModule.ts";
 import { teamsModule } from "./teams/teamsModule.ts";
 import { whatsappModule } from "./whatsapp/whatsappModule.ts";
@@ -16,4 +17,5 @@ const CHAT_APPS: Record<ChatSourceId, ChatAppModule> = {
 /** Makes every app known to the daemon. Runs before anything is read. */
 export function registerApps(): void {
   for (const app of Object.values(CHAT_APPS)) registerChatApp(app);
+  registerMacApp(notesModule);
 }

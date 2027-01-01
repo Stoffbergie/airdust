@@ -104,6 +104,10 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
     },
   },
   {
+    files: ["apps/**/*.ts", "apps/**/*.tsx"],
+    rules: { "airdust/no-app-internals": "error" },
+  },
+  {
     files: ["apps/daemon/src/localAccess/**/*.ts"],
     rules: {
       "eslint/no-restricted-imports": [
@@ -200,6 +204,6 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
   },
   {
     files: ["**/*.test.ts", "**/*.test.tsx"],
-    rules: { "eslint/no-restricted-imports": "off" },
+    rules: { "airdust/no-app-internals": "off", "eslint/no-restricted-imports": "off" },
   },
 ];

@@ -1,5 +1,6 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { findAppRpcHandler } from "../adapters/appModules.ts";
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
@@ -23,7 +24,6 @@ import type { InboxNotifier } from "./InboxNotifier.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
-import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import type { QuietMail } from "./QuietMail.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
@@ -102,10 +102,13 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
   ...REMINDER_RPC_HANDLERS,
-  ...NOTE_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
   ...MAIL_RPC_HANDLERS,
 };
+
+function findRpcHandler(method: string): RpcHandler | undefined {
+  return Object.hasOwn(RPC_TABLE, method) ? RPC_TABLE[method] : findAppRpcHandler(method);
+}
 
 const METHODS_WITHOUT_HANDLER = new Set([
   "system.recheckPermissions",
@@ -122,7 +125,7 @@ export async function dispatchDaemonRpc(
   if (method.startsWith("feedback.") || method === "window.noteUse") {
     return answerRpc(ctx, method, params);
   }
-  const isKnown = Object.hasOwn(RPC_TABLE, method) || METHODS_WITHOUT_HANDLER.has(method);
+  const isKnown = findRpcHandler(method) !== undefined || METHODS_WITHOUT_HANDLER.has(method);
   return recordRun({ kind: "ask", name: isKnown ? method : "other", params }, () =>
     answerRpc(ctx, method, params),
   );
@@ -169,7 +172,7 @@ async function answerRpc(
       clock: { nowMs: ctx.nowMs(), useUtc: ctx.mode === "local-fixtures" },
     });
   }
-  const handler = Object.hasOwn(RPC_TABLE, method) ? RPC_TABLE[method] : undefined;
+  const handler = findRpcHandler(method);
   if (handler === undefined) {
     throw new Error(`Unknown RPC method: ${method}`);
   }

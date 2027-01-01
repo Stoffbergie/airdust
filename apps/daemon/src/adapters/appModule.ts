@@ -1,10 +1,15 @@
-import type { ChatSourceId, OutOfOffice } from "@airdust/contracts";
+// @effect-diagnostics nodeBuiltinImport:off
+import type * as NodeHttp from "node:http";
 
+import type { ChatSourceId, ConfiguredSourceId, OutOfOffice } from "@airdust/contracts";
+
+import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import type { OwnIdentity, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import type { ChatSourceJobs } from "./chatSourceSync.ts";
+import type { LocalFixturePaths } from "./devFixtures/fixtureBuilder.ts";
 
 /** How reading the sign-ins of an app went. */
 export interface AppUnlockResult {
@@ -71,4 +76,45 @@ export interface ChatAppModule {
   /** Asks in one small request what is new, so it can be asked more often than each pass. */
   readonly lookForNews?: ((store: StoreDb, onChanged: () => void) => Promise<void>) | undefined;
   readonly ownPresence?: OwnPresenceApp | undefined;
+}
+
+/** Answers one request of the window. */
+export type AppRpcHandler = (ctx: DaemonRpcContext, params: Record<string, unknown>) => unknown;
+
+/** Where the files of an app are looked up. */
+export interface AppFileSource {
+  readonly store: StoreDb;
+  readonly dataDir: string;
+  readonly mode: "live" | "local-fixtures";
+}
+
+/** The files of an app that the window shows or adds. The caller checks who is asking. */
+export interface AppFiles {
+  /** The address new files are sent to. Those that are there are below it. */
+  readonly path: string;
+  readonly serve: (source: AppFileSource, parsedUrl: URL, res: NodeHttp.ServerResponse) => void;
+  readonly receive: (
+    dataDir: string,
+    req: NodeHttp.IncomingMessage,
+    res: NodeHttp.ServerResponse,
+    parsedUrl: URL,
+  ) => Promise<void>;
+}
+
+/** The apps on this Mac that are no chat app. */
+export type MacAppId = Exclude<ConfiguredSourceId, ChatSourceId>;
+
+/** Everything the rest of the daemon may ask of an app on this Mac that is no chat app. */
+export interface MacAppModule {
+  readonly id: MacAppId;
+  /** The databases the app writes to when something changes in it. */
+  readonly listDatabases: () => ReadonlyArray<string>;
+  /** Reads the app again when it wrote something, or when what is stored changed. */
+  readonly syncChanged: (store: StoreDb) => void;
+  readonly syncSamples: (store: StoreDb, samples: LocalFixturePaths) => void;
+  /** Clears up what was deleted long ago. Runs once at each start. */
+  readonly clearUp?: ((store: StoreDb, dataDir: string) => void) | undefined;
+  /** What the window can ask of the app, by the name of the request. */
+  readonly rpcHandlers: Readonly<Record<string, AppRpcHandler>>;
+  readonly files?: AppFiles | undefined;
 }
