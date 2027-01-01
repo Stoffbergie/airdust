@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
+
 import type { ScopedItem } from "../store/ScopedItem.ts";
 import { excerpt } from "../store/scopedPages.ts";
 
@@ -158,7 +160,8 @@ function quoteStart(text: string): string {
 }
 
 /** Says what a message is about: what was written in it, or else its files or what it quotes. */
-function describeMessage({ text, attachments = [] }: CopiedMessage): string {
+function describeMessage({ text, deleted, attachments = [] }: CopiedMessage): string {
+  if (deleted === true) return "a deleted message";
   const ownText = text.replaceAll(/^> .*$/gm, "").trim();
   const words = ownText || attachments.join(", ") || text.trim();
   return words === "" ? "a message without text" : quoteStart(words);
@@ -167,15 +170,17 @@ function describeMessage({ text, attachments = [] }: CopiedMessage): string {
 /** Says what was chosen: who said what, or what it is called. */
 function describeChosen(item: ScopedItem, ids: ReadonlyArray<string>): string {
   const messages = listMessages(item);
-  const chosen = messages.filter(({ id }) => ids.includes(id));
+  const chosen = messages.filter((one) => ids.some((id) => isSameShownMessage(one.id, id)));
   const message = chosen.at(0) ?? messages.at(-1);
   if (message === undefined) return `${KIND_NAMES[item.kind]} ${quoteStart(item.title)}`;
-  const name = message.from.replace(/\s*<[^<>]*>$/, "") || message.from;
-  const from = excerpt(name.replaceAll(/\s+/g, " "), LONGEST_EXTRACT);
-  if (item.kind === "mail") return `Mail from ${from}: ${quoteStart(item.title)}`;
+  const writeName = (name: string) => excerpt(name.replaceAll(/\s+/g, " "), LONGEST_EXTRACT);
+  if (item.kind === "mail") {
+    const withoutAddress = message.from.replace(/\s*<[^<>]*>$/, "") || message.from;
+    return `Mail from ${writeName(withoutAddress)}: ${quoteStart(item.title)}`;
+  }
   const others = chosen.length > 1 ? ` and ${String(chosen.length - 1)} more` : "";
   const place = item.title === message.from ? "" : ` in ${quoteStart(item.title)}`;
-  return `${from}${place}: ${describeMessage(message)}${others}`;
+  return `${writeName(message.from)}${place}: ${describeMessage(message)}${others}`;
 }
 
 /**
