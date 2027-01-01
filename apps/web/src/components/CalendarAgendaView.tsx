@@ -27,7 +27,7 @@ interface CalendarAgendaViewProps extends NewEventContext {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly viewMode: CalendarViewMode;
   readonly tasks: CalendarTasks;
-  /** Left out when there are no reminders. */
+  /** Left out when Reminders is switched off. */
   readonly todo: ReturnType<typeof useTodoColumn> | undefined;
   readonly onOpenAllReminders: () => void;
   readonly list: ReturnType<typeof useCalendarList>;
