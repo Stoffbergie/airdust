@@ -44,7 +44,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 ## Trying it on the Mac
 
 - `airdust-update` is a command on Dirk's own machines, not in this repo. It builds the newest `main` and puts it on Dirk's Mac. Name a branch or commit for something else, and use `airdust-update back` for the version before. Only for tests that need Dirk's own data.
-- For every other test, `airdust-update copy [branch or commit]` runs the app beside Dirk's, with made-up data and without a window. It prints the port of its service. The `airdust` command line and MCP talk to the installed app unless `AIRDUST_SOCKET` names the socket in the copy's `data` folder.
+- For every other test, `airdust-update copy [branch or commit]` runs the app beside Dirk's, with made-up data and without a window. It prints the port of its service: test the copy through that port only. Don't use the `airdust` command line or MCP for it, because their saved connection leads to Dirk's installed app.
 - Workers queue by themselves. `airdust-update hold "why"` keeps everybody off Dirk's Airdust, and `airdust-update resume` ends that.
 
 ## Workflow & PRs
