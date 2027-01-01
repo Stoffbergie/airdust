@@ -6,7 +6,7 @@ import type {
   ChatPersonFacts,
   PeopleQuestion,
 } from "../chatDriver.ts";
-import { isUnknownToSlack } from "../chatProblem.ts";
+import { isPersonUnknown } from "../chatProblem.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { fetchSlackGroupsToMention } from "./slackGroupsToMention.ts";
 import {
@@ -140,7 +140,7 @@ async function fetchSlackPeople(
       const { user } = await requestSlackUser(session, userId, deps, workspaceTeamId);
       onFound([readPerson(session, user)]);
     } catch (err) {
-      if (!isUnknownToSlack(err)) throw err;
+      if (!isPersonUnknown(err)) throw err;
     }
   }
 }

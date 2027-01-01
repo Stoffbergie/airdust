@@ -9,10 +9,10 @@ import type { FileToSend } from "../../outbox/outgoingFiles.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { NEVER_CONNECTED } from "../../outbox/waitingForNetwork.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import {
   asRecord,
   asString,
-  isSlackApiError,
   isTrustedSlackUrl,
   type SlackApiDeps,
   slackPostForWorkspace,

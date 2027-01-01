@@ -1,8 +1,8 @@
 import type { ChatConversationRef, ChatDriver } from "../chatDriver.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import { openSlackMessage } from "./slackEdit.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
-  isSlackApiError,
   type SlackApiDeps,
   slackPostForWorkspace,
   type SlackWorkspaceSession,

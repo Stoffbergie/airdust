@@ -1,10 +1,9 @@
 // @effect-diagnostics globalFetch:off globalDate:off
-import * as Schema from "effect/Schema";
-
 import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
+import { isSlackApiError, SlackApiError } from "./slackApiError.ts";
 import { noteSlackTime } from "./slackClock.ts";
 import { slackPictureUrls } from "./slackPictureUrls.ts";
 import { slackUserGroupCache } from "./slackUserGroupCache.ts";
@@ -99,20 +98,6 @@ export function isTrustedSlackUrl(rawUrl: string): boolean {
     return false;
   }
 }
-
-/** Typed Slack Web API error carrying the machine-readable Slack `error` code. */
-export class SlackApiError extends Schema.TaggedError<SlackApiError>()("SlackApiError", {
-  method: Schema.String,
-  code: Schema.String,
-  retryAfterMs: Schema.optional(Schema.Number),
-}) {
-  override get message(): string {
-    return `Slack ${this.method} failed (${this.code}).`;
-  }
-}
-
-/** Hoisted schema guard for `SlackApiError`. */
-export const isSlackApiError = Schema.is(SlackApiError);
 
 /** Whether a failed request says nothing about what was asked, so that asking later can help. */
 export function isWithoutSlackAnswer(err: unknown): boolean {

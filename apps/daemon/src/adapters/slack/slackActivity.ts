@@ -1,10 +1,10 @@
 // @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import { postBootOrCounts } from "./slackClientFallback.ts";
 import {
   asRecord,
   asString,
-  isSlackApiError,
   isSlackWorkspaceId,
   type SlackApiDeps,
   slackPostForWorkspace,

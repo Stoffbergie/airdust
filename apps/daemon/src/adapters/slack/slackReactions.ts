@@ -1,6 +1,6 @@
 import type { ChatConversationRef, ChatReactionChange } from "../chatDriver.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import {
-  isSlackApiError,
   type SlackApiDeps,
   slackPostForWorkspace,
   type SlackWorkspaceSession,

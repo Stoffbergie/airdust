@@ -1,11 +1,11 @@
 import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import {
+  isSlackApiError,
   SLACK_OUTAGE_CODES,
   SLACK_SIGNED_OUT_CODES,
   SLACK_UNREADABLE_CODE,
-} from "../chatProblem.ts";
-import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
-import { isSlackApiError } from "./slackHttp.ts";
+} from "./slackApiError.ts";
 
 const HTTP_CODE_RE = /^http_(\d+)$/;
 
