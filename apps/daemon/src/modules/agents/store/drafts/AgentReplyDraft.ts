@@ -151,6 +151,7 @@ function describeAnswered({ answered: message, targets, mail }: WrittenReply): s
 
 interface WrittenReply extends AgentText {
   readonly connectionId: string;
+  readonly session: string | undefined;
   readonly mail: AnswerableMail;
   readonly answered: AuthoredMailMessage;
   readonly targets: MailReplyTargets;
@@ -179,6 +180,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
   const [first] = reply.recipients;
   return insertAgentDraft(store, {
     connectionId,
+    session: reply.session,
     accountId: mail.accountId,
     accountAddress: mail.address,
     subject,
@@ -227,6 +229,7 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
   };
   const id = saveWrittenReply(store, {
     connectionId,
+    session: request.session,
     mail,
     answered,
     targets,

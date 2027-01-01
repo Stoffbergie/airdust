@@ -349,7 +349,7 @@ export function queryInboxItemById(
     `${SHOWN_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE (i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?))
-       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_SWITCHED_OFF_SQL}`,
+       AND i.state != 'held' AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_SWITCHED_OFF_SQL}`,
     options.id,
     options.id,
   );

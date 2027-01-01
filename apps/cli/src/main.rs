@@ -228,6 +228,7 @@ fn describe_written(data: &Value) -> Option<String> {
         .map_or_else(String::new, |to| format!(" to {to}"));
     let next = match data["how"].as_str() {
         Some(how) => how,
+        None if !data["emoji"].is_null() => "withdraw takes it back",
         None if state.contains("waiting") => "edit changes it, withdraw discards it",
         None => "status tells more",
     };

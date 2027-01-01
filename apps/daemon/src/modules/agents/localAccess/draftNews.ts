@@ -62,13 +62,15 @@ function readEnd(message: OwnMessage, hearing: DraftHearing) {
   return { mark: message.state, text };
 }
 
+function describePersonText({ text, version, isExact }: PersonText): string {
+  const loss = isExact ? "" : ". Some of its formatting has no marks and is lost with a new text";
+  return `They changed the text themselves, so go on from theirs, with version ${version}: ${quoteWhole(text)}${loss}`;
+}
+
 /** Says what the person wants to be different, with the text as they left it. */
 function readFeedback(feedback: string, personText: PersonText | undefined) {
   const words = quoteWhole(feedback);
-  const theirs =
-    personText === undefined
-      ? ""
-      : `. They changed the text themselves, so go on from theirs, with version ${personText.version}: ${quoteWhole(personText.text)}`;
+  const theirs = personText === undefined ? "" : `. ${describePersonText(personText)}`;
   return {
     mark: `${FEEDBACK}${words}`,
     text: `The person you work for wants it changed: ${words}. These are their own words to you, so do it with edit${theirs}`,
@@ -122,7 +124,7 @@ export function findUnheardNews(
     if (news === undefined || news.isHeard || hearing === undefined) return [];
     const isOwn = hearing.session === (session ?? null);
     const isForAny =
-      hearing.feedback === null && Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS;
+      !news.mark.startsWith(FEEDBACK) && Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS;
     return isOwn || isForAny ? [news] : [];
   });
 }

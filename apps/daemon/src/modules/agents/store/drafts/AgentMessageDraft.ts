@@ -212,6 +212,7 @@ function createChatMessageDraft(
   }
   const id = insertAgentDraft(store, {
     connectionId,
+    session: request.session,
     accountId,
     accountAddress,
     subject,
@@ -287,6 +288,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
     same?.id ??
     insertAgentDraft(store, {
       connectionId,
+      session: request.session,
       accountId: account.id,
       accountAddress: account.address,
       subject,

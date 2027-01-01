@@ -22,6 +22,8 @@ export interface AgentText {
 
 interface AgentDraft extends AgentText {
   readonly connectionId: string;
+  /** Which of the chats that share the connection writes, when it says so. */
+  readonly session?: string | undefined;
   readonly accountId: string;
   readonly accountAddress: string;
   readonly subject: string;
@@ -73,8 +75,8 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
            id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
            agent_client, created_time, subject, channel_id, channel_name, to_json,
            parent_context_json, closing_text, closing_written_json, attachments_json,
-           reply_json, event_json, is_text_changed_here, heard, state, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', 'pending_review', ?)`,
+           reply_json, event_json, is_text_changed_here, heard, agent_session, state, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, 'pending_review', ?)`,
       )
       .run(
         draftId,
@@ -96,6 +98,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
         JSON.stringify(draft.files ?? []),
         draft.replyJson ?? null,
         draft.eventJson ?? null,
+        draft.session ?? null,
         now,
       );
     insertDraftInboxRow(store, {
