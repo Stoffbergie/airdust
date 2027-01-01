@@ -49,8 +49,9 @@ function findSentCopy(
   row: ReturnType<typeof readHeldMail>,
   hasSentCopy: SentCopyCheck,
 ): { readonly messageId: string; readonly isFound: boolean | undefined } | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.state !== "uncertain" || typeof messageId !== "string") return undefined;
+  const { messageId, wasInDoubt } = row.payload;
+  const needsLook = row.state === "uncertain" || wasInDoubt === 1;
+  if (!needsLook || typeof messageId !== "string") return undefined;
   return { messageId, isFound: hasSentCopy(messageId, row.account_id) };
 }
 

@@ -13,6 +13,8 @@ const ONEDRIVE_REASONS = {
 /** Files go before the message that names them, so a failure here never leaves a message. */
 export function describeUploadFailure(err: unknown): OutboxDeliveryOutcome {
   if (isOneDriveError(err)) {
+    const isOutage = err.problem === "refused" && (err.status ?? 0) >= 500;
+    if (isOutage) return { status: "failed", reason: "error:upload_failed" };
     return { status: "failed", reason: `error:${ONEDRIVE_REASONS[err.problem]}` };
   }
   const outcome = classifyChatSendError(err);

@@ -9,7 +9,7 @@ import type { FileToSend } from "../../outbox/outgoingFiles.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { NEVER_CONNECTED } from "../../outbox/waitingForNetwork.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { isSlackApiError } from "./slackApiError.ts";
+import { isSlackApiError, SlackApiError } from "./slackApiError.ts";
 import {
   asRecord,
   asString,
@@ -58,7 +58,9 @@ async function uploadFile(
     redirect: "error",
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`Slack upload failed with HTTP ${String(response.status)}.`);
+  if (!response.ok) {
+    throw new SlackApiError({ method: "file upload", code: `http_${String(response.status)}` });
+  }
   return asString(place["file_id"]);
 }
 

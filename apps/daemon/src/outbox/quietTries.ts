@@ -8,7 +8,7 @@ const MAX_TRIES = 3;
 const FIRST_PAUSE_MS = 2000;
 const LATER_PAUSE_MS = 10_000;
 /** After this, a message that turns out to be missing says so, as nobody expects it to go any more. */
-const TRY_AGAIN_WITHIN_MS = 3_600_000;
+export const TRY_AGAIN_WITHIN_MS = 3_600_000;
 
 /** Why a message that was looked for is not there. */
 const NOT_ARRIVED = "error:not_arrived";
@@ -37,14 +37,14 @@ export const NO_MORE_TRIES_SQL = `json_set(payload_json, '$.tries', ${String(MAX
 
 /**
  * Queues a message again that failed in a way that can pass, and returns whether it did. Its time
- * in the conversation stays the same.
+ * in the conversation stays the same. Turning sending off meanwhile ends it.
  */
 export function tryAgainSoon(
   store: StoreDb,
   { id }: Pick<ClaimedOutboxRow, "id">,
-  reason: string,
+  { reason, sendingStops }: { readonly reason: string; readonly sendingStops: number },
 ): boolean {
-  if (!store.allowSend || !PASSING_FAILURES.has(reason)) return false;
+  if (store.sendingStops !== sendingStops || !PASSING_FAILURES.has(reason)) return false;
   const now = Date.now();
   const queued = store.db
     .prepare(
@@ -81,35 +81,40 @@ export function readDoubtful(store: StoreDb, where: string, ...params: string[])
   ).map(({ payload_json: json, ...row }) => ({ ...row, payload: parseJsonSafe(json, {}) }));
 }
 
+/** When something was last tried. A row can change after that, as when Airdust starts again. */
+export function readLastTryAt({ payload, updated_at: updatedAt }: DoubtfulRow): number {
+  const { triedAt } = payload;
+  return typeof triedAt === "number" ? triedAt : updatedAt;
+}
+
 /**
  * WhatsApp can still send what it was given later, so there only the person sends it again. Once
  * the person decided about a message in doubt, Airdust only looks for it.
  */
 function canGoAgain(store: StoreDb, row: DoubtfulRow, nowMs: number): boolean {
-  const { tries, triedAt, mayHaveBeenSent } = row.payload;
-  const lastTryAt = typeof triedAt === "number" ? triedAt : row.updated_at;
+  const { tries, mayHaveBeenSent } = row.payload;
   return (
     store.allowSend &&
     !row.account_id.startsWith("whatsapp:") &&
     mayHaveBeenSent !== 1 &&
     Number(tries ?? 0) < MAX_TRIES &&
-    nowMs - lastTryAt < TRY_AGAIN_WITHIN_MS
+    nowMs - readLastTryAt(row) < TRY_AGAIN_WITHIN_MS
   );
 }
 
 /**
  * Decides about a message that was looked for and is missing: it goes out again at once, or says
- * that it was not sent. Does nothing when it changed since it was looked for.
+ * that it was not sent. Then it is looked for once more before it goes out again. Does nothing when
+ * it changed since it was looked for.
  */
 export function settleMissing(store: StoreDb, row: DoubtfulRow): void {
   const now = Date.now();
   const goesAgain = canGoAgain(store, row, now);
   if (!goesAgain && row.state === "failed") return;
   const outcome = goesAgain
-    ? `state = 'pending_undo', provider_ref = NULL, send_at = ?1,
-       payload_json = json_set(payload_json, '$.wasInDoubt', 1)`
+    ? `state = 'pending_undo', provider_ref = NULL, send_at = ?1`
     : `state = 'failed', provider_ref = '${NOT_ARRIVED}',
-       payload_json = json_remove(payload_json, '$.mayHaveBeenSent')`;
+       payload_json = json_set(json_remove(payload_json, '$.mayHaveBeenSent'), '$.wasInDoubt', 1)`;
   const settled = store.db
     .prepare(
       `UPDATE outbox SET ${outcome}, updated_at = ?1
@@ -119,12 +124,11 @@ export function settleMissing(store: StoreDb, row: DoubtfulRow): void {
   if (settled.changes > 0) store.bumpRevision();
 }
 
-/** Sends the meetings again that Teams was asked about and does not have. */
-export function tryMissingMeetingsAgain(store: StoreDb): void {
+/** Sends the meetings again that Teams was just asked about and does not have. */
+export function tryMissingMeetingsAgain(store: StoreDb, askedIds: ReadonlySet<string>): void {
   const missing = readDoubtful(
     store,
-    `state = 'failed' AND provider_ref = '${NOT_ARRIVED}' AND kind LIKE 'teams_meeting_%'
-       AND ${TRIES_SQL} > 0`,
+    `state = 'failed' AND provider_ref = '${NOT_ARRIVED}' AND kind LIKE 'teams_meeting_%'`,
   );
-  for (const row of missing) settleMissing(store, row);
+  for (const row of missing) if (askedIds.has(row.id)) settleMissing(store, row);
 }

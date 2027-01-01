@@ -13,6 +13,7 @@ import {
   IS_MEETING_SQL,
   isMailMeeting,
   isOnlyForCalendar,
+  MAIL_MEETING_KINDS,
 } from "../store/meetingPayload.ts";
 import { requireMeetingSwitches } from "../store/meetingQueue.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
@@ -84,8 +85,10 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
     settleUncertainAnswer(store, { id: outboxId, accountId: held.account_id }, payload);
     return;
   }
-  if (held.kind === CALENDAR_CHANGE_KIND) {
-    settleUncertainChange(store, { id: outboxId, accountId: held.account_id }, payload);
+  const isToldByMail = held.kind === MAIL_MEETING_KINDS.change;
+  if (held.kind === CALENDAR_CHANGE_KIND || isToldByMail) {
+    const change = { id: outboxId, accountId: held.account_id, isToldByMail };
+    settleUncertainChange(store, change, payload);
     return;
   }
   if (!isCreate(payload)) {

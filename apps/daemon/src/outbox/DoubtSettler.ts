@@ -14,7 +14,9 @@ import { CHAT_KINDS } from "./outboxItemActions.ts";
 import {
   type DoubtfulRow,
   readDoubtful,
+  readLastTryAt,
   settleMissing,
+  TRY_AGAIN_WITHIN_MS,
   tryMissingMeetingsAgain,
 } from "./quietTries.ts";
 import { reconcileUncertainMailOutbox } from "./reconcileUncertainMail.ts";
@@ -24,11 +26,13 @@ const FIRST_LOOK_MS = 4000;
 const LONGEST_GAP_MS = 60 * 60_000;
 /** An app can take a moment to show what it took, so a missing message is only believed after this. */
 const CHAT_SHOWS_WITHIN_MS = 10_000;
-/** Some accounts make the copy in Sent themselves, which Mail only has after it fetched again. */
-const SENT_SHOWS_WITHIN_MS = 15 * 60_000;
+/** WhatsApp on this Mac can still send what it was given a while ago. */
+const WHATSAPP_SHOWS_WITHIN_MS = 60 * 60_000;
+/** After this, Mail is not opened any more to ask about one mail. Sent is still looked in. */
+const ASK_MAIL_WITHIN_MS = 24 * 60 * 60_000;
 const EVENT_SHOWS_WITHIN_MS = 30_000;
-/** How far the clock of this Mac may be ahead of that of an app. */
-const CLOCK_MARGIN_MS = 60_000;
+/** How long before its end a try can have arrived, also when the clock of this Mac is ahead. */
+const TRY_MARGIN_MS = 5 * 60_000;
 
 type Look = "settled" | "missing" | "unclear";
 
@@ -39,11 +43,11 @@ interface DoubtSettlerOptions {
   readonly onChanged: () => void;
 }
 
-/** How often a try was looked for, and since when its mail is in no Outbox. */
+/** How often a try was looked for, and whether Mail had it in its Outbox. */
 interface Search {
   dueAt: number;
   gapMs: number;
-  outOfOutboxAt?: number | undefined;
+  wasInOutbox?: boolean | undefined;
 }
 
 /** Names one try to send something. A later try of the same message starts over. */
@@ -83,9 +87,9 @@ export class DoubtSettler {
   }
 
   start(): void {
-    const { store } = this.options;
+    const { store, onChanged } = this.options;
     if (this.isStopped) return;
-    reconcileUncertainMailOutbox(store, hasSentCopyByMessageId);
+    if (reconcileUncertainMailOutbox(store, hasSentCopyByMessageId) > 0) onChanged();
     if (!this.canGoOn()) return;
     const rows = listDoubtful(store);
     const tries = new Set(rows.map(nameTry));
@@ -164,11 +168,19 @@ export class DoubtSettler {
     return this.lookInCalendar(row);
   }
 
+  /**
+   * Invites that are left to send go out now. What the calendar does not show is not saved again by
+   * itself, as it can be behind, and the organizer would hear of an answer twice.
+   */
   private lookInCalendar({ id, updated_at: updatedAt }: DoubtfulRow): Look {
     const { store } = this.options;
     if (Date.now() - updatedAt < EVENT_SHOWS_WITHIN_MS) return "unclear";
     settleDoubtfulEvent(store, id);
-    for (const missing of readDoubtful(store, `id = ? AND state = 'failed'`, id)) {
+    for (const missing of readDoubtful(
+      store,
+      `id = ? AND state = 'failed' AND provider_ref IS NULL`,
+      id,
+    )) {
       settleMissing(store, missing);
     }
     return "settled";
@@ -182,7 +194,7 @@ export class DoubtSettler {
   /** Reading the conversation again settles a message that is in it. */
   private async lookInChat(row: DoubtfulRow): Promise<Look> {
     const { store } = this.options;
-    const { channelId, parentId, originalCreatedAt, handedOver } = row.payload;
+    const { channelId, parentId, handedOver } = row.payload;
     if (typeof channelId !== "string" || isOutOfSight(handedOver)) return "unclear";
     const startedAt = Date.now();
     const thread = typeof parentId === "string" ? parentId : undefined;
@@ -194,37 +206,42 @@ export class DoubtSettler {
       return "unclear";
     }
     if (!isStillDoubtful(store, row)) return "settled";
-    const sentAt = typeof originalCreatedAt === "number" ? originalCreatedAt : row.created_at;
-    const isWholeRead = completeFromMs <= sentAt - CLOCK_MARGIN_MS;
-    const hadTime = startedAt - row.updated_at >= CHAT_SHOWS_WITHIN_MS;
+    const isWholeRead = completeFromMs <= readLastTryAt(row) - TRY_MARGIN_MS;
+    const isWhatsapp = row.account_id.startsWith("whatsapp:");
+    const showsWithinMs = isWhatsapp ? WHATSAPP_SHOWS_WITHIN_MS : CHAT_SHOWS_WITHIN_MS;
+    const hadTime = startedAt - row.updated_at >= showsWithinMs;
     return isWholeRead && hadTime ? "missing" : "unclear";
   }
 
-  /** A mail is missing once Mail has it neither in its Outbox nor, a while later, in Sent. */
+  /**
+   * Sent can be behind, so a mail that is in neither place only counts as missing once it is too
+   * late to send it again by itself. One that left the Outbox was taken by the mail server.
+   */
   private async lookInMail(row: DoubtfulRow, messageId: string, search: Search): Promise<Look> {
     const { store, runner } = this.options;
+    const ageMs = Date.now() - row.updated_at;
+    if (ageMs > ASK_MAIL_WITHIN_MS) return "unclear";
     const isCurrent = () => this.canGoOn() && isStillDoubtful(store, row);
     const waiting = await readMailOutbox(runner, isCurrent);
     if (waiting === undefined) return "unclear";
     if (waiting.has(messageIdForms(messageId)[0])) {
-      search.outOfOutboxAt = undefined;
+      search.wasInOutbox = true;
       return "unclear";
     }
-    const now = Date.now();
-    search.outOfOutboxAt ??= now;
     reconcileUncertainMailOutbox(store, hasSentCopyByMessageId);
     if (!isStillDoubtful(store, row)) return "settled";
-    const hadTime = now - search.outOfOutboxAt >= SENT_SHOWS_WITHIN_MS;
-    return hadTime && hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
+    if (search.wasInOutbox === true || ageMs < TRY_AGAIN_WITHIN_MS) return "unclear";
+    return hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
   }
 
   private async lookAtMeetings(): Promise<void> {
     const { store, onChanged } = this.options;
     const before = store.revision;
+    const asked = readDoubtful(store, `state = 'uncertain' AND kind LIKE 'teams_meeting_%'`);
     try {
       await this.meetings.run(store);
       if (!this.canGoOn()) return;
-      tryMissingMeetingsAgain(store);
+      tryMissingMeetingsAgain(store, new Set(asked.map(({ id }) => id)));
       if (store.revision !== before) onChanged();
     } catch (err) {
       process.stderr.write(`[airdustd] could not check sent meetings: ${String(err)}\n`);

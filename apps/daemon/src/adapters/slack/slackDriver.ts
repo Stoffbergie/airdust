@@ -127,9 +127,10 @@ async function fetchThread(
 ): Promise<ChatMessagePage> {
   const checkedUntilMs = Date.now() - JUST_SENT_MARGIN_MS;
   const pages = await fetchWholeThread(reader, rootExternalId, reachesMs);
+  const lastPage = pages.at(-1);
   return {
     messages: pages.flatMap((page) => page.messages),
-    completeFromMs: pages.some((page) => page.isEnd) ? 0 : Infinity,
+    completeFromMs: lastPage?.isEnd === true ? lastPage.checkedFromMs : Infinity,
     checkedTimes: pages.map((page) => ({
       fromMs: page.checkedFromMs,
       beforeMs: page.completeToMs,

@@ -100,7 +100,7 @@ export class WritebackCoordinator {
   }
 
   private readonly goOn = (): void => {
-    this.onNotify();
+    this.tellNews();
     void this.runOutboxTick();
   };
 
@@ -161,7 +161,11 @@ export class WritebackCoordinator {
   }
 
   private tellChanges(revisionBefore: number): void {
-    if (this.closed || this.store.revision === revisionBefore) return;
+    if (this.store.revision !== revisionBefore) this.tellNews();
+  }
+
+  private tellNews(): void {
+    if (this.closed) return;
     refreshInviteInbox(this.store, Date.now());
     this.onNotify();
     try {

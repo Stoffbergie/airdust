@@ -21,7 +21,7 @@ export function queueAgain(
   failure: { readonly reason: string; readonly sendingStops: number },
 ): "unreached" | "soon" | undefined {
   if (!canPassByItself(row, failure.reason)) {
-    return tryAgainSoon(store, row, failure.reason) ? "soon" : undefined;
+    return tryAgainSoon(store, row, failure) ? "soon" : undefined;
   }
   returnToQueue(store, row, failure.sendingStops);
   return "unreached";
