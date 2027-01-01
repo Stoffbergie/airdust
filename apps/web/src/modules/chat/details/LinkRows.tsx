@@ -1,21 +1,11 @@
-import { useState } from "react";
-
 import type { SharedLinkView } from "@airdust/contracts";
 import { isPublicPage } from "@airdust/shared/links/pageLinks";
 
 import { GitHubMark } from "../../../ui/icons/github-mark.tsx";
 import { Icon } from "../../../ui/icons/icon.tsx";
-import type { ChatEntry } from "../../../workspace/workspaceTypes.ts";
 import { describeLink, isGitHubLink } from "../../links/linkNames.ts";
 import { useSenderIconUrl } from "../../people/senderIconCache.ts";
 import { DetailsRow } from "./DetailsRow.tsx";
-import { DetailsSection } from "./DetailsSection.tsx";
-import { ShowAllButton } from "./ShowAllButton.tsx";
-import { useChatLinks } from "./useChatLinks.ts";
-
-const FIRST_SHOWN = 3;
-/** Airdust reads no further back than this many links. */
-const MOST_READ = 200;
 
 /** The icon of the site a link is on, or a globe. Only the site of a public page is asked. */
 function SiteIcon({ url }: { readonly url: string }) {
@@ -39,33 +29,13 @@ function SharedLink({ link }: { readonly link: SharedLinkView }) {
   );
 }
 
-/** The links that were sent in a conversation: the latest few, or all of them. */
-export function SharedLinks(props: {
-  readonly channelId: string;
-  readonly messages: ReadonlyArray<ChatEntry>;
-}) {
-  const links = useChatLinks(props.channelId, props.messages);
-  const [isOpen, setIsOpen] = useState(false);
-  if (links.length === 0) return null;
+/** Links, each opening its page. */
+export function LinkRows({ links }: { readonly links: ReadonlyArray<SharedLinkView> }) {
   return (
-    <DetailsSection
-      title="Links"
-      action={
-        links.length > FIRST_SHOWN && (
-          <ShowAllButton
-            label={`${links.length < MOST_READ ? "All" : "Latest"} ${String(links.length)}`}
-            what="links"
-            isOpen={isOpen}
-            onToggle={() => setIsOpen(!isOpen)}
-          />
-        )
-      }
-    >
-      <div className="flex flex-col">
-        {links.slice(0, isOpen ? undefined : FIRST_SHOWN).map((link) => (
-          <SharedLink key={link.url} link={link} />
-        ))}
-      </div>
-    </DetailsSection>
+    <div className="flex flex-col">
+      {links.map((link) => (
+        <SharedLink key={link.url} link={link} />
+      ))}
+    </div>
   );
 }

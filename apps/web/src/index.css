@@ -802,6 +802,39 @@
   }
 }
 
+@keyframes airdust-page-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes airdust-page-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.airdust-pane-layer {
+  --page-motion: 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    transform var(--page-motion),
+    opacity 170ms;
+}
+
+.airdust-pane-layer[data-behind] {
+  transform: translateX(-24%);
+  opacity: 0;
+}
+
+.airdust-pane-page {
+  --texture-calm: transparent;
+  animation: airdust-page-in var(--page-motion);
+}
+
+.airdust-pane-page[data-leaving] {
+  animation: airdust-page-out var(--page-motion) forwards;
+}
+
 @keyframes airdust-popover-in {
   from {
     opacity: 0;

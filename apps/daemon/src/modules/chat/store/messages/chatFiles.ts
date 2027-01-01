@@ -1,13 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AttachmentView } from "@airdust/contracts";
+import type { AttachmentView, SharedFilesView, SharedFileView } from "@airdust/contracts";
 
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "../../../../store/queryRows.ts";
 import { readVoiceState } from "../../../voice/store/voiceState.ts";
 import type { ChatFilePlace } from "../../messages/chatMessage.ts";
 import type { ChatTimeStretch } from "../../sync/chatDriver.ts";
 import { CHAT_SOURCES_SQL } from "../chatSourcesSql.ts";
-import { IS_THREAD_REPLY_SQL, SELF_FLAG } from "../list/shownInChannel.ts";
+import { DELETED_FLAG, IS_THREAD_REPLY_SQL, SELF_FLAG } from "../list/shownInChannel.ts";
+import { readAuthorId } from "./chatAuthorId.ts";
 import { formatChatSent } from "./chatSent.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
 
@@ -26,6 +27,7 @@ const COLUMNS = `a.id, a.item_id, a.source, a.filename, a.mime_type, a.size_byte
   (SELECT json_extract(meta_json, '$.fileHosts') FROM accounts WHERE id = a.account_id)
     AS file_hosts`;
 const RECENT_FILES_LIMIT = 8;
+const MOST_FILES = 200;
 /**
  * A picture there is a small one of, which SharePoint makes of any picture it hands out. Whether
  * there is one of a picture without a place is only known once that was looked up.
@@ -99,24 +101,40 @@ export function queryMessageFiles(db: DatabaseSync, itemId: string): ReadonlyArr
 /** Lists the latest photos of a conversation, or its latest other files. */
 export function queryRecentFiles(
   db: DatabaseSync,
-  { channelId, kind }: { readonly channelId: string; readonly kind: keyof typeof KIND_SQL },
+  {
+    channelId,
+    kind,
+    limit = RECENT_FILES_LIMIT,
+  }: {
+    readonly channelId: string;
+    readonly kind: keyof typeof KIND_SQL;
+    readonly limit?: number;
+  },
   clock: ChatClock,
-) {
+): ReadonlyArray<SharedFileView> {
   return sqlAll<
     ChatFileRow & {
       readonly parent_item_id: string | null;
+      readonly account_id: string;
+      readonly sender_subject_id: string;
+      readonly flags_mask: number;
       readonly sender_name: string;
       readonly is_self: number;
       readonly created_at: number;
     }
   >(
     db,
-    `SELECT ${COLUMNS}, i.parent_item_id, i.sender_name, i.created_at,
+    `SELECT ${COLUMNS}, i.parent_item_id, i.sender_name, i.created_at, i.account_id,
+       i.sender_subject_id, i.flags_mask,
        (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self
      FROM attachments a JOIN items i ON i.id = a.item_id
+     JOIN containers c ON c.id = a.container_id AND c.is_included = 1
+     JOIN accounts owner ON owner.id = c.account_id AND owner.enabled = 1
      WHERE a.container_id = ? AND ${KIND_SQL[kind]}
-     ORDER BY a.created_at DESC LIMIT ${String(RECENT_FILES_LIMIT)}`,
+       AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
+     ORDER BY a.created_at DESC LIMIT ?`,
     channelId,
+    limit,
   ).map((row) => ({
     ...toAttachment(db, row),
     messageId: row.item_id,
@@ -125,7 +143,20 @@ export function queryRecentFiles(
       { name: row.sender_name, isSelf: row.is_self === 1, atMs: row.created_at },
       clock,
     ),
+    authorId: readAuthorId(row),
   }));
+}
+
+/** Lists the photos and the other files of a conversation, for who looks through all of them. */
+export function querySharedFiles(
+  db: DatabaseSync,
+  channelId: string,
+  clock: ChatClock,
+): SharedFilesView {
+  return {
+    photos: queryRecentFiles(db, { channelId, kind: "photos", limit: MOST_FILES }, clock),
+    files: queryRecentFiles(db, { channelId, kind: "files", limit: MOST_FILES }, clock),
+  };
 }
 
 /** A stored file with the conversation it was shared in and where its provider keeps it. */

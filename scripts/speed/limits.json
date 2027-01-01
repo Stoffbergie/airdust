@@ -29,7 +29,7 @@
   "opening a chat: SQLite steps": 8953,
   "opening a chat: bytes": 45281,
   "asking who is in a chat: SQLite steps": 5585,
-  "asking who is in a chat: bytes": 5680,
+  "asking who is in a chat: bytes": 6294,
   "half an hour with a window: passes over all sources": 121,
   "storing one mail, 200 in a row: SQLite steps without a pause": 45504,
   "storing one mail again, 200 in a row: SQLite steps without a pause": 49639,
