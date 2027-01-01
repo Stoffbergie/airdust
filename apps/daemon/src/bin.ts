@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import { AccountId, ActionGroup, SendPolicy, SourceKind } from "@airdust/contracts";
 import { toAccountIndexKey } from "@airdust/shared/accountKey";
 
-import { registerApps } from "./adapters/registerApps.ts";
 import { DaemonServer } from "./server/DaemonServer.ts";
 import { waitForPreviousDaemonExit } from "./server/instanceLock.ts";
 import { prepareDataDir } from "./server/prepareDataDir.ts";
@@ -55,7 +54,6 @@ async function runDaemonCli(): Promise<void> {
       process.exit(0);
     });
   };
-  registerApps();
   const dataDir = prepareDataDir(process.env["AIRDUST_DATA_DIR"]);
   await waitForPreviousDaemonExit(dataDir);
   const server = new DaemonServer({
