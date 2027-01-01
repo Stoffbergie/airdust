@@ -36,6 +36,9 @@ export interface ApproveDraftInput {
   readonly showsAsMessage?: boolean | undefined;
 }
 
+/** Asks the agent of a draft for changes. Returns whether that was kept. */
+export type AskForChanges = (inboxId: string, feedback: string) => Promise<boolean>;
+
 interface ApproveDraftResult {
   readonly outboxId?: string;
   readonly state: string;
@@ -200,6 +203,20 @@ export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftAp
         showFailure(err, "The draft could not be changed");
         const isRefused = err instanceof Error && err.message !== DAEMON_UNREACHABLE_MESSAGE;
         return isRefused && patch.addToRecipient !== undefined;
+      }
+    },
+    /**
+     * Asks the agent of a draft for changes, or with no words takes that back. Returns whether that
+     * was kept.
+     */
+    askForChanges: async (inboxId: string, feedback: string): Promise<boolean> => {
+      try {
+        await callDaemonRpc("drafts.giveFeedback", { inboxId, feedback });
+        await ctx.refreshSnapshot().catch(() => undefined);
+        return true;
+      } catch (err) {
+        showFailure(err, "The changes could not be asked for");
+        return false;
       }
     },
     /** Approves a draft as it is shown. */

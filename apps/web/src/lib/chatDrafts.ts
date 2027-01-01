@@ -1,7 +1,12 @@
 // @effect-diagnostics globalTimers:off
 import { createContext, useContext, useEffect, useState } from "react";
 
-import type { ApproveDraftInput, DraftApproval, DraftPatch } from "./draftActions.ts";
+import type {
+  ApproveDraftInput,
+  AskForChanges,
+  DraftApproval,
+  DraftPatch,
+} from "./draftActions.ts";
 import { isPutAway } from "./inboxItems.ts";
 import type { AgentDraftDetailView, InboxItem, JumpTo } from "./workspaceTypes.ts";
 
@@ -15,6 +20,7 @@ export interface WaitingDrafts {
   /** Whether the open chat counts as read, and so does a draft in it. A row marks itself. */
   readonly isChatRead: boolean;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
+  readonly onAskForChanges: AskForChanges;
   /** Returns whether the chat has to say that it was discarded, as no row in the list does. */
   readonly onDiscardDraft: (inboxId: string) => Promise<boolean>;
   readonly onRestoreDraft: (inboxId: string) => Promise<boolean>;
