@@ -11,9 +11,10 @@ export const FLAGGED_GROUP = "Flagged";
 
 /**
  * Whether an item stands among the flagged ones, where settling it leaves it in its place. Every
- * flagged chat does, also where another list shows it.
+ * flagged chat does, also where another list shows it, unless it is snoozed.
  */
-export function isKeptByFlag({ kind, flagged, group }: InboxItem): boolean {
+export function isKeptByFlag({ kind, flagged, group, triageState }: InboxItem): boolean {
+  if (triageState === "snoozed") return false;
   if (kind === "channel") return flagged;
   return group === FLAGGED_GROUP && kind !== "agent";
 }

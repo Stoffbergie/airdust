@@ -39,12 +39,12 @@ export function buildNewestMessageRows(rowsFrom: string): string {
 }
 
 /**
- * SQL that is true when something is unread in the chat of settled row `row`. In a flagged one,
- * which keeps its place when it is settled, only what was written after that counts.
+ * SQL that is true when something is unread in the chat of settled row `row`. In one that was
+ * settled while its flag kept its place, only what was written after that counts.
  */
 export const IS_UNREAD_IN_SETTLED_SQL = `EXISTS (SELECT 1
   FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
-  LEFT JOIN local_triage_intent t ON t.inbox_id = n.id AND n.flagged = 1
+  LEFT JOIN local_triage_intent t ON t.inbox_id = n.id
   JOIN items i ON ${IS_SAID_BY_OTHERS_SQL}
   WHERE c.id = row.channel_id AND (i.flags_mask & ${String(READ_FLAG)}) = 0
     AND i.created_at > MAX(${DM_READ_UP_TO_SQL}, IFNULL(${SETTLED_UP_TO_SQL}, 0),

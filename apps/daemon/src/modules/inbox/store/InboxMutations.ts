@@ -55,7 +55,8 @@ export function setInboxItemState(
         `INSERT INTO local_triage_intent(
            inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at, is_flag_kept, settled_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, (SELECT arrived_at FROM inbox_items WHERE id = ?1),
-           (SELECT flagged FROM inbox_items WHERE id = ?1), IIF(?2 = 'settled', ?5, NULL))
+           (SELECT flagged FROM inbox_items WHERE id = ?1),
+           (SELECT ?5 FROM inbox_items WHERE id = ?1 AND flagged = 1 AND ?2 = 'settled'))
          ON CONFLICT(inbox_id) DO UPDATE SET
            state = excluded.state,
            snoozed_until = excluded.snoozed_until,
