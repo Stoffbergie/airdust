@@ -8,6 +8,7 @@ import { AccessRequests } from "./AccessRequests.ts";
 import { AgentNews } from "./AgentNews.ts";
 import { AgentUploads, type HandedFile } from "./agentUploads.ts";
 import { type AgentHost, resolveScopedDb } from "./connectionScope.ts";
+import { HeldSends } from "./HeldSends.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "./localAccess/ScopeGuard.ts";
 import type { ScopedDb } from "./scoped/ScopedDb.ts";
 import { saveShortIds } from "./scoped/shortIds.ts";
@@ -33,6 +34,7 @@ export class LocalAgentCalls {
   private readonly host: AgentHost;
   private readonly uploads: AgentUploads;
   private readonly toneSeen = new ToneSeen();
+  private readonly heldSends = new HeldSends();
   private readonly outbox: { scheduleOutboxSweep(): void };
   private readonly onUsed: () => void;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,8 +114,8 @@ export class LocalAgentCalls {
   }
 
   private resolveScope(token: string, session?: string): ScopedDb | undefined {
-    const { uploads, toneSeen } = this;
-    return resolveScopedDb(this.host, { uploads, toneSeen }, { token, session });
+    const { uploads, toneSeen, heldSends } = this;
+    return resolveScopedDb(this.host, { uploads, toneSeen, heldSends }, { token, session });
   }
 
   /** Shows drafts after a while that no assistant gave again, so that none is lost. */

@@ -58,21 +58,25 @@ export const sendReply: Operation = async (scoped, params) => {
   const id = readId(params, "the message to answer");
   const message = readWrittenMessage(scoped, params);
   if (!scoped.canSend) return SENDING_OFF;
-  return writeInTone(findPlaceToAnswer(id, scoped), { scoped, params, levels: MAY_SEND }, () => {
-    const outcome = scoped.messages.sendReply(id, message);
-    if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
-    const { accountId, to, subject } = outcome;
-    const data = {
-      id: outcome.id,
-      accountId,
-      to,
-      subject,
-      ...scoped.messages.describeText(outcome),
-      files: nameFiles(message),
-      state: GOES_OUT_SOON,
-    };
-    return { ok: true, data, use: describeReply(outcome) };
-  });
+  return writeInTone(
+    findPlaceToAnswer(id, scoped),
+    { scoped, params, levels: MAY_SEND, sends: "reply" },
+    () => {
+      const outcome = scoped.messages.sendReply(id, message);
+      if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
+      const { accountId, to, subject } = outcome;
+      const data = {
+        id: outcome.id,
+        accountId,
+        to,
+        subject,
+        ...scoped.messages.describeText(outcome),
+        files: nameFiles(message),
+        state: GOES_OUT_SOON,
+      };
+      return { ok: true, data, use: describeReply(outcome) };
+    },
+  );
 };
 
 /** Leaves an answer waiting for the person, who sends it or not. */

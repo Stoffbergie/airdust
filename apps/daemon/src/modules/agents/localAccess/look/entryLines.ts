@@ -21,6 +21,8 @@ export interface Reader {
   readonly now: string;
   /** Whether the answer is about one person or chat only, which is often to write to them next. */
   readonly isAboutOne?: boolean;
+  /** Whether a search or several questions found that one. */
+  readonly isSearch?: boolean;
   /** Collects the persons and chats an answer about several things shows, with their messages. */
   readonly placesShown?: Array<ShownPlace>;
 }
