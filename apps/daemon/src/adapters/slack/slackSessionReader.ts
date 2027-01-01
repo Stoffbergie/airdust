@@ -184,7 +184,11 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
   const { tokens, enterpriseTeamHints } = extractSlackLocalStorageData(profile.root);
   const found = new Set<string>();
   let isUnreachable = false;
-  const knownTokens = new Set([...profile.sessions.values()].map((session) => session.xoxcToken));
+  const sessions = [...profile.sessions.values()];
+  const withOldCookie = sessions.filter(({ dCookie }) => !dCookies.includes(dCookie));
+  const knownTokens = new Set(
+    sessions.filter(({ dCookie }) => dCookies.includes(dCookie)).map((it) => it.xoxcToken),
+  );
   const checkedSessions = await Promise.all(
     tokens
       .filter((token) => !knownTokens.has(token))
@@ -196,6 +200,11 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
       continue;
     found.add(session.accountId);
     profile.sessions.set(session.accountId, attachEnterpriseHints(session, enterpriseTeamHints));
+  }
+  if (!isUnreachable) {
+    withOldCookie
+      .filter(({ accountId }) => !found.has(accountId))
+      .forEach((session) => dropSlackSession(session));
   }
   profile.wasUnreachable = isUnreachable;
   profile.isSilent = checkedSessions.includes("silent");
@@ -231,6 +240,12 @@ export function doesSlackKeyFit(): boolean {
   if (unlockedProfile === null) return false;
   const { root, cookieKeys } = unlockedProfile;
   return !hasSlackDCookie(root) || extractSlackDCookies(root, cookieKeys).length > 0;
+}
+
+/** Whether Slack stores any sign-in, which shows without its key. */
+export function hasStoredSlackSignIn(): boolean {
+  const install = resolveSlackInstall();
+  return install !== undefined && hasSlackDCookie(install.root);
 }
 
 /** Looks at once for sign-ins Slack wrote since the last look, for somebody who waits for one. */

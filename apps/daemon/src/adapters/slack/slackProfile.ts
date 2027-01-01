@@ -128,11 +128,13 @@ export function extractSlackDCookies(
 
 /** Lists the folders Slack Desktop writes its sign-ins to. */
 export function listSlackSignInFolders(): ReadonlyArray<string> {
-  const root = resolveSlackInstall()?.root;
-  if (root === undefined) return [];
-  const cookieFolders = resolveSlackCookiePaths(root).map((path) => NodePath.dirname(path));
-  const leveldbPath = NodePath.join(root, "Local Storage", "leveldb");
-  return [...new Set([...cookieFolders, leveldbPath])].filter((path) => NodeFS.existsSync(path));
+  const installRoot = resolveSlackInstall()?.root;
+  if (installRoot === undefined) return SLACK_PATHS.map(({ root }) => root);
+  return [
+    NodePath.join(installRoot, "Network"),
+    installRoot,
+    NodePath.join(installRoot, "Local Storage", "leveldb"),
+  ];
 }
 
 function readModifiedTag(filePath: string): string {
@@ -149,7 +151,11 @@ export function readSlackProfileTag(installRoot: string): string {
   const leveldbPath = NodePath.join(installRoot, "Local Storage", "leveldb");
   const leveldbFiles = NodeFS.existsSync(leveldbPath) ? NodeFS.readdirSync(leveldbPath) : [];
   return [
-    ...resolveSlackCookiePaths(installRoot),
+    ...resolveSlackCookiePaths(installRoot).flatMap((path) => [
+      path,
+      `${path}-wal`,
+      `${path}-journal`,
+    ]),
     ...leveldbFiles.map((name) => NodePath.join(leveldbPath, name)),
   ]
     .map(readModifiedTag)

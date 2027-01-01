@@ -122,6 +122,15 @@ function useRestoreAccountActionFocus(isBusy: boolean, signedIn: boolean, enable
   };
 }
 
+function CatchingUpNote({ account }: { readonly account: AccountSummary }) {
+  if (account.freshness !== "unavailable") return null;
+  return (
+    <span role="status" className="text-[13.5px] text-ink-muted">
+      Catching up
+    </span>
+  );
+}
+
 function ChatAccountRow(props: {
   readonly source: ChatSourceId;
   readonly account: AccountSummary;
@@ -137,7 +146,7 @@ function ChatAccountRow(props: {
   const words = CHAT_SIGN_IN_WORDS[props.source];
   const signedIn = isSignedIn(account);
   const { buttonRef, rememberActionFocus, rememberSignInFocus } = useRestoreAccountActionFocus(
-    isSigningInThis,
+    isSigningInThis || wait !== undefined,
     signedIn,
     account.enabled,
   );
@@ -147,11 +156,7 @@ function ChatAccountRow(props: {
   if (signedIn) {
     return (
       <SettingRow name={name} note={detail}>
-        {account.freshness === "unavailable" && (
-          <span role="status" className="text-[13.5px] text-ink-muted">
-            Catching up
-          </span>
-        )}
+        <CatchingUpNote account={account} />
         <ActionButton
           ref={buttonRef}
           tone="soft"
@@ -234,10 +239,8 @@ function useRestoreFirstAccountFocus(accountCount: number, isSigningIn: boolean)
 }
 
 function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
-  const { isSigningIn, signingInTarget, signIn, cancelSignIn, failure, findWait } = useChatSignIn(
-    ws,
-    source,
-  );
+  const { isSigningIn, signingInTarget, signIn, cancelSignIn, findFailure, findWait } =
+    useChatSignIn(ws, source);
   const accounts = ws.accounts.filter(
     (account) => account.source === source && !isPlaceholderAccount(account.id),
   );
@@ -266,7 +269,7 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
               isSigningInThis={signingInTarget === account.id || signingInTarget === ""}
               isAnySigningIn={isSigningIn}
               wait={findWait(account.id)}
-              failureReason={failure?.key === account.id ? failure.reason : undefined}
+              failureReason={findFailure(account.id)}
               onSignIn={() =>
                 canRestoreLocally
                   ? void ws.updateAccount({ accountId: account.id, enabled: true })
@@ -284,7 +287,7 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
             source={source}
             isSigningIn={isSigningIn}
             wait={findWait("")}
-            failureReason={failure?.key === "" ? failure.reason : undefined}
+            failureReason={findFailure("")}
             onKeyboardSignIn={markKeyboardSignIn}
             onSignIn={() => signIn()}
           />

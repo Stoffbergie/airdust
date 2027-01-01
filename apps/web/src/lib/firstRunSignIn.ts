@@ -39,10 +39,10 @@ export function findFailure(
 ): string | undefined {
   const failed = targets.find(
     ({ sourceId, accountId = "" }) =>
-      isChatSource(sourceId) && signIns[sourceId].failure?.key === accountId,
+      isChatSource(sourceId) && signIns[sourceId].findFailure(accountId) !== undefined,
   );
   if (failed === undefined || !isChatSource(failed.sourceId)) return undefined;
-  return signIns[failed.sourceId].failure?.reason;
+  return signIns[failed.sourceId].findFailure(failed.accountId ?? "");
 }
 
 /** What the screen with the apps says about one that is being added, or could not be. */
@@ -50,13 +50,13 @@ export function describeAddedApp(
   signIns: ReturnType<typeof useChatSignIns>,
   tiles: ReadonlyArray<FirstRunTileData>,
 ): string | undefined {
-  const awaited = CHAT_SOURCES.find((id) => signIns[id].waitingFor !== null);
-  if (awaited !== undefined) return describeSignInWait(awaited, undefined, false);
-  const failed = tiles.find(
-    ({ id, isSignedOut }) => isSignedOut && isChatSource(id) && signIns[id].failure?.key === "",
+  const awaited = CHAT_SOURCES.filter((id) => signIns[id].waitingFor !== null);
+  const waits = awaited.map((id) => describeSignInWait(id, undefined, false));
+  const failures = tiles.flatMap(({ id, isSignedOut }) =>
+    isSignedOut && isChatSource(id) ? (signIns[id].findFailure("") ?? []) : [],
   );
-  if (failed === undefined || !isChatSource(failed.id)) return undefined;
-  return signIns[failed.id].failure?.reason;
+  const notes = [...failures, ...waits];
+  return notes.length > 0 ? notes.join(" ") : undefined;
 }
 
 /** What opens an app the person has to sign in to, while that is so. */

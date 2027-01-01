@@ -1,8 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-import { DatabaseSync } from "node:sqlite";
 
 import type { ChatProblemKind } from "../chatProblem.ts";
 import {
@@ -12,7 +9,7 @@ import {
   type SharePointSignIn,
 } from "./sharePointSignIn.ts";
 import { isTeamsAppRunningOnMac, readTeamsSafeStorageKeychain } from "./teamsApp.ts";
-import { DEFAULT_TEAMS_COOKIES } from "./teamsCookiesPath.ts";
+import { DEFAULT_TEAMS_COOKIES, readCookieRowsFromDisk } from "./teamsCookies.ts";
 import {
   type ChromiumCookieKeys,
   type ChromiumCookieRow,
@@ -26,17 +23,6 @@ import {
 import { isSignInWithdrawn } from "./withdrawnSignIns.ts";
 
 export { type DiscoveredTeamsAccount, type ExtractedTeamsToken };
-
-/** Chromium counts microseconds from 1601. A cookie of the running session has no end. */
-const SECONDS_FROM_1601_TO_1970 = 11_644_473_600;
-const COOKIES_SQL = `SELECT host_key, name, encrypted_value
-  FROM cookies
-  WHERE ((host_key LIKE '%teams%' OR host_key LIKE '%skype%')
-      AND (name = 'authtoken' OR name = 'skypetoken_asm'))
-    OR (host_key LIKE '%.sharepoint.com' AND name IN ('FedAuth', 'SPOIDCRL')
-      AND (expires_utc = 0
-        OR expires_utc > (unixepoch() + ${String(SECONDS_FROM_1601_TO_1970)}) * 1000000))
-  ORDER BY expires_utc DESC`;
 
 const TOKEN_CACHE_TTL_MS = 60_000;
 const EMPTY_TOKEN_CACHE_TTL_MS = 5_000;
@@ -67,11 +53,6 @@ export interface TeamsTokenStoreDeps {
   readonly nowMs?: (() => number) | undefined;
 }
 
-/** Checks whether a local macOS Teams 2 cookie store exists without triggering a Keychain prompt. */
-export function hasTeamsLocalProfile(cookiesPath = DEFAULT_TEAMS_COOKIES): boolean {
-  return NodeFS.existsSync(cookiesPath);
-}
-
 /** Reports whether the user has explicitly unlocked the Teams Keychain session in memory. */
 export function isTeamsSessionUnlocked(): boolean {
   return memoryCookieKeys !== null;
@@ -79,7 +60,11 @@ export function isTeamsSessionUnlocked(): boolean {
 
 /** Whether the key that was read still opens what Teams stores. */
 export function doesTeamsKeyFit(): boolean {
-  return memoryCookieKeys !== null && readUnlockedCookies().decryptFailures === 0;
+  try {
+    return memoryCookieKeys !== null && readUnlockedCookies().decryptFailures === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Zeroes and clears the in-memory Teams decryption key and cached tokens. */
@@ -110,50 +95,6 @@ function statFileTag(filePath: string): string {
 
 function readCookiesFingerprint(dbPath: string): string {
   return `${statFileTag(dbPath)}|${statFileTag(`${dbPath}-wal`)}|${statFileTag(`${dbPath}-journal`)}`;
-}
-
-function queryCookieDb(dbPath: string, readOnly: boolean): ReadonlyArray<ChromiumCookieRow> {
-  const db = new DatabaseSync(dbPath, {
-    ...(readOnly ? { readOnly: true } : {}),
-    timeout: readOnly ? 500 : 4_000,
-  });
-  try {
-    const rows = db.prepare(COOKIES_SQL).all() as Array<Record<string, unknown>>;
-    return rows.map((row) => ({
-      host_key: String(row["host_key"] ?? ""),
-      name: String(row["name"] ?? ""),
-      encrypted_value:
-        row["encrypted_value"] instanceof Uint8Array
-          ? new Uint8Array(row["encrypted_value"])
-          : new Uint8Array(),
-    }));
-  } finally {
-    db.close();
-  }
-}
-
-function copySidecarIfPresent(src: string, dst: string): void {
-  if (NodeFS.existsSync(src)) {
-    NodeFS.copyFileSync(src, dst);
-  }
-}
-
-function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCookieRow> {
-  try {
-    return queryCookieDb(dbPath, true);
-  } catch {
-    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-teams-cookies-"));
-    try {
-      NodeFS.chmodSync(tmpDir, 0o700);
-      const snap = NodePath.join(tmpDir, "Cookies");
-      NodeFS.copyFileSync(dbPath, snap);
-      copySidecarIfPresent(`${dbPath}-wal`, `${snap}-wal`);
-      copySidecarIfPresent(`${dbPath}-journal`, `${snap}-journal`);
-      return queryCookieDb(snap, false);
-    } finally {
-      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
-    }
-  }
 }
 
 function readCachedCookies(

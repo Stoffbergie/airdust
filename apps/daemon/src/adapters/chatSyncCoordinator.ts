@@ -2,7 +2,7 @@
 import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ChatSourceId } from "@airdust/contracts";
-import { CHAT_SOURCES } from "@airdust/shared/chatSources";
+import { CHAT_SOURCE_NAMES, CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { AppUnlockResult, ChatAppModule } from "./appModule.ts";
@@ -82,13 +82,19 @@ interface ChatConnectOptions {
 /** Reads the sign-ins, and asks macOS for the Keychain only when there is no key that works. */
 async function readSignIns(
   store: StoreDb,
-  { signIn, listJobs }: ChatAppModule,
+  { id, signIn, listJobs }: ChatAppModule,
 ): Promise<AppUnlockResult> {
   if (signIn.lookAgain !== undefined && signIn.isUnlocked()) {
     await signIn.lookAgain();
     const { jobs, missingProblem } = listJobs(store);
     if (jobs.length > 0) return { ok: true };
-    if (missingProblem === "signed_out" && signIn.doesKeyFit?.() === true) return { ok: false };
+    if (signIn.doesKeyFit?.() === true) {
+      const error =
+        missingProblem === "unreachable"
+          ? `${CHAT_SOURCE_NAMES[id]} could not be reached. Airdust keeps trying.`
+          : undefined;
+      return { ok: false, problem: missingProblem, error };
+    }
   }
   return signIn.unlock();
 }
@@ -138,10 +144,10 @@ async function unlockAndStartSync(
   if (isReading) void syncAfterRunning(store, source, onChanged);
   const isSignedIn =
     wantedAccountId === undefined
-      ? signedInAccountIds?.length !== 0
+      ? signedInAccountIds !== undefined && signedInAccountIds.length > 0
       : signedInAccountIds?.includes(wantedAccountId);
   const canWait = signIn.listFolders !== undefined && problem === "signed_out";
-  const isSignInMissing = canWait && signIn.isUnlocked() && isSignedIn !== true;
+  const isSignInMissing = canWait && isSignedIn !== true;
   return { ok, isReading, signedInAccountIds, isSignInMissing, error };
 }
 

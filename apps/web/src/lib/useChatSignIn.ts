@@ -25,7 +25,14 @@ interface ActiveSignInAttempt {
 interface SignInState {
   readonly attempt?: ActiveSignInAttempt | undefined;
   /** Why the last try for an account ended, shown where that account still needs a sign-in. */
-  readonly failure?: { readonly key: string; readonly reason: string } | undefined;
+  readonly failure?:
+    | {
+        readonly key: string;
+        readonly reason: string;
+        /** The accounts that were found when none was named. */
+        readonly accountIds?: ReadonlyArray<string> | undefined;
+      }
+    | undefined;
 }
 
 /** A sign-in that goes on by itself once the person did their part in the app. */
@@ -37,6 +44,7 @@ export interface ChatSignInWait {
 }
 
 const IDLE: SignInState = {};
+const GIVE_UP_AFTER_MS = 10 * 60_000;
 const REFUSAL_SHOWN_MS = 2 * 60_000;
 const sourceCancelGen = new Map<string, number>();
 const accountCancelGen = new Map<string, number>();
@@ -73,11 +81,13 @@ async function findSignIn(
   isWanted: () => boolean,
 ): Promise<ChatSignInOutcome | undefined> {
   const key = accountId ?? "";
+  const giveUpAtMs = performance.now() + GIVE_UP_AFTER_MS;
+  const isStillWanted = () => isWanted() && performance.now() < giveUpAtMs;
   let outcome = await requestChatSignIn(source, accountId);
-  while (outcome.kind === "missing" && isWanted()) {
+  while (outcome.kind === "missing" && isStillWanted()) {
     const { hasOthers } = outcome;
     setSignInState(source, { attempt: { key, phase: "waiting", hasOthers } });
-    const isFound = await waitForChatSignIn(source, accountId, isWanted);
+    const isFound = await waitForChatSignIn(source, accountId, isStillWanted);
     if (!isFound || !isWanted()) return undefined;
     setSignInState(source, { attempt: { key, phase: "signing_in", hasOthers } });
     outcome = await requestChatSignIn(source, accountId);
@@ -122,10 +132,14 @@ async function enableSignedInChatAccounts(options: {
  * Has an account say that its app turned the new sign-in down, which is only seen when it needs
  * another one. That shows at the first read, so the reason is forgotten soon after.
  */
-function noteRefusal(source: ChatSourceId, key: string): void {
+function noteRefusal(
+  source: ChatSourceId,
+  key: string,
+  accountIds: ReadonlyArray<string> | undefined,
+): void {
   const app = CHAT_SOURCE_NAMES[source];
   const reason = `${app} did not accept the sign-in. Open ${app} and try again.`;
-  const state: SignInState = { failure: { key, reason } };
+  const state: SignInState = { failure: { key, reason, accountIds } };
   setSignInState(source, state);
   window.setTimeout(() => {
     if (readSignInState(source) === state) setSignInState(source, IDLE);
@@ -158,8 +172,9 @@ async function runSignIn(
     await ws.refreshSnapshot();
     if (isCancelled(key)) return;
     if (outcome?.kind === "failed") fail(outcome.reason);
-    else if (outcome?.kind === "signed_in" && source !== "whatsapp") noteRefusal(source, key);
-    else setSignInState(source, IDLE);
+    else if (outcome?.kind === "signed_in" && source !== "whatsapp") {
+      noteRefusal(source, key, outcome.accountIds);
+    } else setSignInState(source, IDLE);
   } catch (err) {
     fail(describeFailure(err, `${CHAT_SOURCE_NAMES[source]} could not be read`).text);
   }
@@ -167,11 +182,12 @@ async function runSignIn(
 
 /** Opens the app somebody has to sign in to, or says in its place why that did not work. */
 async function openAwaitedApp(source: ChatSourceId): Promise<void> {
+  const { attempt } = readSignInState(source);
   const reason = await openChatApp(source);
-  const { attempt: current } = readSignInState(source);
-  if (reason === undefined || current === undefined) return;
+  const isStillWaiting = attempt !== undefined && readSignInState(source).attempt === attempt;
+  if (reason === undefined || !isStillWaiting) return;
   cancelChatSignInSource(source);
-  setSignInState(source, { failure: { key: current.key, reason } });
+  setSignInState(source, { failure: { key: attempt.key, reason } });
 }
 
 /**
@@ -202,7 +218,11 @@ export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source
     signingInTarget: attempt?.phase === "signing_in" ? attempt.key : null,
     /** The account the person has to switch to or sign in to, or "" for any. */
     waitingFor: attempt?.phase === "waiting" ? attempt : null,
-    failure,
+    /** Why the last try for an account ended, or for any with "". */
+    findFailure: (key: string): string | undefined =>
+      failure?.key === key || failure?.accountIds?.includes(key) === true
+        ? failure.reason
+        : undefined,
     signIn,
     cancelSignIn,
     stopWaiting,

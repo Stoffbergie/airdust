@@ -45,6 +45,8 @@ export interface AppSignIn {
   readonly lookAgain?: (() => Promise<void>) | undefined;
   /** Whether the key that was read opens what the app stores now, also when nobody is signed in. */
   readonly doesKeyFit?: (() => boolean) | undefined;
+  /** Whether the app stores any sign-in, which shows without the key. */
+  readonly hasStoredSignIn?: (() => boolean) | undefined;
   /** Whether a listed account can be used, and its service did not turn the sign-in down. */
   readonly canUse?: ((accountId: string) => boolean) | undefined;
   /** The folders the app writes its sign-ins to, for an app that can be waited for. */

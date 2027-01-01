@@ -76,8 +76,14 @@ export function SettingsSourcePage(props: {
     state !== "signed_out" &&
     !isOn &&
     (state === "on" || ws.sourceConfigs?.[source].isOff === true);
+  const isKeychainLocked = ws.accounts.some(
+    (account) =>
+      account.source === source && account.enabled && account.freshness === "permission_required",
+  );
   const isSaidInRow =
-    (source === "teams" || source === "slack") && summary?.freshness === "reconnect_required";
+    (source === "teams" || source === "slack") &&
+    summary?.freshness === "reconnect_required" &&
+    !isKeychainLocked;
   return (
     <SettingsPageFrame
       title={name}

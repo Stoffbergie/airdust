@@ -6,6 +6,7 @@ import { SLACK_OWN_PRESENCE } from "./slackOwnPresence.ts";
 import { detectSlackInstallFlavor, listSlackSignInFolders } from "./slackProfile.ts";
 import {
   doesSlackKeyFit,
+  hasStoredSlackSignIn,
   isSlackSessionUnlocked,
   lookForSlackSignIns,
   lockSlackSession,
@@ -37,6 +38,7 @@ export const slackModule: ChatAppModule = {
     isUnlocked: isSlackSessionUnlocked,
     lock: lockSlackSession,
     lookAgain: lookForSlackSignIns,
+    hasStoredSignIn: hasStoredSlackSignIn,
     doesKeyFit: doesSlackKeyFit,
     listFolders: listSlackSignInFolders,
     bundleId: "com.tinyspeck.slackmacgap",

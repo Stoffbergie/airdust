@@ -9,7 +9,6 @@ const UNLOCK_METHODS = {
   slack: "sources.unlockSlackSession",
   whatsapp: "sources.unlockWhatsappSession",
 } as const;
-const GIVE_UP_AFTER_MS = 10 * 60_000;
 
 /** How asking an app on this Mac for its sign-in went. */
 export type ChatSignInOutcome =
@@ -45,14 +44,13 @@ export async function requestChatSignIn(
   }
 }
 
-/** Waits until the app is signed in to the account, for ten minutes at most. */
+/** Waits until the app is signed in to the account, for as long as that is wanted. */
 export async function waitForChatSignIn(
   source: ChatSourceId,
   accountId: string | undefined,
   isWanted: () => boolean,
 ): Promise<boolean> {
-  const giveUpAtMs = performance.now() + GIVE_UP_AFTER_MS;
-  while (isWanted() && performance.now() < giveUpAtMs) {
+  while (isWanted()) {
     const { isFound } = await callDaemonRpc<{ readonly isFound: boolean }>(
       "sources.waitForSignIn",
       { source, accountId },

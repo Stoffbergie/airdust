@@ -1,5 +1,6 @@
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import {
   chatDraftKey,
@@ -8,7 +9,6 @@ import {
   takeBackChatMessage,
 } from "./chatDelivery.ts";
 import { requestChatSignIn } from "./chatSignInRequests.ts";
-import { describeSignInWait } from "./chatSignInWords.ts";
 import { toSentText } from "./draftText.ts";
 import { endTold, tell } from "./headerNotices.ts";
 import { tellSent } from "./heldMailActions.ts";
@@ -69,7 +69,9 @@ async function connectChatApp(
     return true;
   }
   const text =
-    outcome.kind === "failed" ? outcome.reason : describeSignInWait(source, undefined, false);
+    outcome.kind === "failed"
+      ? outcome.reason
+      : `Sign in to ${CHAT_SOURCE_NAMES[source]} on this Mac, then connect again`;
   showFailureNotice({ text }, noticeId);
   return false;
 }

@@ -19,7 +19,9 @@ interface EmptyRowProps {
 }
 
 function AddAccountRow(props: EmptyRowProps) {
-  const { buttonRef, rememberFocus } = useRestoreButtonFocus(props.isSigningIn);
+  const { buttonRef, rememberFocus } = useRestoreButtonFocus(
+    props.isSigningIn || props.wait !== undefined,
+  );
   const words = CHAT_SIGN_IN_WORDS[props.source];
   if (props.wait !== undefined) {
     return (

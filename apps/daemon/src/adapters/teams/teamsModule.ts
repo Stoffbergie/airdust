@@ -5,14 +5,17 @@ import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
 import { listTeamsJobs, syncLiveTeamsAsync } from "./syncTeams.ts";
 import { clearTeamsApiSessions } from "./teamsApi.ts";
 import { TEAMS_BUNDLE_ID } from "./teamsApp.ts";
-import { DEFAULT_TEAMS_COOKIES } from "./teamsCookiesPath.ts";
+import {
+  DEFAULT_TEAMS_COOKIES,
+  hasStoredTeamsSignIn,
+  hasTeamsLocalProfile,
+} from "./teamsCookies.ts";
 import { TEAMS_OWN_PRESENCE } from "./teamsOwnPresence.ts";
 import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teamsReactions.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import {
   doesTeamsKeyFit,
   getUnlockedTeamsAuthToken,
-  hasTeamsLocalProfile,
   isTeamsSessionUnlocked,
   lockTeamsSession,
   unlockTeamsSession,
@@ -54,6 +57,7 @@ export const teamsModule: ChatAppModule = {
     lock: lockTeams,
     lookAgain: () => Promise.resolve(),
     doesKeyFit: doesTeamsKeyFit,
+    hasStoredSignIn: hasStoredTeamsSignIn,
     canUse: canUseTeamsAccount,
     listFolders: () => [NodePath.dirname(DEFAULT_TEAMS_COOKIES)],
     bundleId: TEAMS_BUNDLE_ID,
