@@ -3,8 +3,8 @@ import type { OutOfOffice, OwnStatus } from "@airdust/contracts";
 
 import type { OwnIdentity } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
+import type { OwnPresenceApp } from "../appModule.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
-import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { ensureTeamsSession, requestTeams, type TeamsAuthSession } from "./teamsApi.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";

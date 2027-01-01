@@ -1,0 +1,34 @@
+import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
+import { SLACK_OWN_PRESENCE } from "./slackOwnPresence.ts";
+import { detectSlackInstallFlavor } from "./slackProfile.ts";
+import {
+  isSlackSessionUnlocked,
+  lockSlackSession,
+  unlockSlackSession,
+} from "./slackSessionReader.ts";
+import { listSlackJobs, lookForSlackNews, syncLiveSlackAsync } from "./syncSlack.ts";
+
+function findSlackOnThisMac(): AppOnThisMac | undefined {
+  const flavor = detectSlackInstallFlavor();
+  if (flavor === undefined) return undefined;
+  return {
+    accountId: `slack:${flavor}:detected`,
+    displayName: "Slack Desktop (unlock to sync)",
+    address: "Local Slack Desktop cache",
+    isPersonal: false,
+  };
+}
+
+export const slackModule: ChatAppModule = {
+  id: "slack",
+  signIn: {
+    unlock: () => unlockSlackSession(),
+    isUnlocked: isSlackSessionUnlocked,
+    lock: lockSlackSession,
+    findOnThisMac: findSlackOnThisMac,
+  },
+  listJobs: (store) => listSlackJobs(store),
+  sync: (store, onChanged) => syncLiveSlackAsync(store, onChanged),
+  lookForNews: lookForSlackNews,
+  ownPresence: SLACK_OWN_PRESENCE,
+};

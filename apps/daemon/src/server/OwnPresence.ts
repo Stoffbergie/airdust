@@ -10,10 +10,11 @@ import type {
   OwnStatus,
 } from "@airdust/contracts";
 
+import type { OwnPresenceApp } from "../adapters/appModule.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import { isChatAccountPaused, noteChatProblem } from "../adapters/chatReach.ts";
 import { isDesktopAppOpen } from "../adapters/desktopApp.ts";
 import { isMacOpen } from "../adapters/macPresence.ts";
-import { OWN_PRESENCE_APPS, type OwnPresenceApp } from "../adapters/ownPresenceApps.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { readOwnFace } from "../store/ownFace.ts";
 import { OwnPresenceChoices, type ShownAccount } from "../store/ownPresenceChoices.ts";
@@ -40,7 +41,9 @@ interface OwnPresenceOptions {
 }
 
 function findApp(accountId: string): OwnPresenceApp {
-  return OWN_PRESENCE_APPS[accountId.startsWith("slack:") ? "slack" : "teams"];
+  const app = findChatAppOf(accountId)?.ownPresence;
+  if (app === undefined) throw new Error(`Nobody can be shown as there on ${accountId}`);
+  return app;
 }
 
 /**

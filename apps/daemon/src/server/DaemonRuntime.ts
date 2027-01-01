@@ -2,6 +2,7 @@
 import * as NodePath from "node:path";
 
 import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
+import { registerApps } from "../adapters/registerApps.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
@@ -60,6 +61,7 @@ export class DaemonRuntime {
   private readonly writers: LiveWriters | undefined;
 
   constructor(options: DaemonRuntimeOptions) {
+    registerApps();
     this.dataDir = options.dataDir;
     this.mode = options.mode ?? (process.platform === "darwin" ? "live" : "local-fixtures");
     const dbFile = this.mode === "local-fixtures" ? "fixtures.sqlite" : "store.sqlite";

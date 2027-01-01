@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { listChatApps } from "../adapters/appModules.ts";
 import { listConnectedChatAccountIds } from "../adapters/chatAccountHealth.ts";
 import { hasOpenChatLine } from "../adapters/chatLines.ts";
-import { lookForSlackNews } from "../adapters/slack/syncSlack.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -14,8 +14,8 @@ import { MeetingWatch } from "./MeetingWatch.ts";
 import { TeamsNews } from "./TeamsNews.ts";
 import { keepTeamsSignedIn } from "./teamsSignInLook.ts";
 
-/** Slack says in one small answer which chats have news, so it can be asked more than each pass. */
-const SLACK_NEWS_EVERY_MS = 5000;
+/** How often an app is asked that says in one small answer which chats have news. */
+const LOOK_FOR_NEWS_EVERY_MS = 5000;
 
 interface BetweenPassesOptions {
   readonly store: StoreDb;
@@ -43,7 +43,7 @@ export class BetweenPasses {
   private localNews: LocalNews | undefined;
   private meetings: MeetingWatch | undefined;
   private teamsNews: TeamsNews | undefined;
-  private slackTimer: ReturnType<typeof setInterval> | undefined;
+  private newsTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: BetweenPassesOptions) {
     this.options = options;
@@ -60,16 +60,21 @@ export class BetweenPasses {
     const wantsNewsAtOnce = () => isWindowOpen() || canBeTold();
     this.teamsNews = new TeamsNews({ store, wantsNewsAtOnce, refreshChat, onChatChanged });
     this.teamsNews.start();
-    this.slackTimer = setInterval(() => {
+    this.newsTimer = setInterval(() => {
       const isWanted = isWindowOpen() || (canBeTold() && this.hearsAllNews());
-      if (isWanted) void this.lookForSlackNews(onChatChanged);
-    }, SLACK_NEWS_EVERY_MS).unref();
+      if (isWanted) void this.lookForNews(onChatChanged);
+    }, LOOK_FOR_NEWS_EVERY_MS).unref();
   }
 
-  private async lookForSlackNews(onChatChanged: () => void): Promise<void> {
-    await lookForSlackNews(this.options.store, onChatChanged).catch((err: unknown) =>
-      reportSyncError("slack", err),
-    );
+  private async lookForNews(onChatChanged: () => void): Promise<void> {
+    const looks = listChatApps().map(async ({ id, lookForNews }) => {
+      try {
+        await lookForNews?.(this.options.store, onChatChanged);
+      } catch (err) {
+        reportSyncError(id, err);
+      }
+    });
+    await Promise.all(looks);
   }
 
   stop(): void {
@@ -77,7 +82,7 @@ export class BetweenPasses {
     this.localNews?.stop();
     this.meetings?.stop();
     this.teamsNews?.stop();
-    clearInterval(this.slackTimer);
+    clearInterval(this.newsTimer);
   }
 
   /** Reads an app on this Mac again as soon as it writes something. Asked again for new files. */
