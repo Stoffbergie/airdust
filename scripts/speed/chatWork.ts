@@ -7,12 +7,13 @@ import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { signInToMadeUpTeams } from "./madeUpTeams.ts";
 import { describeQuietPass, describeStoring, NOW_MS } from "./measurements.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";
+import { measureStoreSize } from "./storeSize.ts";
 import { countWork } from "./workCounter.ts";
 
 const CHAT_COUNT = 150;
 const QUIET_TIME_MS = 60_000;
 
-/** Counts storing chats, and what Teams is asked in a minute in which nobody wrote. */
+/** Counts storing chats, their size, and what Teams is asked in a minute in which nobody wrote. */
 export async function measureChats(store: StoreDb, homeDir: string): Promise<SpeedMeasurements> {
   const teams = await signInToMadeUpTeams(homeDir, { chatCount: CHAT_COUNT, nowMs: NOW_MS });
   const readChats = () => syncLiveTeamsAsync(store, undefined, teams.deps);
@@ -35,5 +36,6 @@ export async function measureChats(store: StoreDb, homeDir: string): Promise<Spe
     ...describeQuietPass(name, quiet),
     [`${name}: requests`]: { value: teams.traffic.requests },
     [`${name}: bytes received`]: { value: teams.traffic.bytes },
+    ...measureStoreSize(homeDir),
   };
 }
