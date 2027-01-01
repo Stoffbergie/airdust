@@ -35,6 +35,8 @@ export interface ReminddList {
 export interface RemindersReadout {
   readonly lists: ReadonlyArray<ReminddList>;
   readonly reminders: ReadonlyArray<ReminddRecord>;
+  /** Every finished reminder that is still there, as `reminders` only has the newest of them. */
+  readonly finishedIds: ReadonlySet<string>;
   /** Every list in those stores, deleted ones too. Reminders of other lists may still exist. */
   readonly listKeys: ReadonlySet<string>;
   /** Why the first unreadable store could not be read. */
@@ -124,6 +126,18 @@ function listReminderRows(db: DatabaseSync, storeName: string): Array<ReminderRo
     storeName,
     storeName,
   );
+}
+
+function listFinishedIds(db: DatabaseSync, storeName: string): ReadonlyArray<string> {
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT coalesce(r.ZCKIDENTIFIER, ? || ':' || r.Z_PK) AS id
+     FROM ZREMCDREMINDER r
+     JOIN ZREMCDBASELIST l ON l.Z_PK = r.ZLIST AND coalesce(l.ZMARKEDFORDELETION, 0) = 0
+     WHERE r.ZCOMPLETED = 1 AND coalesce(r.ZMARKEDFORDELETION, 0) = 0
+       AND r.ZACCOUNT IS NOT NULL`,
+    storeName,
+  ).map(({ id }) => id);
 }
 
 function loadLists(
@@ -222,6 +236,7 @@ function loadSectionNames(db: DatabaseSync): ReadonlyMap<string, string> {
 function readReminddStore(filePath: string): {
   readonly lists: Array<ReminddList>;
   readonly reminders: Array<ReminddRecord>;
+  readonly finishedIds: ReadonlyArray<string>;
   readonly listKeys: Array<string>;
 } {
   const db = new DatabaseSync(filePath, { readOnly: true, timeout: 2000 });
@@ -250,7 +265,7 @@ function readReminddStore(filePath: string): {
       completedAtMs: row.completedSec === null ? undefined : fromCoreDataSeconds(row.completedSec),
     }));
     const { lists, listKeys } = loadLists(db, storeName);
-    return { lists, reminders, listKeys };
+    return { lists, reminders, finishedIds: listFinishedIds(db, storeName), listKeys };
   } finally {
     db.close();
   }
@@ -280,6 +295,7 @@ export function readReminddStores(storesDir: string): RemindersReadout | undefin
   if (files.length === 0) return undefined;
   const lists = new Map<string, ReminddList>();
   const reminders = new Map<string, ReminddRecord>();
+  const finishedIds = new Set<string>();
   const listKeys = new Set<string>();
   let readError: Error | undefined;
   for (const file of files.sort()) {
@@ -287,10 +303,17 @@ export function readReminddStores(storesDir: string): RemindersReadout | undefin
       const store = readReminddStore(NodePath.join(storesDir, file));
       for (const list of store.lists) lists.set(list.key, list);
       for (const record of store.reminders) reminders.set(record.id, record);
+      for (const id of store.finishedIds) finishedIds.add(id);
       for (const listKey of store.listKeys) listKeys.add(listKey);
     } catch (err) {
       readError ??= err instanceof Error ? err : new Error(String(err));
     }
   }
-  return { lists: [...lists.values()], reminders: [...reminders.values()], listKeys, readError };
+  return {
+    lists: [...lists.values()],
+    reminders: [...reminders.values()],
+    finishedIds,
+    listKeys,
+    readError,
+  };
 }

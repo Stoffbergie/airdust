@@ -6,7 +6,6 @@ import { showFailure } from "../notices.ts";
 import { offerReminderAccess } from "../reminderAccess.ts";
 import { isLineWithoutTime, type LineTick, readLineText, readReminderId } from "./lineTicks.ts";
 import { applyNoteUpdate } from "./noteBadgeUpdates.ts";
-import { findReminderLineById } from "./noteFormatting.ts";
 import {
   addReminder,
   type NoteReminders,
@@ -39,7 +38,7 @@ async function showTick(noteId: string, { reminderId, isDone }: LineTick): Promi
   followingIds.add(reminderId);
   return applyNoteUpdate(
     noteId,
-    (blocks) => findReminderLineById(blocks, reminderId) !== undefined,
+    (blocks) => blocks.some((block) => readReminderId(block) === reminderId),
     (state) => ({
       ...state,
       blocks: state.blocks.map((block) =>

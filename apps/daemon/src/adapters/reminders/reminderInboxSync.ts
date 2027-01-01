@@ -21,11 +21,7 @@ export function loadIndexedReminders(store: StoreDb) {
     readonly due_at: number | null;
     readonly provider_rev: string;
     readonly is_included: number;
-    readonly completed: number;
-  }>(
-    store.db,
-    `SELECT id, list_key, due_at, provider_rev, is_included, completed FROM reminders_index`,
-  );
+  }>(store.db, `SELECT id, list_key, due_at, provider_rev, is_included FROM reminders_index`);
   return new Map(rows.map((row) => [row.id, row]));
 }
 

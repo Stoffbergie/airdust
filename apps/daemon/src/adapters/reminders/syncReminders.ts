@@ -99,7 +99,6 @@ function planReminderSync(
   const isUnread = (row: { readonly list_key: string }) =>
     options.hasReadError && !options.readListKeys.has(row.list_key);
   const dropped = missing.filter((row) => !isUnread(row));
-  const gone = dropped.filter((row) => !switchedOffById.has(row.id));
   return {
     reminders,
     changed,
@@ -112,9 +111,7 @@ function planReminderSync(
       const current = switchedOffById.get(row.id);
       return current === undefined ? [] : [current];
     }),
-    deletedIds: gone.map((row) => row.id),
-    /** Without those that were done, as only the newest of them are read. */
-    deletedOpenIds: gone.filter((row) => row.completed === 0).map((row) => row.id),
+    deletedIds: dropped.filter((row) => !switchedOffById.has(row.id)).map((row) => row.id),
   };
 }
 
@@ -152,7 +149,11 @@ export function syncRemindersFromDisk(
     rememberSwitchedOffReminderDueDates(store, plan.newlyHiddenIds);
     const hiddenCount = hideMovedReminders(store, plan.hiddenReminders);
     removeStoredRows(store, "reminders_index", plan.deletedIds);
-    updateNoteLines(store, plan.changed, plan.deletedOpenIds);
+    updateNoteLines(
+      store,
+      plan.changed,
+      plan.deletedIds.filter((id) => !readout.finishedIds.has(id)),
+    );
     const hasInboxChanged = syncReminderInboxRows(store, plan.reminders, {
       surfaceInInbox: cfg.surfaceInInbox,
       unreadIds: plan.unreadIds,

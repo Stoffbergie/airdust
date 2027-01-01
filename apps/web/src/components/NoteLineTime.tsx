@@ -43,7 +43,12 @@ export function NoteLineTime(props: {
       className="w-[292px] p-1.5"
       align="end"
       isOpen={openLine !== undefined}
-      onOpenChange={(isOpen) => setOpenLine(isOpen ? shown : undefined)}
+      returnsFocus={false}
+      onOpenChange={(isOpen) => {
+        setOpenLine(isOpen ? shown : undefined);
+        const isInChoices = document.activeElement?.matches('[role="dialog"] *') === true;
+        if (!isOpen && isInChoices) writingRef.current?.editor.focus();
+      }}
       trigger={
         <button
           ref={buttonRef}

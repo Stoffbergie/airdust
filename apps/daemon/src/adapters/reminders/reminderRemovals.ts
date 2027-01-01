@@ -132,8 +132,8 @@ export function loadRemovedReminderIds(
     const isPresent = presentIds.has(id);
     const isGone = !isPresent && readout.readError === undefined;
     if (removedAt !== null && isGone) {
-      store.db.prepare(`DELETE FROM reminder_removals WHERE reminder_id = ?`).run(id);
       releaseDeletedReminder(store, id, Date.now());
+      store.db.prepare(`DELETE FROM reminder_removals WHERE reminder_id = ?`).run(id);
       forgetReminderExtras(store, id);
     } else if (removedAt !== null && isPresent && removedAt < settledBefore) {
       failReminderRemoval(store, id, "Apple Reminders kept it");
