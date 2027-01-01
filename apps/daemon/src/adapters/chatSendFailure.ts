@@ -4,7 +4,12 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
+import {
+  classifyChatProblem,
+  didProviderAnswer,
+  isConnectionLost,
+  readRetryAfterMs,
+} from "./chatProblem.ts";
 
 /** A certificate Airdust does not trust, as on a company network that inspects secure connections. */
 const UNTRUSTED_CERTIFICATE_CODES = new Set([
@@ -85,14 +90,18 @@ function isDatabaseBusy(err: unknown): boolean {
 /** Sorts an error from before anything was sent. What can pass by itself waits for a connection. */
 export function classifyUnsentError(err: unknown): OutboxDeliveryOutcome {
   const problem = classifyChatProblem(err);
+  if (problem === "rate_limited") return classifyChatSendStatus(429, readRetryAfterMs(err));
   if (problem !== "unreachable") return { status: "failed", reason: `error:${problem}` };
   const isTemporary = didProviderAnswer(err) || isConnectionLost(err) || isDatabaseBusy(err);
   return { status: "failed", reason: isTemporary ? "error:offline" : "error:sign_in_failed" };
 }
 
 /** Sorts an HTTP error answer; only a server fault leaves open whether the message was stored. */
-export function classifyChatSendStatus(status: number): OutboxDeliveryOutcome {
-  if (status === 429) return { status: "failed", reason: "error:rate_limited" };
+export function classifyChatSendStatus(
+  status: number,
+  retryAfterMs?: number,
+): OutboxDeliveryOutcome {
+  if (status === 429) return { status: "failed", reason: "error:rate_limited", retryAfterMs };
   if (status === 401) return { status: "failed", reason: "error:signed_out" };
   const reason = `http_${String(status)}`;
   if (status >= 400 && status < 500 && status !== 408) {

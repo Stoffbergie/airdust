@@ -2,6 +2,7 @@
 import * as Schema from "effect/Schema";
 
 import type { FileToSend } from "../../outbox/outgoingFiles.ts";
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
 import type { SharePointOwner, SharePointSignIn } from "./sharePointSignIn.ts";
 import { TEAMS_USER_AGENT, type TeamsApiDeps } from "./teamsApi.ts";
@@ -23,6 +24,7 @@ export class OneDriveError extends Schema.TaggedError<OneDriveError>()("OneDrive
   operation: Schema.String,
   problem: Schema.Literals(["signed_out", "rate_limited", "refused", "not_shared"]),
   status: Schema.optional(Schema.Number),
+  retryAfterMs: Schema.optional(Schema.Number),
 }) {
   override get message(): string {
     return `OneDrive ${this.operation} failed (${this.problem}, HTTP ${String(this.status ?? "-")}).`;
@@ -69,7 +71,12 @@ async function requireAnswer(
   await response.body?.cancel();
   const { status } = response;
   process.stderr.write(`[airdustd] OneDrive ${operation} failed (HTTP ${String(status)})\n`);
-  throw new OneDriveError({ operation, problem: readProblem(status), status });
+  throw new OneDriveError({
+    operation,
+    problem: readProblem(status),
+    status,
+    retryAfterMs: parseRetryAfterMs(response),
+  });
 }
 
 function quotePath(path: string): string {

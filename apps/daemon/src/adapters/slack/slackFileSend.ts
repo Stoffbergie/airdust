@@ -9,6 +9,7 @@ import type { FileToSend } from "../../outbox/outgoingFiles.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { NEVER_CONNECTED } from "../../outbox/waitingForNetwork.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { isSlackApiError, SlackApiError } from "./slackApiError.ts";
 import {
   asRecord,
@@ -59,7 +60,11 @@ async function uploadFile(
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   if (!response.ok) {
-    throw new SlackApiError({ method: "file upload", code: `http_${String(response.status)}` });
+    throw new SlackApiError({
+      method: "file upload",
+      code: `http_${String(response.status)}`,
+      retryAfterMs: parseRetryAfterMs(response),
+    });
   }
   return asString(place["file_id"]);
 }
@@ -234,5 +239,7 @@ export async function sendSlackFiles(
   } catch (error) {
     return describeUploadFailure(error);
   }
+  const held = await row.takeTurn?.();
+  if (held !== undefined) return held;
   return finishShare(store, call, message, { ids, reuseIds });
 }

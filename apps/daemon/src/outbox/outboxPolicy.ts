@@ -24,8 +24,17 @@ export interface ClaimedOutboxRow {
   readonly payload: Record<string, unknown>;
 }
 
+/** A claimed row that takes the turn of its account by itself. */
+export interface PacedOutboxRow extends ClaimedOutboxRow {
+  /**
+   * Waits for the turn of the account. Called right before the request that others see, as files
+   * and sign-ins take a while. Returns why nothing may go out now.
+   */
+  readonly takeTurn?: (() => Promise<OutboxDeliveryOutcome | undefined>) | undefined;
+}
+
 /** A claimed chat message with the contents of its files, when it has any. */
-export interface ChatOutboxMessage extends ClaimedOutboxRow {
+export interface ChatOutboxMessage extends PacedOutboxRow {
   readonly files?: ReadonlyArray<FileToSend> | undefined;
 }
 
@@ -51,7 +60,12 @@ export type OutboxDeliveryOutcome =
       /** When the app says it was sent, for one whose ids do not tell. */
       readonly sentAtMs?: number | undefined;
     }
-  | { readonly status: "failed"; readonly reason: string }
+  | {
+      readonly status: "failed";
+      readonly reason: string;
+      /** How long the app asked to send nothing, when it got too much at once. */
+      readonly retryAfterMs?: number | undefined;
+    }
   | { readonly status: "uncertain"; readonly reason: string };
 
 /** Normalized mail send fields derived from a claimed outbox row. */

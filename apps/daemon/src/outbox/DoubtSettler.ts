@@ -6,6 +6,7 @@ import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelo
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import { messageIdForms } from "../store/mailIdentity.ts";
+import { rememberInRow } from "../store/meetingQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { settleDoubtfulEvent } from "./heldMeeting.ts";
@@ -44,11 +45,10 @@ interface DoubtSettlerOptions {
   readonly onChanged: () => void;
 }
 
-/** How often a try was looked for, and whether Mail had it in its Outbox. */
+/** When a try is looked for again. */
 interface Search {
   dueAt: number;
   gapMs: number;
-  wasInOutbox?: boolean | undefined;
 }
 
 /** Names one try to send something. A later try of the same message starts over. */
@@ -155,16 +155,16 @@ export class DoubtSettler {
     const search = this.searchFor(row);
     search.gapMs = Math.min(LONGEST_GAP_MS, search.gapMs * 2);
     search.dueAt = Date.now() + search.gapMs;
-    const look = await this.look(row, search);
+    const look = await this.look(row);
     if (!this.canGoOn()) return;
     if (look === "missing") settleMissing(store, row);
     if (store.revision !== before) onChanged();
   }
 
-  private look(row: DoubtfulRow, search: Search): Promise<Look> | Look {
+  private look(row: DoubtfulRow): Promise<Look> | Look {
     if (CHAT_KINDS.has(row.kind)) return this.lookInChat(row);
     if (typeof row.payload["messageId"] === "string" && this.wasHandedToMail(row)) {
-      return this.lookInMail(row, row.payload["messageId"], search);
+      return this.lookInMail(row, row.payload["messageId"]);
     }
     return this.lookInCalendar(row);
   }
@@ -219,7 +219,7 @@ export class DoubtSettler {
    * then says that it was not sent, and only the person sends it again. One that left the Outbox
    * was taken by the mail server.
    */
-  private async lookInMail(row: DoubtfulRow, messageId: string, search: Search): Promise<Look> {
+  private async lookInMail(row: DoubtfulRow, messageId: string): Promise<Look> {
     const { store, runner } = this.options;
     const ageMs = Date.now() - row.updated_at;
     if (ageMs > ASK_MAIL_WITHIN_MS) return "unclear";
@@ -227,12 +227,12 @@ export class DoubtSettler {
     const waiting = await readMailOutbox(runner, isCurrent);
     if (waiting === undefined) return "unclear";
     if (waiting.has(messageIdForms(messageId)[0])) {
-      search.wasInOutbox = true;
+      rememberInRow(store, row.id, "wasInOutbox", true);
       return "unclear";
     }
     reconcileUncertainMailOutbox(store, hasSentCopyByMessageId);
     if (!isStillDoubtful(store, row)) return "settled";
-    if (search.wasInOutbox === true || ageMs < MAIL_SHOWS_WITHIN_MS) return "unclear";
+    if (row.payload["wasInOutbox"] === true || ageMs < MAIL_SHOWS_WITHIN_MS) return "unclear";
     return hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
   }
 

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import type { MeetingAnswer } from "@airdust/contracts";
 
-import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { PacedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
@@ -275,7 +275,7 @@ function runSend(send: MeetingSend, payload: Record<string, unknown>): Promise<s
  */
 export async function sendTeamsMeeting(
   store: StoreDb,
-  row: ClaimedOutboxRow,
+  row: PacedOutboxRow,
   findRefusal: SendCheck,
   deps?: TeamsApiDeps,
 ): Promise<OutboxDeliveryOutcome> {
@@ -285,12 +285,22 @@ export async function sendTeamsMeeting(
     requireAllowed({ store, accountId: row.accountId, findRefusal });
     const session = await prepare(ensureTeamsSession(identity.tenantId, identity.oid, deps));
     const objectId = await runSend(
-      { store, outboxId: row.id, accountId: row.accountId, session, findRefusal, deps },
+      {
+        store,
+        outboxId: row.id,
+        accountId: row.accountId,
+        session,
+        findRefusal,
+        takeTurn: row.takeTurn,
+        deps,
+      },
       row.payload,
     );
     return { status: "confirmed", providerRef: `teams-event:${objectId}` };
   } catch (err) {
-    if (isDeliveryEnd(err)) return { status: err.status, reason: err.reason };
+    if (isDeliveryEnd(err)) {
+      return { status: err.status, reason: err.reason, retryAfterMs: err.retryAfterMs };
+    }
     return classifyChatSendError(err);
   }
 }

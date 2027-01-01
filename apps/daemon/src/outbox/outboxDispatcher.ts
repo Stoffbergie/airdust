@@ -13,7 +13,6 @@ import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts
 import {
   isCalendarEvent,
   type MeetingCalendar,
-  removeCancelledEvents,
   saveInCalendar,
   isLeftToCalendar,
   saveAnswer,
@@ -26,7 +25,8 @@ import {
 } from "./outboxPolicy.ts";
 import { claimNextEligibleRow, persistDeliveryOutcome } from "./outboxQueueState.ts";
 import { prepareMail } from "./prepareMail.ts";
-import { queueAgain } from "./queueAgain.ts";
+import { queueAgain, readLimitMs } from "./queueAgain.ts";
+import type { SendPace } from "./SendPace.ts";
 import { watchPermission } from "./sendPermission.ts";
 import { isMail, type MailAnswer } from "./waitingMail.ts";
 
@@ -53,6 +53,8 @@ export interface OutboxDispatchOptions {
   readonly calendar?: MeetingCalendar | undefined;
   /** Which messages to send. All of them when left out. */
   readonly lane?: OutboxLane | undefined;
+  /** How fast the accounts may send. As fast as it goes when left out. */
+  readonly pace?: SendPace | undefined;
   /** Told each time a message leaves the queue for good, which others may have waited for. */
   readonly onSettled?: (() => void) | undefined;
 }
@@ -62,12 +64,14 @@ async function deliverChatRow(
   row: ClaimedOutboxRow,
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
-  if (options.chatSender !== undefined) return options.chatSender(row);
+  const takeTurn = async () => options.pace?.takeTurn(row.accountId);
+  if (options.chatSender !== undefined) return (await takeTurn()) ?? options.chatSender(row);
   const findRefusal = watchPermission(store, row, options.isOffline);
-  const reaction = sendQueuedReaction(store, row, findRefusal);
+  const reaction = sendQueuedReaction(store, { ...row, takeTurn }, findRefusal);
   if (reaction !== undefined) return reaction;
-  const message = readChatMessage(row, options.dataDir);
-  if (message === undefined) return { status: "failed", reason: "error:file_missing" };
+  const read = readChatMessage(row, options.dataDir);
+  if (read === undefined) return { status: "failed", reason: "error:file_missing" };
+  const message = { ...read, takeTurn };
   if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, message, findRefusal);
   if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, message, findRefusal);
   if (row.accountId.startsWith("whatsapp:")) {
@@ -100,8 +104,9 @@ async function deliverSingleClaimedRow(
     return sender(next.request);
   }
   if (row.kind.startsWith("teams_meeting_")) {
+    const takeTurn = async () => options.pace?.takeTurn(row.accountId);
     const findRefusal = watchPermission(store, row, options.isOffline);
-    const sent = await sendTeamsMeeting(store, row, findRefusal);
+    const sent = await sendTeamsMeeting(store, { ...row, takeTurn }, findRefusal);
     return isLeftToCalendar(row, sent) ? saveAnswer(store, row, options.calendar) : sent;
   }
   if (isCalendarEvent(row)) return saveInCalendar(store, row, options.calendar);
@@ -109,6 +114,11 @@ async function deliverSingleClaimedRow(
   return isChat
     ? deliverChatRow(store, row, options)
     : { status: "failed", reason: "error:transport_unavailable" };
+}
+
+/** Waits until the account of a lane may send again. Returns false when Airdust stopped meanwhile. */
+async function waitUntilFree({ pace, lane }: OutboxDispatchOptions): Promise<boolean> {
+  return pace === undefined || lane === undefined || pace.waitUntilFree(lane.accountId);
 }
 
 async function deliverOrDoubt(
@@ -151,7 +161,7 @@ export async function dispatchPendingOutbox(
   const countDone = () => done.confirmed + done.failed + done.uncertain;
   const unreachedAccountIds = new Set<string>();
 
-  while (countDone() < MAX_BATCH_PER_TICK) {
+  while (countDone() < MAX_BATCH_PER_TICK && (await waitUntilFree(options))) {
     const row = claimNextEligibleRow(store, options, unreachedAccountIds);
     if (row === undefined) break;
     if (row === "refused") {
@@ -169,16 +179,16 @@ export async function dispatchPendingOutbox(
       startedAt,
       error: outcome.status === "confirmed" ? undefined : outcome.reason,
     });
+    const limitMs = outcome.status === "failed" ? readLimitMs(outcome) : undefined;
+    if (limitMs !== undefined) options.pace?.holdFor(row.accountId, limitMs);
     const again =
       outcome.status === "failed"
-        ? queueAgain(store, row, { reason: outcome.reason, sendingStops })
+        ? queueAgain(store, row, { ...outcome, sendingStops })
         : undefined;
     if (again === "unreached") unreachedAccountIds.add(row.accountId);
     if (again !== undefined) continue;
     done[persistDeliveryOutcome(store, row, outcome)] += 1;
     options.onSettled?.();
   }
-  const isMainLane = options.lane === undefined || options.lane === "without_files";
-  if (isMainLane) await removeCancelledEvents(store, options.calendar);
   return { claimed, ...done, hasMore: countDone() === MAX_BATCH_PER_TICK };
 }

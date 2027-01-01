@@ -12,6 +12,7 @@ import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { sendSlackFiles } from "./slackFileSend.ts";
 import {
   asString,
@@ -121,7 +122,9 @@ async function parseSlackPostResponse(response: Response): Promise<OutboxDeliver
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     return { status: "failed", reason: "error:slack_redirect_refused" };
   }
-  if (!response.ok) return classifyChatSendStatus(response.status);
+  if (!response.ok) {
+    return classifyChatSendStatus(response.status, parseRetryAfterMs(response));
+  }
   const data = (await response.json()) as Record<string, unknown>;
   if (data["ok"] !== true) {
     return classifySlackSendCode(typeof data["error"] === "string" ? data["error"].trim() : "");
@@ -222,6 +225,10 @@ export async function sendSlackOutboxRow(
     const message = { ...target, content, row: kept, files: kept.files, findRefusal };
     return sendSlackFiles(store, session, message, deps);
   }
+  const held = await row.takeTurn?.();
+  if (held !== undefined) return held;
+  const refusal = findRefusal();
+  if (refusal !== undefined) return { status: "failed", reason: refusal };
   try {
     return await postSlackMessageDirect(
       session,

@@ -25,6 +25,9 @@ export function classifySlackSendCode(slackCode: string): OutboxDeliveryOutcome 
 export function classifySlackSendError(error: unknown): OutboxDeliveryOutcome {
   if (!isSlackApiError(error)) return classifyChatSendError(error);
   const status = HTTP_CODE_RE.exec(error.code)?.[1];
-  if (status !== undefined) return classifyChatSendStatus(Number(status));
+  if (status !== undefined) {
+    return classifyChatSendStatus(Number(status), error.retryAfterMs);
+  }
+  if (error.code === "ratelimited") return classifyChatSendStatus(429, error.retryAfterMs);
   return classifySlackSendCode(error.code === SLACK_UNREADABLE_CODE ? "" : error.code);
 }

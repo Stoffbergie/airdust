@@ -10,7 +10,7 @@ import {
 } from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import { settleMeetingMail } from "./mailMeetingResult.ts";
-import { IN_ORDER_SQL, inLaneSql, type OutboxLane } from "./outboxLanes.ts";
+import { IN_ORDER_SQL, IN_LANE_SQL, type OutboxLane } from "./outboxLanes.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { COUNT_TRY_SQL } from "./quietTries.ts";
 import { findRefusal } from "./sendPermission.ts";
@@ -125,10 +125,13 @@ export function claimNextEligibleRow(
        FROM outbox
        WHERE state = 'pending_undo' AND ${SENDS_AT_SQL} <= ? ${withoutHeld(options.heldChatSources)}
          AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
-         ${inLaneSql(options.lane)} ${IN_ORDER_SQL}
+         ${options.lane === undefined ? "" : IN_LANE_SQL} ${IN_ORDER_SQL}
        ORDER BY created_at ASC, rowid ASC`,
       nowMs,
       JSON.stringify([...unreachedAccountIds]),
+      ...(options.lane === undefined
+        ? []
+        : [options.lane.accountId, Number(options.lane.hasFiles)]),
     );
     const waiting = listWaitingConversations(store);
     let hasRefused = false;

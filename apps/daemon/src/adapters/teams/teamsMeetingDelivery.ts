@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { OutboxDeliveryOutcome, PacedOutboxRow } from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -21,6 +21,7 @@ export interface MeetingSend {
   readonly session: TeamsAuthSession;
   /** Says why this may not go out after all, when that changed while Teams was asked for more. */
   readonly findRefusal: SendCheck;
+  readonly takeTurn: PacedOutboxRow["takeTurn"];
   readonly deps?: TeamsApiDeps | undefined;
 }
 
@@ -35,6 +36,7 @@ interface TeamsWrite {
 class DeliveryEnd extends Schema.TaggedError<DeliveryEnd>()("DeliveryEnd", {
   status: Schema.Literals(["failed", "uncertain"]),
   reason: Schema.String,
+  retryAfterMs: Schema.optional(Schema.Number),
 }) {}
 
 export const isDeliveryEnd = Schema.is(DeliveryEnd);
@@ -96,6 +98,8 @@ export async function deliver(
   send: MeetingSend,
   request: TeamsWrite,
 ): Promise<Record<string, unknown>> {
+  const held = await send.takeTurn?.();
+  if (held !== undefined) throw toDeliveryEnd(held);
   let isUnderWay = false;
   let response: Response;
   try {
@@ -118,7 +122,7 @@ export async function deliver(
   } catch (err) {
     if (!isUnderWay) throw toUnsent(err);
     const outcome = isTeamsApiError(err)
-      ? classifyChatSendStatus(err.status)
+      ? classifyChatSendStatus(err.status, err.retryAfterMs)
       : classifyChatSendError(err);
     throw toDeliveryEnd(outcome);
   }

@@ -116,6 +116,11 @@ async function sendWithFiles(
   } catch (err) {
     return describeUploadFailure(err);
   }
+  const held = await row.takeTurn?.();
+  if (held !== undefined) {
+    await shared.takeBack();
+    return held;
+  }
   const outcome = await postTeamsMessage(
     shared.session,
     {
