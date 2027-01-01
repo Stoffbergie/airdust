@@ -3,13 +3,15 @@ import { type RefObject, useCallback, useContext, useEffect, useRef, useState } 
 import type { ChannelMemberView } from "@airdust/contracts";
 
 import { useRowsInView } from "../../../ui/behaviour/useRowsInView.ts";
-import { FieldInput } from "../../../ui/field-row.tsx";
+import { IconButton } from "../../../ui/controls/icon-button.tsx";
 import { HoverGlide } from "../../../ui/hover-glide.tsx";
 import { AvatarBadge } from "../../../ui/icons/avatar-badge.tsx";
 import { Icon } from "../../../ui/icons/icon.tsx";
 import { describeActivity } from "../../../ui/icons/presence-mark.tsx";
+import { SearchField } from "../../../ui/search-field.tsx";
 import { WindowedRows } from "../../../ui/windowed-rows.tsx";
-import { ChatPersonContext } from "../people/chatPersonContext.ts";
+import { ChatPersonContext, type PickedPerson } from "../people/chatPersonContext.ts";
+import { findWayToChat } from "../people/findWayToChat.ts";
 import { findPeople } from "./chatSearch.ts";
 
 const MEMBER_ROW_HEIGHT = 46;
@@ -20,68 +22,55 @@ function MemberRow(props: {
   readonly person: ChannelMemberView;
   /** Whether New chat can be opened with those there is no chat with yet. */
   readonly canStartChats: boolean;
-  readonly onOpenChat: (chatId: string) => void;
+  readonly onOpenPerson: (picked: PickedPerson) => void;
   readonly onLookedAt: (personId: string | undefined) => void;
   readonly onFocused: () => void;
 }) {
-  const { person, canStartChats, onOpenChat, onLookedAt } = props;
-  const { accountId, onStartChat } = useContext(ChatPersonContext);
-  const { dmId } = person;
-  const canStartChat = canStartChats && accountId !== undefined && onStartChat !== undefined;
-  const openChat = () => {
-    if (dmId !== undefined) onOpenChat(dmId);
-    else if (accountId !== undefined) onStartChat?.({ accountId, personId: person.id });
-  };
+  const { person, canStartChats, onOpenPerson, onLookedAt } = props;
+  const context = useContext(ChatPersonContext);
   const activity = describeActivity(person);
-  const row = {
-    onPointerEnter: () => onLookedAt(person.id),
-    onPointerLeave: () => onLookedAt(undefined),
-    className:
-      "group/member flex h-[46px] w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink",
-  };
-  const face = (
-    <>
-      <AvatarBadge
-        initials={person.initials}
-        tint={person.tint}
-        avatarUrl={person.avatarUrl}
-        presence={person.presence}
-        size="md"
-      />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate leading-[18px]">{person.name}</span>
-        {activity !== undefined && (
-          <span className="truncate text-[12.5px] leading-4 font-normal text-ink-muted">
-            {activity}
-          </span>
-        )}
-      </span>
-    </>
-  );
-  if (person.isSelf || (dmId === undefined && !canStartChat)) {
-    return (
-      <div {...row}>
-        {face}
-        {person.isSelf && <span className="text-[13px] font-normal text-ink-muted">You</span>}
-      </div>
-    );
-  }
+  const openChat = findWayToChat({ ...person, canStartChat: canStartChats }, context);
+  const { id, name, initials, tint, avatarUrl, isSelf } = person;
+  const fallback = { name, initials, tint, avatarUrl, isSelf };
   return (
-    <button
-      type="button"
-      {...row}
-      aria-label={[`Message ${person.name}`, activity].filter(Boolean).join(", ")}
-      onClick={openChat}
+    <div
+      data-member
+      onPointerEnter={() => onLookedAt(id)}
+      onPointerLeave={() => onLookedAt(undefined)}
       onFocus={props.onFocused}
-      className={`${row.className} cursor-pointer`}
+      className="group/member flex h-[46px] w-full shrink-0 items-center rounded-[10px] pr-2"
     >
-      {face}
-      <Icon
-        name="chat"
-        size="small"
-        className="text-ink-muted opacity-0 group-hover/member:opacity-100 group-focus-visible/member:opacity-100"
-      />
-    </button>
+      <button
+        type="button"
+        aria-label={[`About ${name}`, activity].filter(Boolean).join(", ")}
+        onClick={() => onOpenPerson({ personId: id, fallback })}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink"
+      >
+        <AvatarBadge
+          initials={initials}
+          tint={tint}
+          avatarUrl={avatarUrl}
+          presence={person.presence}
+          size="md"
+        />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate leading-[18px]">{name}</span>
+          {activity !== undefined && (
+            <span className="truncate text-[12.5px] leading-4 font-normal text-ink-muted">
+              {activity}
+            </span>
+          )}
+        </span>
+        {isSelf && <span className="text-[13px] font-normal text-ink-muted">You</span>}
+      </button>
+      {openChat !== undefined && (
+        <span className="inline-flex opacity-0 group-focus-within/member:opacity-100 group-hover/member:opacity-100">
+          <IconButton label={`Message ${name}`} onClick={openChat}>
+            <Icon name="chat" size="small" />
+          </IconButton>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -114,7 +103,7 @@ export function ChatMemberFinder(props: {
   /** Shows the first few, without a field to find the others with. */
   readonly isShort?: boolean;
   readonly paneRef: RefObject<HTMLElement | null>;
-  readonly onOpenChat: (chatId: string) => void;
+  readonly onOpenPerson: (picked: PickedPerson) => void;
   readonly onLookedAt: (personId: string | undefined) => void;
 }) {
   const { people, isEveryone, total, isShort = false, onLookedAt } = props;
@@ -139,25 +128,14 @@ export function ChatMemberFinder(props: {
     }
   }, [found, onLookedAt]);
   return (
-    <div
-      className="flex min-w-0 flex-1 flex-wrap gap-2"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.nativeEvent.isComposing || query.length === 0) return;
-        event.preventDefault();
-        setQuery("");
-      }}
-    >
+    <div className="flex min-w-0 flex-1 flex-col">
       {!isShort && (
-        <FieldInput
-          aria-label={placeholder}
-          placeholder={placeholder}
-          autoComplete="off"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <div className="sticky top-0 z-[1] bg-[var(--sheet-canvas)] pt-[18px] pb-2.5">
+          <SearchField label={placeholder} value={query} onSearch={setQuery} />
+        </div>
       )}
-      <div ref={attachList} className="relative isolate -mx-2.5 basis-full">
-        <HoverGlide rows="button" className="rounded-[10px] bg-soft" />
+      <div ref={attachList} className="relative isolate -mx-2.5">
+        <HoverGlide rows="[data-member]" className="rounded-[10px] bg-soft" />
         <WindowedRows
           count={found.length}
           rowHeight={MEMBER_ROW_HEIGHT}
@@ -172,7 +150,7 @@ export function ChatMemberFinder(props: {
                 key={person.id}
                 person={person}
                 canStartChats={isEveryone}
-                onOpenChat={props.onOpenChat}
+                onOpenPerson={props.onOpenPerson}
                 onLookedAt={handleLookedAt}
                 onFocused={() => setFocusedId(person.id)}
               />

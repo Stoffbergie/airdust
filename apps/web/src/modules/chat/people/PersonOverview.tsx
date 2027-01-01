@@ -50,7 +50,7 @@ function WideButton(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className="airdust-press inline-flex h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-soft px-3 text-[13.5px] font-semibold whitespace-nowrap text-ink hover:bg-soft-strong"
+      className="airdust-press inline-flex h-[34px] min-w-fit flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-soft px-3 text-[13.5px] font-semibold whitespace-nowrap text-ink hover:bg-soft-strong"
     >
       {props.icon}
       {props.children}
@@ -111,8 +111,10 @@ export function PersonOverview(props: {
   readonly person: ChatPersonView | null;
   /** True for someone who is not in the address book of the app. */
   readonly isUnsaved?: boolean;
+  /** Goes to the chat with them. Absent in that chat. */
+  readonly onMessage?: (() => void) | undefined;
 }) {
-  const { person } = props;
+  const { person, onMessage } = props;
   const app = useContext(EventFormAppContext);
   const { role, ...look } = resolvePersonIdentity(person, props.fallback);
   const other = person?.isSelf === false ? person : undefined;
@@ -122,8 +124,13 @@ export function PersonOverview(props: {
     <>
       <div className="flex flex-col gap-5">
         <PersonHead role={role} {...look} isUnsaved={props.isUnsaved === true} />
-        {(other?.callUrl !== undefined || canPlan) && (
+        {(onMessage !== undefined || other?.callUrl !== undefined || canPlan) && (
           <div className="flex flex-wrap gap-2">
+            {onMessage !== undefined && (
+              <WideButton icon={<Icon name="chat" size="small" />} onClick={onMessage}>
+                Message
+              </WideButton>
+            )}
             {other?.callUrl !== undefined && (
               <WideButton
                 icon={<Icon name="phone" size="small" />}

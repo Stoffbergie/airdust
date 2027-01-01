@@ -12,6 +12,7 @@ import { openChatGroup } from "./people/chatGroups.ts";
 import { refreshChatMembers, refreshChatPerson } from "./people/chatPeople.ts";
 import { queryChannelDetails } from "./store/ChatQueries.ts";
 import { queryLinkedTeamsChat, queryTeamsChatWith } from "./store/list/LinkedChatQuery.ts";
+import { querySharedFiles } from "./store/messages/chatFiles.ts";
 import { queryChatLinks } from "./store/messages/chatLinks.ts";
 import { queryChatMembers } from "./store/people/ChatMembersQuery.ts";
 import { queryChatPerson } from "./store/people/ChatPersonQuery.ts";
@@ -42,6 +43,7 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
     return queryLinkedTeamsChat(ctx.store.db, place) ?? null;
   },
   "chat.getLinks": (ctx, p) => queryChatLinks(ctx.store.db, str(p, "channelId"), chatClock(ctx)),
+  "chat.getFiles": (ctx, p) => querySharedFiles(ctx.store.db, str(p, "channelId"), chatClock(ctx)),
   "chat.getMembers": (ctx, p) =>
     queryChatMembers(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.openMembers": async (ctx, p) => {

@@ -10,7 +10,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { type ReactElement, useCallback, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
 
 import { HoverGlide } from "../hover-glide.tsx";
 import {
@@ -127,18 +127,17 @@ export function PopMenu(props: {
   const { onOpenChange } = props;
   const { side = "bottom", align = "end", widthClass = "w-[236px]", reselect = false } = props;
   const [open, setOpen] = useState(false);
-  const changeOpen = useCallback(
-    (isOpening: boolean) => {
-      setOpen(isOpening);
-      onOpenChange?.(isOpening);
-    },
-    [onOpenChange],
-  );
+  const changeOpen = (isOpening: boolean) => {
+    setOpen(isOpening);
+    onOpenChange?.(isOpening);
+  };
+  const onDismiss = useEffectEvent(() => changeOpen(false));
   useEffect(() => {
-    const onDismiss = () => changeOpen(false);
-    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
-    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
-  }, [changeOpen]);
+    if (!open) return;
+    const dismiss = () => onDismiss();
+    window.addEventListener(DISMISS_MENUS_EVENT, dismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, dismiss);
+  }, [open]);
   return (
     <Menu modal={false} open={open} onOpenChange={changeOpen}>
       <MenuTrigger render={props.trigger} />

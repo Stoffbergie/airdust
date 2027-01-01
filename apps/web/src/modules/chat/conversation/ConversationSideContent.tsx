@@ -63,8 +63,9 @@ export function ConversationSideContent(props: {
       <ChatGroupPane
         key={`${pane.group.messageId} ${pane.group.handle}`}
         group={pane.group}
+        messages={conversation.messages}
         messageBoxRef={messageBoxRef}
-        onOpenChat={view.onOpenChat}
+        onShowMessage={conversation.showMessage}
         onLookAt={props.onLookAt}
         onClose={pane.close}
       />
@@ -75,7 +76,10 @@ export function ConversationSideContent(props: {
       <ChatPersonPane
         key={pane.person.personId}
         picked={pane.person}
+        messages={conversation.messages}
         messageBoxRef={messageBoxRef}
+        onShowMessage={conversation.showMessage}
+        onLookAt={props.onLookAt}
         onClose={pane.close}
       />
     );

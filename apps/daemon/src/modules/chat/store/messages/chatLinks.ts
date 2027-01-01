@@ -5,6 +5,7 @@ import { toAddressKey } from "@airdust/shared/links/pageLinks";
 
 import { sqlAll } from "../../../../store/queryRows.ts";
 import { DELETED_FLAG, SELF_FLAG } from "../list/shownInChannel.ts";
+import { readAuthorId } from "./chatAuthorId.ts";
 import { type BodyRow, readMessageLinks } from "./chatMessageBody.ts";
 import { formatChatSent } from "./chatSent.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
@@ -19,13 +20,16 @@ export function queryChatLinks(
   clock: ChatClock,
 ): ReadonlyArray<SharedLinkView> {
   interface LinkRow extends BodyRow {
+    readonly account_id: string;
+    readonly sender_subject_id: string;
+    readonly flags_mask: number;
     readonly sender_name: string;
     readonly is_self: number;
     readonly created_at: number;
   }
   const messages = sqlAll<LinkRow>(
     db,
-    `SELECT i.sender_name, i.created_at, (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self,
+    `SELECT i.account_id, i.sender_subject_id, i.flags_mask, i.sender_name, i.created_at, (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self,
        i.snippet, b.rich_codec, b.rich_ir_blob
      FROM (SELECT items.rowid, items.* FROM items
          JOIN containers c ON c.id = items.container_id AND c.is_included = 1
@@ -43,10 +47,14 @@ export function queryChatLinks(
     if (links.size >= MOST_LINKS) break;
     const { sender_name: name, is_self: isSelf, created_at: atMs } = message;
     const sent = formatChatSent({ name, isSelf: isSelf === 1, atMs }, clock);
+    const authorId = readAuthorId(message);
     for (const { url, title } of readMessageLinks(message)) {
       const key = toAddressKey(url);
       const known = links.get(key);
-      links.set(key, known ? { ...known, title: known.title ?? title } : { url, title, sent });
+      links.set(
+        key,
+        known ? { ...known, title: known.title ?? title } : { url, title, sent, authorId },
+      );
     }
   }
   return [...links.values()].slice(0, MOST_LINKS);

@@ -84,7 +84,6 @@ export {
   ChatChannelView,
   ChatDeliveryView,
   ChatGroupView,
-  SharedLinkView,
   ChatMembersView,
   ChatSeenView,
   ChatNotifyView,
@@ -100,6 +99,7 @@ export {
   OwnEmojiList,
   type UnsentState,
 } from "./chat.ts";
+export { SharedFileView, type SharedFilesView, SharedLinkView } from "./sharedInChat.ts";
 export {
   AttachmentView,
   AvatarTint,
