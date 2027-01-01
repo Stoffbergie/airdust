@@ -1,7 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
-import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
+import { readRequestBytes, sendJson } from "../../server/httpHelpers.ts";
+import { isFileInOwnNotes } from "../../store/OwnNotes.ts";
+import { queryNoteDocument } from "../../store/SnapshotExtrasQuery.ts";
+import type { AppFileSource } from "../appModule.ts";
+import { findNoteFilePlaces } from "./noteFilePlaces.ts";
 import {
   ifReachable,
   type NotePicture,
@@ -9,26 +13,15 @@ import {
   readAppleNotePicture,
   readAppleNotePreview,
   readRasterPicture,
-} from "../adapters/notes/noteFiles.ts";
-import { findNoteMediaIds } from "../adapters/notes/noteStoreReader.ts";
-import { readOwnNoteFile, saveOwnNoteFile } from "../adapters/notes/ownNoteFiles.ts";
-import { isFileInOwnNotes } from "../store/OwnNotes.ts";
-import { queryNoteDocument } from "../store/SnapshotExtrasQuery.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
-import { readRequestBytes, sendJson } from "./httpHelpers.ts";
+} from "./noteFiles.ts";
+import { findNoteMediaIds } from "./noteStoreReader.ts";
+import { readOwnNoteFile, saveOwnNoteFile } from "./ownNoteFiles.ts";
 
 const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 
-/** Where the files in notes are looked up. */
-export interface NoteFileSource {
-  readonly store: StoreDb;
-  readonly dataDir: string;
-  readonly mode: "live" | "local-fixtures";
-}
-
 /** Finds a picture in a note. One that was just added to a note is there before the note is saved. */
 function readNotePicture(
-  source: NoteFileSource,
+  source: AppFileSource,
   noteId: string,
   fileId: string,
 ): NotePicture | undefined {
@@ -50,7 +43,7 @@ function readNotePicture(
 const SAFE_EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/i;
 
 function readNoteOriginal(
-  source: NoteFileSource,
+  source: AppFileSource,
   noteId: string,
   fileId: string,
 ): { readonly bytes: Buffer; readonly extension: string } | undefined {
@@ -118,7 +111,7 @@ function sendNoteFile(
 
 /** Serves a picture in a note the window may read, or with `original` any file in it to save. */
 export function serveNoteFileHttpRequest(
-  source: NoteFileSource,
+  source: AppFileSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
 ): void {

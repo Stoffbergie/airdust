@@ -1,12 +1,13 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import type { AppFileSource } from "../adapters/appModule.ts";
+import { findAppFilesAbove } from "../adapters/appModules.ts";
 import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { readOwnEmojiPicture } from "../adapters/ownEmoji.ts";
 import { readPersonPicture } from "../store/personPictures.ts";
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { endChatFiles as endRunningChatFiles } from "./chatFileHttp.ts";
-import { type NoteFileSource, serveNoteFileHttpRequest } from "./noteFileHttp.ts";
 import { servePagePictureHttpRequest } from "./pagePreview.ts";
 import { type PlaceMapSource, servePlaceMapHttpRequest } from "./placeMapHttp.ts";
 import { serveSenderIconHttpRequest, writeIconResponse } from "./senderIconHttp.ts";
@@ -20,14 +21,14 @@ export function endChatFiles(): void {
 }
 
 type FileRoute = (
-  source: NoteFileSource & PlaceMapSource,
+  source: AppFileSource & PlaceMapSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
   req: NodeHttp.IncomingMessage,
 ) => void;
 
 function serveOwnEmojiHttpRequest(
-  source: NoteFileSource,
+  source: AppFileSource,
   parsedUrl: URL,
   res: NodeHttp.ServerResponse,
   req: NodeHttp.IncomingMessage,
@@ -73,7 +74,6 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
   if (pathname.startsWith("/api/attachments/")) {
     return (source, parsedUrl, res, req) => serveAttachmentHttpRequest(source, parsedUrl, res, req);
   }
-  if (pathname.startsWith("/api/note-files/")) return serveNoteFileHttpRequest;
   if (pathname === "/api/sender-icon") {
     return (source, parsedUrl, res) => void serveSenderIconHttpRequest(source, parsedUrl, res);
   }
@@ -90,5 +90,5 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
     return (source, parsedUrl, res) => void servePagePictureHttpRequest(source, parsedUrl, res);
   }
   if (pathname === "/api/own-emoji") return serveOwnEmojiHttpRequest;
-  return undefined;
+  return findAppFilesAbove(pathname)?.serve;
 }

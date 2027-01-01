@@ -7,11 +7,11 @@ import { recordStep } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { reindexQueuedItems } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { getMacApp } from "./appModules.ts";
 import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
 import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
-import { syncChangedNotes, syncNotesFromDisk } from "./notes/syncNotes.ts";
 import { listReminddFiles } from "./reminders/reminddReader.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
@@ -73,7 +73,7 @@ export function syncFixtureProviders(
   runSafely("fixture-mail", () =>
     syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
   );
-  runSafely("fixture-notes", () => syncNotesFromDisk(store, fixtures.notesDbPath, true));
+  runSafely("fixture-notes", () => getMacApp("notes").syncSamples(store, fixtures));
   runSafely("fixture-reminders", () => syncRemindersFromDisk(store, fixtures.remindersDir, true));
   runSafely("fixture-chat", () => syncChatData(store, nowMs));
   runSafely("fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
@@ -100,7 +100,7 @@ export async function runLiveSyncPass(
   const protectedSources: ReadonlyArray<
     readonly [ConfiguredSourceId, () => void | Promise<void | boolean>]
   > = [
-    ["notes", () => syncChangedNotes(store)],
+    ["notes", () => getMacApp("notes").syncChanged(store)],
     ["reminders", () => syncChangedReminders(store)],
     [
       "mail",

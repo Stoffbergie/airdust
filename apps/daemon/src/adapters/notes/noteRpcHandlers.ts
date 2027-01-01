@@ -3,11 +3,9 @@ import * as Schema from "effect/Schema";
 import { NoteBlock, type NoteSaveResult } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { copyAppleNote } from "../adapters/notes/copyAppleNote.ts";
-import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
-import { openAppleNote } from "../adapters/notes/openAppleNote.ts";
-import { markNoteFilesUsed } from "../adapters/notes/ownNoteFiles.ts";
-import { queryMatchingDirectChats, queryRecentLinkTargets } from "../store/noteLinkTargets.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { str } from "../../server/rpcHelpers.ts";
+import { queryMatchingDirectChats, queryRecentLinkTargets } from "../../store/noteLinkTargets.ts";
 import {
   deleteOwnNote,
   type NoteEdit,
@@ -15,12 +13,13 @@ import {
   restoreOwnNote,
   saveOwnNote,
   setNoteFlag,
-} from "../store/OwnNotes.ts";
-import { queryNoteDocument } from "../store/SnapshotExtrasQuery.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
-
-type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+} from "../../store/OwnNotes.ts";
+import { queryNoteDocument } from "../../store/SnapshotExtrasQuery.ts";
+import type { AppRpcHandler } from "../appModule.ts";
+import { copyAppleNote } from "./copyAppleNote.ts";
+import { findNoteFilePlaces } from "./noteFilePlaces.ts";
+import { openAppleNote } from "./openAppleNote.ts";
+import { markNoteFilesUsed } from "./ownNoteFiles.ts";
 
 const decodeNoteEdit = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -69,7 +68,7 @@ function saveNote(ctx: DaemonRpcContext, edit: NoteEdit): NoteSaveResult {
 }
 
 /** RPC methods for reading notes, and for changing the ones made in Airdust. */
-export const NOTE_RPC_HANDLERS: Record<string, RpcHandler> = {
+export const NOTE_RPC_HANDLERS: Record<string, AppRpcHandler> = {
   "notes.get": (ctx, p) => queryNoteDocument(ctx.store.db, str(p, "id")) ?? null,
   "notes.openInNotes": (ctx, p) => openInNotes(ctx, str(p, "id")),
   "notes.save": (ctx, p) => saveNote(ctx, decodeNoteEdit(p)),

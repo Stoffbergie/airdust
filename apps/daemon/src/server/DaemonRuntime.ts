@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodePath from "node:path";
 
-import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
+import { listMacApps } from "../adapters/appModules.ts";
 import { registerApps } from "../adapters/registerApps.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
@@ -135,7 +135,7 @@ export class DaemonRuntime {
   /** Begins reading live sources; call once the daemon can already answer requests. */
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
-    removeDeletedNotes(this.store, this.dataDir);
+    for (const { clearUp } of listMacApps()) clearUp?.(this.store, this.dataDir);
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
     this.writers?.voice.start();
