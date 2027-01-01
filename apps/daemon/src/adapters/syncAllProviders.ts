@@ -12,10 +12,10 @@ import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { applyFolderSettings } from "./folderSettings.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
+import { syncMailFromDisk, syncMailInSteps } from "./mail/syncMailFromDisk.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
-import { syncMailFromDisk, syncMailInSteps } from "./syncMailFromDisk.ts";
 import { syncWhenChanged } from "./unchangedSource.ts";
 
 const lastSyncErrorByLabel = new Map<string, string>();
