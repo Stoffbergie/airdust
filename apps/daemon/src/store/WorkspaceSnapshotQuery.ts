@@ -10,16 +10,32 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
-import { getMailReader } from "../adapters/appModules.ts";
-import { queryAgents } from "./AgentConnectionQueries.ts";
-import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
-import { toWallClock } from "./calendarDaySlices.ts";
-import { readFirstReadCounts } from "./firstReadCounts.ts";
-import type { PlacedInboxItem } from "./InboxQueries.ts";
-import { listIncomingCalls } from "./incomingCalls.ts";
-import { readEventsOfNow } from "./NextEventQuery.ts";
-import { readUnsentItems } from "./OutboxItemsQuery.ts";
-import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
+import { buildPermissionsState } from "../modules/accounts/store/snapshotPermissions.ts";
+import {
+  summarizeFolderCounts,
+  summarizeWorkspaceSources,
+} from "../modules/accounts/store/SourceSummaryQuery.ts";
+import { queryAgents } from "../modules/agents/store/AgentConnectionQueries.ts";
+import {
+  queryAccounts,
+  queryDrafts,
+  querySourceConfigs,
+} from "../modules/agents/store/drafts/AgentDraftQueries.ts";
+import { getMailReader } from "../modules/appModules.ts";
+import { toWallClock } from "../modules/calendar/store/calendarDaySlices.ts";
+import { readEventsOfNow } from "../modules/calendar/store/NextEventQuery.ts";
+import { listIncomingCalls } from "../modules/calls/store/incomingCalls.ts";
+import { trackChatLists } from "../modules/chat/store/list/trackedChatLists.ts";
+import { readFirstReadCounts } from "../modules/firstRun/store/firstReadCounts.ts";
+import type { PlacedInboxItem } from "../modules/inbox/store/InboxQueries.ts";
+import {
+  hasItemFromLater,
+  trackInboxCount,
+  trackInboxItems,
+  trackSettledChats,
+} from "../modules/inbox/store/trackedInbox.ts";
+import { OWN_NOTES_ACCOUNT_ID } from "../modules/notes/store/OwnNotes.ts";
+import { readUnsentItems } from "../modules/outbox/store/OutboxItemsQuery.ts";
 import { nextMinuteMs, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   queryContacts,
@@ -28,16 +44,7 @@ import {
   trackReminders,
 } from "./SnapshotExtrasQuery.ts";
 import type { SnapshotParts } from "./SnapshotParts.ts";
-import { buildPermissionsState } from "./snapshotPermissions.ts";
-import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
-import { trackChatLists } from "./trackedChatLists.ts";
-import {
-  hasItemFromLater,
-  trackInboxCount,
-  trackInboxItems,
-  trackSettledChats,
-} from "./trackedInbox.ts";
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {

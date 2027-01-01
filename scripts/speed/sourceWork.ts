@@ -1,11 +1,11 @@
 // @effect-diagnostics globalDate:off
 import * as NodeTest from "node:test";
 
-import { writeMailCursor } from "../../apps/daemon/src/adapters/mail/mailCursors.ts";
-import { runLiveSyncPass } from "../../apps/daemon/src/adapters/syncAllProviders.ts";
-import { SyncHealth } from "../../apps/daemon/src/adapters/SyncHealth.ts";
+import { writeMailCursor } from "../../apps/daemon/src/modules/mail/sync/mailCursors.ts";
 import { DEFAULT_LIVE_SYNC_INTERVAL_MS } from "../../apps/daemon/src/server/DaemonRuntime.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
+import { runLiveSyncPass } from "../../apps/daemon/src/sync/syncAllProviders.ts";
+import { SyncHealth } from "../../apps/daemon/src/sync/SyncHealth.ts";
 import { receiveMail } from "./madeUpHome.ts";
 import { describeQuietPass, describeStoring, NOW_MS } from "./measurements.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";

@@ -1,5 +1,9 @@
 {
-  "fileLines": {},
+  "fileLines": {
+    "apps/daemon/src/modules/mail/sending/rfc822Mbox.ts": 303,
+    "apps/daemon/src/sync/LiveSyncEngine.ts": 303,
+    "apps/web/src/modules/firstRun/firstRunSources.ts": 302
+  },
   "functionLines": {},
   "functionComplexity": {},
   "nestingDepth": {},

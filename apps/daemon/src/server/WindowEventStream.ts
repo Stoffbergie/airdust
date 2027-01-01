@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import type * as NodeHttp from "node:http";
 
-import { ownPace } from "./OwnPace.ts";
+import { ownPace } from "../sync/OwnPace.ts";
 
 const PING_INTERVAL_MS = 5000;
 

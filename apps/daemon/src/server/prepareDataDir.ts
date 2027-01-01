@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { defaultDataDir } from "@airdust/shared/dataDir";
+import { defaultDataDir } from "@airdust/shared/app/dataDir";
 
 import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 

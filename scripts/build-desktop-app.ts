@@ -14,7 +14,7 @@ const APP_ID = "dev.stoff.airdust";
 
 const repoRoot = NodePath.join(import.meta.dirname, "..");
 const desktopDir = NodePath.join(repoRoot, "apps/desktop");
-const notifierDir = NodePath.join(repoRoot, "apps/notifier");
+const notifierDir = NodePath.join(repoRoot, "helpers/notifier");
 const releaseDir = NodePath.join(repoRoot, "release");
 const stageDir = NodePath.join(releaseDir, "stage");
 const stageResources = NodePath.join(stageDir, "resources");
@@ -60,11 +60,11 @@ function buildExtraResources(artifacts: {
     { from: artifacts.cliBin, to: "cli/airdust" },
     { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
     {
-      from: NodePath.join(repoRoot, "apps/voice-helper/.build/release/airdust-voice-helper"),
+      from: NodePath.join(repoRoot, "helpers/voice/.build/release/airdust-voice-helper"),
       to: "voice-helper/airdust-voice-helper",
     },
     {
-      from: NodePath.join(repoRoot, "apps/whatsapp-helper/.build/release/airdust-whatsapp-helper"),
+      from: NodePath.join(repoRoot, "helpers/whatsapp/.build/release/airdust-whatsapp-helper"),
       to: "whatsapp-helper/airdust-whatsapp-helper",
     },
     { from: stagedNotifierApp, to: "notifier/Airdust.app" },

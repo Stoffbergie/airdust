@@ -4,22 +4,25 @@ import * as NodePath from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { AgentKeyProblem, SafetySwitches } from "@airdust/contracts";
-import { packEventRowid } from "@airdust/shared/accountKey";
+import { packEventRowid } from "@airdust/shared/accounts/accountKey";
 
+import { ALL_OFF } from "../modules/accounts/store/SafetyPolicy.ts";
+import {
+  removeAccountRecord,
+  upsertAccountRecord,
+} from "../modules/accounts/store/storeAccountHelper.ts";
 import {
   type ConnectionMacRecord,
   hashBearerToken,
   type MacKeyState,
   serializeMacRecord,
-} from "./connectionMac.ts";
-import { heldStateSql, settleUnsent } from "./heldState.ts";
-import { KnownChatListings } from "./KnownChatListings.ts";
-import { computeHmac, isSignedWith, requireMacKeySecret } from "./macKey.ts";
+} from "../modules/agents/store/connectionMac.ts";
+import { computeHmac, isSignedWith, requireMacKeySecret } from "../modules/agents/store/macKey.ts";
+import { KnownChatListings } from "../modules/chat/store/list/KnownChatListings.ts";
+import { heldStateSql, settleUnsent } from "../modules/outbox/store/heldState.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { tightenSqliteFilePermissions } from "./sqliteFilePermissions.ts";
-import { removeAccountRecord, upsertAccountRecord } from "./storeAccountHelper.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 import { persistItemRow, SearchEntryWrites, type UpsertItemInput } from "./StoreFtsHelpers.ts";
 import { TableChanges } from "./TableChanges.ts";

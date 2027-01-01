@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 
-import { toFailureAnswer } from "@airdust/shared/knownFailure";
+import { toFailureAnswer } from "@airdust/shared/app/knownFailure";
 
 const MAX_BODY_BYTES = 1_048_576;
 

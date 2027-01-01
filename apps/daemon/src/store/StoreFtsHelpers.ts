@@ -1,12 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type { DatabaseSync } from "node:sqlite";
 
-import { toPartitionTableName } from "@airdust/shared/accountKey";
+import { toPartitionTableName } from "@airdust/shared/accounts/accountKey";
 
+import { FLAGGED_CHAT_FLAG, READ_FLAG } from "../modules/chat/store/list/shownInChannel.ts";
+import {
+  encodeMessageBody,
+  type MessageBody,
+} from "../modules/chat/store/messages/storedMessageBody.ts";
+import { toIndexText } from "../modules/search/searchText.ts";
 import { encodeLosslessBlob } from "./blobCodec.ts";
-import { encodeMessageBody, type MessageBody } from "./messageBody.ts";
-import { toIndexText } from "./searchText.ts";
-import { FLAGGED_CHAT_FLAG, READ_FLAG } from "./shownInChannel.ts";
 
 /** Input record for inserting an item with event-time-packed rowid and lossless blob. */
 export interface UpsertItemInput {

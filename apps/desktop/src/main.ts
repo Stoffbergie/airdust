@@ -3,17 +3,18 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
-import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
-import { clearAttachmentTempDir } from "./attachmentDownload.ts";
-import { registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
-import { registerCallIpcHandler } from "./callWindow.ts";
-import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
-import { DaemonConnection } from "./DaemonConnection.ts";
-import type { DaemonEndpoint } from "./daemonProcess.ts";
-import { createMainWindow } from "./mainWindow.ts";
-import { registerOpenedLinks } from "./openedLinks.ts";
-import { registerPagePdfIpcHandler } from "./pagePdfIpc.ts";
-import { registerPrintIpcHandlers } from "./printIpc.ts";
+import { registerCallIpcHandler } from "./calls/callWindow.ts";
+import { registerConfirmationIpcHandlers } from "./daemon/confirmationIpc.ts";
+import { DaemonConnection } from "./daemon/DaemonConnection.ts";
+import type { DaemonEndpoint } from "./daemon/daemonProcess.ts";
+import { clearAttachmentTempDir } from "./files/attachmentDownload.ts";
+import { registerAttachmentIpcHandlers } from "./files/attachmentsIpc.ts";
+import { registerPagePdfIpcHandler } from "./files/pagePdfIpc.ts";
+import { registerPrintIpcHandlers } from "./files/printIpc.ts";
+import { registerOpenedLinks } from "./links/openedLinks.ts";
+import { forgetWhatsAppLink } from "./links/whatsappLink.ts";
+import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./window/appProtocol.ts";
+import { createMainWindow } from "./window/mainWindow.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -26,9 +27,8 @@ import {
   loadDesktopShellPrefs,
   saveDesktopShellPrefs,
   showDockUnreadCount,
-} from "./shellPrefs.ts";
-import { registerSystemIpc } from "./systemIpc.ts";
-import { forgetWhatsAppLink } from "./whatsappLink.ts";
+} from "./window/shellPrefs.ts";
+import { registerSystemIpc } from "./window/systemIpc.ts";
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
   if (Electron.app.isPackaged) {
@@ -54,14 +54,16 @@ function buildResourcePaths() {
     iconsDir: resolveResource("desktop", "resources"),
     daemonBinaryPath: resolveResource("daemon", "dist", "airdustd"),
     calendarHelperPath: resolveResource(
-      "calendar-helper",
+      "../helpers/calendar",
       ".build",
       "release",
       "airdust-calendar-helper",
     ),
-    voiceHelperPath: resolveResource("voice-helper/.build/release/airdust-voice-helper"),
-    whatsappHelperPath: resolveResource("whatsapp-helper/.build/release/airdust-whatsapp-helper"),
-    notifierPath: resolveResource("notifier/.build/release/airdust-notifier"),
+    voiceHelperPath: resolveResource("../helpers/voice/.build/release/airdust-voice-helper"),
+    whatsappHelperPath: resolveResource(
+      "../helpers/whatsapp/.build/release/airdust-whatsapp-helper",
+    ),
+    notifierPath: resolveResource("../helpers/notifier/.build/release/airdust-notifier"),
   };
 }
 

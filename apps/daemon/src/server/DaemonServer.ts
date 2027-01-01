@@ -3,9 +3,14 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
-import { findAppFilesAt, findCalls } from "../adapters/appModules.ts";
-import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
-import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
+import {
+  ConfirmationGate,
+  evaluateConfirmationRequirement,
+} from "../modules/agents/confirmationGate.ts";
+import { extractParams, handleConfirmHttpRequest } from "../modules/agents/confirmationHttp.ts";
+import { findAppFilesAt, findCalls } from "../modules/appModules.ts";
+import { receiveOutgoingFile } from "../modules/files/outgoingFileHttp.ts";
+import { endChatFiles, findFileRoute } from "../modules/files/storedFileHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   closeHttpServer,
@@ -20,9 +25,7 @@ import {
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
-import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { chooseToken, prepareDataDir, writeTokenFile } from "./prepareDataDir.ts";
-import { endChatFiles, findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
 const IDLE_CONNECTION_TIMEOUT_MS = 120_000;

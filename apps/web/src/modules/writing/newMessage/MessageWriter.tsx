@@ -1,0 +1,146 @@
+import type { ReactNode, RefObject } from "react";
+
+import { FailureText } from "../../../window/FailureText.tsx";
+import type { ContactSuggestionView } from "../../../workspace/workspaceTypes.ts";
+import { fileDropHandlers } from "../../files/outgoingFiles.ts";
+import { MailSignature } from "../../mail/reply/MailSignature.tsx";
+import { listMentionable } from "../../mail/reply/replyPeople.ts";
+import { toDraftText } from "../drafts/draftText.ts";
+import { MessageComposer } from "../editor/MessageComposer.tsx";
+import type { Recipient } from "../recipients/recipients.ts";
+import { MailLines } from "./MailLines.tsx";
+import { MailSender } from "./MailSender.tsx";
+import { toComposerFiles } from "./newMessageFiles.ts";
+import { useNewMessageHints } from "./newMessageHints.ts";
+import type { useMessageDraft } from "./useMessageDraft.ts";
+import { useFocusAfterSending } from "./useNewMessage.ts";
+
+const LIST_FORMAT = new Intl.ListFormat("en-GB");
+
+type Message = ReturnType<typeof useMessageDraft>;
+
+interface MessageWriterProps {
+  /** Who gets it, over the text. Files can be dropped there too. */
+  readonly address: ReactNode;
+  readonly message: Message;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly revision: number;
+  readonly boxRef: RefObject<HTMLDivElement | null>;
+  readonly subjectRef: RefObject<HTMLInputElement | null>;
+  readonly senderRef: RefObject<HTMLButtonElement | null>;
+  readonly onEnableSend: (() => void) | undefined;
+}
+
+/** Why a message stays here, as when it could not be sent. */
+function MessageNotice({ message }: { readonly message: Message }) {
+  const { error } = message;
+  if (error === undefined) return null;
+  return (
+    <p role="status" className="px-4 pt-2.5 text-[13px] text-danger">
+      <FailureText notice={error} />
+    </p>
+  );
+}
+
+function nameEveryone(people: ReadonlyArray<Recipient>): string {
+  const names = people.map(({ kind, name }) =>
+    kind === "person" && !name.includes("@") ? (name.split(" ")[0] ?? name) : name,
+  );
+  return LIST_FORMAT.format(names);
+}
+
+/** What stands over the text of a mail. The conversation it may belong to is looked up here. */
+function MailTop(
+  props: Pick<MessageWriterProps, "message" | "contacts" | "revision" | "boxRef" | "subjectRef">,
+) {
+  const { message } = props;
+  const hints = useNewMessageHints(message.sender?.id, message.draft, props.revision);
+  return (
+    <MailLines
+      email={message.draft}
+      going={hints.going}
+      contacts={props.contacts}
+      subjectRef={props.subjectRef}
+      onChange={message.update}
+      onOpenGoing={message.openGoing}
+      onLeave={() => props.boxRef.current?.focus()}
+    />
+  );
+}
+
+function MailBottom({ message }: { readonly message: Message }) {
+  const { draft } = message;
+  return (
+    <>
+      <MailSignature
+        signature={message.signature}
+        withSignature={draft.withSignature}
+        onChange={(withSignature) => message.update({ withSignature })}
+      />
+      {draft.original !== undefined && (
+        <blockquote className="my-3 rounded-[10px] bg-soft px-3 py-2.5 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">
+          {draft.original.preview}
+        </blockquote>
+      )}
+    </>
+  );
+}
+
+/** Where a new message is written. A mail has a subject and a sender, and a chat only its text. */
+export function MessageWriter(props: MessageWriterProps) {
+  const { message, contacts, boxRef } = props;
+  const { draft, way, sender, isSending } = message;
+  const isMail = way?.kind !== "chat";
+  const accountId = isMail ? sender?.id : way.key;
+  useFocusAfterSending(isSending, boxRef);
+  const people = listMentionable({ to: draft.target, cc: draft.cc }, contacts, sender?.address);
+  const files = toComposerFiles({
+    attachments: draft.attachments,
+    isAttaching: message.isAttaching,
+    attach: message.attach,
+    onChange: (attachments) => message.update({ attachments }),
+  });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col [--composer-bg:transparent] [&_[role=textbox]]:min-h-[104px]">
+      <div {...fileDropHandlers(files.onAttach)}>{props.address}</div>
+      <MessageComposer
+        boxRef={boxRef}
+        messageKey={draft.id}
+        label="Message"
+        placeholder={isMail ? "Write something" : `Write to ${nameEveryone(message.people)}`}
+        written={message.written}
+        onChange={(next) => {
+          const { text: body, written } = toDraftText(next);
+          message.update({ body, written });
+        }}
+        accountId={accountId}
+        mentionable={isMail ? { people } : undefined}
+        sendKey={isMail ? "modifier-enter" : "enter"}
+        allowSend={message.allowSend}
+        canSend={message.canSend}
+        isDisabled={isSending}
+        onSend={message.send}
+        onEnableSend={props.onEnableSend}
+        files={files}
+        isBrief
+        top={
+          <>
+            <MessageNotice message={message} />
+            {isMail && <MailTop {...props} />}
+          </>
+        }
+        below={isMail && <MailBottom message={message} />}
+        aside={
+          isMail && (
+            <MailSender
+              mailAccounts={message.mailAccounts}
+              sender={sender}
+              buttonRef={props.senderRef}
+              onChange={(fromAccountId) => message.update({ fromAccountId })}
+            />
+          )
+        }
+      />
+    </div>
+  );
+}

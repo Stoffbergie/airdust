@@ -1,6 +1,6 @@
 import * as Electron from "electron";
 
-import type { NOTIFYING_APP_IDS } from "@airdust/shared/notifyingApps";
+import type { NOTIFYING_APP_IDS } from "@airdust/shared/notifications/notifyingApps";
 
 /** The first macOS whose own picker lets the person choose what to share. */
 const FIRST_WITH_SCREEN_PICKER = 15;

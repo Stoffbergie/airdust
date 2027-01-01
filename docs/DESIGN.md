@@ -11,14 +11,14 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 - **Guide, or offer Report.** A failure Airdust knows is a `KnownFailure`: it says what to do and is never called an error. Any other says plainly what did not happen, never the raw error, and offers Report, which fills in the feedback and waits. Report text holds no names and no message text.
 - **The Raised Rule.** Anything that opens over the page has no outline: menus, hover cards, pickers, tooltips, the message toolbar, dialogs and drawers. It sits on a lighter surface with a soft shadow (`airdust-raised`, or `airdust-pop` with rounded corners). In dark every surface, line and quiet text inside it is one step lighter than on the page.
 - **The Fill Rule.** Nothing on the page is drawn with an outline: mentions, cards, chips, buttons and choices are a soft fill, and what is chosen has a stronger one. The reply box is a fill as well, with its whole row of tools always in view. Dividers and the ring of the keyboard focus stay.
-- **The Icon Rule.** Every icon is `<Icon name="…" />` from `components/ui/icon.tsx`, in one rounded style (Reicon). It is an outline, and filled for what is selected or switched on: the open section, a set flag. The lines are 1.2px thick at every size, and there are four sizes: `tiny` 12 in a chip or a dense row, `small` 14 beside small text, `medium` 16 for buttons and menus, and `large` 18 at the head of a row. `fit` fills a picture, such as a face or the tile of an agent. Sizes and thickness are only set there, never where an icon is used. Logos of apps and providers keep their own look.
+- **The Icon Rule.** Every icon is `<Icon name="…" />` from `ui/icons/icon.tsx`, in one rounded style (Reicon). It is an outline, and filled for what is selected or switched on: the open section, a set flag. The lines are 1.2px thick at every size, and there are four sizes: `tiny` 12 in a chip or a dense row, `small` 14 beside small text, `medium` 16 for buttons and menus, and `large` 18 at the head of a row. `fit` fills a picture, such as a face or the tile of an agent. Sizes and thickness are only set there, never where an icon is used. Logos of apps and providers keep their own look.
 - **Keyboard-First, Zero Printed Hints.** Every action has a shortcut and no shortcut is printed in chrome or tooltips; the shortcuts reference opens only from the command palette (`⌘K`). There are two exceptions, where nothing else says what a key can do: the small Tab key behind a suggested reply, and the small arrow on the selected line of the search window, which opens and closes the preview. High-frequency navigation (`J`/`K`, `⌘K`, Snooze) never animates. Folding the sidebar does: its edge and icons glide to their new places in 200ms, and a click works all the while.
 - **Locked Reply Identity.** In Chats across all accounts, replying always locks the outbound account and source to the focused item's own account and displays a quiet account label beside Send so cross-account mistakes cannot happen.
 
 ## Ground & Themes
 
 - All colours live as semantic `light-dark()` tokens in `apps/web/src/index.css`. One block per theme holds both its light and its dark values, so a component names a token and never a theme.
-- Five themes: Plain (the default), Clear sky, Garden, Dusk and Deep water. Each is light, dark, or follows the Mac. `data-theme` and `data-appearance` on `<html>` choose them, and `lib/look.ts` is the only place that sets them.
+- Five themes: Plain (the default), Clear sky, Garden, Dusk and Deep water. Each is light, dark, or follows the Mac. `data-theme` and `data-appearance` on `<html>` choose them, and `modules/settings/look.ts` is the only place that sets them.
 - Plain has a texture of faint dots behind the reading pane, one still picture for light and one for dark, calmer in the middle where the text is. No dot is so strong that the small text of the app loses its 4.5 to 1 on it. It lies on the pane itself, which never scrolls, so scrolling does not draw it again. Lists and the sidebar stay even, and the other themes have none.
 - The page draws nothing before its look is known, and a switch repaints everything in one frame.
 - Body text keeps at least 4.5:1 contrast on its ground.
@@ -26,7 +26,7 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 
 ## First run
 
-The setup of a new Mac is black in every theme, with one ball of dust behind it (`lib/dustBall.ts`).
+The setup of a new Mac is black in every theme, with one ball of dust behind it (`modules/firstRun/dustBall.ts`).
 
 - **The dust is the progress.** It floats loose at the welcome and gathers on the ball with every step. While accounts sync it follows the real progress, and at "All clear" the ball is whole. The bar under it counts only what was still to come when it started, goes fast at first and slower at the end, and never back. Each app says how far it is in its own numbers, as in "12 of 48 chats".
 - **One ball, never cut.** It glides from its place in one step to its place in the next, always beside or below the words and never behind them.
@@ -79,8 +79,8 @@ The list called Chats starts with New: everything that is not settled, with mail
 ## Mail
 
 - **The mail is the page.** Its subject stands in the top bar, next to the buttons, on up to four lines when it is long. Below it come the face, who it is from, who it went to and when. The text starts on the edge of the pane, in no box of its own. Only the pane scrolls.
-- **Every mail wears the theme.** The sender's paper gives way to the pane, panels and lines take our steps, and text takes our ink and type, in light and in dark (`lib/mailTheme.ts`). Brand colours, pictures and coloured text stay, with the text readable where it lands. It starts from the light design a mail brings, never its dark one.
-- **What you can read above is folded.** A mail that repeats earlier mails below its own text ends in a small `…`, which shows and hides them in place. The first mail of a conversation stays whole, as nothing above it says the same. So do a forwarded mail and quoted lines with answers between or below them (`lib/mailHistoryFold.ts`, `mailHistory.ts` in shared).
+- **Every mail wears the theme.** The sender's paper gives way to the pane, panels and lines take our steps, and text takes our ink and type, in light and in dark (`modules/mail/message/mailTheme.ts`). Brand colours, pictures and coloured text stay, with the text readable where it lands. It starts from the light design a mail brings, never its dark one.
+- **What you can read above is folded.** A mail that repeats earlier mails below its own text ends in a small `…`, which shows and hides them in place. The first mail of a conversation stays whole, as nothing above it says the same. So do a forwarded mail and quoted lines with answers between or below them (`modules/mail/message/mailHistoryFold.ts`, `mail/mailHistory.ts` in shared).
 - **Marks stay visible.** A black or white logo that came with the mail is turned over when its ground changes. One from the web cannot be looked at, so it keeps the ground it was made for behind it.
 - **A wide mail** wraps, then gets smaller, down to 70%. Only what is wider than that scrolls sideways.
 
@@ -155,6 +155,6 @@ A conversation fills its pane. The names of the writers, their words, quotes, fi
 ## Adding an icon
 
 1. Pick one by what it looks like, not by its name, on [Reicon](https://icon-sets.iconify.design/reicon/), and look at it at 16px.
-2. Add it to `components/ui/icon-shapes.json`, in alphabetical order and named after what it means. Each has one path of 24 by 24: `lines` for strokes, or `shapes` for what is already an outline. Add `filled` when it can be selected or on.
+2. Add it to `ui/icons/icon-shapes.json`, in alphabetical order and named after what it means. Each has one path of 24 by 24: `lines` for strokes, or `shapes` for what is already an outline. Add `filled` when it can be selected or on.
 3. Where nothing fits, draw it in the same style: strokes of 1.5 with round ends, and about 2 units of room at the edge.
 4. An icon from another set needs a licence that allows it, and a line in `apps/web/public/third-party-notices.txt`.

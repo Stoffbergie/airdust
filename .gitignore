@@ -12,7 +12,7 @@ apps/cli/target/
 .claude/skills/
 .agents/skills/
 apps/site/.wrangler/
-apps/calendar-helper/.build/
-apps/notifier/.build/
-apps/voice-helper/.build/
-apps/whatsapp-helper/.build/
+helpers/calendar/.build/
+helpers/notifier/.build/
+helpers/voice/.build/
+helpers/whatsapp/.build/

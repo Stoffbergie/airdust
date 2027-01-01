@@ -1,7 +1,7 @@
 // @effect-diagnostics globalFetch:off
 import * as Electron from "electron";
 
-import type { DaemonEndpoint } from "../daemonProcess.ts";
+import type { DaemonEndpoint } from "../daemon/daemonProcess.ts";
 import { canReplaceApp, restartInto } from "./updateRestart.ts";
 import {
   checkForUpdate,

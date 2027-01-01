@@ -32,25 +32,67 @@ const DIRECTORY_NAMING_RULES: ReadonlyArray<{
   readonly example: string;
 }> = [
   {
-    dirPrefix: "apps/web/src/components/ui/",
+    dirPrefix: "apps/web/src/ui/",
     extension: ".tsx",
     pattern: /^[a-z][a-z0-9-]*(?:\.test)?\.tsx$/,
     description: "kebab-case",
     example: "icon-button.tsx",
   },
   {
-    dirPrefix: "apps/web/src/components/",
+    dirPrefix: "apps/web/src/modules/",
     extension: ".tsx",
     pattern: /^[A-Z][A-Za-z0-9]*(?:\.test)?\.tsx$/,
     description: "PascalCase",
     example: "InboxPane.tsx",
   },
   {
-    dirPrefix: "apps/web/src/lib/",
+    dirPrefix: "apps/web/src/modules/calls/connection/",
+    extension: ".ts",
+    pattern: /^[A-Za-z][A-Za-z0-9]*(?:\.test)?\.ts$/,
+    description: "camelCase, or PascalCase for a class",
+    example: "createPeer.ts",
+  },
+  {
+    dirPrefix: "apps/web/src/modules/",
     extension: ".ts",
     pattern: /^[a-z][a-z0-9A-Z]*(?:\.test)?\.ts$/,
     description: "camelCase",
     example: "shortcuts.ts",
+  },
+  {
+    dirPrefix: "apps/web/src/window/",
+    extension: ".ts",
+    pattern: /^[a-z][a-z0-9A-Z]*(?:\.test)?\.ts$/,
+    description: "camelCase",
+    example: "shortcuts.ts",
+  },
+  {
+    dirPrefix: "apps/web/src/workspace/",
+    extension: ".ts",
+    pattern: /^[a-z][a-z0-9A-Z]*(?:\.test)?\.ts$/,
+    description: "camelCase",
+    example: "shortcuts.ts",
+  },
+  {
+    dirPrefix: "apps/web/src/ui/",
+    extension: ".ts",
+    pattern: /^[a-z][a-z0-9A-Z]*(?:\.test)?\.ts$/,
+    description: "camelCase",
+    example: "shortcuts.ts",
+  },
+  {
+    dirPrefix: "apps/web/src/window/",
+    extension: ".tsx",
+    pattern: /^[A-Z][A-Za-z0-9]*(?:\.test)?\.tsx$/,
+    description: "PascalCase",
+    example: "WorkspaceSidebar.tsx",
+  },
+  {
+    dirPrefix: "apps/web/src/workspace/",
+    extension: ".tsx",
+    pattern: /^[A-Z][A-Za-z0-9]*(?:\.test)?\.tsx$/,
+    description: "PascalCase",
+    example: "WorkspaceSidebar.tsx",
   },
   {
     dirPrefix: "packages/shared/src/",
@@ -74,6 +116,16 @@ const DIRECTORY_NAMING_RULES: ReadonlyArray<{
     example: "socketClient.ts",
   },
 ];
+
+/** Where a name is checked in the folders below too. */
+const DEEP_NAMING_RULES = new Set([
+  "apps/web/src/modules/",
+  "apps/web/src/ui/",
+  "apps/web/src/modules/calls/connection/",
+  "apps/web/src/window/",
+  "apps/web/src/workspace/",
+  "packages/shared/src/",
+]);
 
 const PROCESS_EXIT_ALLOWED_PATHS = new Set(["apps/daemon/src/bin.ts", "apps/desktop/src/main.ts"]);
 
@@ -133,9 +185,10 @@ const fileNamingConvention = defineRule({
         for (const rule of DIRECTORY_NAMING_RULES) {
           if (!relPath.startsWith(rule.dirPrefix)) continue;
           const remainder = relPath.slice(rule.dirPrefix.length);
-          if (remainder.includes("/")) continue;
+          const isNested = remainder.includes("/");
+          if (isNested && !DEEP_NAMING_RULES.has(rule.dirPrefix)) continue;
           if (!remainder.endsWith(rule.extension)) continue;
-          if (!rule.pattern.test(remainder)) {
+          if (!rule.pattern.test(NodePath.basename(remainder))) {
             context.report({
               node,
               message: `File "${relPath}" must use ${rule.description} naming inside ${rule.dirPrefix} (for example: ${rule.example}).`,
