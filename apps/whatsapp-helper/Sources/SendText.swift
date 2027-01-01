@@ -123,8 +123,7 @@ private func write(_ text: String, in box: Element, of window: ChatWindow) throw
 
 /// Leaves nothing of ours in the box. Tells whether that is certain.
 private func takeBack(_ text: String, from window: ChatWindow, of app: WhatsApp) -> Bool {
-    guard let words = window.again().composer?.box.value(kAXValueAttribute).map(Element.text)
-    else { return false }
+    guard let words = window.again().composer?.box.readWritten() else { return false }
     let isOurs = clean(words) == clean(text)
     if isOurs && (app.process.isActive || !empty(window, of: app)) { return false }
     return leave(window, of: app) && clean(window.again().composer?.text ?? text).isEmpty

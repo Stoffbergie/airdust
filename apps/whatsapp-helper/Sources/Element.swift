@@ -31,6 +31,15 @@ struct Element {
         Element.text(of: value(attribute))
     }
 
+    /// The text in a box, or nothing when it could not be read. An empty box has no value.
+    func readWritten() -> String? {
+        var found: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(
+            reference, kAXValueAttribute as CFString, &found)
+        if error == .noValue { return "" }
+        return error == .success ? Element.text(of: found) : nil
+    }
+
     func isOn(_ attribute: String) -> Bool {
         (value(attribute) as? Bool) ?? false
     }
