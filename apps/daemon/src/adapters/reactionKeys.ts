@@ -2,14 +2,14 @@ import { findUsedReaction, type ReactionName, readChatReactions } from "../store
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { toShownEmoji } from "./emojiLook.ts";
-import { slackEmojiToShortcode, slackShortcodeToEmoji } from "./slack/slackEmoji.ts";
+import { emojiToShortcode, shortcodeToEmoji } from "./emojiShortcodes.ts";
 import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teams/teamsReactions.ts";
 
 /** Whether a used emoji can be a reaction in an account, also before that account is signed in. */
 export function canReactWith(accountId: string, emoji: string): boolean {
   const isOwn = /^:[^:\s]+:$/.test(emoji);
   if (accountId.startsWith("teams:")) return isOwn || teamsEmojiToReactionKey(emoji) !== undefined;
-  if (accountId.startsWith("slack:")) return slackEmojiToShortcode(emoji) !== undefined;
+  if (accountId.startsWith("slack:")) return emojiToShortcode(emoji) !== undefined;
   return true;
 }
 
@@ -20,8 +20,8 @@ function toShownSign(accountId: string, sign: string): string | undefined {
     return key === undefined ? undefined : teamsReactionKeyToEmoji(key);
   }
   if (accountId.startsWith("whatsapp:")) return toShownEmoji(sign);
-  const shortcode = slackEmojiToShortcode(sign);
-  return shortcode === undefined ? undefined : slackShortcodeToEmoji(shortcode);
+  const shortcode = emojiToShortcode(sign);
+  return shortcode === undefined ? undefined : shortcodeToEmoji(shortcode);
 }
 
 /**
@@ -38,7 +38,7 @@ export function findReactionEmoji(
   const name = given.replace(/^:|:$/g, "");
   const isOwn = listOwnEmoji(store.db, accountId).names.includes(name);
   if (isOwn && accountId.startsWith("teams:") && given === `:${name}:`) return { emoji: given };
-  const named = slackShortcodeToEmoji(name);
+  const named = shortcodeToEmoji(name);
   const shown = readChatReactions(store, itemId).find(
     ({ emoji }) => emoji === given || emoji === named,
   );

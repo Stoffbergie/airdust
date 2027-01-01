@@ -1,7 +1,7 @@
 import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 
 import { type ChatBodyBuilder, chatListContinuation, chatListMarker } from "../chatBody.ts";
-import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
 import { readUserGroupMention, type SlackNames } from "./slackMarkup.ts";
 
@@ -65,7 +65,7 @@ const SPAN_READERS: Record<string, SpanReader> = {
   emoji: (element) => {
     const tone = Number(element["skin_tone"] ?? 0);
     const suffix = tone > 0 ? `::skin-tone-${String(tone)}` : "";
-    return { text: slackShortcodeToEmoji(`${asString(element["name"])}${suffix}`) };
+    return { text: shortcodeToEmoji(`${asString(element["name"])}${suffix}`) };
   },
   user: (element, names) => {
     const id = asString(element["user_id"]);

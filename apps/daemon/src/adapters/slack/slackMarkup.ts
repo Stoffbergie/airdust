@@ -2,7 +2,7 @@ import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
 import { isEveryoneMention } from "@airdust/shared/everyoneMention";
 
 import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
-import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { type SlackUserGroup, UNNAMED_GROUP } from "./slackUserGroupCache.ts";
 
 /** Looks up the names behind the ids Slack puts in message text. */
@@ -98,7 +98,7 @@ function appendMatch(context: LineContext, groups: Record<string, string>, style
   } else if (groups["code"] !== undefined) {
     body.append(kind, decodeEntities(groups["code"]), { ...style, code: true });
   } else if (groups["emoji"] !== undefined) {
-    body.append(kind, slackShortcodeToEmoji(groups["emoji"]), style);
+    body.append(kind, shortcodeToEmoji(groups["emoji"]), style);
   } else if (groups["bold"] !== undefined) {
     appendInline(context, groups["bold"], { ...style, bold: true });
   } else if (groups["italic"] !== undefined) {

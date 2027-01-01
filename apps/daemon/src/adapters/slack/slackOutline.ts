@@ -1,5 +1,5 @@
 import { ChatOutline, describeLink, HARD_SPACE } from "../chatOutline.ts";
-import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
 
 type Fields = Record<string, unknown>;
@@ -25,11 +25,11 @@ function listStyles(element: Fields): ReadonlyArray<string> {
 /** An own emoji of a workspace as `:name:`, or nothing for one that every app has. */
 function readOwnEmoji({ type, name }: Fields): string | undefined {
   const text = `:${asString(name)}:`;
-  return type === "emoji" && slackShortcodeToEmoji(asString(name)) === text ? text : undefined;
+  return type === "emoji" && shortcodeToEmoji(asString(name)) === text ? text : undefined;
 }
 
 function readEmoji({ name, skin_tone: tone }: Fields): string {
-  return slackShortcodeToEmoji(
+  return shortcodeToEmoji(
     `${asString(name)}${Number(tone) > 0 ? `::skin-tone-${String(tone)}` : ""}`,
   );
 }
