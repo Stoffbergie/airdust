@@ -1,3 +1,4 @@
+import type { ScopedDb } from "../../store/ScopedDb.ts";
 // @effect-diagnostics globalDate:off
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
@@ -48,8 +49,8 @@ export const look: Operation = async (scoped, params) => {
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
 };
 
-/** Says what a connection may do as it starts, when nothing was read yet. */
-export const showRights: Operation = (scoped) => ({
-  ok: true,
-  data: writeAccounts(scoped, { withReadTimes: false }),
-});
+/** Says what a connection may do as a chat starts. That is no use of it, and nothing is read. */
+export function writeRights(scoped: ScopedDb): string {
+  const rights = writeAccounts(scoped, { withReadTimes: false });
+  return `As this chat starts (look accounts has it as it is later):\n${rights}`;
+}
