@@ -25,6 +25,8 @@ interface OpenChatPlace {
   readonly section: NavSection;
   readonly activeChannelId: string;
   readonly activeThreadParentId: string | null;
+  /** Whether the keyboard only passes over the chat, which stays unread then. */
+  readonly isChatPreviewed: boolean;
   /** Goes up whenever a chat is opened from the search or a link, also the one that is open. */
   readonly chatOpenCount: number;
   readonly focusedChatMessage: FocusedChatMessage | null;
@@ -238,7 +240,8 @@ function describeOpened(
 ): Pick<OpenConversation, "isOpened" | "isThreadOpened"> {
   const { newestThreadId, hasNewer, isNewerElsewhere } = feed.openedMention;
   const isUnread = feed.selectedInboxItem?.unread === true;
-  const isOpened = place.section === "chats" || (!isUnread && !isNewerElsewhere);
+  const isRowRead = !isUnread && !isNewerElsewhere;
+  const isOpened = place.section === "chats" ? !place.isChatPreviewed : isRowRead;
   const isRowElsewhere = hasNewer && feed.rowThreadId !== newestThreadId;
   return { isOpened, isThreadOpened: isOpened || isRowElsewhere };
 }

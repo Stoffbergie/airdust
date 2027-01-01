@@ -37,14 +37,19 @@ function useStoredChatId() {
   return [chatId, setChatId] as const;
 }
 
-/** The open thread, how often a chat was opened, and whether the last time was to write in it. */
+/**
+ * The open thread, how often a chat was opened, and whether the last time was to write in it or
+ * only to look while the keyboard goes through a list.
+ */
 function useChatOpenings(countOpening: () => void) {
   const { openThread, ...thread } = useOpenChatThread(countOpening);
   const [chatOpenCount, setChatOpenCount] = useState(0);
   const [isChatForWriting, setChatForWriting] = useState(true);
+  const [isChatPreviewed, setChatPreviewed] = useState(false);
   const countChatOpening = useCallback(() => {
     setChatOpenCount((count) => count + 1);
     setChatForWriting(true);
+    setChatPreviewed(false);
   }, []);
   const setActiveThreadParentId = useCallback(
     (parentId: string | null) => {
@@ -64,6 +69,8 @@ function useChatOpenings(countOpening: () => void) {
     ...thread,
     chatOpenCount,
     isChatForWriting,
+    isChatPreviewed,
+    setChatPreviewed,
     countChatOpening,
     setActiveThreadParentId,
     reopenThread,

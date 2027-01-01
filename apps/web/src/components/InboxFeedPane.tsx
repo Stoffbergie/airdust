@@ -79,7 +79,7 @@ function useFoundRowKeys(props: InboxFeedPaneProps, finder: ChatFinder): void {
   const openId = finder.openedRowId ?? props.selectedId;
   const move = (step: number) => {
     const place = Math.max(0, found.findIndex(({ id }) => id === openId) + step);
-    if (found[place] === undefined) return;
+    if (found[place] === undefined || found[place].id === openId) return;
     finder.pointAt(place);
     openFoundRow(props, found[place], { markRead: false });
   };
