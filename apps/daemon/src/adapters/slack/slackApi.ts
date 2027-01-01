@@ -3,6 +3,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import {
   clearSlackDirectory,
   discoverSlackEnterpriseTeamIds,
@@ -16,7 +17,6 @@ import {
   asString,
   clearSlackApiCaches,
   isEnterpriseOrgSession,
-  isSlackApiError,
   isSlackWorkspaceId,
   isTrustedSlackUrl,
   SLACK_TEAM_SCOPE_RETRY_CODES,

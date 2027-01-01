@@ -11,7 +11,7 @@ import { DAY_MS, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { TableReads } from "../store/TableChanges.ts";
 import type { ChatDriver } from "./chatDriver.ts";
-import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
+import { classifyChatProblem, isPersonUnknown, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
 import { isTemporaryPictureError } from "./teams/teamsBotPicture.ts";
@@ -159,7 +159,7 @@ function handlePictureFailure(accountId: string, personKey: string, err: unknown
     extendPause(`${accountId}:${personKey}`, Date.now() + FAILED_PERSON_PAUSE_MS);
     return true;
   }
-  if (isUnknownToSlack(err)) {
+  if (isPersonUnknown(err)) {
     pausedUntilMs.set(`${accountId}:${personKey}`, Date.now() + DAY_MS);
     return true;
   }
@@ -221,7 +221,7 @@ async function fetchAndSavePersonPicture(
     if (!isChatAccountOn(store, accountId)) return false;
     return savePersonPicture(store.db, { accountId, personKey }, picture);
   } catch (err) {
-    if (isUnknownToSlack(err)) {
+    if (isPersonUnknown(err)) {
       extendPause(`${accountId}:${personKey}`, Date.now() + DAY_MS);
       return false;
     }

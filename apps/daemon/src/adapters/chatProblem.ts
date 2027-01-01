@@ -2,41 +2,36 @@ import * as Schema from "effect/Schema";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isTeamsApiError } from "./teams/teamsHttp.ts";
 
 /** Why Teams or Slack could not be read. `denied` means macOS withheld the Keychain entry. */
 export type ChatProblemKind = "denied" | "signed_out" | "rate_limited" | "unreachable" | "refused";
 
-/** Answers Slack gives once a sign-in no longer works. */
-export const SLACK_SIGNED_OUT_CODES = new Set([
-  "account_inactive",
-  "invalid_auth",
-  "not_authed",
-  "token_expired",
-  "token_revoked",
-  "user_removed_from_team",
-]);
-/** Slack sends most of these with "200 OK" while it is down. */
-export const SLACK_OUTAGE_CODES = new Set([
-  "fatal_error",
-  "http_408",
-  "internal_error",
-  "request_timeout",
-  "service_unavailable",
-]);
-/** Stands in for a code when Slack answers with something that is neither a result nor an error. */
-export const SLACK_UNREADABLE_CODE = "slack_api_error";
+/** What an error of a chat app means, as told by the app itself. */
+export interface ChatAppProblem {
+  readonly kind: ChatProblemKind;
+  /** The app does not know this person, which it also says when asked in the wrong workspace. */
+  readonly isPersonUnknown?: boolean | undefined;
+  readonly isTooOldToChange?: boolean | undefined;
+  /** The answer was neither a result nor an error, so it explains nothing. */
+  readonly isUnreadable?: boolean | undefined;
+}
+
+/** An error that an app answered with, thrown by its module. */
+export interface ChatAppError extends Error {
+  readonly appProblem: ChatAppProblem;
+  readonly retryAfterMs?: number | undefined;
+}
+
 const DEFAULT_RETRY_AFTER_MS = 30_000;
+
+function isChatAppError(err: unknown): err is ChatAppError {
+  return err instanceof Error && "appProblem" in err;
+}
 
 /** Sorts a failed provider call into what it means for the person. */
 export function classifyChatProblem(err: unknown): ChatProblemKind {
-  if (isSlackApiError(err)) {
-    if (SLACK_SIGNED_OUT_CODES.has(err.code)) return "signed_out";
-    if (err.code === "ratelimited") return "rate_limited";
-    const isOutage = err.code.startsWith("http_5") || SLACK_OUTAGE_CODES.has(err.code);
-    return isOutage ? "unreachable" : "refused";
-  }
+  if (isChatAppError(err)) return err.appProblem.kind;
   if (isTeamsApiError(err)) {
     if (err.status === 401) return "signed_out";
     if (err.status === 429) return "rate_limited";
@@ -57,12 +52,14 @@ export function isNotFound(err: unknown): boolean {
   return isTeamsApiError(err) && err.status === 404;
 }
 
-/**
- * Whether Slack does not know a person or app, which it also says when asked in the wrong
- * workspace.
- */
-export function isUnknownToSlack(err: unknown): boolean {
-  return isSlackApiError(err) && (err.code === "user_not_found" || err.code === "bot_not_found");
+/** Whether the app does not know a person, which it also says when asked in the wrong workspace. */
+export function isPersonUnknown(err: unknown): boolean {
+  return isChatAppError(err) && err.appProblem.isPersonUnknown === true;
+}
+
+/** Whether the app no longer lets a message be changed. */
+export function isTooOldToChange(err: unknown): boolean {
+  return isChatAppError(err) && err.appProblem.isTooOldToChange === true;
 }
 
 /** Thrown when a file is not handed out, or there is no sign-in to ask for it with. */
@@ -77,7 +74,7 @@ export const isFileRefusedError = Schema.is(FileRefusedError);
 
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */
 export function didProviderAnswer(err: unknown): boolean {
-  return isSlackApiError(err) || isTeamsApiError(err) || isFileRefusedError(err);
+  return isChatAppError(err) || isTeamsApiError(err) || isFileRefusedError(err);
 }
 
 /** Whether a request got no answer because of the connection, and not because of what came back. */
@@ -91,12 +88,12 @@ export function isConnectionLost(err: unknown): boolean {
 
 /** How long the provider asked to be left alone. */
 export function readRetryAfterMs(err: unknown): number {
-  const asked = isSlackApiError(err) || isTeamsApiError(err) ? err.retryAfterMs : undefined;
+  const asked = isChatAppError(err) || isTeamsApiError(err) ? err.retryAfterMs : undefined;
   return asked ?? DEFAULT_RETRY_AFTER_MS;
 }
 
 /** Whether the answer of an app or the connection explains it, and not a fault of Airdust. */
 export function isExplained(err: unknown): boolean {
-  if (isSlackApiError(err) && err.code === SLACK_UNREADABLE_CODE) return false;
+  if (isChatAppError(err) && err.appProblem.isUnreadable === true) return false;
   return err instanceof KnownFailure || didProviderAnswer(err) || isConnectionLost(err);
 }

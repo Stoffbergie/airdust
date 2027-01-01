@@ -3,13 +3,9 @@ import { isSlackAppId } from "../../store/chatAuthorId.ts";
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
+import { SlackApiError } from "./slackApiError.ts";
 import { isPublicSlackPicture, requestSlackAppPictureUrl } from "./slackAppSender.ts";
-import {
-  requestSlackUser,
-  type SlackApiDeps,
-  SlackApiError,
-  type SlackWorkspaceSession,
-} from "./slackHttp.ts";
+import { requestSlackUser, type SlackApiDeps, type SlackWorkspaceSession } from "./slackHttp.ts";
 import { takeSlackPictureUrl } from "./slackPictureUrls.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;

@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
 import { fetchSlackMutedByTeam, type SlackConversationActivity } from "./slackActivity.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import {
   type EnterpriseFetchState,
   fetchViaClientCounts,
@@ -17,7 +18,6 @@ import {
   asRecord,
   asString,
   isEnterpriseOrgSession,
-  isSlackApiError,
   isSlackWorkspaceId,
   type SlackApiDeps,
   slackPostForm,

@@ -1,6 +1,6 @@
 import type { SeenPerson } from "../../store/peoplePresence.ts";
 import type { PresenceQuestion } from "../chatDriver.ts";
-import { isUnknownToSlack } from "../chatProblem.ts";
+import { isPersonUnknown } from "../chatProblem.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import { asString, slackPostForm } from "./slackHttp.ts";
 import { findOpenSlackLine } from "./slackOwnPresence.ts";
@@ -34,7 +34,7 @@ export async function fetchSlackPresence(
       const answer = await slackPostForm("users.getPresence", session, params, deps);
       onSeen(user, { presence: readPresence(asString(answer["presence"])) });
     } catch (err) {
-      if (!isUnknownToSlack(err)) throw err;
+      if (!isPersonUnknown(err)) throw err;
     }
   }
 }

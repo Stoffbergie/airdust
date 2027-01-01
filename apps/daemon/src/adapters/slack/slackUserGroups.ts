@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off
 import { readRetryAfterMs } from "../chatProblem.ts";
+import { isSlackApiError } from "./slackApiError.ts";
 import {
   asRecords,
   asString,
-  isSlackApiError,
   isWithoutSlackAnswer,
   type SlackApiDeps,
   slackPostForm,

@@ -2,7 +2,8 @@
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import type { ChatLineNews } from "../chatLines.ts";
 import { openWebSocket } from "../webSocket.ts";
-import { asRecord, asString, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
+import { SlackApiError } from "./slackApiError.ts";
+import { asRecord, asString, type SlackWorkspaceSession } from "./slackHttp.ts";
 
 const LINE_URL = "wss://wss-primary.slack.com/";
 const PING_EVERY_MS = 30_000;

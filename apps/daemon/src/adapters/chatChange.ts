@@ -9,11 +9,15 @@ import {
   findReachableChatConversation,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
-import { type ChatProblemKind, classifyChatProblem, isExplained } from "./chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  isExplained,
+  isTooOldToChange,
+} from "./chatProblem.ts";
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
-import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isSlackSessionUnlocked } from "./slack/slackSessionReader.ts";
 import { isTeamsSessionUnlocked } from "./teams/tokenStore.ts";
 
@@ -115,8 +119,7 @@ export function toChatChangeError(store: StoreDb, err: unknown, words: ChatChang
   const problem = classifyChatProblem(cause);
   const mayBeSent = !wasUnsent && classifyChatSendError(err).status === "uncertain";
   const mayBeDone = problem === "unreachable" && mayBeSent;
-  const isTooOld = isSlackApiError(err) && err.code === "edit_window_closed";
-  const reason = isTooOld ? TOO_OLD : REASONS[problem];
+  const reason = isTooOldToChange(err) ? TOO_OLD : REASONS[problem];
   const message = mayBeDone ? words.mayNotBeDone : describeNotDone(words, reason);
   const known = mayBeDone || isExplained(cause) ? message : undefined;
   return toFailure(known, message, { cause: err });

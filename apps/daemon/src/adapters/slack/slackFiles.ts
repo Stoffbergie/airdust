@@ -7,7 +7,8 @@ import { VOICE_MESSAGE } from "../chatFileNames.ts";
 import type { ChatFilePlace, ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asRecords, asString } from "../jsonValue.ts";
-import { type SlackApiDeps, SlackApiError, type SlackWorkspaceSession } from "./slackHttp.ts";
+import { SlackApiError } from "./slackApiError.ts";
+import { type SlackApiDeps, type SlackWorkspaceSession } from "./slackHttp.ts";
 
 const FILE_HOST = "files.slack.com";
 /** Fetches pictures from other sites, so those do not see who looks. Wants no sign-in. */
