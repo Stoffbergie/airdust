@@ -9,7 +9,8 @@ import { areChatRequestsPaused } from "../chatReach.ts";
 import { readAppProcess, readProgram, setBackgroundPace, waitUntil } from "../macApp.ts";
 import { askQuietLauncher, startInBackground } from "../quietLauncher.ts";
 
-const BUNDLE_ID = "net.whatsapp.WhatsApp";
+/** The one WhatsApp has in the App Store and on its own site. */
+export const WHATSAPP_BUNDLE_ID = "net.whatsapp.WhatsApp";
 const OPEN_TIMEOUT_MS = 20_000;
 const START_WAIT_MS = 20_000;
 /** One that was only just started takes its time. */
@@ -39,7 +40,7 @@ let stopWatching: (() => void) | undefined;
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 let reopenTimer: ReturnType<typeof setTimeout> | undefined;
 
-const readWhatsApp = () => readAppProcess(BUNDLE_ID);
+const readWhatsApp = () => readAppProcess(WHATSAPP_BUNDLE_ID);
 
 export async function isWhatsAppOpen(): Promise<boolean> {
   return (await readWhatsApp()).pid !== undefined;
@@ -77,7 +78,7 @@ async function followChange(): Promise<void> {
 
 function followWhatsApp(): void {
   if (stopWatching !== undefined) return;
-  const app = { bundleId: BUNDLE_ID, name: "WhatsApp", getPid: () => paced?.pid };
+  const app = { bundleId: WHATSAPP_BUNDLE_ID, name: "WhatsApp", getPid: () => paced?.pid };
   stopWatching = watchApp(app, () => void followChange());
   process.once("exit", stopWatching);
   void followPace();
@@ -106,7 +107,7 @@ function changeWhatsApp<T>(run: () => Promise<T>): Promise<T> {
 /** Starts WhatsApp without a Dock icon, or hidden with one where macOS does not allow that. */
 async function startQuietly(): Promise<boolean> {
   if (await isWhatsAppOpen()) return true;
-  if (!(await startInBackground("WhatsApp", BUNDLE_ID))) return false;
+  if (!(await startInBackground("WhatsApp", WHATSAPP_BUNDLE_ID))) return false;
   if (!(await waitUntil(isWhatsAppOpen, START_WAIT_MS))) return false;
   await followPace();
   await NodeTimersPromises.setTimeout(SETTLE_MS);
@@ -137,7 +138,7 @@ export async function keepWhatsAppOpen(): Promise<void> {
 /** Takes WhatsApp out of the Dock. macOS only does that at a start, so an open one quits first. */
 async function restartQuietly(): Promise<void> {
   if ((await readWhatsAppState()) === "shown") {
-    await askQuietLauncher("quit", BUNDLE_ID);
+    await askQuietLauncher("quit", WHATSAPP_BUNDLE_ID);
     if (!(await waitUntil(async () => !(await isWhatsAppOpen()), QUIT_WAIT_MS))) {
       throw new KnownFailure("WhatsApp did not quit. It may be asking you something.");
     }
@@ -168,7 +169,7 @@ export async function showWhatsApp(): Promise<void> {
   latestWish += 1;
   clearTimeout(hideTimer);
   await changeWhatsApp(async () => {
-    await readProgram("/usr/bin/open", ["-b", BUNDLE_ID], OPEN_TIMEOUT_MS);
+    await readProgram("/usr/bin/open", ["-b", WHATSAPP_BUNDLE_ID], OPEN_TIMEOUT_MS);
     const isShown = async () => (await readWhatsAppState()) === "shown";
     if (!(await waitUntil(isShown, SHOW_WAIT_MS))) throw new Error("WhatsApp did not open");
   });
