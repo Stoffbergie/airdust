@@ -31,7 +31,7 @@ function setState(next: AppUpdate): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   stopFollowing ??= followDesktopUpdate((update) => {
-    const answer = update?.isReady === true ? undefined : state.answer;
+    const answer = update === undefined ? state.answer : undefined;
     setState({ ...state, update, answer });
   });
   return () => {

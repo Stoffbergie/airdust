@@ -1,32 +1,25 @@
-import {
-  Archive,
-  Check,
-  Clock,
-  Folder,
-  Inbox,
-  type LucideIcon,
-  PenLine,
-  Send,
-  ShieldAlert,
-  Trash2,
-} from "lucide-react";
-
 import type { MailFolderKind } from "../../lib/workspaceTypes.ts";
+import { Icon, type FillableIconName } from "./icon.tsx";
 
-const ICONS: Readonly<Record<MailFolderKind, LucideIcon>> = {
-  inbox: Inbox,
-  snoozed: Clock,
-  settled: Check,
-  drafts: PenLine,
-  sent: Send,
-  archive: Archive,
-  junk: ShieldAlert,
-  trash: Trash2,
-  mailbox: Folder,
+const ICONS: Readonly<Record<MailFolderKind, FillableIconName>> = {
+  inbox: "inbox",
+  snoozed: "clock",
+  settled: "check-circle",
+  drafts: "pen",
+  sent: "send",
+  archive: "archive",
+  junk: "shield-alert",
+  trash: "trash",
+  mailbox: "folder",
 };
 
-/** The icon of a kind of mailbox. */
-export function MailboxIcon({ kind }: { readonly kind: MailFolderKind }) {
-  const Icon = ICONS[kind];
-  return <Icon size={14} strokeWidth={1.8} className="shrink-0" />;
+/** The icon of a kind of mailbox, filled while that mailbox is open. */
+export function MailboxIcon({
+  kind,
+  isOpen = false,
+}: {
+  readonly kind: MailFolderKind;
+  readonly isOpen?: boolean;
+}) {
+  return <Icon name={ICONS[kind]} size="small" filled={isOpen} />;
 }

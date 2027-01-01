@@ -6,6 +6,7 @@ import {
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { TableReads } from "../../store/TableChanges.ts";
+import type { SyncPass } from "../appModule.ts";
 import { inSteps, runSteps } from "../storeSteps.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { applyConversations } from "./mailConversationSync.ts";
@@ -261,18 +262,14 @@ function showMailSoFar(store: StoreDb, onSoFar: () => void): () => void {
   };
 }
 
-/** Runs a mail sync step by step, letting waiting requests through in between. */
-export async function syncMailInSteps(
-  store: StoreDb,
-  options: MailSyncOptions & {
-    readonly shouldStop: () => boolean;
-    /** Called now and then with a part of the mail stored, as the first time can take long. */
-    readonly onSoFar: () => void;
-  },
-): Promise<void> {
-  await runSteps(
-    mailSyncSteps(store, options),
-    options.shouldStop,
-    showMailSoFar(store, options.onSoFar),
-  );
+/**
+ * Brings the store up to date step by step, letting waiting requests through in between. Says
+ * whether Apple Mail was there to read.
+ */
+export async function syncChangedMail(store: StoreDb, pass: SyncPass): Promise<boolean> {
+  const steps = mailSyncSteps(store, { nowMs: pass.nowMs, force: pass.reingestMail });
+  await runSteps(steps, pass.shouldStop, showMailSoFar(store, pass.onSoFar));
+  const wasRead = findEnvelopeIndex() !== undefined;
+  if (wasRead) pass.onMailRead();
+  return wasRead;
 }

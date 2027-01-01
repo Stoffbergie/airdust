@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
+import { CreditsSetting } from "./CreditsSetting.tsx";
 import { MacAccessSettings } from "./MacAccessSettings.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
@@ -79,6 +80,7 @@ export function SettingsGeneralPage({
       <SettingGroup heading="Version">
         <UpdatesRow version={ws.snapshot?.daemonVersion} build={ws.snapshot?.daemonBuild} />
       </SettingGroup>
+      <CreditsSetting />
     </SettingsPageFrame>
   );
 }

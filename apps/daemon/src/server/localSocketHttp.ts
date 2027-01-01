@@ -6,12 +6,19 @@ import { receiveAgentFile } from "./agentUploads.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readBearerToken, readJsonBody, sendJson } from "./httpHelpers.ts";
 
-/** What a connection does with a message it wrote. Its minute to take one back does not wait. */
-const OWN_MESSAGE_CALLS: ReadonlySet<string> = new Set(["messages.status", "messages.withdraw"]);
+/**
+ * What needs nothing read: what a connection may do, and what it does with a message it wrote. Its
+ * minute to take one back does not wait.
+ */
+const CALLS_WITHOUT_READING: ReadonlySet<string> = new Set([
+  "rights",
+  "messages.status",
+  "messages.withdraw",
+]);
 
 /** Asking for access needs nothing read, and must not tell what is read. */
 async function readFor(runtime: DaemonRuntime, method: string, token: string) {
-  if (isAccessCall(method) || OWN_MESSAGE_CALLS.has(method)) return undefined;
+  if (isAccessCall(method) || CALLS_WITHOUT_READING.has(method)) return undefined;
   return runtime.catchUpForReader(token);
 }
 

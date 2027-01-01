@@ -23,7 +23,8 @@ import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { QUIET_CHAT_SOURCES_SQL, SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
 
-interface ListedRowSql extends InboxRowSql {
+/** A listed row with the time it came. */
+export interface ListedRowSql extends InboxRowSql {
   readonly came_at: number;
 }
 
@@ -75,14 +76,18 @@ function trueOrAbsent(flag: number): true | undefined {
   return flag === 1 ? true : undefined;
 }
 
-/** A draft for a chat with one person shows who it goes to. */
+/** A draft for a chat with one person shows who it goes to, and so does a chat they never wrote in. */
 function findRowPicture(row: InboxRowSql, findPicture: FindPictureUrl): string | undefined {
-  const isDraftForPerson = row.kind === "agent" && row.peer_value !== null;
-  const picture = isDraftForPerson ? findPicture(row.account_id, row.peer_value) : undefined;
+  const isFromNobody = row.kind === "agent" || row.sender_subject_id === "";
+  const picture =
+    isFromNobody && row.peer_value !== null
+      ? findPicture(row.account_id, row.peer_value)
+      : undefined;
   return picture ?? findSenderAvatarUrl(findPicture, row);
 }
 
-function mapInboxRow(
+/** Shows a stored row of the inbox as the window gets it. */
+export function mapInboxRow(
   row: InboxRowSql,
   liveNowMs: number | undefined,
   findPicture: FindPictureUrl,
@@ -134,12 +139,17 @@ const IS_WANTED_CHANNEL_SQL = `EXISTS (
     AND ${IS_MORE_THAN_MENTIONS_WANTED_SQL}
 )`;
 
+/** SQL that is true for a chat that the person put in the inbox or snoozed since its last message. */
+const IS_KEPT_BY_PERSON_SQL = `(i.state = 'snoozed' OR EXISTS (SELECT 1 FROM local_triage_intent kept
+  WHERE kept.inbox_id = i.id AND kept.woke_at >= i.arrived_at))`;
+
 const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_CHATS_SQL})
   AND NOT EXISTS (
     SELECT 1 FROM containers c
     WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 0
   )
-  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_WANTED_CHANNEL_SQL}))`;
+  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_WANTED_CHANNEL_SQL}
+    OR ${IS_KEPT_BY_PERSON_SQL}))`;
 
 /** A draft is there once, so it stays when the chat it answers is left out. */
 const NOT_A_REPEATED_CHAT_SQL = `(i.kind = 'agent'

@@ -15,6 +15,7 @@ import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
 import { readFirstReadCounts } from "./firstReadCounts.ts";
+import type { PlacedInboxItem } from "./InboxQueries.ts";
 import { listIncomingCalls } from "./incomingCalls.ts";
 import { readEventsOfNow } from "./NextEventQuery.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
@@ -31,7 +32,12 @@ import { buildPermissionsState } from "./snapshotPermissions.ts";
 import { summarizeFolderCounts, summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { trackChatLists } from "./trackedChatLists.ts";
-import { hasItemFromLater, trackInboxCount, trackInboxItems } from "./trackedInbox.ts";
+import {
+  hasItemFromLater,
+  trackInboxCount,
+  trackInboxItems,
+  trackSettledChats,
+} from "./trackedInbox.ts";
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {
@@ -110,6 +116,8 @@ function readInbox(
   const { mode, nowMs, parts } = options;
   const accountIds = accounts.filter((account) => account.enabled).map((account) => account.id);
   const liveNowMs = mode === "live" ? nowMs : undefined;
+  const changesAtMs = (rows: ReadonlyArray<PlacedInboxItem>) =>
+    hasItemFromLater(rows, nowMs) ? nextMinuteMs(nowMs) : Infinity;
   const countOf = (states: ReadonlyArray<string>) => ({
     inputs: [],
     list: trackInboxCount(db, states),
@@ -125,7 +133,15 @@ function readInbox(
     inboxItems: parts.readList("inboxItems", nowMs, {
       inputs: [describeDay(options), ...accountIds],
       list: trackInboxItems(db, { accountIds, liveNowMs }),
-      changesAtMs: (rows) => (hasItemFromLater(rows, nowMs) ? nextMinuteMs(nowMs) : Infinity),
+      changesAtMs,
+    }),
+    settledChats: parts.readList("settledChats", nowMs, {
+      inputs: [describeDay(options), ...accountIds],
+      list: trackSettledChats(db, {
+        accountIds,
+        clock: { nowMs, useUtc: mode === "local-fixtures" },
+      }),
+      changesAtMs,
     }),
   };
 }

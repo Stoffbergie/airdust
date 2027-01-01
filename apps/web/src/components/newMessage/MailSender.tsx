@@ -42,7 +42,7 @@ export function MailSender(props: {
         id: account.id,
         label: account.label || account.address,
         note: account.label === account.address ? undefined : account.address,
-        icon: <AccountGlyph icon={account.icon} provider={account.mailProvider} size={16} />,
+        icon: <AccountGlyph icon={account.icon} provider={account.mailProvider} size="medium" />,
         isChosen: account.id === sender?.id,
         onSelect: () => props.onChange(account.id),
       }))}

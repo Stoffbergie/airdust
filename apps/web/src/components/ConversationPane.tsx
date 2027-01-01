@@ -1,20 +1,24 @@
 import { Info, Search } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
-import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
-import { ChatPersonContext, resolveSelfPersonId, useOwnLook } from "../lib/chatPersonContext.ts";
+import {
+  ChatPersonContext,
+  type ChatPersonContextValue,
+  resolveSelfPersonId,
+  useOwnLook,
+} from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { useOpenedConversation, useOpenThread } from "../lib/useConversationReading.ts";
 import { useDmPartner } from "../lib/useDmPartner.ts";
-import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
+import { useCoverWatch } from "../lib/useIsCovered.ts";
+import { useMessageActions } from "../lib/useMessageActions.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
-import { listWhatsAppActions } from "../lib/whatsappActions.ts";
+import { useSteady } from "../lib/useSteady.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { FocusedChatMessage, NewChatPersonRef } from "../lib/workspaceTypes.ts";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
-import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ConversationMessageBox } from "./ConversationMessageBox.tsx";
 import { ConversationSideContent } from "./ConversationSideContent.tsx";
@@ -134,7 +138,7 @@ function ConversationHeader(props: {
 /** A Teams, Slack or WhatsApp conversation with its thread or details beside it. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading } = props;
-  const { details, selectThread } = conversation;
+  const { details } = conversation;
   const channelId = heading === undefined ? "" : conversation.channelId;
   const conversationRef = useRef<HTMLDivElement>(null);
   const pane = useSidePane(props, conversationRef);
@@ -142,35 +146,21 @@ export function ConversationPane(props: ConversationPaneProps) {
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
   const self = useOwnLook(heading?.accountId ?? "", details);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
-  const actions: ChatMessageActions = {
-    onOpenThread: selectThread,
-    onToggleReaction: props.onToggleReaction,
-    onOpenChannel: props.onOpenChat,
-    onOpenQuoted: (quoted, isClick) =>
-      conversation.openQuoted(quoted, {
-        isClick,
-        showElsewhere: props.onOpenMessage,
-        isCovered: () => isConversationCovered(conversationRef.current),
-      }),
-    allowSend: props.allowSend,
-    boxKey: chatDraftKey(channelId),
-    ...(heading?.source === "whatsapp" && listWhatsAppActions(channelId, props)),
-  };
+  const actions = useMessageActions(props, channelId, conversationRef);
+  const personContext = useSteady<ChatPersonContextValue>({
+    channelId,
+    accountId: heading?.accountId,
+    selfPersonId,
+    revision: props.revision,
+    onOpenChat: props.onOpenChat,
+    ownNames: heading && listOwnNames(heading),
+    onShowPeople: (who) => pane.show(who === "everyone here" ? "details" : who),
+    onStartChat: props.onStartChat,
+    onOpenCalendarEvent: props.onOpenCalendarEvent,
+  });
 
   return (
-    <ChatPersonContext
-      value={{
-        channelId,
-        accountId: heading?.accountId,
-        selfPersonId,
-        revision: props.revision,
-        onOpenChat: props.onOpenChat,
-        ownNames: heading && listOwnNames(heading),
-        onShowPeople: (who) => pane.show(who === "everyone here" ? "details" : who),
-        onStartChat: props.onStartChat,
-        onOpenCalendarEvent: props.onOpenCalendarEvent,
-      }}
-    >
+    <ChatPersonContext value={personContext}>
       <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
         <div
           ref={conversationRef}

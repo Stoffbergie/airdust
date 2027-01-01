@@ -185,38 +185,9 @@ export const CHAT_MESSAGES_SEED: ReadonlyArray<ChatSeedMessage> = [
   },
 ];
 
+/** The chats in the inbox, each with the message its row shows. */
 export const CHAT_INBOX_SEED = [
-  {
-    id: "chat-launch",
-    acc: "teams:tidewell:dirk",
-    label: "Tidewell Teams",
-    ch: "product-launch",
-    title: "Thabo: @Dirk notarized build is up",
-    time: "09:39",
-    group: "Today",
-    offsetMs: 9 * HOUR_MS + 39 * MIN_MS,
-    unread: 1,
-  },
-  {
-    id: "chat-arch",
-    acc: "teams:tidewell:dirk",
-    label: "Tidewell Teams",
-    ch: "architecture",
-    title: "Joris: Calendar benchmark notes posted",
-    time: "10:15",
-    group: "Yesterday",
-    offsetMs: -14 * HOUR_MS,
-    unread: 0,
-  },
-  {
-    id: "chat-crit",
-    acc: "teams:tidewell:dirk",
-    label: "Tidewell Teams",
-    ch: "design-crit",
-    title: "Ines: Updated light-mode contrast notes",
-    time: "08:12",
-    group: "Mon 7 Dec",
-    offsetMs: -39 * HOUR_MS,
-    unread: 0,
-  },
+  { messageId: "m2", label: "Tidewell Teams", time: "09:39", group: "Today", unread: 1 },
+  { messageId: "arch-1", label: "Tidewell Teams", time: "10:00", group: "Yesterday", unread: 0 },
+  { messageId: "crit-1", label: "Tidewell Teams", time: "09:00", group: "Sun 6 Dec", unread: 0 },
 ] as const;

@@ -5,6 +5,7 @@ import { SearchResultView } from "@airdust/contracts";
 import { queryChannelsLatest } from "../store/ChannelLatestQuery.ts";
 import { queryOpenedItem } from "../store/OpenedItemQuery.ts";
 import { querySearchPreview } from "../store/SearchPreviewQuery.ts";
+import { readSettledChat } from "../store/SettledChatsQuery.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { chatClock, str } from "./rpcHelpers.ts";
 
@@ -18,7 +19,9 @@ export const OPEN_ITEM_RPC_HANDLERS: Record<string, RpcHandler> = {
     queryOpenedItem(ctx.store.db, {
       id: str(p, "id"),
       liveNowMs: ctx.mode === "live" ? ctx.nowMs() : undefined,
-    }) ?? null,
+    }) ??
+    readSettledChat(ctx.store.db, str(p, "id"), chatClock(ctx)) ??
+    null,
   "search.preview": (ctx, p) =>
     querySearchPreview(ctx.store.db, decodeResult(p["result"]), chatClock(ctx)) ?? null,
   "search.channelsLatest": (ctx) => queryChannelsLatest(ctx.store.db),

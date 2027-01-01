@@ -1,14 +1,13 @@
-import { CircleArrowUp } from "lucide-react";
-
 import { restartToUpdate, useAppUpdate } from "../lib/appUpdate.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const FILL_CLASS =
   "airdust-sidebar-item airdust-sidebar-active cursor-pointer rounded-[7px] text-[var(--sidebar-ink-active)] disabled:cursor-default";
 
 function nameButton({ update, answer, isRestarting }: ReturnType<typeof useAppUpdate>): string {
   if (isRestarting) return "Restarting";
-  if (answer === "unsent") return "Still sending, try again";
+  if (answer === "unsent") return "Something is not sent yet";
   if (answer === "unsaved") return "A draft is not saved yet";
   return `Update to ${update?.version ?? "the new version"}`;
 }
@@ -31,7 +30,7 @@ export function SidebarUpdateButton({ isWide = false }: { readonly isWide?: bool
           : "inline-flex h-8 w-8 items-center justify-center"
       }`}
     >
-      <CircleArrowUp size={15.5} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />
+      <Icon name="update" className="shrink-0" />
       {isWide && <span className="airdust-fold-in truncate">{label}</span>}
     </button>
   );

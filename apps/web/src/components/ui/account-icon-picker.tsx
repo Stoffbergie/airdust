@@ -30,7 +30,7 @@ export function AccountIconPicker(props: {
           <AccountGlyph
             icon={props.value}
             provider={props.provider}
-            size={16}
+            size="medium"
             className="shrink-0"
           />
         </button>
@@ -52,7 +52,7 @@ export function AccountIconPicker(props: {
               : "text-ink-muted hover:bg-surface-hover hover:text-ink"
           }`}
         >
-          <AccountGlyph icon={opt.id} provider={props.provider} size={14} className="shrink-0" />
+          <AccountGlyph icon={opt.id} provider={props.provider} size="small" className="shrink-0" />
         </button>
       ))}
     </PopPanel>

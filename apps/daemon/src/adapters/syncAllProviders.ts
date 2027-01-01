@@ -1,8 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { ConfiguredSourceId } from "@airdust/contracts";
-
 import { recordStep } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { reindexQueuedItems } from "../store/SearchReindex.ts";
@@ -11,8 +9,6 @@ import { listMacApps } from "./appModules.ts";
 import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { applyFolderSettings } from "./folderSettings.ts";
-import { findEnvelopeIndex } from "./mail/mailPaths.ts";
-import { syncMailFromDisk, syncMailInSteps } from "./mail/syncMailFromDisk.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
@@ -63,11 +59,8 @@ export function syncFixtureProviders(
 ): void {
   const { nowMs } = options;
   const fixtures = ensureLocalProviderFixtures(options.dataDir, nowMs);
-  runSafely("fixture-mail", () =>
-    syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
-  );
   for (const { id, syncSamples } of listMacApps()) {
-    runSafely(`fixture-${id}`, () => syncSamples(store, fixtures));
+    runSafely(`fixture-${id}`, () => syncSamples(store, fixtures, nowMs));
   }
   runSafely("fixture-chat", () => syncChatData(store, nowMs));
   runSafely("fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
@@ -90,28 +83,15 @@ export async function runLiveSyncPass(
     readonly onProviderSynced: () => void;
   },
 ): Promise<void> {
-  const { nowMs, health, reingestMail } = options;
-  const protectedSources: ReadonlyArray<
-    readonly [ConfiguredSourceId, () => void | Promise<void | boolean>]
-  > = [
-    ...listMacApps().map(({ id, syncChanged }) => [id, () => syncChanged(store)] as const),
-    [
-      "mail",
-      async () => {
-        await syncMailInSteps(store, {
-          nowMs,
-          force: reingestMail,
-          shouldStop: options.shouldStop,
-          onSoFar: options.onProviderSynced,
-        });
-        const wasRead = findEnvelopeIndex() !== undefined;
-        if (wasRead) options.onMailRead();
-        return wasRead;
-      },
-    ],
+  const { nowMs, health, reingestMail, onMailRead, shouldStop, onProviderSynced } = options;
+  const pass = { nowMs, reingestMail, onMailRead, shouldStop, onSoFar: onProviderSynced };
+  const apps = listMacApps();
+  const inReadingOrder = [
+    ...apps.filter(({ isReadLast }) => isReadLast !== true),
+    ...apps.filter(({ isReadLast }) => isReadLast === true),
   ];
-  const trackedSources = protectedSources.map(
-    ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
+  const trackedSources = inReadingOrder.map(
+    (app) => [app.id, () => health.track(app.id, () => app.syncChanged(store, pass))] as const,
   );
   const providers: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     ["desktop-providers", () => syncChatPresence(store)],
@@ -125,12 +105,12 @@ export async function runLiveSyncPass(
   ];
   for (const [label, syncProvider] of providers) {
     await NodeTimersPromises.setImmediate();
-    if (options.shouldStop()) return;
+    if (shouldStop()) return;
     const { revision } = store;
     const startedAt = Date.now();
     const hasWorked = await runSafelyInSteps(label, syncProvider);
     if (hasWorked && store.revision !== revision)
       recordStep({ kind: "read", name: label, startedAt });
-    options.onProviderSynced();
+    onProviderSynced();
   }
 }

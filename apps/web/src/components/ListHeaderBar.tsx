@@ -1,9 +1,9 @@
 import { useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { Search, SquarePen } from "lucide-react";
 
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface ListHeaderBarProps {
   readonly title: string;
@@ -54,7 +54,7 @@ export function ListHeaderBar({
             aria-label="Search"
             className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
-            <Search size={15.5} strokeWidth={1.85} />
+            <Icon name="search" />
           </ToolbarButton>
         </IconTooltip>
         {showCompose && onOpenCompose !== undefined && (
@@ -64,7 +64,7 @@ export function ListHeaderBar({
               aria-label={composeLabel}
               className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
             >
-              <SquarePen size={15.5} strokeWidth={1.85} />
+              <Icon name="compose" />
             </ToolbarButton>
           </IconTooltip>
         )}

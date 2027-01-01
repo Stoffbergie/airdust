@@ -189,15 +189,19 @@ fn rpc_error(id: &Value, code: i32, message: &str) -> Value {
 
 fn call_tool(connection: &Connection, id: &Value, params: &Value) -> Value {
     let tool = params["name"].as_str().unwrap_or_default();
-    let (method, arguments) = match tools::find_call(tool, &params["arguments"]) {
+    let found = tools::correct_names(tool, &params["arguments"]).and_then(|(arguments, note)| {
+        tools::find_call(tool, &arguments).map(|(method, arguments)| (method, arguments, note))
+    });
+    let (method, arguments, note) = match found {
         Ok(call) => call,
         Err(message) => return rpc_error(id, -32602, &message),
     };
     let reply = call_daemon(connection, method, &arguments);
     let result = match reply.and_then(|body| read_answer(&body)) {
         Ok(texts) => {
-            let content: Vec<Value> = texts
+            let content: Vec<Value> = note
                 .iter()
+                .chain(&texts)
                 .map(|text| json!({ "type": "text", "text": text }))
                 .collect();
             json!({ "content": content })
@@ -214,6 +218,14 @@ fn list_tools(connection: &Connection) -> Vec<Value> {
     let tools = tools::list_tools(&level);
     *connection.listed_level.borrow_mut() = Some(level);
     tools
+}
+
+/// Says how to use Airdust and what this connection may do now, or why it cannot do anything.
+fn describe_use(connection: &Connection) -> String {
+    let rights = call_daemon(connection, "rights", &json!({}))
+        .and_then(|body| read_answer(&body))
+        .map_or_else(|problem| problem, |texts| texts.join("\n"));
+    format!("{}\n\n{rights}", tools::INSTRUCTIONS)
 }
 
 fn handle_mcp_line(connection: &Connection, line: &str) -> Option<Value> {
@@ -241,7 +253,7 @@ fn handle_mcp_message(connection: &Connection, message: &Value) -> Option<Value>
             "protocolVersion": negotiate_protocol(params),
             "capabilities": { "tools": { "listChanged": true } },
             "serverInfo": { "name": "airdust", "version": VERSION },
-            "instructions": tools::INSTRUCTIONS
+            "instructions": describe_use(connection)
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": list_tools(connection) }),
