@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
-import { syncNotesFromDisk } from "../adapters/syncNotesReminders.ts";
+import { syncNotesFromDisk } from "../adapters/notes/syncNotes.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";

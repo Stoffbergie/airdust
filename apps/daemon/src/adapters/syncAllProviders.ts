@@ -11,13 +11,13 @@ import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
 import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
-import { DEFAULT_NOTES_DB } from "./notes/noteStoreReader.ts";
+import { syncChangedNotes, syncNotesFromDisk } from "./notes/syncNotes.ts";
 import { listReminddFiles } from "./reminders/reminddReader.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
 import { syncMailFromDisk, syncMailInSteps } from "./syncMailFromDisk.ts";
-import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
+import { syncRemindersFromDisk } from "./syncReminders.ts";
 import { syncWhenChanged } from "./unchangedSource.ts";
 
 const lastSyncErrorByLabel = new Map<string, string>();
@@ -51,11 +51,6 @@ async function runSafelyInSteps(label: string, task: () => void | Promise<void>)
     reportSyncError(label, err);
     return false;
   }
-}
-
-function syncChangedNotes(store: StoreDb): void {
-  const source = { name: "notes", databases: [DEFAULT_NOTES_DB] };
-  syncWhenChanged(store, source, () => syncNotesFromDisk(store));
 }
 
 function syncChangedReminders(store: StoreDb): void {
