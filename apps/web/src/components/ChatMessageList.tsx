@@ -1,4 +1,4 @@
-import { type ReactNode, useContext } from "react";
+import { type ComponentProps, memo, useContext } from "react";
 
 import type { QuotedMessageView } from "@airdust/contracts";
 
@@ -69,9 +69,9 @@ function StartLine(props: {
   return <ChatDividerLine label={day} note={looked} />;
 }
 
-/** Steps back while someone else is pointed out. */
-function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: ReactNode }) {
-  const { msg, children } = props;
+/** One message, drawn again only when it changed. It steps back while someone else is pointed out. */
+const ListedMessage = memo(function ListedMessage(props: ComponentProps<typeof ChatMessageRow>) {
+  const { msg } = props;
   const { personId } = useContext(ChatSpotlightContext);
   const isDimmed = personId !== undefined && msg.authorId !== personId;
   return (
@@ -80,10 +80,10 @@ function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: Rea
       data-message-key={toMessageKey(msg)}
       className={`transition-opacity duration-[180ms] ${isDimmed ? "opacity-[0.58]" : ""}`}
     >
-      {children}
+      <ChatMessageRow {...props} />
     </div>
   );
-}
+});
 
 /**
  * Messages of a conversation or thread, with a line where another day or the unread ones start. The
@@ -105,16 +105,14 @@ export function ChatMessageList(props: ChatMessageListProps) {
           isUnreadStart={start.isUnreadStart}
           lastLooked={unreadStart?.lastLooked}
         />
-        <SpotlitMessage msg={msg}>
-          <ChatMessageRow
-            msg={msg}
-            time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
-            isGroupStart={start.isGroupStart}
-            isGroupEnd={describeStart(props, index + 1).isGroupStart}
-            litKey={msg.id === litId ? (props.litCount ?? 0) : undefined}
-            actions={props.actions}
-          />
-        </SpotlitMessage>
+        <ListedMessage
+          msg={msg}
+          time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
+          isGroupStart={start.isGroupStart}
+          isGroupEnd={describeStart(props, index + 1).isGroupStart}
+          litKey={msg.id === litId ? (props.litCount ?? 0) : undefined}
+          actions={props.actions}
+        />
       </div>
     );
   });
