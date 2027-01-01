@@ -220,7 +220,11 @@ if (!isOnlyInstance) {
     })
     .catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
-      Electron.dialog.showErrorBox("Airdust could not start", detail);
+      if (isBackgroundLaunch() && !userActivated) {
+        process.stderr.write(`Airdust could not start: ${detail}\n`);
+      } else {
+        Electron.dialog.showErrorBox("Airdust could not start", detail);
+      }
       Electron.app.quit();
     });
 }
