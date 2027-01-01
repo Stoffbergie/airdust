@@ -6,6 +6,7 @@ import {
   lockSlackSession,
   unlockSlackSession,
 } from "./slackSessionReader.ts";
+import { requireSlackLength } from "./slackWritten.ts";
 import { listSlackJobs, lookForSlackNews, syncLiveSlackAsync } from "./syncSlack.ts";
 
 function findSlackOnThisMac(): AppOnThisMac | undefined {
@@ -31,4 +32,7 @@ export const slackModule: ChatAppModule = {
   sync: (store, onChanged) => syncLiveSlackAsync(store, onChanged),
   lookForNews: lookForSlackNews,
   ownPresence: SLACK_OWN_PRESENCE,
+  requireLength: ({ written }) => {
+    if (written !== undefined) requireSlackLength(written);
+  },
 };

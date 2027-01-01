@@ -2,10 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
-import { readPlainText } from "@airdust/shared/writtenText";
 
-import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
-import { requireWhatsAppLength } from "../adapters/whatsapp/whatsappWritten.ts";
+import { requireChatLength } from "../outbox/chatLength.ts";
 import { readUploadedFiles } from "../outbox/chatOutboxReconcile.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
@@ -149,10 +147,7 @@ export function stageChatMessage(
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   assertCanAnswer(store, ch.source, options);
-  if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
-  if (ch.source === "whatsapp") {
-    requireWhatsAppLength(options.written ?? readPlainText(options.body));
-  }
+  requireChatLength(ch.account_id, options);
 
   const message = store.transaction(() => {
     const queued =

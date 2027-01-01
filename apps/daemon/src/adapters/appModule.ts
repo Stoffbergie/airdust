@@ -3,6 +3,7 @@ import type * as NodeHttp from "node:http";
 
 import type { ChatSourceId, ConfiguredSourceId, OutOfOffice } from "@airdust/contracts";
 
+import type { MessageText } from "../outbox/writtenContent.ts";
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import type { OwnIdentity, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
@@ -76,6 +77,8 @@ export interface ChatAppModule {
   /** Asks in one small request what is new, so it can be asked more often than each pass. */
   readonly lookForNews?: ((store: StoreDb, onChanged: () => void) => Promise<void>) | undefined;
   readonly ownPresence?: OwnPresenceApp | undefined;
+  /** Refuses a text that is too long for the app. */
+  readonly requireLength?: ((text: MessageText) => void) | undefined;
 }
 
 /** Answers one request of the window. */
