@@ -1,14 +1,8 @@
 import type { InboxLines } from "../lib/look.ts";
 import type { RowNotice } from "../lib/rowNotices.ts";
-import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
 import { RowNoticeUndo } from "./RowNoticeUndo.tsx";
-
-function describeCountdown(secondsLeft: number): string {
-  if (secondsLeft === 0) return "Sending…";
-  return `Sending in ${String(secondsLeft)} ${secondsLeft === 1 ? "second" : "seconds"}`;
-}
 
 /** What just happened to a row that left the list, in the place where it was, with its Undo. */
 export function InboxNoticeRow(props: {
@@ -17,9 +11,7 @@ export function InboxNoticeRow(props: {
   readonly lines: InboxLines;
 }) {
   const { item, notice, lines } = props;
-  const { name } = notice;
-  const secondsLeft = useSecondsLeft(notice.sendsAt);
-  const text = secondsLeft === undefined ? notice.text : describeCountdown(secondsLeft);
+  const { name, text } = notice;
   const undo = <RowNoticeUndo notice={notice} className={lines === "one" ? "h-[24px]" : ""} />;
   if (lines === "one") {
     return (
@@ -30,7 +22,7 @@ export function InboxNoticeRow(props: {
         <span className="max-w-[136px] min-w-10 shrink-[9999] truncate text-ink-secondary">
           {name}
         </span>
-        <span className="mr-auto min-w-0 truncate text-ink-muted tabular-nums">{text}</span>
+        <span className="mr-auto min-w-0 truncate text-ink-muted">{text}</span>
         {undo}
       </div>
     );
@@ -42,9 +34,7 @@ export function InboxNoticeRow(props: {
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13.5px] leading-[18px] text-ink-secondary">{name}</div>
-        <div className="mt-0.5 truncate text-[12.5px] leading-[17px] text-ink-muted tabular-nums">
-          {text}
-        </div>
+        <div className="mt-0.5 truncate text-[12.5px] leading-[17px] text-ink-muted">{text}</div>
       </div>
       {undo}
     </div>

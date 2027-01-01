@@ -80,7 +80,7 @@ export function sendHeldMail(
   }
   if (copy !== undefined && copy.isFound === undefined) {
     throw new KnownFailure(
-      "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
+      "Airdust could not look in Sent. Look there first, and use Edit to send it again",
     );
   }
   const marked = row.state === "uncertain" ? SENT_AGAIN_SQL : SENT_BY_PERSON_SQL;
@@ -112,16 +112,13 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
     reopenedDraftInboxId = String(row.payload["inboxId"]);
     reopenDraftToEdit(store, reopenedDraftInboxId, outboxId);
   }
-  const mayHaveBeenSent = row.state === "uncertain";
   const mail = describeMail(store, {
     id: outboxId,
     kind: row.kind,
     payload: { ...row.payload, sendId: undefined },
-    mayHaveBeenSent,
   });
   return {
     mail,
-    mayHaveBeenSent,
     ...(reopenedDraftInboxId === undefined ? {} : { reopenedDraftInboxId }),
   };
 }

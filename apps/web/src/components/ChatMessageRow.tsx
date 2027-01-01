@@ -41,7 +41,6 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
 function RowHeading(props: {
   readonly msg: ChatEntry;
   readonly time: string;
-  readonly isSending: boolean;
   readonly toolbarPadding: string;
 }) {
   const { msg } = props;
@@ -51,9 +50,7 @@ function RowHeading(props: {
       {msg.app !== undefined && (
         <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
       )}
-      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
-        {props.isSending ? <span className="airdust-after-a-second">Sending</span> : props.time}
-      </span>
+      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">{props.time}</span>
       {msg.seen !== undefined && <ChatSeenMark seen={msg.seen} sentAt={msg.time} />}
       <InboxMark msg={msg} />
     </div>
@@ -146,7 +143,6 @@ export function ChatMessageRow(props: {
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const { shown, wording } = useTidyMessage(msg);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
   const seenBehind = isGroupStart ? undefined : msg.seen;
   return (
@@ -162,12 +158,10 @@ export function ChatMessageRow(props: {
       )}
       <RowStart msg={msg} isGroupStart={isGroupStart} />
       <div className="min-w-0 flex-1">
-        {isSending && !isGroupStart && <span className="sr-only">Sending</span>}
         {isGroupStart && (
           <RowHeading
             msg={msg}
             time={props.time}
-            isSending={isSending}
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}

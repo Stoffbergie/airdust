@@ -47,7 +47,7 @@ function returnFocus(opener: Element | null): void {
 }
 
 /** What came up by itself takes a press at once, also while a menu is open. */
-const NOTICES = "[data-header-words], [data-undo-send], [data-incoming-call], [data-notice-action]";
+const NOTICES = "[data-header-words], [data-incoming-call], [data-notice-action]";
 
 /** Lets a press beside a menu close it, without also pressing what is under the pointer. */
 function ignoreClickOfThisPress(): void {

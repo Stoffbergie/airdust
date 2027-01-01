@@ -44,7 +44,6 @@ export interface OutboxDispatchOptions {
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
   readonly nowMs?: number | undefined;
-  readonly undoGraceMs?: number | undefined;
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;

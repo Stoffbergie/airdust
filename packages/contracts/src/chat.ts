@@ -173,7 +173,7 @@ export const ChatDeliveryView = Schema.Struct({
   /** The name the message box gave it. The window shows it under that name before it is stored. */
   sendId: Schema.optional(Schema.String),
   /** `waiting` is for a connection, after which it goes out on its own. */
-  state: Schema.Literals(["sending", "waiting", "held", "failed", "uncertain"]),
+  state: Schema.Literals(["sending", "waiting", "held", "failed"]),
   reason: Schema.optional(Schema.String),
   /** What Teams or Slack answered, when Airdust does not know what that means. */
   refusalCode: Schema.optional(Schema.String),
@@ -181,19 +181,6 @@ export const ChatDeliveryView = Schema.Struct({
   hasUploadedFiles: Schema.optional(Schema.Boolean),
   /** True when the message came from sharing a note rather than a chat composer. */
   isShared: Schema.optional(Schema.Boolean),
-  /** True when a queued retry belongs to an uncertain message whose original may have arrived. */
-  isUncertainRetry: Schema.optional(Schema.Boolean),
-  /** True when only the person can tell whether it arrived, so it cannot be sent again. */
-  canOnlyLook: Schema.optional(Schema.Boolean),
-  /** True for the few seconds in which a message on its way can still be taken back. */
-  canTakeBack: Schema.optional(Schema.Boolean),
-  /**
-   * The agent that sends this without having asked, and when it goes out unless it is stopped.
-   * Nobody knows that moment while it waits for a connection.
-   */
-  sentBy: Schema.optional(
-    Schema.Struct({ name: Schema.String, sendsAt: Schema.optional(Schema.Number) }),
-  ),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 

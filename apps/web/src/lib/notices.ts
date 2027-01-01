@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import {
@@ -56,28 +55,4 @@ export function showFailureNotice(
 /** Says in the header what went wrong, when it has no place of its own. */
 export function showFailure(error: unknown, fallback: string): void {
   showFailureNotice(describeFailure(error, fallback));
-}
-
-/** Keeps the undo of a queued message on screen until the message goes out. */
-export function undoTime(sendsAt: number | undefined): {
-  readonly duration?: number;
-  readonly isUntilSent?: boolean;
-} {
-  if (sendsAt === undefined) return {};
-  return { duration: Math.max(1, sendsAt - Date.now()), isUntilSent: true };
-}
-
-/** Whether a message leaves without time to take it back. */
-export function goesAtOnce(sendsAt: number | undefined): boolean {
-  return sendsAt !== undefined && sendsAt <= Date.now();
-}
-
-/** Says that a message waits to go out, with a way back unless it goes at once. */
-export function tellQueued(
-  text: string,
-  sendsAt: number | undefined,
-  action: { readonly label: string; readonly onAction: () => unknown },
-): void {
-  if (goesAtOnce(sendsAt)) tell("Sending");
-  else tell(text, { ...undoTime(sendsAt), action });
 }

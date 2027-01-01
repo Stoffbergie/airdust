@@ -128,19 +128,16 @@ export const OutboxEntryView = Schema.Struct({
     "dispatching",
     "confirmed",
     "failed",
-    "uncertain",
   ]),
   createdAt: Schema.Number,
-  /** When it goes out by itself, as long as it can still be undone. */
-  sendsAt: Schema.optional(Schema.Number),
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 
-/** A mail in the outbox that waits, was held back, failed, or may not have arrived. */
+/** A mail in the outbox that waits, was held back or failed. */
 export const UnsentMailView = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["new", "reply", "agent-draft"]),
-  state: Schema.Literals(["waiting", "staged_no_send", "failed", "uncertain"]),
+  state: Schema.Literals(["waiting", "staged_no_send", "failed"]),
   reason: Schema.optional(Schema.String),
   inboxId: Schema.optional(Schema.String),
   accountAddress: Schema.String,

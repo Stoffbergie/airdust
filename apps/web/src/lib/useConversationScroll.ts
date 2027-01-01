@@ -13,11 +13,10 @@ export function stayInPlace(element: Element): void {
   element.dispatchEvent(new Event(READER_ACTED, { bubbles: true }));
 }
 
-/** Something the reader wrote, which can be taken back while it is leaving. */
+/** Something the reader wrote that is not among the messages yet. */
 interface OwnEntry {
   readonly id: string;
   readonly isLeaving: boolean;
-  readonly isCountingDown: boolean;
 }
 
 /**
@@ -62,12 +61,12 @@ function findNewPick(before: Shown, now: Shown): string | undefined {
 function chooseKeptEntry(options: {
   readonly before: Shown;
   readonly now: Shown;
-  readonly openOwnId: string | undefined;
+  readonly lastOwnId: string | undefined;
   readonly justSentId: string | undefined;
   readonly isAtEnd: boolean;
 }): string | undefined {
-  const { before, now, openOwnId, justSentId, isAtEnd } = options;
-  if (before.pick !== now.pick) return now.pickedId ?? openOwnId ?? now.lastMessageId;
+  const { before, now, lastOwnId, justSentId, isAtEnd } = options;
+  if (before.pick !== now.pick) return now.pickedId ?? now.lastMessageId ?? lastOwnId;
   const newPick = findNewPick(before, now);
   if (newPick !== undefined) return newPick;
   if (justSentId !== undefined) return justSentId;
@@ -76,16 +75,6 @@ function chooseKeptEntry(options: {
   }
   const isPickInPlace = before.pickedId !== undefined && before.keptId === before.pickedId;
   return isAtEnd && !isPickInPlace ? now.lastMessageId : before.keptId;
-}
-
-function findOpenOwnId(
-  ownEntries: ReadonlyArray<OwnEntry>,
-  lastMessageId: string | undefined,
-): string | undefined {
-  return (
-    ownEntries.findLast((entry) => entry.isCountingDown)?.id ??
-    (lastMessageId === undefined ? ownEntries.at(-1)?.id : undefined)
-  );
 }
 
 /** Leaves the scrolling to the reader from now on. */
@@ -167,7 +156,7 @@ export function useConversationScroll(
     const keptId = chooseKeptEntry({
       before: shown.current,
       now,
-      openOwnId: findOpenOwnId(ownEntries, lastMessageId),
+      lastOwnId: ownEntries.at(-1)?.id,
       justSentId,
       isAtEnd: isAtEnd.current,
     });

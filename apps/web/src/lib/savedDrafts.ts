@@ -42,7 +42,6 @@ export interface SavedReply extends DraftText {
   /** True when the reply subject was edited away from the thread's default reply subject. */
   readonly hasCustomSubject?: boolean | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
-  readonly mayHaveBeenSent?: boolean | undefined;
   /** The mails this text was taken from, so that taking one out again does not add it twice. */
   readonly outboxIds?: ReadonlyArray<string> | undefined;
   /** Who it goes to, for lists that show the reply without its message. */
@@ -87,7 +86,6 @@ export interface PreparedEmail {
   readonly subject: string;
   readonly body: string;
   readonly written?: WrittenText | undefined;
-  readonly mayHaveBeenSent?: boolean | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly missingFiles?: ReadonlyArray<string> | undefined;
   readonly original?: ForwardedOriginal | undefined;
@@ -112,7 +110,6 @@ interface SavedDrafts {
 
 export const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
 const NOT_FROM_OUTBOX = {
-  mayHaveBeenSent: undefined,
   outboxIds: undefined,
   keepSeparate: undefined,
 };

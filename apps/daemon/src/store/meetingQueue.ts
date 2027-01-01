@@ -157,11 +157,8 @@ export function cancelPendingCreateBySendId(store: StoreDb, sendId: string): voi
   if (row.state === "confirmed") {
     throw new KnownFailure("The earlier version was already sent. Reopen the event to change it.");
   }
-  if (row.state === "dispatching") throw new KnownFailure("This event is already being sent");
-  if (row.state === "uncertain") {
-    throw new KnownFailure(
-      "Airdust cannot tell yet whether Teams created this. Look in Teams first.",
-    );
+  if (row.state === "dispatching" || row.state === "uncertain") {
+    throw new KnownFailure("This event is already being sent");
   }
   if (row.state === "pending_undo" || row.state === "staged_no_send" || row.state === "failed") {
     store.db
@@ -185,10 +182,7 @@ export function replacePendingLocalCreate(store: StoreDb, replacesEventId: strin
   if (existing?.state === "confirmed") {
     throw new KnownFailure("This event was already saved. Reopen it to change it.");
   }
-  if (existing?.state === "dispatching") throw new KnownFailure("This event is already being sent");
-  if (existing?.state === "uncertain") {
-    throw new KnownFailure("Airdust cannot tell yet whether this invite went out. Check it first.");
-  }
+  if (existing !== undefined) throw new KnownFailure("This event is already being sent");
   store.db
     .prepare(
       `UPDATE outbox SET state = 'cancelled', provider_ref = ?

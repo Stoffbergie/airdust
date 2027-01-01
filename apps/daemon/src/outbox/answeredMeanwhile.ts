@@ -4,7 +4,6 @@ import { heldStateSql } from "../store/heldState.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isNotAgentsYetSql } from "./sendGrace.ts";
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
@@ -136,15 +135,12 @@ export function rememberWhatIsAnswered(
   }
 }
 
-/**
- * Lists the replies whose conversation has to be looked at before they go out, oldest first. One of
- * a connection is looked at when its time to be stopped is over, as people write until then.
- */
+/** Lists the replies whose conversation has to be looked at before they go out, oldest first. */
 export function listNotLookedAt(store: StoreDb): Array<WaitedRow> {
   return sqlAll<WaitedRow>(
     store.db,
     `SELECT ${WAITED_COLUMNS_SQL} FROM outbox
-     WHERE state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL} AND ${isNotAgentsYetSql(Date.now())}
+     WHERE state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL}
      ORDER BY created_at, rowid`,
   );
 }

@@ -35,11 +35,7 @@ function findReply(store: StoreDb, outboxId: string): ReplyRow | undefined {
   );
 }
 
-function describeProblem(row: ReplyRow, { state, reason }: ChatDeliveryView) {
-  if (state === "uncertain") {
-    const subtitle = "Airdust could not see whether it arrived.";
-    return { title: `Maybe not sent to ${row.place}`, subtitle };
-  }
+function describeProblem(row: ReplyRow, { reason }: ChatDeliveryView) {
   const subtitle = reason ?? "Sending is off. Your reply is kept in the chat.";
   return { title: `Not sent to ${row.place}`, subtitle };
 }

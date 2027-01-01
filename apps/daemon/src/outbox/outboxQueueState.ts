@@ -13,8 +13,8 @@ import { settleMeetingMail } from "./mailMeetingResult.ts";
 import { IN_ORDER_SQL, inLaneSql, type OutboxLane } from "./outboxLanes.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { COUNT_TRY_SQL } from "./quietTries.ts";
-import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal } from "./sendPermission.ts";
+import { SENDS_AT_SQL } from "./sendTimes.ts";
 import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 interface RawOutboxRow extends OutboxPlace {
@@ -28,7 +28,6 @@ interface RawOutboxRow extends OutboxPlace {
 /** Options needed to claim the next due outbox row. */
 export interface ClaimOutboxOptions {
   readonly nowMs?: number | undefined;
-  readonly undoGraceMs?: number | undefined;
   readonly heldChatSources?: HeldChats | undefined;
   readonly isOffline?: (() => boolean) | undefined;
   readonly checkMail?: MailAnswer | undefined;
@@ -124,7 +123,7 @@ export function claimNextEligibleRow(
       store.db,
       `SELECT rowid, id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
+       WHERE state = 'pending_undo' AND ${SENDS_AT_SQL} <= ? ${withoutHeld(options.heldChatSources)}
          AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
          ${inLaneSql(options.lane)} ${IN_ORDER_SQL}
        ORDER BY created_at ASC, rowid ASC`,

@@ -126,7 +126,16 @@ export function settleMissing(store: StoreDb, row: DoubtfulRow): void {
        WHERE id = ?2 AND state = ?3 AND updated_at = ?4`,
     )
     .run(now, row.id, row.state, row.updated_at);
-  if (settled.changes > 0) store.bumpRevision();
+  if (settled.changes === 0) return;
+  if (!goesAgain) {
+    store.db
+      .prepare(
+        `UPDATE items SET flags_mask = flags_mask | 64
+         WHERE id = (SELECT op_id FROM outbox WHERE id = ?) AND id LIKE 'msg-local-%'`,
+      )
+      .run(row.id);
+  }
+  store.bumpRevision();
 }
 
 /** Sends the meetings again that Teams was just asked about and does not have. */

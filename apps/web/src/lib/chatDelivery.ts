@@ -3,15 +3,14 @@ import type { AnsweredMessage, WrittenText } from "@airdust/contracts";
 
 import { isAttaching, noteMovedDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
-import { endTold, tell } from "./headerNotices.ts";
-import { type CancelledSend, describeCancel, WAITS_AS_DRAFT } from "./heldMailActions.ts";
+import { tell } from "./headerNotices.ts";
+import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { showFailure } from "./notices.ts";
 import {
   checkReminderDraft,
   isReminderCompleted,
   parseReminderDraftKey,
 } from "./reminderDraftKey.ts";
-import { endReplyUndo } from "./replyUndo.ts";
 import { restoreChatText } from "./restoreDraft.ts";
 import { EMPTY_REPLY, newDraftId, readReply, type SavedReply, saveReply } from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -196,7 +195,7 @@ function restoredFromCancel(res: CancelChatReply, keepSeparate: boolean): Restor
 function describeNotRestored(res: CancelChatReply): string | undefined {
   if (!res.cancelled) {
     return res.mayHaveBeenSent === true
-      ? "Use Send again so these files are not posted twice"
+      ? "Use Try again so these files are not posted twice"
       : "This message was already sent";
   }
   if (res.keptUncertain === true) return "Not sent again";
@@ -210,7 +209,6 @@ async function applyCancelledChat(
     readonly draftKey: string | undefined;
     readonly targetKey: string | undefined;
     readonly useRemembered: boolean;
-    readonly isUncertain: boolean;
     readonly keepSeparate: boolean;
   },
 ): Promise<void> {
@@ -224,7 +222,7 @@ async function applyCancelledChat(
   forgetSharedChatSend(outboxId);
   const { attachments } = res;
   if (isShared || target.draftKey === undefined || target.targetKey === undefined) {
-    tell(target.isUncertain ? "Removed from Unsent" : "Not sent");
+    tell("Not sent");
   } else if (res.body !== undefined || (attachments !== undefined && attachments.length > 0)) {
     await restoreTakenBackChat(
       target.targetKey,
@@ -241,63 +239,23 @@ export async function takeBackChatMessage(
   draftKey: string | undefined,
   options?: {
     readonly useRememberedBox?: boolean;
-    readonly isUncertain?: boolean;
-    readonly onlyPendingUndo?: boolean;
     readonly keepSeparate?: boolean;
   },
 ): Promise<void> {
   const useRemembered = options?.useRememberedBox === true;
   const targetKey =
     draftKey !== undefined && useRemembered ? resolveChatDraftKey(outboxId, draftKey) : draftKey;
-  endTold(sendNoticeId(outboxId));
   try {
-    const res = await callDaemonRpc<CancelChatReply>("chat.cancelMessage", {
-      outboxId,
-      ...(options?.onlyPendingUndo === true && { onlyPendingUndo: true }),
-    });
-    endReplyUndo(outboxId);
+    const res = await callDaemonRpc<CancelChatReply>("chat.cancelMessage", { outboxId });
     await applyCancelledChat(outboxId, res, {
       draftKey,
       targetKey,
       useRemembered,
-      isUncertain: options?.isUncertain === true,
       keepSeparate: options?.keepSeparate === true,
     });
   } catch (err) {
     showFailure(err, "Could not take the message back");
   }
-}
-
-/** Stops a message an agent was about to send. It waits in the inbox then, as a draft. */
-export async function stopAgentMessage(outboxId: string): Promise<void> {
-  try {
-    const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
-    tell(describeCancel(res, true) ?? WAITS_AS_DRAFT);
-  } catch (err) {
-    showFailure(err, "Could not stop the message");
-  }
-}
-
-function sendNoticeId(outboxId: string): string {
-  return `chat-send:${outboxId}`;
-}
-
-/** Says a message is on its way that was written away from its chat, with a way to take it back. */
-export function announceChatSend(
-  outboxId: string,
-  draftKey: string | undefined,
-  label: string,
-  options?: {
-    readonly useRememberedBox?: boolean;
-    readonly keepSeparate?: boolean;
-    readonly isSentAtOnce?: boolean;
-  },
-): void {
-  const onAction = () => void takeBackChatMessage(outboxId, draftKey, options);
-  tell(label, {
-    id: sendNoticeId(outboxId),
-    ...(options?.isSentAtOnce !== true && { action: { label: "Undo", onAction } }),
-  });
 }
 
 /** Sends a message again that was held back or failed. The message itself shows how that goes. */

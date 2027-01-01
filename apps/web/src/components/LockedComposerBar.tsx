@@ -7,7 +7,6 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
-import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { MentionSource } from "../lib/mentions.ts";
 import {
   listMentionable,
@@ -269,9 +268,6 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
                 onLeave={() => boxRef.current?.focus()}
                 onSend={handleSubmit}
               />
-            )}
-            {saved.mayHaveBeenSent === true && (
-              <p className="px-4 pt-2.5 text-[12.5px] text-danger">{MAY_HAVE_BEEN_SENT}</p>
             )}
           </>
         }

@@ -105,13 +105,6 @@ function describeCalendarTrouble({
   problem,
 }: MeetingSendView): SendTrouble | undefined {
   const [thing, done] = CALENDAR_RESULTS[kind] ?? ["The event", "added"];
-  if (state === "uncertain") {
-    return {
-      text: `${thing} may not have been ${done}`,
-      retryLabel: "Check again",
-      offersCalendar: true,
-    };
-  }
   if (state === "waiting" && problem === "offline") {
     return { text: `${thing} is ${done} when you’re online`, offersCalendar: false };
   }
@@ -137,20 +130,12 @@ function describeSendTrouble(send: MeetingSendView): SendTrouble | undefined {
       offersCalendar: false,
     };
   }
-  if (state === "uncertain") {
-    return {
-      text: `${thing} may not have ${send.isByMail === true ? "gone out" : "reached Teams"}`,
-      retryLabel: "Check again",
-      offersCalendar: true,
-    };
-  }
   return state === "failed" ? describeFailure(send) : undefined;
 }
 
 /** The answer that is on its way, which shows as chosen until Teams refuses it. */
 export function findChosenAnswer(send: MeetingSendView | undefined): MeetingAnswer | undefined {
-  const isPending =
-    send?.state === "waiting" || send?.state === "sending" || send?.state === "uncertain";
+  const isPending = send?.state === "waiting" || send?.state === "sending";
   return isPending ? send.answer : undefined;
 }
 

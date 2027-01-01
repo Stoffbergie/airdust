@@ -2,7 +2,7 @@
 import type { MeetingProblem } from "@airdust/contracts";
 
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
-import { readSendsAt } from "../outbox/sendGrace.ts";
+import { waitsForNetwork } from "../outbox/sendTimes.ts";
 import {
   type DraftEdit,
   type DraftEditOutcome,
@@ -62,13 +62,11 @@ export interface OwnMessage {
   readonly state: OwnMessageState;
   /** Whether it goes out without the person having looked at it. */
   readonly isSentByAgent: boolean;
-  /** Until when it can be stopped, while it is going out. */
-  readonly goesOutAtMs?: number | undefined;
+  /** Whether it only goes out once there is a connection. It can be taken back until then. */
+  readonly isWaitingForNetwork: boolean;
   readonly sentAtMs?: number | undefined;
   /** Why the invite of an event does not go out. */
   readonly problem?: MeetingProblem | undefined;
-  /** Whether it went to a WhatsApp chat that did not show up, as with a number that has none. */
-  readonly isOutOfSight: boolean;
   /** Whether the event is in the calendar already, whatever became of its invite. */
   readonly isInCalendar: boolean;
 }
@@ -144,20 +142,19 @@ interface OwnMessageRow {
   readonly outboxReason: string | null;
   readonly isMade: number;
   readonly heldAs: string | null;
-  readonly isOutOfSight: number | null;
 }
 
 const OUTBOX_STATES: Readonly<Record<string, OwnMessageState>> = {
   pending_undo: "goingOut",
   dispatching: "sending",
-  uncertain: "sending",
+  uncertain: "sent",
   confirmed: "sent",
   failed: "held",
   staged_no_send: "held",
 };
 
 function readState({ outboxState, draftState, place, heldAs }: OwnMessageRow): OwnMessageState {
-  if (outboxState === "cancelled") return heldAs === "uncertain" ? "sending" : "discarded";
+  if (outboxState === "cancelled") return heldAs === "uncertain" ? "sent" : "discarded";
   const inOutbox = OUTBOX_STATES[outboxState ?? ""];
   if (inOutbox !== undefined) return inOutbox;
   const isWaiting = draftState === "pending_review" && place !== null && place !== "deleted";
@@ -191,9 +188,7 @@ function readOwnMessage(
             o.payload_json ->> '$.sentByAgent' AS sentByAgent, d.kind,
             o.kind AS outboxKind, o.provider_ref AS outboxReason,
             o.payload_json ->> '$.made' IS NOT NULL AS isMade,
-            o.payload_json ->> '$.heldAs' AS heldAs,
-            o.state = 'uncertain' AND o.payload_json ->> '$.handedOver.isOutOfSight' = 1
-              AS isOutOfSight
+            o.payload_json ->> '$.heldAs' AS heldAs
      FROM drafts d LEFT JOIN inbox_items n ON n.id = d.inbox_id
      LEFT JOIN outbox o ON o.payload_json ->> '$.inboxId' = d.inbox_id 
        AND (o.state != 'cancelled' OR o.payload_json ->> '$.heldAs' = 'uncertain'
@@ -212,18 +207,16 @@ function readOwnMessage(
     state,
     isSentByAgent: row.sentByAgent === 1,
     isInCalendar: row.isMade === 1,
-    isOutOfSight: row.isOutOfSight === 1,
     problem: readProblem(row),
-    goesOutAtMs:
-      state === "goingOut" && row.outboxId !== null ? readSendsAt(store, row.outboxId) : undefined,
+    isWaitingForNetwork: row.outboxId !== null && waitsForNetwork(store, row.outboxId),
     sentAtMs: state === "sent" ? (row.updatedAt ?? undefined) : undefined,
   };
 }
 
 /**
- * Takes back a message this connection wrote, while it waits for the person or before it goes out
- * by itself. What the person approved is theirs to stop. Returns what it was, or nothing when it is
- * not a message of this connection.
+ * Takes back a message this connection wrote, while it waits for the person or for a connection.
+ * What the person approved is theirs to stop. Returns what it was, or nothing when it is not a
+ * message of this connection.
  */
 function withdrawOwnMessage(
   store: StoreDb,
@@ -232,12 +225,8 @@ function withdrawOwnMessage(
   return store.transaction(() => {
     const message = readOwnMessage(store, request);
     if (message === undefined) return undefined;
-    const isMinuteOver = (message.goesOutAtMs ?? Number.POSITIVE_INFINITY) <= Date.now();
     const isStoppable =
-      message.state === "goingOut" &&
-      message.isSentByAgent &&
-      !message.isInCalendar &&
-      !isMinuteOver;
+      message.isWaitingForNetwork && message.isSentByAgent && !message.isInCalendar;
     if (message.state !== "waiting" && !isStoppable) return { message, isWithdrawn: false };
     if (isStoppable) withdrawApprovedDraft(store, message.id);
     setInboxItemState(store, { id: message.id, state: "deleted" });

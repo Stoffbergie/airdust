@@ -1,7 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 
 import { toDraftText } from "../../lib/draftText.ts";
-import { MAY_HAVE_BEEN_SENT } from "../../lib/heldMailActions.ts";
 import { toComposerFiles } from "../../lib/newMessage/messageFiles.ts";
 import type { Recipient } from "../../lib/newMessage/recipients.ts";
 import type { useMessageDraft } from "../../lib/newMessage/useMessageDraft.ts";
@@ -34,16 +33,13 @@ interface MessageWriterProps {
 
 /** Why a message stays here, as when it could not be sent. */
 function MessageNotice({ message }: { readonly message: Message }) {
-  const { draft, error } = message;
-  const notes = [
-    draft.mayHaveBeenSent === true ? { text: MAY_HAVE_BEEN_SENT } : undefined,
-    error,
-  ].filter((note) => note !== undefined);
-  return notes.map((note) => (
-    <p key={note.text} role="status" className="px-4 pt-2.5 text-[13px] text-danger">
-      <FailureText notice={note} />
+  const { error } = message;
+  if (error === undefined) return null;
+  return (
+    <p role="status" className="px-4 pt-2.5 text-[13px] text-danger">
+      <FailureText notice={error} />
     </p>
-  ));
+  );
 }
 
 function nameEveryone(people: ReadonlyArray<Recipient>): string {

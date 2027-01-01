@@ -192,7 +192,6 @@ export function describeAsk(
   if (state === "sent") return `Asked ${name} for ${time}`;
   if (state === "held" && !allowSend) return `Not sent to ${name}, sending is off`;
   if (state === "failed" || state === "held") return `Your question to ${name} was not sent`;
-  if (state === "uncertain") return `Your question to ${name} may not have arrived`;
   return `Asking ${name} for ${time}`;
 }
 

@@ -168,7 +168,7 @@ export function useMeetingAnswer(
     },
     takeBack: (outboxId) =>
       runAction(
-        () => takeBackMeeting(outboxId, "Too late to undo. Your answer may already be on its way"),
+        () => takeBackMeeting(outboxId, "Your answer was already sent"),
         "Could not take back your answer",
       ),
     sendAgain: (outboxId) => {

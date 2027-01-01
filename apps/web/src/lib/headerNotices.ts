@@ -20,8 +20,6 @@ interface NoticeOptions {
   readonly description?: string | undefined;
   /** Without an end it stays until the person closes it. */
   readonly duration?: number | undefined;
-  /** Ends when its message goes out, so nothing keeps it longer and it goes before other words. */
-  readonly isUntilSent?: boolean | undefined;
   /** About something from before, so closing the window that happened to be open keeps it. */
   readonly outlivesWindow?: boolean | undefined;
   readonly isError?: boolean | undefined;
@@ -83,8 +81,7 @@ function remove(notice: HeaderNotice): void {
 }
 
 function removeUnlessHeld(notice: HeaderNotice): void {
-  const isHeld = heldId === notice.id && notice.isUntilSent !== true;
-  if (isHeld) setTimeout(() => removeUnlessHeld(notice), SHOWN_MS);
+  if (heldId === notice.id) setTimeout(() => removeUnlessHeld(notice), SHOWN_MS);
   else remove(notice);
 }
 
@@ -102,10 +99,10 @@ function settleSoon(notice: HeaderNotice): void {
   }, SETTLES_AFTER_MS);
 }
 
-/** What a window said goes with it, apart from what can still be taken back or came from before. */
+/** What a window said goes with it, apart from what came from before. */
 function leaveWindow(page: string): void {
   for (const notice of notices.filter((entry) => pageOf.get(entry) === page)) {
-    if (notice.isUntilSent === true || notice.outlivesWindow === true) {
+    if (notice.outlivesWindow === true) {
       pageOf.delete(notice);
       settleSoon(notice);
     } else {
@@ -131,8 +128,7 @@ export function tell(text: string, options: NoticeOptions = {}): string {
   endTold(id);
   notices = [...notices, notice];
   publish();
-  if (notice.isUntilSent === true) startClock(notice);
-  else setTimeout(() => startClock(notice), UNSEEN_MS);
+  setTimeout(() => startClock(notice), UNSEEN_MS);
   settleSoon(notice);
   return id;
 }
@@ -152,7 +148,7 @@ function findShown(slotId: string): HeaderNotice | undefined {
   const front = findFrontPlace();
   if (front?.slotId !== slotId) return undefined;
   const here = notices.filter((notice) => (pageOf.get(notice) ?? front.page) === front.page);
-  return here.findLast((notice) => notice.isUntilSent === true) ?? here.at(-1);
+  return here.at(-1);
 }
 
 /** What the header has to say now, when it is the one in front. */

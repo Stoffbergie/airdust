@@ -26,10 +26,9 @@ export function MailConversation(props: {
   const replies = detail?.stagedReplies ?? NO_REPLIES;
   const ownEntries = useMemo(
     () =>
-      replies.map(({ id, outboxState, sendsAt }) => ({
+      replies.map(({ id, outboxState }) => ({
         id,
         isLeaving: outboxState === "pending_undo",
-        isCountingDown: outboxState === "pending_undo" && sendsAt !== undefined,
       })),
     [replies],
   );
@@ -60,7 +59,6 @@ export function MailConversation(props: {
           threadSubject={props.subject}
           replies={replies}
           actions={props.replyActions}
-          viewportRef={viewportRef}
         />
       </div>
     </div>

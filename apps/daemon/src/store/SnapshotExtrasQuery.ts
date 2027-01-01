@@ -11,7 +11,6 @@ import type {
 } from "@airdust/contracts";
 import { boundIndent } from "@airdust/shared/noteText";
 
-import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import { formatChatActivityTime } from "./chatTimeLabels.ts";
 import { OWN_NOTES_ACCOUNT_ID, readOwnNote } from "./OwnNotes.ts";
 import { filterByIds, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -217,18 +216,16 @@ export function queryRecentOutbox(db: DatabaseSync): Array<OutboxEntryView> {
     readonly summary: string;
     readonly state: string;
     readonly created_at: number;
-    readonly sends_at: number | null;
   }>(
     db,
-    `SELECT id, kind, account_address, summary, state, created_at, ${KNOWN_SENDS_AT_SQL} AS sends_at
+    `SELECT id, kind, account_address, summary, state, created_at
      FROM outbox ORDER BY created_at DESC LIMIT 20`,
   ).map((o) => ({
     id: o.id,
     kind: o.kind,
     accountAddress: o.account_address,
     summary: o.summary,
-    state: o.state as OutboxEntryView["state"],
+    state: (o.state === "uncertain" ? "confirmed" : o.state) as OutboxEntryView["state"],
     createdAt: o.created_at,
-    sendsAt: o.sends_at ?? undefined,
   }));
 }

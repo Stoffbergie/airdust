@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import { TOOK_BACK_A_MESSAGE } from "../store/AgentActivity.ts";
 import type { OwnMessage } from "../store/ownMessages.ts";
 import { formatLocalIso } from "../store/ScopedItem.ts";
@@ -15,7 +14,7 @@ export const NOT_YOURS = {
 const STATE_NOTES: Readonly<Record<OwnMessage["state"], string>> = {
   waiting: "It waits for the person to approve it",
   goingOut: "It has not gone out yet",
-  sending: "It is on its way, or it is not certain yet that it arrived",
+  sending: "It is on its way",
   sent: "It went out",
   held: "It did not go out. The person can see why in Airdust, under Unsent",
   discarded: "It was discarded and did not go out",
@@ -37,10 +36,7 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
     "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",
 };
 
-function describeProblem({ state, problem, isOutOfSight }: OwnMessage): string | undefined {
-  if (isOutOfSight) {
-    return "The chat did not show up in WhatsApp, so this number may not be on WhatsApp. Do not send it again before the person looked there";
-  }
+function describeProblem({ state, problem }: OwnMessage): string | undefined {
   if (problem === undefined) return undefined;
   if (problem === "offline" && state === "held") {
     return "There was no connection in time. The person can still send it in Airdust";
@@ -58,9 +54,7 @@ function readOwnId(params: Record<string, unknown>): string {
 export const showOwnMessage: Operation = (scoped, params) => {
   const message = scoped.messages.read(readOwnId(params));
   if (message === undefined) return NOT_YOURS;
-  const { id, subject, state, goesOutAtMs, sentAtMs } = message;
-  const isAhead = goesOutAtMs !== undefined && goesOutAtMs > Date.now();
-  const goesOutAt = isAhead ? formatLocalIso(goesOutAtMs) : undefined;
+  const { id, subject, state, sentAtMs } = message;
   const sentAt = sentAtMs === undefined ? undefined : formatLocalIso(sentAtMs);
   return {
     ok: true,
@@ -68,7 +62,6 @@ export const showOwnMessage: Operation = (scoped, params) => {
       id,
       subject,
       state,
-      goesOutAt,
       sentAt,
       note: STATE_NOTES[state],
       reason: describeProblem(message),
@@ -85,7 +78,7 @@ export const withdrawOwnMessage: Operation = (scoped, params) => {
   const { id, subject, state } = message;
   if (!isWithdrawn) {
     const goingOut = message.isSentByAgent
-      ? "The time to stop it is over, so it goes out as soon as it can"
+      ? "It is going out already"
       : "The person approved it, so only they can stop it";
     const whenQueued = message.isInCalendar
       ? "The event is in the calendar already, and its invites still go out"

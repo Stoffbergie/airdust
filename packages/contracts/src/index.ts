@@ -165,7 +165,6 @@ export {
   NoteSpan,
 } from "./notes.ts";
 export { KeepRange, KeptDataView } from "./keptData.ts";
-export { AgentUndoSeconds, OwnUndoSeconds, UndoTimes } from "./undoTimes.ts";
 export { ItemInView, NotificationsView, NotifyingApp } from "./notifications.ts";
 export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
 export {

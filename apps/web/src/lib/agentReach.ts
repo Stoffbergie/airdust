@@ -153,9 +153,9 @@ function countAccounts(amount: number): string {
 }
 
 const SENDING_NOTES: Record<SendingKind, string> = {
-  messages: "It can write to anyone. Settings says how long you can stop each message.",
-  events: "It can add events and invite anyone. Settings says how long you can stop each one.",
-  both: "It can write to and invite anyone. Settings says how long you can stop each one.",
+  messages: "It can write to anyone, and its messages leave at once.",
+  events: "It can add events and invite anyone, and its invites leave at once.",
+  both: "It can write to and invite anyone, and that leaves at once.",
 };
 
 /** Sums up what an agent can do now, and what that means for the person. */

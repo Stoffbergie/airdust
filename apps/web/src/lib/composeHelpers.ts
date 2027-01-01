@@ -8,7 +8,6 @@ export interface ForwardedOriginal extends AttachedFileItem {
 }
 
 export interface EmailDraft {
-  readonly mayHaveBeenSent?: boolean | undefined;
   readonly target: string;
   readonly cc: string;
   readonly bcc: string;

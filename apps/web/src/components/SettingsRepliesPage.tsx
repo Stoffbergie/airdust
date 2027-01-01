@@ -3,7 +3,6 @@ import { SafetySwitchRow } from "./SafetySwitchRow.tsx";
 import { SuggestedRepliesSetting } from "./SuggestedRepliesSetting.tsx";
 import { SettingGroup } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
-import { UndoTimesSetting } from "./UndoTimesSetting.tsx";
 
 /** What others get from the person, and who writes the replies that wait in a chat. */
 export function SettingsRepliesPage({
@@ -16,7 +15,6 @@ export function SettingsRepliesPage({
       <SettingGroup heading="What others get from you">
         <SafetySwitchRow ws={ws} permission="allowSend" />
       </SettingGroup>
-      <UndoTimesSetting />
       <SuggestedRepliesSetting />
     </SettingsPageFrame>
   );

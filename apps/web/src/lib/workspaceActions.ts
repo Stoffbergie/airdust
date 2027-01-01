@@ -21,7 +21,7 @@ import {
   openRestoredMail,
   putBackMail,
   type QueuedMail,
-  WAITING_FOR_NETWORK,
+  tellSent,
 } from "./heldMailActions.ts";
 import { type InboxMove, moveInboxItem, restoreInboxItem } from "./inboxMoves.ts";
 import type { ChosenFolder } from "./moveFolders.ts";
@@ -36,7 +36,6 @@ import { createNoteActions } from "./notes/noteActions.ts";
 import { showFailure } from "./notices.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
-import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
@@ -137,7 +136,6 @@ async function cancelStagedReply(
   const hasMovedOn = ctx.watchOpenings();
   try {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
-    endReplyUndo(outboxId);
     const restored = res.cancelled === true && res.isHeld !== true;
     const placed =
       restored && res.reopenedDraftInboxId === undefined
@@ -155,7 +153,6 @@ async function cancelStagedReply(
     return restored && !alreadyOpened && !hasMovedOn();
   } catch (err) {
     showFailure(err, "The message could not be taken back");
-    offerReplyUndo(outboxId);
     return false;
   }
 }
@@ -170,13 +167,9 @@ async function runStageMailReply(
     rememberMailDraftKey(res.outboxId, input.inboxId, draftKey, res.state);
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
     if (res.state !== "pending_undo") tell(describeNotQueued(res.state));
-    else {
+    else if (draftKey !== undefined) {
       const mail = { outboxId: res.outboxId, inboxId: input.inboxId, isInView: false };
-      keepReplyUndo(res.outboxId, {
-        text: res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Reply queued to send",
-        sendsAt: res.sendsAt,
-        undo: () => void cancelStagedReply(ctx, mail, draftKey),
-      });
+      tellSent("Reply sent", res.isWaiting, () => cancelStagedReply(ctx, mail, draftKey));
     }
     return true;
   } catch (err) {
