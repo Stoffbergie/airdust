@@ -5,6 +5,7 @@ import {
   type DesktopUpdateCheckResult,
   openExternalLink,
 } from "../lib/desktopHost.ts";
+import { nameVersion } from "../lib/nameVersion.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
@@ -59,13 +60,6 @@ function announceCheck(isChecking: boolean, result: DesktopUpdateCheckResult | u
   if (result === undefined) return "";
   if (result.status === "up_to_date") return "Up to date";
   return describeCheck(result) ?? "";
-}
-
-/** A build between two versions says how many changes later it is, and its commit. */
-function nameVersion(version: string, build: string | undefined): string {
-  if (build === undefined) return `Airdust ${version}`;
-  const [changes, commit] = build.split(".");
-  return `Airdust ${version} + ${changes} changes (${commit})`;
 }
 
 function UpdatesRow({
