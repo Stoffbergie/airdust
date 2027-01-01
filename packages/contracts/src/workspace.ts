@@ -192,6 +192,8 @@ export type FirstReadCount = typeof FirstReadCount.Type;
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
+  /** Only in a build between two versions: how many changes later it is, and its commit. */
+  daemonBuild: Schema.optional(Schema.String),
   mode: Schema.Literals(["live", "local-fixtures"]),
   firstSyncPending: Schema.Boolean,
   calendarFirstSyncPending: Schema.optional(Schema.Boolean),

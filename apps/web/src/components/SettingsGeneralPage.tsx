@@ -61,14 +61,27 @@ function announceCheck(isChecking: boolean, result: DesktopUpdateCheckResult | u
   return describeCheck(result) ?? "";
 }
 
-function UpdatesRow({ version }: { readonly version: string | undefined }) {
+/** A build between two versions says how many changes later it is, and its commit. */
+function nameVersion(version: string, build: string | undefined): string {
+  if (build === undefined) return `Airdust ${version}`;
+  const [changes, commit] = build.split(".");
+  return `Airdust ${version} + ${changes} changes (${commit})`;
+}
+
+function UpdatesRow({
+  version,
+  build,
+}: {
+  readonly version: string | undefined;
+  readonly build: string | undefined;
+}) {
   const { isChecking, result } = useSyncExternalStore(
     subscribeUpdateState,
     () => updateState,
     () => updateState,
   );
   const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking);
-  const currentVersion = version === undefined ? "Airdust" : `Airdust ${version}`;
+  const currentVersion = version === undefined ? "Airdust" : nameVersion(version, build);
   const releaseUrl = result?.status === "update_available" ? result.releaseUrl : undefined;
   return (
     <SettingRow name={currentVersion} detail={isChecking ? undefined : describeCheck(result)}>
@@ -165,7 +178,7 @@ export function SettingsGeneralPage({
       </SettingGroup>
       {ws.snapshot !== null && <MacAccessSettings ws={ws} />}
       <SettingGroup heading="Version">
-        <UpdatesRow version={ws.snapshot?.daemonVersion} />
+        <UpdatesRow version={ws.snapshot?.daemonVersion} build={ws.snapshot?.daemonBuild} />
       </SettingGroup>
     </SettingsPageFrame>
   );

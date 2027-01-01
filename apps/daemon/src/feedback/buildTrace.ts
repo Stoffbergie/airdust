@@ -13,6 +13,7 @@ import {
   TraceWindow,
 } from "@airdust/contracts";
 
+import { APP_BUILD } from "../appBuild.ts";
 import { queryInboxItems } from "../store/InboxQueries.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -126,6 +127,7 @@ export function buildTrace(
   return decodeTrace({
     startedAt: new Date(startedAt).toISOString(),
     version: ctx.daemonVersion,
+    build: APP_BUILD,
     mode: ctx.mode,
     system: readSystem(),
     chip,
