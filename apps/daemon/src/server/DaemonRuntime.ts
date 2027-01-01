@@ -49,7 +49,7 @@ export class DaemonRuntime {
   readonly searchLane: SearchLane;
   private readonly snapshotParts: SnapshotParts;
   private readonly agentCalls: LocalAgentCalls;
-  readonly daemonVersion = "0.3.0";
+  readonly daemonVersion = "0.3.1";
   private readonly listeners = new Set<(revision: number) => void>();
   private windowRevision = -1;
   private lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
