@@ -111,6 +111,20 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
   store.bumpRevision();
 }
 
+/**
+ * Looks in the calendar for something that is in doubt. It counts as failed when the calendar does
+ * not have it, or still has to send its invites, and stays in doubt when the calendar cannot tell.
+ */
+export function settleDoubtfulEvent(store: StoreDb, outboxId: string): void {
+  const held = readHeld(store, outboxId);
+  if (held?.state !== "uncertain") return;
+  try {
+    store.transaction(() => settleUncertainEvent(store, outboxId, held));
+  } catch (err) {
+    if (!(err instanceof KnownFailure)) throw err;
+  }
+}
+
 /** Looks in Sent for a mail that may have gone out. It only goes again when it is not there. */
 function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   const isFound = hasSentCopy(held.message_id ?? "", held.account_id);
@@ -182,7 +196,7 @@ export async function sendMeetingAgain(
   const result = store.db
     .prepare(
       `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?,
-         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent')
+         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent', '$.tries')
        WHERE ${MEETING_FILTER} AND state IN ('staged_no_send', 'failed')`,
     )
     .run(now, now, outboxId);

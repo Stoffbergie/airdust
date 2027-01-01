@@ -37,8 +37,9 @@ export function checkEarlierSend(
   row: ClaimedOutboxRow,
   hasSentCopy: SentCopyCheck | undefined,
 ): OutboxDeliveryOutcome | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
+  const { messageId, mayHaveBeenSent, wasInDoubt } = row.payload;
+  const needsLook = mayHaveBeenSent === 1 || wasInDoubt === 1;
+  if (!needsLook || typeof messageId !== "string") return undefined;
   const isFound = hasSentCopy?.(messageId, row.accountId);
   if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
   return isFound ? { status: "confirmed", providerRef: messageId } : undefined;

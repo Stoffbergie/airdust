@@ -6,7 +6,7 @@ import { isOneDriveError } from "./oneDrive.ts";
 const ONEDRIVE_REASONS = {
   signed_out: "onedrive_signed_out",
   rate_limited: "rate_limited",
-  refused: "upload_failed",
+  refused: "upload_refused",
   not_shared: "file_not_shared",
 } as const;
 
