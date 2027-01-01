@@ -1,7 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodePath from "node:path";
 
-import { listMacApps } from "../adapters/appModules.ts";
 import { registerApps } from "../adapters/registerApps.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
@@ -14,6 +13,7 @@ import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
 import { openAgentKey } from "./agentKey.ts";
 import type { HandedFile } from "./agentUploads.ts";
+import { clearUpAtStart } from "./clearUpAtStart.ts";
 import { Connectivity } from "./Connectivity.ts";
 import { dispatchDaemonRpc, finishRunningReads } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
@@ -135,7 +135,7 @@ export class DaemonRuntime {
   /** Begins reading live sources; call once the daemon can already answer requests. */
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
-    for (const { clearUp } of listMacApps()) clearUp?.(this.store, this.dataDir);
+    clearUpAtStart(this);
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
     this.writers?.voice.start();
