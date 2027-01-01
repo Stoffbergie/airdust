@@ -15,6 +15,8 @@ import {
 import type { ChatMessagePage } from "./chatDriver.ts";
 
 const REMOVED_AT_ONCE = 500;
+/** What SQLite calls a store whose free pages can be returned a few at a time. */
+const INCREMENTAL_AUTO_VACUUM = 2;
 const FREE_PAGES_WORTH_RETURNING = 64;
 const PAGES_RETURNED_AT_ONCE = 250;
 
@@ -151,9 +153,18 @@ export function findNextUnverifiedThreadRoot(
  * parts keeps its size, and uses the space again for what comes in.
  */
 export function returnFreeSpace(store: StoreDb): void {
-  const row = sqlGet<{ readonly freelist_count: number }>(store.db, `PRAGMA freelist_count`);
-  if ((row?.freelist_count ?? 0) < FREE_PAGES_WORTH_RETURNING) return;
-  store.db.exec(`PRAGMA incremental_vacuum(${String(PAGES_RETURNED_AT_ONCE)})`);
+  const pages = sqlGet<{ readonly free: number; readonly mode: number }>(
+    store.db,
+    `SELECT freelist_count AS free, auto_vacuum AS mode
+     FROM pragma_freelist_count, pragma_auto_vacuum`,
+  );
+  const canReturnParts = pages?.mode === INCREMENTAL_AUTO_VACUUM;
+  if (!canReturnParts || pages.free < FREE_PAGES_WORTH_RETURNING) return;
+  try {
+    store.db.exec(`PRAGMA incremental_vacuum(${String(PAGES_RETURNED_AT_ONCE)})`);
+  } catch (error) {
+    process.stderr.write(`[airdustd] could not make the store smaller: ${String(error)}\n`);
+  }
 }
 
 /** Removes whole verified threads, excluding any root whose replies were not verified. */
