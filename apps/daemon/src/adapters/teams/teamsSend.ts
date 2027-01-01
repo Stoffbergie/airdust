@@ -11,7 +11,7 @@ import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { classifyChatSendError, classifyUnsentError } from "../chatSendFailure.ts";
+import { classifyUnsentError } from "../chatSendFailure.ts";
 import { asString } from "../jsonValue.ts";
 import { ensureTeamsSession, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
@@ -122,11 +122,6 @@ async function sendWithFiles(
   } catch (err) {
     return describeUploadFailure(err);
   }
-  const refusal = findRefusal();
-  if (refusal !== undefined) {
-    await shared.takeBack();
-    return { status: "failed", reason: refusal };
-  }
   const outcome = await postTeamsMessage(
     shared.session,
     {
@@ -139,8 +134,9 @@ async function sendWithFiles(
       rootMessageId: target.parentExternalId,
       clientMessageId: buildChatClientMessageId("teams", row.id),
     },
+    findRefusal,
     deps,
-  ).catch(classifyChatSendError);
+  );
   if (outcome.status === "failed") await shared.takeBack();
   return outcome;
 }
