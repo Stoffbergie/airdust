@@ -648,21 +648,13 @@
   position: absolute;
   left: 50%;
   top: calc(290 * var(--u));
-  width: calc(1008 * var(--u));
+  width: min(calc(1248 * var(--u)), calc(100% - 64 * var(--u)));
   transform: translateX(-50%);
   z-index: 5;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: calc(20 * var(--u));
-}
-.first-run-grid:has(> :nth-child(7)) {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  width: min(calc(1248 * var(--u)), calc(100% - 64 * var(--u)));
-}
-.first-run-grid:has(> :nth-child(7)) > .first-run-tile {
-  width: calc((100% - 60 * var(--u)) / 4);
+  gap: calc(20 * var(--u));
 }
 .first-run-grid:has(.first-run-tile.is-open) {
   z-index: 20;
@@ -670,6 +662,7 @@
 
 .first-run-tile {
   position: relative;
+  width: calc((100% - 60 * var(--u)) / 4);
   height: calc(128 * var(--u));
   border-radius: calc(24 * var(--u));
   background: var(--first-run-card);
@@ -831,8 +824,7 @@
     transform 0.22s var(--glide),
     visibility 0s 0.16s;
 }
-/* Below the first row, which has four tiles once there are seven. */
-:where(.first-run-grid:not(:has(> :nth-child(7)))) > .first-run-tile:nth-child(4) .first-run-pop,
+/* Below the first row, which has four tiles. */
 .first-run-tile:nth-child(n + 5) .first-run-pop {
   top: auto;
   bottom: calc(100% + 8 * var(--u));
@@ -846,6 +838,25 @@
   visibility: visible;
   transform: none;
   transition-delay: 0s;
+}
+/* The steps for WhatsApp need more room than a list of names, and use the colours of this screen. */
+.first-run-tile.is-open .first-run-pop.is-steps {
+  --ink: var(--first-run-ink);
+  --ink-secondary: var(--first-run-ink);
+  --ink-muted: var(--first-run-muted);
+  --hairline: rgba(255, 255, 255, 0.1);
+  --accent: var(--first-run-ink);
+  --accent-deep: #ffffff;
+  --accent-fg: var(--first-run-on-ink);
+  left: auto;
+  width: max(380px, 420 * var(--u));
+  max-height: none;
+  padding: 0;
+}
+@media (max-height: 760px) {
+  .first-run-tile.is-open .first-run-pop.is-steps {
+    bottom: 0;
+  }
 }
 .first-run-pop-error {
   display: flex;

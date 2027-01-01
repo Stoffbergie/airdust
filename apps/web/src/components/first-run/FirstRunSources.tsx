@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { canOpenTile, isNewWhatsApp } from "../../lib/firstRunPopover.ts";
 import { describeAddedApp, findOpenApp } from "../../lib/firstRunSignIn.ts";
 import {
   buildFirstRunTiles,
@@ -40,7 +41,7 @@ function useOpenSourcePopover() {
       event.stopPropagation();
       const closed = openTile;
       setOpenTile(null);
-      moreRefs.current[closed]?.focus();
+      (moreRefs.current[closed] ?? mainRefs.current[closed])?.focus();
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown, true);
@@ -86,7 +87,7 @@ function usePickerRetryFocus(
     const openId = popover.openTile;
     if (openId !== null) {
       const openData = tiles.find((tile) => tile.id === openId);
-      if (openData?.countLabel === undefined) {
+      if (!canOpenTile(openData)) {
         popover.closeOpen();
         if (retryingTileRef.current === openId || document.activeElement === document.body) {
           popover.focusMain(openId);
@@ -180,6 +181,21 @@ function isMailDiscovering(ws: Workspace, isMailOff: boolean): boolean {
   );
 }
 
+function SourcesIntro({ note }: { readonly note: string | undefined }) {
+  return (
+    <header className="first-run-top">
+      <DialogTitle className="first-run-title first-run-enter">Found on your Mac.</DialogTitle>
+      <p
+        aria-live="polite"
+        className="first-run-subtitle first-run-enter"
+        style={{ "--delay": "0.08s" } as CSSProperties}
+      >
+        {note ?? "Click anything you’d rather leave out, or open it to choose accounts."}
+      </p>
+    </header>
+  );
+}
+
 /** Shows the apps found on this Mac so the person can exclude apps or pick individual accounts. */
 export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
   const popover = useOpenSourcePopover();
@@ -216,11 +232,17 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
 
   const markRetrying = usePickerRetryFocus(tiles, popover);
 
+  const addWhatsApp = () => {
+    popover.closeOpen();
+    signIns.whatsapp.signIn();
+  };
+
   const handleToggleTile = (tile: FirstRunTileData, next: boolean) => {
     if (tile.isSignedOut && isChatSource(tile.id)) {
       const { waitingFor, stopWaiting, signIn } = signIns[tile.id];
-      if (waitingFor === null) signIn();
-      else stopWaiting();
+      if (waitingFor !== null) stopWaiting();
+      else if (isNewWhatsApp(tile)) popover.toggleOpen(tile.id);
+      else signIn();
       return;
     }
     if (tile.id === "notes" || tile.id === "reminders") activation.cancel(tile.id);
@@ -248,17 +270,7 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
 
   return (
     <div className="first-run-found">
-      <header className="first-run-top">
-        <DialogTitle className="first-run-title first-run-enter">Found on your Mac.</DialogTitle>
-        <p
-          aria-live="polite"
-          className="first-run-subtitle first-run-enter"
-          style={{ "--delay": "0.08s" } as CSSProperties}
-        >
-          {describeAddedApp(signIns, tiles) ??
-            "Click anything you’d rather leave out, or open it to choose accounts."}
-        </p>
-      </header>
+      <SourcesIntro note={describeAddedApp(signIns, tiles)} />
       <div className="first-run-grid">
         {tiles.map((tile, index) => (
           <FirstRunSourceTile
@@ -270,6 +282,7 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
             moreRef={popover.bindMoreRef(tile.id)}
             onOpenApp={findOpenApp(signIns, tile.id)}
             onToggleTile={(next) => handleToggleTile(tile, next)}
+            onSetUp={addWhatsApp}
             onToggleItem={(item, next) => handleToggleItem(tile, item, next)}
             onToggleOpen={() => popover.toggleOpen(tile.id)}
             onRetry={tile.loadError !== undefined ? () => retryTileParts(tile.id) : undefined}

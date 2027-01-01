@@ -60,7 +60,7 @@ function AddAccountRow(props: EmptyRowProps) {
 
 /** Adds WhatsApp by itself after the last step. Where all was there already, a button does. */
 function AddWhatsAppRow(props: EmptyRowProps) {
-  const { view, isMissing } = useWhatsAppSetup(props.onSignIn);
+  const { view, isMissing } = useWhatsAppSetup({ onDone: props.onSignIn });
   if (view === undefined) return null;
   return isMissing ? <WhatsAppSetupSteps view={view} /> : <AddAccountRow {...props} />;
 }
