@@ -8,15 +8,15 @@ import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
-import { readKnownPeople } from "./knownPeople.ts";
+import { readKept } from "./keptReads.ts";
+import { readKeptPeople } from "./knownPeople.ts";
+import { readNextOverlayExpiryMs } from "./MeetingOverlay.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
-import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 import { readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import type { KnownPerson } from "./searchPeople.ts";
 import { foldText } from "./searchText.ts";
-
-const OVERLAY_WINDOW_MS = 2 * DAY_MS;
 
 /** An event with its text ready to compare. */
 export interface ShelvedEvent {
@@ -225,58 +225,48 @@ function readChats(db: DatabaseSync): Array<ShelvedChat> {
   }));
 }
 
-/** Changes with every write to the store, by this connection or another one. */
-function readStoreVersion(db: DatabaseSync): { readonly others: number; readonly own: number } {
-  const others = sqlGet<{ readonly data_version: number }>(db, "PRAGMA data_version");
-  const own = sqlGet<{ readonly changes: number }>(db, "SELECT total_changes() AS changes");
-  return { others: others?.data_version ?? 0, own: own?.changes ?? 0 };
-}
-
-function readNextOverlayExpiryMs(db: DatabaseSync, nowMs: number): number {
-  const oldest = sqlGet<{ readonly updated_at: number | null }>(
-    db,
-    `SELECT min(updated_at) AS updated_at FROM outbox
-     WHERE kind LIKE 'teams_meeting_%' AND state = 'confirmed' AND updated_at > ?`,
-    nowMs - OVERLAY_WINDOW_MS,
-  );
-  const at = oldest?.updated_at;
-  return at === undefined || at === null ? Infinity : at + OVERLAY_WINDOW_MS;
-}
-
-interface KeptShelf {
-  readonly version: ReturnType<typeof readStoreVersion>;
-  readonly overlayExpiresAtMs: number;
-  readonly shelf: SearchShelf;
-}
-
-const shelves = new WeakMap<DatabaseSync, KeptShelf>();
-
-function isStillGood(kept: KeptShelf, version: KeptShelf["version"], nowMs: number): boolean {
-  return (
-    kept.version.own === version.own &&
-    kept.version.others === version.others &&
-    nowMs < kept.overlayExpiresAtMs
-  );
-}
-
-/** Reads the events, files, people and chats of every account, again only after the store changed. */
-export function readSearchShelf(db: DatabaseSync): SearchShelf {
-  const nowMs = Date.now();
-  const version = readStoreVersion(db);
-  const kept = shelves.get(db);
-  if (kept !== undefined && isStillGood(kept, version, nowMs)) return kept.shelf;
-  const shelf: SearchShelf = {
-    events: readEvents(db),
-    files: readFiles(db),
-    people: readKnownPeople(db),
-    chats: readChats(db),
-    repeatedChats: readRepeatedChats(db),
-    findPicture: readPictureUrls(db),
+/** Reads something the first time it is asked for, and gives the same from then on. */
+function readOnce<T>(read: () => T): () => T {
+  let found: { readonly value: T } | undefined;
+  return () => {
+    found ??= { value: read() };
+    return found.value;
   };
-  shelves.set(db, {
-    version,
-    overlayExpiresAtMs: readNextOverlayExpiryMs(db, nowMs),
-    shelf,
-  });
-  return shelf;
+}
+
+/** Gives the events, files, people and chats of every account, each read when it is asked for. */
+export function readSearchShelf(db: DatabaseSync): SearchShelf {
+  const findGoodUntilMs = () => readNextOverlayExpiryMs(db, Date.now());
+  const events = readOnce(() => readKept(db, "events", () => readEvents(db), findGoodUntilMs));
+  const files = readOnce(() => readKept(db, "files", () => readFiles(db)));
+  const people = readOnce(() => readKeptPeople(db));
+  const chats = readOnce(() => readKept(db, "chats", () => readChats(db)));
+  const repeatedChats = readOnce(() => readKept(db, "repeatedChats", () => readRepeatedChats(db)));
+  const findPicture = readOnce(() => readKept(db, "pictures", () => readPictureUrls(db)));
+  return {
+    get events() {
+      return events();
+    },
+    get files() {
+      return files();
+    },
+    get people() {
+      return people();
+    },
+    get chats() {
+      return chats();
+    },
+    get repeatedChats() {
+      return repeatedChats();
+    },
+    get findPicture() {
+      return findPicture();
+    },
+  };
+}
+
+/** Reads everything the search window compares, so that the first word typed in it finds it ready. */
+export function prepareSearchShelf(db: DatabaseSync): SearchShelf {
+  const { events, files, people, chats, repeatedChats, findPicture } = readSearchShelf(db);
+  return { events, files, people, chats, repeatedChats, findPicture };
 }

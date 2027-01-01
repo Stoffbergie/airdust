@@ -1,8 +1,11 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { CalendarTone, SearchHitView } from "@airdust/contracts";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
+import { readKept } from "./keptReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { buildRangeCondition } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";
@@ -39,20 +42,43 @@ function withoutBarredD(foldedText: string): string {
   return foldedText.replaceAll("đ", "d");
 }
 
-function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boolean {
-  const text = [row.title, row.organizer_name, row.location_name ?? "", row.description].join("\n");
-  return matchesEveryTerm(withoutBarredD(foldText(text)), foldedTerms.map(withoutBarredD));
+/** The text that some events of an account share, ready to compare. */
+interface PreparedEventText {
+  readonly accountId: string;
+  readonly rowids: ReadonlyArray<number>;
+  readonly searched: string;
+  readonly organizer: string;
+  readonly organizerEmail: string;
 }
 
-function isOrganizedBy({ narrowing }: SearchContext, row: EventText): boolean {
-  if (narrowing?.mine !== undefined) return narrowing.mine.has(row.organizer_email.toLowerCase());
-  if (narrowing?.address !== undefined) {
-    return row.organizer_email.toLowerCase() === narrowing.address;
-  }
+/** Reads the text of all events. The occurrences of a series share theirs, so it is read once. */
+function readEventTexts(db: DatabaseSync): ReadonlyArray<PreparedEventText> {
+  return sqlAll<EventText & { readonly account_id: string; readonly rowids: string }>(
+    db,
+    `SELECT account_id, title, organizer_name, organizer_email, location_name, description,
+       json_group_array(rowid) AS rowids
+     FROM calendar_events
+     GROUP BY account_id, title, organizer_name, organizer_email, location_name, description`,
+  ).map((row) => {
+    const description = toPlainDescription(row.description);
+    const text = [row.title, row.organizer_name, row.location_name ?? "", description].join("\n");
+    return {
+      accountId: row.account_id,
+      rowids: parseJsonSafe<Array<number>>(row.rowids, []),
+      searched: withoutBarredD(foldText(text)),
+      organizer: foldText(`${row.organizer_name}\n${row.organizer_email}`),
+      organizerEmail: row.organizer_email.toLowerCase(),
+    };
+  });
+}
+
+function isOrganizedBy({ narrowing }: SearchContext, event: PreparedEventText): boolean {
+  if (narrowing?.mine !== undefined) return narrowing.mine.has(event.organizerEmail);
+  if (narrowing?.address !== undefined) return event.organizerEmail === narrowing.address;
   const names = narrowing?.sender ?? [];
-  const organizer = foldText(`${row.organizer_name}\n${row.organizer_email}`);
   return (
-    names.length === 0 || names.some(({ text }) => matchesEveryTerm(organizer, [foldText(text)]))
+    names.length === 0 ||
+    names.some(({ text }) => matchesEveryTerm(event.organizer, [foldText(text)]))
   );
 }
 
@@ -81,8 +107,9 @@ function describeEventMatch(row: CalendarSearchRow, foldedTerms: ReadonlyArray<s
   const location = row.location_name ?? "";
   const visibleText = foldText([row.title, row.organizer_name, location].join("\n"));
   const hiddenTerms = foldedTerms.filter((term) => !matchesEveryTerm(visibleText, [term]));
-  if (hiddenTerms.length === 0) return location.length > 0 ? location : row.description;
-  return startNearMatch(row.description, hiddenTerms);
+  if (hiddenTerms.length === 0 && location.length > 0) return location;
+  const description = toPlainDescription(row.description);
+  return hiddenTerms.length === 0 ? description : startNearMatch(description, hiddenTerms);
 }
 
 function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): SearchHitView {
@@ -125,7 +152,7 @@ function buildGuestCondition({ narrowing }: SearchContext): {
   };
 }
 
-/** Finds matching events. The occurrences of a series share their text, so each text is read once. */
+/** Finds matching events. */
 function findMatchingEvents(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
@@ -145,36 +172,28 @@ function findMatchingEvents(
       : [];
   const searchIds = [...new Set([...accountIds, ...extraTeams])];
   if (searchIds.length === 0) return [];
-  const texts = sqlAll<EventText & { readonly rowids: string }>(
-    ctx.db,
-    `SELECT title, organizer_name, organizer_email, location_name, description, json_group_array(rowid) AS rowids
-     FROM calendar_events WHERE account_id IN (${searchIds.map(() => "?").join(", ")})
-     GROUP BY title, organizer_name, organizer_email, location_name, description`,
-    ...searchIds,
-  );
-  const textByRowid = new Map<number, EventText>();
-  for (const { rowids, ...stored } of texts) {
-    const text = { ...stored, description: toPlainDescription(stored.description) };
-    if (!matchesEvent(text, ctx.foldedTerms) || !isOrganizedBy(ctx, text)) continue;
-    for (const rowid of parseJsonSafe<Array<number>>(rowids, [])) textByRowid.set(rowid, text);
-  }
+  const terms = ctx.foldedTerms.map(withoutBarredD);
+  const rowids = readKept(ctx.db, "eventTexts", () => readEventTexts(ctx.db))
+    .filter(
+      (event) =>
+        searchIds.includes(event.accountId) &&
+        matchesEveryTerm(event.searched, terms) &&
+        isOrganizedBy(ctx, event),
+    )
+    .flatMap((event) => event.rowids);
   const isFixture = ctx.isFixtureMode === true || isSample;
   const withGuest = buildGuestCondition(ctx);
-  const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
+  return sqlAll<CalendarSearchRow>(
     ctx.db,
-    `SELECT rowid, id, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
+    `SELECT id, title, organizer_name, organizer_email, location_name, description, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
        AND ${buildRangeCondition("start_at", ctx.narrowing?.ranges)} AND ${withGuest.sql}
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
-    JSON.stringify([...textByRowid.keys()]),
+    JSON.stringify(rowids),
     ...withGuest.params,
+  ).filter(
+    ({ calendar_id: id }) => !isFixture || !Object.hasOwn(cals, id) || cals[id as CalendarTone],
   );
-  return rows.flatMap(({ rowid, ...row }) => {
-    const text = textByRowid.get(rowid);
-    const hidden =
-      isFixture && Object.hasOwn(cals, row.calendar_id) && !cals[row.calendar_id as CalendarTone];
-    return text === undefined || hidden ? [] : [{ ...row, ...text }];
-  });
 }
 
 /**

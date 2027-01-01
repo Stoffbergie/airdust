@@ -30,6 +30,9 @@ export function formatSearchRecencyTime(ts: number, nowMs = Date.now()): string 
   return `${day} ${month} ${String(date.getFullYear())}`;
 }
 
+const SEPTEMBER = 8;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 /** Formats when an event starts, including its date and leaving out the time for all-day events. */
 export function formatEventStart(
   startAt: number,
@@ -37,25 +40,17 @@ export function formatEventStart(
   nowMs: number,
   useUtc = false,
 ): string {
-  const start = new Date(startAt);
+  const offsetMs = useUtc ? 0 : new Date(startAt).getTimezoneOffset() * 60_000;
+  const start = new Date(startAt - offsetMs);
   const now = new Date(nowMs);
-  const timeZone = useUtc ? "UTC" : undefined;
-  const sameYear = useUtc
-    ? start.getUTCFullYear() === now.getUTCFullYear()
-    : start.getFullYear() === now.getFullYear();
-  const day = start.toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-    ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  if (isAllDay) return day;
-  return `${day}, ${start.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  })}`;
+  const year = start.getUTCFullYear();
+  const isThisYear = year === (useUtc ? now.getUTCFullYear() : now.getFullYear());
+  const weekday = WEEKDAYS[start.getUTCDay()] ?? "";
+  const monthIndex = start.getUTCMonth();
+  const month = monthIndex === SEPTEMBER ? "Sept" : (MONTHS[monthIndex] ?? "");
+  const date = `${String(start.getUTCDate())} ${month}`;
+  const day = isThisYear ? `${weekday} ${date}` : `${weekday}, ${date} ${String(year)}`;
+  return isAllDay ? day : `${day}, ${start.toISOString().slice(11, 16)}`;
 }
 
 /** Combines relevance with how close the hit is to now, in the past or in the future. */

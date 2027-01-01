@@ -5,6 +5,7 @@ import { readTeamName } from "@airdust/shared/chatPlace";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { readKept } from "./keptReads.ts";
 import { shownFolderIdOfStored, shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -97,27 +98,47 @@ function isSentByWanted({ narrowing }: SearchContext, file: FoundFile): boolean 
   return names.length === 0 || names.some((name) => matchesEverySearchTerm(sender, [name]));
 }
 
+/** Reads the names of all files, leaving out images embedded in a message. */
+function readFileNames(
+  db: DatabaseSync,
+): ReadonlyArray<{ readonly id: string; readonly name: string }> {
+  return sqlAll<{ readonly id: string; readonly filename: string }>(
+    db,
+    `SELECT id, filename FROM attachments WHERE NOT (is_inline = 1 AND mime_type LIKE 'image/%')`,
+  ).map(({ id, filename }) => ({ id, name: foldText(filename) }));
+}
+
+/** SQL that keeps the files with every word in their name. */
+function limitToNamed({ db, foldedTerms }: SearchContext) {
+  if (foldedTerms.length === 0) return { sql: "TRUE", params: [] };
+  const named = readKept(db, "fileNames", () => readFileNames(db)).filter(({ name }) =>
+    foldedTerms.every((term) => name.includes(term)),
+  );
+  const ids = JSON.stringify(named.map(({ id }) => id));
+  return { sql: "a.id IN (SELECT value FROM json_each(?))", params: [ids] };
+}
+
 function findAttachmentIds(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
   shown: number,
 ): Array<string> {
   const limited = limitFiles(ctx);
+  const named = limitToNamed(ctx);
   const files = sqlAll<FoundFile>(
     ctx.db,
     `SELECT a.id, a.account_id, a.filename, a.container_id, i.sender_name, i.sender_email
      FROM attachments a JOIN items i ON i.id = a.item_id
-     WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
+     WHERE ${named.sql} AND a.account_id IN (${sqlPlaceholders(accountIds)})
+       AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
        AND ${buildVisibleItemCondition("a")} ${limited.sql}
        AND ${buildRangeCondition("i.created_at", ctx.narrowing?.ranges)}
        ${ctx.isConnectionSearch ? `AND ${IS_NOT_UNSENT_SQL}` : ""}
-     ORDER BY a.created_at DESC`,
+     ORDER BY a.created_at DESC, a.rowid`,
+    ...named.params,
     ...accountIds,
     ...limited.params,
-  ).filter((row) => {
-    const filename = foldText(row.filename);
-    return isSentByWanted(ctx, row) && ctx.foldedTerms.every((term) => filename.includes(term));
-  });
+  ).filter((row) => isSentByWanted(ctx, row));
   return mergeFoundCopies(files, ctx.repeatedChats, (row) => row.container_id)
     .slice(0, limitNames(ctx, shown))
     .map((row) => row.id);
