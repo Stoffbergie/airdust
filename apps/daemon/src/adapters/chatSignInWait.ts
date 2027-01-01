@@ -27,6 +27,21 @@ function findExistingFolder(folder: string): string {
   return existing;
 }
 
+/** The locked sign-ins that were last tried, so the same ones are not tried again and again. */
+const triedSignInTags = new Map<ChatSourceId, string>();
+
+/** Finds sign-ins that were not tried yet. An app that is writing them now is read later. */
+function findUntriedSignIns(source: ChatSourceId, triedTag: string | undefined): boolean {
+  try {
+    const tag = getChatApp(source).signIn.readStoredSignInTag?.() ?? "";
+    if (tag === "" || tag === triedTag) return false;
+    triedSignInTags.set(source, tag);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function watchFolders(
   folders: ReadonlyArray<string>,
   onChange: () => void,
@@ -57,10 +72,10 @@ export async function waitForSignIn(
   const isFound = await new Promise<boolean>((resolve) => {
     let lookTimer: NodeJS.Timeout | undefined;
     const isLocked = !app.signIn.isUnlocked();
-    const hasStoredSignIn = () => app.signIn.hasStoredSignIn?.() === true;
+    const triedTag = triedSignInTags.get(source);
     const look = async () => {
       if (isLocked) {
-        if (hasStoredSignIn()) finish(true);
+        if (findUntriedSignIns(source, triedTag)) finish(true);
         return;
       }
       await app.signIn.lookAgain?.();
@@ -76,7 +91,10 @@ export async function waitForSignIn(
       }, LOOK_PAUSE_MS).unref();
     };
     const watchers = watchFolders(app.signIn.listFolders?.() ?? [], lookSoon);
-    const endTimer = setTimeout(() => finish(isLocked && hasStoredSignIn()), WAIT_MS).unref();
+    const endTimer = setTimeout(
+      () => finish(isLocked && findUntriedSignIns(source, triedTag)),
+      WAIT_MS,
+    ).unref();
     const finish = (isThere: boolean) => {
       clearTimeout(lookTimer);
       clearTimeout(endTimer);

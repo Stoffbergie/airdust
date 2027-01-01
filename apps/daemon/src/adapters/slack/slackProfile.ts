@@ -99,11 +99,9 @@ function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
   ].filter((p) => NodeFS.existsSync(p));
 }
 
-/** Whether Slack stores a session cookie, which it does not once nobody is signed in. */
-export function hasSlackDCookie(installRoot: string): boolean {
-  return resolveSlackCookiePaths(installRoot).some(
-    (path) => readSlackEncryptedDCookies(path).length > 0,
-  );
+/** Lists the locked session cookies Slack stores, which are none once nobody is signed in. */
+export function listLockedSlackDCookies(installRoot: string): ReadonlyArray<Uint8Array> {
+  return resolveSlackCookiePaths(installRoot).flatMap(readSlackEncryptedDCookies);
 }
 
 /** Decrypts the Slack session cookies of a desktop profile in memory. */

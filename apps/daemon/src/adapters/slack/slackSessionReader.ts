@@ -5,6 +5,7 @@ import {
   isConnectionLost,
   readRetryAfterMs,
 } from "../chatProblem.ts";
+import { tagLockedValues } from "../lockedValues.ts";
 import {
   type ChromiumCookieKeys,
   clearChromiumCookieKeys,
@@ -20,7 +21,7 @@ import { readSlackSafeStorageKeychain } from "./slackKeychain.ts";
 import { extractSlackLocalStorageData } from "./slackLocalStorage.ts";
 import {
   extractSlackDCookies,
-  hasSlackDCookie,
+  listLockedSlackDCookies,
   readSlackProfileTag,
   resolveSlackInstall,
   type SlackInstallFlavor,
@@ -201,7 +202,8 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
     found.add(session.accountId);
     profile.sessions.set(session.accountId, attachEnterpriseHints(session, enterpriseTeamHints));
   }
-  if (!isUnreachable) {
+  const couldReadCookies = dCookies.length > 0;
+  if (couldReadCookies && !isUnreachable) {
     withOldCookie
       .filter(({ accountId }) => !found.has(accountId))
       .forEach((session) => dropSlackSession(session));
@@ -239,13 +241,15 @@ function rescanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
 export function doesSlackKeyFit(): boolean {
   if (unlockedProfile === null) return false;
   const { root, cookieKeys } = unlockedProfile;
-  return !hasSlackDCookie(root) || extractSlackDCookies(root, cookieKeys).length > 0;
+  return (
+    listLockedSlackDCookies(root).length === 0 || extractSlackDCookies(root, cookieKeys).length > 0
+  );
 }
 
-/** Whether Slack stores any sign-in, which shows without its key. */
-export function hasStoredSlackSignIn(): boolean {
+/** Tells the sign-ins Slack stores apart from earlier ones without its key. */
+export function readStoredSlackSignInTag(): string {
   const install = resolveSlackInstall();
-  return install !== undefined && hasSlackDCookie(install.root);
+  return install === undefined ? "" : tagLockedValues(listLockedSlackDCookies(install.root));
 }
 
 /** Looks at once for sign-ins Slack wrote since the last look, for somebody who waits for one. */

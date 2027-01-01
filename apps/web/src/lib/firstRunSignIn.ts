@@ -2,7 +2,7 @@ import { CHAT_SOURCE_NAMES, CHAT_SOURCES, isChatSource } from "@airdust/shared/c
 
 import { describeSignInWait } from "./chatSignInWords.ts";
 import type { FirstRunTileData } from "./firstRunSources.ts";
-import type { FirstRunSyncState } from "./firstRunSync.ts";
+import type { FirstRunReconnectTarget } from "./firstRunSync.ts";
 import type { useChatSignIns } from "./useChatSignIn.ts";
 import type { AccountSummary, ConfiguredSourceId } from "./workspaceTypes.ts";
 
@@ -32,17 +32,13 @@ export function findWait(
   return undefined;
 }
 
-/** Says why the last sign-in did not work, for an account that still needs one. */
+/** Says why the last sign-in to the account that is offered now did not work. */
 export function findFailure(
   signIns: ReturnType<typeof useChatSignIns>,
-  targets: FirstRunSyncState["needsSignIn"],
+  target: FirstRunReconnectTarget | undefined,
 ): string | undefined {
-  const failed = targets.find(
-    ({ sourceId, accountId = "" }) =>
-      isChatSource(sourceId) && signIns[sourceId].findFailure(accountId) !== undefined,
-  );
-  if (failed === undefined || !isChatSource(failed.sourceId)) return undefined;
-  return signIns[failed.sourceId].findFailure(failed.accountId ?? "");
+  if (target === undefined || !isChatSource(target.sourceId)) return undefined;
+  return signIns[target.sourceId].findFailure(target.accountId ?? "");
 }
 
 /** What the screen with the apps says about one that is being added, or could not be. */

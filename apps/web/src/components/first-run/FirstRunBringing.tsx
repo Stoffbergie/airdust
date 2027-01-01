@@ -222,12 +222,13 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
     signingInSources: readSigningIn(signIns),
     skippedReconnectKeys,
   });
-  const mode = resolvePauseMode(state, firstSyncPending || calendarFirstSyncPending);
+  const wait = findWait(signIns, ws.accounts);
+  const isInitialPending = firstSyncPending || calendarFirstSyncPending;
+  const mode = wait !== undefined ? "reconnect" : resolvePauseMode(state, isInitialPending);
   const isPaused = mode !== "syncing";
   const progress = useSyncBar(state, isPaused, { onProgress, onDone });
-  const wait = findWait(signIns, ws.accounts);
   const { title, subtitle } = describeHeading(state, mode);
-  const signInNote = wait?.help ?? findFailure(signIns, state.needsSignIn);
+  const signInNote = wait?.help ?? findFailure(signIns, state.needsSignIn[0]);
   const calendarDay = String(ws.snapshot?.todayDayOfMonth ?? 15);
   const calendarMonth = formatMonthLabel(ws.nowMs);
 

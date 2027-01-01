@@ -7,7 +7,7 @@ import { clearTeamsApiSessions } from "./teamsApi.ts";
 import { TEAMS_BUNDLE_ID } from "./teamsApp.ts";
 import {
   DEFAULT_TEAMS_COOKIES,
-  hasStoredTeamsSignIn,
+  readStoredTeamsSignInTag,
   hasTeamsLocalProfile,
 } from "./teamsCookies.ts";
 import { TEAMS_OWN_PRESENCE } from "./teamsOwnPresence.ts";
@@ -57,7 +57,7 @@ export const teamsModule: ChatAppModule = {
     lock: lockTeams,
     lookAgain: () => Promise.resolve(),
     doesKeyFit: doesTeamsKeyFit,
-    hasStoredSignIn: hasStoredTeamsSignIn,
+    readStoredSignInTag: readStoredTeamsSignInTag,
     canUse: canUseTeamsAccount,
     listFolders: () => [NodePath.dirname(DEFAULT_TEAMS_COOKIES)],
     bundleId: TEAMS_BUNDLE_ID,

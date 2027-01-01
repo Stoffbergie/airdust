@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { tagLockedValues } from "../lockedValues.ts";
 import type { ChromiumCookieRow } from "./tokenCrypto.ts";
 
 /** Where Teams 2 keeps its sign-ins. */
@@ -83,7 +84,10 @@ export function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCo
   }
 }
 
-/** Whether Teams stores any sign-in, which shows without its key. */
-export function hasStoredTeamsSignIn(): boolean {
-  return hasTeamsLocalProfile() && readCookieRowsFromDisk(DEFAULT_TEAMS_COOKIES).length > 0;
+/** Tells the sign-ins Teams stores apart from earlier ones without its key. */
+export function readStoredTeamsSignInTag(): string {
+  if (!hasTeamsLocalProfile()) return "";
+  return tagLockedValues(
+    readCookieRowsFromDisk(DEFAULT_TEAMS_COOKIES).map((row) => row.encrypted_value),
+  );
 }

@@ -46,19 +46,22 @@ function TileBody({ tile }: { readonly tile: FirstRunTileData }) {
 function TileNote({
   tile,
   onOpenApp,
+  onCancel,
 }: {
   readonly tile: FirstRunTileData;
   readonly onOpenApp: (() => void) | undefined;
+  readonly onCancel: () => void;
 }) {
   if (onOpenApp !== undefined) {
     return (
-      <button
-        type="button"
-        className="first-run-sub-label is-more airdust-no-drag"
-        onClick={onOpenApp}
-      >
-        {`Open ${tile.title}`}
-      </button>
+      <div className="first-run-sub-actions airdust-no-drag">
+        <button type="button" className="first-run-sub-label is-more" onClick={onOpenApp}>
+          {`Open ${tile.title}`}
+        </button>
+        <button type="button" className="first-run-sub-label is-more" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     );
   }
   const note = <span className="first-run-sub-label">{tile.staticLabel}</span>;
@@ -155,7 +158,11 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           </div>
         </>
       ) : (
-        <TileNote tile={tile} onOpenApp={props.onOpenApp} />
+        <TileNote
+          tile={tile}
+          onOpenApp={props.onOpenApp}
+          onCancel={() => props.onToggleTile(true)}
+        />
       )}
     </div>
   );

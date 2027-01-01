@@ -29,7 +29,7 @@ interface SignInState {
     | {
         readonly key: string;
         readonly reason: string;
-        /** The accounts that were found when none was named. */
+        /** The accounts that were turned on when none was named. */
         readonly accountIds?: ReadonlyArray<string> | undefined;
       }
     | undefined;
@@ -95,25 +95,26 @@ async function findSignIn(
   return outcome;
 }
 
+/** Turns on what was asked for, and lists the accounts that are to be read now. */
 async function enableSignedInChatAccounts(options: {
   readonly ws: ReturnType<typeof useAirdustWorkspace>;
   readonly source: ChatSourceId;
   readonly accountId: string | undefined;
   readonly signedInIds: ReadonlyArray<string> | undefined;
   readonly isCancelled: (id: string) => boolean;
-}): Promise<void> {
+}): Promise<ReadonlyArray<string>> {
   const { ws, source, accountId, signedInIds, isCancelled } = options;
-  if (isCancelled(accountId ?? "")) return;
+  if (isCancelled(accountId ?? "")) return [];
   if (accountId !== undefined) {
     await ws.updateAccount({ accountId, enabled: true });
-    return;
+    return [accountId];
   }
   if (signedInIds !== undefined) {
     const signedInSet = new Set(signedInIds);
-    const hasSignedInOn = ws.accounts.some(
+    const alreadyOn = ws.accounts.filter(
       (account) => account.enabled && signedInSet.has(account.id),
     );
-    if (hasSignedInOn) return;
+    if (alreadyOn.length > 0) return alreadyOn.map((account) => account.id);
     const config = ws.sourceConfigs?.[source];
     const rememberedOff = (config?.offAccountIds ?? []).filter((id) => signedInSet.has(id));
     const lastId = config?.lastOnAccountId;
@@ -122,21 +123,18 @@ async function enableSignedInChatAccounts(options: {
     else if (lastId !== undefined && signedInSet.has(lastId)) picked = [lastId];
     const toEnable = picked.filter((id) => !isCancelled("") && !isCancelled(id));
     await Promise.all(toEnable.map((id) => ws.updateAccount({ accountId: id, enabled: true })));
-    return;
+    return toEnable;
   }
   const isRead = ws.accounts.some((account) => account.source === source && account.enabled);
   if (!isRead) await setSourceOn(source, true);
+  return [];
 }
 
 /**
  * Has an account say that its app turned the new sign-in down, which is only seen when it needs
  * another one. That shows at the first read, so the reason is forgotten soon after.
  */
-function noteRefusal(
-  source: ChatSourceId,
-  key: string,
-  accountIds: ReadonlyArray<string> | undefined,
-): void {
+function noteRefusal(source: ChatSourceId, key: string, accountIds: ReadonlyArray<string>): void {
   const app = CHAT_SOURCE_NAMES[source];
   const reason = `${app} did not accept the sign-in. Open ${app} and try again.`;
   const state: SignInState = { failure: { key, reason, accountIds } };
@@ -165,15 +163,22 @@ async function runSignIn(
   try {
     const outcome = await findSignIn(source, accountId, () => !isCancelled(key));
     if (isCancelled(key)) return;
+    let readIds: ReadonlyArray<string> = [];
     if (outcome?.kind === "signed_in") {
       const signedInIds = outcome.accountIds;
-      await enableSignedInChatAccounts({ ws, source, accountId, signedInIds, isCancelled });
+      readIds = await enableSignedInChatAccounts({
+        ws,
+        source,
+        accountId,
+        signedInIds,
+        isCancelled,
+      });
     }
     await ws.refreshSnapshot();
     if (isCancelled(key)) return;
     if (outcome?.kind === "failed") fail(outcome.reason);
     else if (outcome?.kind === "signed_in" && source !== "whatsapp") {
-      noteRefusal(source, key, outcome.accountIds);
+      noteRefusal(source, key, readIds);
     } else setSignInState(source, IDLE);
   } catch (err) {
     fail(describeFailure(err, `${CHAT_SOURCE_NAMES[source]} could not be read`).text);
@@ -209,7 +214,10 @@ export function useChatSignIn(ws: ReturnType<typeof useAirdustWorkspace>, source
   const cancelSignIn = (accountId: string) => {
     accountCancelGen.set(accountId, (accountCancelGen.get(accountId) ?? 0) + 1);
     const { attempt: running, failure: last } = readSignInState(source);
-    if ((running ?? last)?.key === accountId) cancelChatSignInSource(source);
+    const isAbout =
+      (running ?? last)?.key === accountId ||
+      (running === undefined && last?.accountIds?.includes(accountId) === true);
+    if (isAbout) cancelChatSignInSource(source);
   };
   const openApp = () => void openAwaitedApp(source);
   const stopWaiting = () => cancelChatSignInSource(source);

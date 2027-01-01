@@ -17,6 +17,30 @@ export type ChatSignInOutcome =
   | { readonly kind: "missing"; readonly hasOthers: boolean }
   | { readonly kind: "failed"; readonly reason: string };
 
+interface UnlockAnswer {
+  readonly ok: boolean;
+  readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
+  readonly isSignInMissing?: boolean | undefined;
+  readonly error?: string | undefined;
+}
+
+function readUnlockAnswer(
+  source: ChatSourceId,
+  accountId: string | undefined,
+  answer: UnlockAnswer,
+): ChatSignInOutcome | undefined {
+  const { ok, signedInAccountIds: accountIds, isSignInMissing } = answer;
+  const hasAny = accountIds !== undefined && accountIds.length > 0;
+  const isThere = accountId === undefined ? hasAny : accountIds?.includes(accountId) === true;
+  if (isThere) return { kind: "signed_in", accountIds };
+  const isElsewhere = ok && accountId !== undefined && accountIds !== undefined;
+  if (isSignInMissing === true || (isElsewhere && source !== "whatsapp")) {
+    return { kind: "missing", hasOthers: hasAny };
+  }
+  if (isElsewhere) return { kind: "failed", reason: "WhatsApp is signed in with another number" };
+  return ok ? { kind: "signed_in", accountIds } : undefined;
+}
+
 /** Reads the sign-in of an app on this Mac, for one account or for all that are there. */
 export async function requestChatSignIn(
   source: ChatSourceId,
@@ -24,21 +48,9 @@ export async function requestChatSignIn(
 ): Promise<ChatSignInOutcome> {
   const failure = `${CHAT_SOURCE_NAMES[source]} could not be read`;
   try {
-    const res = await callDaemonRpc<{
-      readonly ok: boolean;
-      readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
-      readonly isSignInMissing?: boolean | undefined;
-      readonly error?: string | undefined;
-    }>(UNLOCK_METHODS[source], { accountId });
-    const accountIds = res.signedInAccountIds;
-    const isElsewhere =
-      accountId !== undefined && accountIds !== undefined && !accountIds.includes(accountId);
-    if (res.isSignInMissing === true || (res.ok && isElsewhere && source !== "whatsapp")) {
-      return { kind: "missing", hasOthers: accountIds !== undefined && accountIds.length > 0 };
-    }
-    if (!res.ok) return { kind: "failed", reason: res.error ?? failure };
-    if (isElsewhere) return { kind: "failed", reason: "WhatsApp is signed in with another number" };
-    return { kind: "signed_in", accountIds };
+    const answer = await callDaemonRpc<UnlockAnswer>(UNLOCK_METHODS[source], { accountId });
+    const outcome = readUnlockAnswer(source, accountId, answer);
+    return outcome ?? { kind: "failed", reason: answer.error ?? failure };
   } catch (err) {
     return { kind: "failed", reason: describeFailure(err, failure).text };
   }
