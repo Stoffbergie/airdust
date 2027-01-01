@@ -2,13 +2,14 @@
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
+import { isMail } from "./waitingMail.ts";
 
 /** How often a message is sent in total before it says that it was not sent. */
 const MAX_TRIES = 3;
 const FIRST_PAUSE_MS = 2000;
 const LATER_PAUSE_MS = 10_000;
 /** After this, a message that turns out to be missing says so, as nobody expects it to go any more. */
-export const TRY_AGAIN_WITHIN_MS = 3_600_000;
+const TRY_AGAIN_WITHIN_MS = 3_600_000;
 
 /** Why a message that was looked for is not there. */
 const NOT_ARRIVED = "error:not_arrived";
@@ -88,13 +89,17 @@ export function readLastTryAt({ payload, updated_at: updatedAt }: DoubtfulRow): 
 }
 
 /**
- * WhatsApp can still send what it was given later, so there only the person sends it again. Once
- * the person decided about a message in doubt, Airdust only looks for it.
+ * WhatsApp can still send what it was given later, and a mail that Mail was given can be out
+ * without a copy in Sent, so there only the person sends it again. A mail that Mail certainly did
+ * not take is tried again by `tryAgainSoon`. Once the person decided about a message in doubt,
+ * Airdust only looks for it.
  */
 function canGoAgain(store: StoreDb, row: DoubtfulRow, nowMs: number): boolean {
   const { tries, mayHaveBeenSent } = row.payload;
+  const isMailInDoubt = row.state === "uncertain" && isMail(row.kind, row.payload);
   return (
     store.allowSend &&
+    !isMailInDoubt &&
     !row.account_id.startsWith("whatsapp:") &&
     mayHaveBeenSent !== 1 &&
     Number(tries ?? 0) < MAX_TRIES &&

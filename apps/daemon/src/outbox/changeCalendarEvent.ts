@@ -91,7 +91,9 @@ export function settleUncertainChange(
   const { target, change } = payload;
   const eventId = findChangeTarget(store, payload, target.calendarAccountId ?? held.accountId);
   const event = findStoredEvent(store.db, eventId);
-  const isThere = event !== undefined && hasEdit(describeSeen(event), change);
+  const hasReminder =
+    change.reminderMinutes === undefined || change.reminderMinutes === event?.reminder_minutes;
+  const isThere = event !== undefined && hasReminder && hasEdit(describeSeen(event), change);
   if (isThere) {
     if (held.isToldByMail) rememberInRow(store, held.id, "isSaved", true);
     else rememberInRow(store, held.id, "made", {});

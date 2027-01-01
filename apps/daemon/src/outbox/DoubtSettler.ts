@@ -16,7 +16,6 @@ import {
   readDoubtful,
   readLastTryAt,
   settleMissing,
-  TRY_AGAIN_WITHIN_MS,
   tryMissingMeetingsAgain,
 } from "./quietTries.ts";
 import { reconcileUncertainMailOutbox } from "./reconcileUncertainMail.ts";
@@ -28,6 +27,8 @@ const LONGEST_GAP_MS = 60 * 60_000;
 const CHAT_SHOWS_WITHIN_MS = 10_000;
 /** WhatsApp on this Mac can still send what it was given a while ago. */
 const WHATSAPP_SHOWS_WITHIN_MS = 60 * 60_000;
+/** Mail can put its copy in Sent long after the mail went out. */
+const MAIL_SHOWS_WITHIN_MS = 60 * 60_000;
 /** After this, Mail is not opened any more to ask about one mail. Sent is still looked in. */
 const ASK_MAIL_WITHIN_MS = 24 * 60 * 60_000;
 const EVENT_SHOWS_WITHIN_MS = 30_000;
@@ -214,8 +215,9 @@ export class DoubtSettler {
   }
 
   /**
-   * Sent can be behind, so a mail that is in neither place only counts as missing once it is too
-   * late to send it again by itself. One that left the Outbox was taken by the mail server.
+   * Sent can be behind, so a mail that is in neither place only counts as missing after an hour. It
+   * then says that it was not sent, and only the person sends it again. One that left the Outbox
+   * was taken by the mail server.
    */
   private async lookInMail(row: DoubtfulRow, messageId: string, search: Search): Promise<Look> {
     const { store, runner } = this.options;
@@ -230,7 +232,7 @@ export class DoubtSettler {
     }
     reconcileUncertainMailOutbox(store, hasSentCopyByMessageId);
     if (!isStillDoubtful(store, row)) return "settled";
-    if (search.wasInOutbox === true || ageMs < TRY_AGAIN_WITHIN_MS) return "unclear";
+    if (search.wasInOutbox === true || ageMs < MAIL_SHOWS_WITHIN_MS) return "unclear";
     return hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
   }
 

@@ -76,6 +76,9 @@ async function uploadFiles(
 
 /** Nobody sees an uploaded file before it is shared, so a failure here never leaves a message. */
 function describeUploadFailure(error: unknown): OutboxDeliveryOutcome {
+  if (isSlackApiError(error) && error.code === "http_413") {
+    return { status: "failed", reason: "error:file_upload_size_restricted" };
+  }
   const outcome = classifySlackSendError(error);
   return outcome.status === "failed"
     ? outcome

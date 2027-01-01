@@ -128,9 +128,15 @@ async function fetchThread(
   const checkedUntilMs = Date.now() - JUST_SENT_MARGIN_MS;
   const pages = await fetchWholeThread(reader, rootExternalId, reachesMs);
   const lastPage = pages.at(-1);
+  const isWithoutGap = pages.every(
+    ({ checkedFromMs }, index) =>
+      index === 0 || checkedFromMs <= (pages[index - 1]?.completeToMs ?? 0) + 1,
+  );
+  const firstCompletePage = isWithoutGap ? pages[0] : lastPage;
   return {
     messages: pages.flatMap((page) => page.messages),
-    completeFromMs: lastPage?.isEnd === true ? lastPage.checkedFromMs : Infinity,
+    completeFromMs:
+      lastPage?.isEnd === true ? (firstCompletePage?.checkedFromMs ?? Infinity) : Infinity,
     checkedTimes: pages.map((page) => ({
       fromMs: page.checkedFromMs,
       beforeMs: page.completeToMs,
