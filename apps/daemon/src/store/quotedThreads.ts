@@ -8,6 +8,7 @@ import { DELETED_FLAG, HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChanne
 
 const STORED_QUOTES_KEY = "quoted_threads_v1";
 const WHATSAPP_THREADS_KEY = "whatsapp_threads_v1";
+const DELETED_QUOTES_KEY = "deleted_quotes_v1";
 /**
  * How far direct message `c`, with inbox row `n`, was read in Teams, or else is taken as read. A
  * message `i` that was here before older ones were cleaned up goes by how far it was read here.
@@ -255,4 +256,17 @@ export function threadStoredQuotes(db: DatabaseSync): void {
     db.exec("ROLLBACK");
     throw err;
   }
+}
+
+/** Has search go once over the answers to messages that were deleted before quotes followed that. */
+export function queueDeletedQuotes(db: DatabaseSync): void {
+  if (hasMigrated(db, DELETED_QUOTES_KEY)) return;
+  db.exec(
+    `INSERT OR IGNORE INTO search_reindex_queue(item_rowid)
+     SELECT i.rowid FROM items i INDEXED BY idx_items_replies
+     CROSS JOIN items gone ON gone.id = i.answers_item_id AND gone.container_id = i.container_id
+     WHERE (i.answers_item_id IS NOT NULL OR i.parent_item_id IS NOT NULL)
+       AND (gone.flags_mask & ${String(DELETED_FLAG)}) != 0`,
+  );
+  noteMigrated(db, DELETED_QUOTES_KEY);
 }
