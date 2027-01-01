@@ -141,6 +141,17 @@ export function stageNewMeeting(store: StoreDb, input: NewMeetingInput): QueuedM
   });
 }
 
+/** Refuses while it is not certain which meeting a change would reach, or when it takes place. */
+function refuseInDoubt(last: ReturnType<typeof findLastSend>): void {
+  if (last?.state !== "uncertain") return;
+  if (last.kind === MEETING_KINDS.create) {
+    throw new KnownFailure("Teams has not confirmed this new meeting yet, so nothing was changed");
+  }
+  if (isMove(parseJsonSafe(last.payload_json, undefined))) {
+    throw new KnownFailure("The last change was sent a moment ago. Try again in a minute");
+  }
+}
+
 function requireOwnMeeting(
   store: StoreDb,
   event: CalendarEventView,
@@ -157,9 +168,7 @@ function requireOwnMeeting(
     findQueuedMeeting(store, replacingSendId)?.outboxId === last.id;
   const isBusy = (!isOwnRetry && last?.state === "pending_undo") || last?.state === "dispatching";
   if (isBusy) throw new KnownFailure("The last change is still being sent");
-  if (last?.state === "uncertain" && isMove(parseJsonSafe(last.payload_json, undefined))) {
-    throw new KnownFailure("The last change was sent a moment ago. Try again in a minute");
-  }
+  refuseInDoubt(last);
   return teamsAccountId;
 }
 

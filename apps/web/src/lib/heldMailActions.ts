@@ -58,6 +58,7 @@ const SEND_FAILURES: Record<string, string> = {
     "Airdust is not allowed to control Mail. Allow it in System Settings under Privacy & Security, Automation.",
   sender_rejected_by_mail: "Mail cannot send from this address.",
   rejected_by_mail: "Mail refused this message.",
+  "error:not_arrived": "It is not in Sent.",
   sent_not_readable: "Airdust could not look in Sent.",
   "error:sending_off": "Sending was turned off before this went out.",
   "error:account_disabled": "This account is turned off in Airdust.",

@@ -65,6 +65,8 @@ export interface AccessRequest extends AskedAccess {
   readonly state: AccessRequestState;
   /** Whether the owner agreed to only a part of it. */
   readonly isReduced: boolean;
+  /** Whether the assistant was told the answer. Not kept for requests of older versions. */
+  readonly isHeard?: boolean;
 }
 
 /** A request the owner agreed to, and whether only to a part of it. */
@@ -151,6 +153,7 @@ export class AccessRequests {
       askedAtMs: nowMs,
       state: "waiting",
       isReduced: false,
+      isHeard: false,
     }));
     this.keep([...recent, ...added]);
     return undefined;
@@ -160,6 +163,13 @@ export class AccessRequests {
   findLast(...askers: ReadonlyArray<AskerId>): AccessRequest | undefined {
     return this.readRecent().findLast((request) =>
       askers.some((asker) => isSameAsker(request.asker, asker)),
+    );
+  }
+
+  /** Keeps that an assistant was told the answer to a request, so that it is told once. */
+  noteHeard(requestId: string): void {
+    this.keep(
+      this.readRecent().map((one) => (one.id === requestId ? { ...one, isHeard: true } : one)),
     );
   }
 

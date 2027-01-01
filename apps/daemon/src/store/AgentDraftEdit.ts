@@ -158,7 +158,8 @@ function saveDraft(store: StoreDb, next: WaitingDraft): void {
       .prepare(
         `UPDATE drafts
          SET subject = ?, closing_text = ?, closing_written_json = ?, attachments_json = ?,
-             event_json = ?, is_text_changed_here = ?, agent_edits = agent_edits + 1, updated_at = ?
+             event_json = ?, is_text_changed_here = ?, agent_edits = agent_edits + 1,
+             feedback = NULL, heard = '', updated_at = ?
          WHERE inbox_id = ?`,
       )
       .run(

@@ -111,6 +111,7 @@ New WhatsApp messages only come in while its Mac app runs, so Airdust keeps that
 - **It starts** with Airdust, a few seconds after somebody quit it, and right away when a message has to go out. One that closed unnoticed is started within five minutes.
 - **A WhatsApp that somebody opens** is any other app again, on all cores, and is left alone until it is quit or hidden with "Show WhatsApp in the Dock" in Settings. macOS puts one back in the Dock that is opened at login.
 - **Its Dock icon can come back for a moment** while Airdust sends a file or a reply with a quote, reacts, or marks a chat as read in its window. It goes away again two minutes later, unless the window was opened meanwhile.
+- **A text leaves it where it is.** It is typed while WhatsApp is hidden. To change to another chat its window is there for about a third of a second, under the one in front, and the keyboard stays where it was.
 - **Hiding waits** until half a minute after the last message was handed over.
 
 ## New message

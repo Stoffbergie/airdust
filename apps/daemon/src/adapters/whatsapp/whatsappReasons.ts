@@ -27,6 +27,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
     "The chat open in WhatsApp shares its name with another one. Open a different chat there first.",
   whatsapp_same_name: "Several chats in WhatsApp have this name.",
   whatsapp_signed_out: "WhatsApp is not signed in to this account.",
+  whatsapp_uncovered: "WhatsApp could not be used out of sight at that moment.",
   whatsapp_unreadable: "WhatsApp cannot be read right now.",
   whatsapp_window_changed: "The window of WhatsApp was not as expected.",
 };

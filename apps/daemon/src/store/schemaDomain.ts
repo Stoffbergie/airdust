@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS drafts (
   agent_edits INTEGER NOT NULL DEFAULT 0,
   is_text_changed_here INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'pending_review',
+  heard TEXT,
+  feedback TEXT,
+  agent_session TEXT,
   updated_at INTEGER NOT NULL
 );
 
@@ -262,6 +265,8 @@ CREATE TABLE IF NOT EXISTS outbox (
   updated_at INTEGER NOT NULL,
   send_at INTEGER
 );
+CREATE INDEX IF NOT EXISTS idx_outbox_inbox_id ON outbox(payload_json ->> '$.inboxId');
+
 CREATE INDEX IF NOT EXISTS idx_outbox_unsettled ON outbox(op_id)
   WHERE state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo');
 

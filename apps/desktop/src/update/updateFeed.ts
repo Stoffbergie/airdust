@@ -9,11 +9,18 @@ const FEED_URL =
 const FEED_TIMEOUT_MS = 10_000;
 const VERSION = /^\d+\.\d+\.\d+$/;
 
+interface UpdatePack {
+  readonly from: string;
+  readonly url: string;
+}
+
 /** A public version, and how many changes Airdust had had by then. */
 export interface Release {
   readonly version: string;
   readonly changes: number;
   readonly image: string;
+  /** Only what changed since one earlier version. */
+  readonly packs: ReadonlyArray<UpdatePack>;
 }
 
 function isNewerVersion(version: string, than: string): boolean {
@@ -29,14 +36,25 @@ function countOwnChanges(): number | undefined {
   return typeof changes === "number" ? changes : undefined;
 }
 
+function isUpdatePack(pack: unknown): pack is UpdatePack {
+  const { from, url } = (pack ?? {}) as Partial<Record<keyof UpdatePack, unknown>>;
+  return typeof from === "string" && typeof url === "string" && url.startsWith("https://");
+}
+
+function readPacks(packs: unknown): ReadonlyArray<UpdatePack> {
+  return Array.isArray(packs) ? packs.filter(isUpdatePack) : [];
+}
+
 export function readRelease(feed: unknown): Release {
-  const { version, changes, image } = (feed ?? {}) as Partial<Record<keyof Release, unknown>>;
+  const { version, changes, image, packs } = (feed ?? {}) as Partial<
+    Record<keyof Release, unknown>
+  >;
   const isComplete =
     typeof version === "string" && typeof changes === "number" && typeof image === "string";
   if (!isComplete || !VERSION.test(version) || !image.startsWith("https://")) {
     throw new Error("The list of versions cannot be read.");
   }
-  return { version, changes, image };
+  return { version, changes, image, packs: readPacks(packs) };
 }
 
 /**

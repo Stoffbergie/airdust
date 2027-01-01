@@ -67,6 +67,19 @@ function useLoadedDays({ fromDateKey, dayCount, isAhead }: Days, revision: numbe
   return loaded;
 }
 
+/**
+ * What the person goes to in the coming days, whatever the calendar shows. Nothing while it is
+ * read.
+ */
+export function useBusyDays(
+  days: { readonly fromDateKey: string; readonly dayCount: number },
+  revision: number,
+): (dateKey: string) => DayEvents | undefined {
+  const loaded = useLoadedDays({ ...days, isAhead: true }, revision);
+  return (dateKey) =>
+    loaded.days.get(dateKey)?.filter((event) => isAttended(event) && !event.isAllDay);
+}
+
 /** The events of a day: all attended timed events for availability, and the visible ones to draw. */
 export interface DayEventSlices {
   readonly busy: DayEvents;

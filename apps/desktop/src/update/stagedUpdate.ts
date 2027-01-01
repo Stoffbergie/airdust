@@ -7,13 +7,17 @@ import * as NodeUtil from "node:util";
 import * as Electron from "electron";
 import * as OriginalFS from "original-fs";
 
+import { downloadUpdate } from "./updateDownload.ts";
 import type { Release } from "./updateFeed.ts";
+import { applyUpdatePack } from "./updatePack.ts";
 
 const runFile = NodeUtil.promisify(NodeChildProcess.execFile);
-/** Also what a server answers when there is nothing left to download, so the next try starts over. */
-const CURL_HTTP_ERROR = 22;
 const OUR_SIGNATURE =
   '=anchor apple generic and identifier "dev.stoff.airdust" and certificate leaf[subject.OU] = "8HFP39249L"';
+
+export function installedAppPath(): string {
+  return NodePath.resolve(Electron.app.getPath("exe"), "../../..");
+}
 
 function updatesDir(): string {
   return NodePath.join(Electron.app.getPath("userData"), "updates");
@@ -44,41 +48,6 @@ export async function checkOurApp(app: string, version: string): Promise<void> {
     NodePath.join(app, "Contents/Info.plist"),
   ]);
   if (stdout.trim() !== version) throw new Error(`The update is ${stdout.trim()}, not ${version}.`);
-}
-
-/** Goes on where an earlier download stopped, as closing the window ends this app. */
-async function downloadImage(release: Release, image: string): Promise<void> {
-  const args = ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3"];
-  const giveUpWhenStalled = [
-    "--connect-timeout",
-    "30",
-    "--speed-limit",
-    "1000",
-    "--speed-time",
-    "60",
-  ];
-  const download = runFile("/usr/bin/curl", [
-    ...args,
-    ...giveUpWhenStalled,
-    "--user-agent",
-    "Airdust",
-    "-C",
-    "-",
-    "-o",
-    image,
-    release.image,
-  ]);
-  const stop = () => download.child.kill();
-  Electron.app.once("will-quit", stop);
-  try {
-    await download;
-  } catch (error) {
-    const isRefused = (error as { readonly code?: unknown }).code === CURL_HTTP_ERROR;
-    if (isRefused) await OriginalFS.promises.rm(image, { force: true });
-    throw error;
-  } finally {
-    Electron.app.off("will-quit", stop);
-  }
 }
 
 async function copyAppFromImage(image: string, app: string): Promise<void> {
@@ -116,7 +85,40 @@ export async function removeStagedUpdate(version: string): Promise<void> {
   });
 }
 
-/** Has the release ready for a restart: downloaded, checked and out of its disk image. */
+/** Most updates change a few megabytes, and then only those are downloaded. */
+async function makeAppFromPack(url: string, folder: string, app: string): Promise<void> {
+  const pack = NodePath.join(folder, "update.pack");
+  await downloadUpdate(url, pack);
+  await applyUpdatePack(OriginalFS.promises, { pack, oldApp: installedAppPath(), newApp: app });
+}
+
+/** Without a pack that fits this version, the whole app is downloaded. */
+async function tryPack(release: Release, folder: string, app: string): Promise<boolean> {
+  const pack = release.packs.find(({ from }) => from === Electron.app.getVersion());
+  if (pack === undefined) return false;
+  try {
+    await makeAppFromPack(pack.url, folder, app);
+    await checkOurApp(app, release.version);
+    return true;
+  } catch (error) {
+    process.stderr.write(`the small update did not fit: ${String(error)}\n`);
+    await OriginalFS.promises.rm(app, { recursive: true, force: true });
+    return false;
+  }
+}
+
+async function makeAppFromImage(release: Release, app: string): Promise<void> {
+  const image = imagePath(release.version);
+  await downloadUpdate(release.image, image);
+  try {
+    await copyAppFromImage(image, app);
+    await checkOurApp(app, release.version);
+  } finally {
+    await OriginalFS.promises.rm(image, { force: true });
+  }
+}
+
+/** Has the release ready for a restart: downloaded, checked and in a folder of its own. */
 export async function stageRelease(release: Release): Promise<void> {
   const app = stagedAppPath(release.version);
   if (OriginalFS.existsSync(app)) {
@@ -128,16 +130,14 @@ export async function stageRelease(release: Release): Promise<void> {
   }
   await OriginalFS.promises.mkdir(updatesDir(), { recursive: true, mode: 0o700 });
   await removeOtherUpdates(release.version);
-  const image = imagePath(release.version);
-  const unchecked = NodePath.join(updatesDir(), "unchecked", "Airdust.app");
-  await downloadImage(release, image);
+  const folder = NodePath.join(updatesDir(), "unchecked");
+  const unchecked = NodePath.join(folder, "Airdust.app");
+  await OriginalFS.promises.mkdir(folder, { mode: 0o700 });
   try {
-    await copyAppFromImage(image, unchecked);
-    await checkOurApp(unchecked, release.version);
+    if (!(await tryPack(release, folder, unchecked))) await makeAppFromImage(release, unchecked);
     await OriginalFS.promises.mkdir(NodePath.dirname(app), { recursive: true });
     await OriginalFS.promises.rename(unchecked, app);
   } finally {
-    await OriginalFS.promises.rm(image, { force: true });
-    await OriginalFS.promises.rm(NodePath.dirname(unchecked), { recursive: true, force: true });
+    await OriginalFS.promises.rm(folder, { recursive: true, force: true });
   }
 }

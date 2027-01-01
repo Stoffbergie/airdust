@@ -236,6 +236,15 @@ function withWholeIds(scoped: ScopedDb, params: Record<string, unknown>): Record
   };
 }
 
+const OWN_DRAFT_ID = /^draft-agent-/;
+
+/** Gives the short id of a draft that an answer is about, as all other answers have short ids. */
+function withShortId(scoped: ScopedDb, data: unknown): unknown {
+  if (typeof data !== "object" || data === null || !("id" in data)) return data;
+  const id = String(data.id);
+  return OWN_DRAFT_ID.test(id) ? { ...data, id: scoped.shortenId("draft", id) } : data;
+}
+
 async function runOperation(
   { name, run }: { readonly name: string; readonly run: Operation },
   scoped: ScopedDb,
@@ -250,7 +259,11 @@ async function runOperation(
       return isSure ? outcome : { ...outcome, message: `${outcome.message}. ${note}` };
     }
     scoped.recordUse(outcome.use);
-    return { ok: true, data: outcome.data, note: outcome.note ?? note };
+    return {
+      ok: true,
+      data: withShortId(scoped, outcome.data),
+      note: outcome.note ?? note,
+    };
   } catch (error) {
     if (error instanceof ArgumentError || error instanceof KnownFailure) {
       return invalid(error.message);

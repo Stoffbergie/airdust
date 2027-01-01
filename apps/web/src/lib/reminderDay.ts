@@ -36,13 +36,18 @@ export interface QuickPlace {
 export const WHOLE_DAY: DayRange = { from: 0, to: MINUTES_PER_DAY };
 
 type DayEvents = ReadonlyArray<CalendarEventItem>;
+/** A time at which there is no room. */
+export type BusyTime = Pick<
+  CalendarEventItem,
+  "startAt" | "endAt" | "startHour" | "durationMinutes"
+>;
 type SlotResolver = (minute: number) => number | undefined;
 
-function startOf(event: CalendarEventItem): number {
+function startOf(event: BusyTime): number {
   return Math.round(event.startHour * 60);
 }
 
-function endOf(event: CalendarEventItem): number {
+function endOf(event: BusyTime): number {
   return startOf(event) + event.durationMinutes;
 }
 
@@ -56,7 +61,11 @@ export function findDayRange(events: DayEvents, minutes: ReadonlyArray<number>):
 }
 
 /** Whether a 30-minute reminder starting at `minute` is valid and clear of all busy events. */
-export function isSlotFree(events: DayEvents, minute: number, resolveSlot?: SlotResolver): boolean {
+export function isSlotFree(
+  events: ReadonlyArray<BusyTime>,
+  minute: number,
+  resolveSlot?: SlotResolver,
+): boolean {
   if (resolveSlot !== undefined) {
     const slotStart = resolveSlot(minute);
     if (slotStart === undefined) return false;
@@ -92,8 +101,8 @@ export function findFreeMinute(
 }
 
 /** The first free time from a quarter on, in one direction, or nothing when there is none. */
-function findFreeFrom(
-  events: DayEvents,
+export function findFreeFrom(
+  events: ReadonlyArray<BusyTime>,
   {
     start,
     direction,

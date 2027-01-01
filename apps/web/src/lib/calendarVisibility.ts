@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { foldCopies } from "@airdust/shared/eventCopies";
 
@@ -7,6 +7,9 @@ import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "./work
 
 const HIDDEN_CALENDARS_KEY = "airdust.calendar.hidden";
 const LIST_KEY = "airdust.calendar.list";
+const TODO_KEY = "airdust.calendar.todo";
+/** Below this width there is room for one column beside the calendar. */
+const NARROW_WINDOW = "(max-width: 1240px)";
 const VIEW_MODE_KEY = "airdust.calendar.view";
 const VIEW_MODES: ReadonlyArray<CalendarViewMode> = ["day", "work-week", "week"];
 
@@ -89,6 +92,31 @@ export function useCalendarList() {
   const toggle = () => {
     storeText(LIST_KEY, isOpen ? "hidden" : "open");
     setOpen(!isOpen);
+  };
+  return { isOpen, toggle };
+}
+
+function subscribeNarrow(listener: () => void): () => void {
+  const media = window.matchMedia(NARROW_WINDOW);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+/**
+ * Whether To do stands beside the grid, remembered between visits. In a narrow window it gives way
+ * to the month and the calendars, and takes their place when it is asked for.
+ */
+export function useTodoColumn(list: ReturnType<typeof useCalendarList>) {
+  const [isWanted, setWanted] = useState(() => readStoredText(TODO_KEY) !== "hidden");
+  const isNarrow = useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW_WINDOW).matches,
+  );
+  const isOpen = isWanted && !(isNarrow && list.isOpen);
+  const toggle = () => {
+    storeText(TODO_KEY, isOpen ? "hidden" : "open");
+    setWanted(!isOpen);
+    if (!isOpen && isNarrow && list.isOpen) list.toggle();
   };
   return { isOpen, toggle };
 }

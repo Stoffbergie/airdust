@@ -1,0 +1,150 @@
+import ApplicationServices
+import Foundation
+
+/// What WhatsApp calls the parts of its window.
+private enum PartId {
+    static let list = "ChatListView_TableView"
+    static let header = "NavigationBar_HeaderViewButton"
+    static let messages = "ChatMessagesTableView"
+    static let bubble = "WAMessageBubbleTableViewCell"
+    static let composer = "ChatBar_ComposerTextView"
+    static let send = "ChatBar_SendButton"
+    static let searchBox = "TokenizedSearchBar_TextView"
+    static let closeSearch = "TokenizedSearchBar_DeleteButton"
+    static let foundChat = "ChatListSearchView_ChatResult"
+    static let editor = "MultiSend_BackButton"
+}
+private let maxLookedAt = 4000
+private let telling = 3
+
+/// What tells a conversation apart from all others in WhatsApp's window.
+struct Chat: Decodable {
+    let names: [String]
+    let phone: String
+    let isSelf: Bool
+    let hasNamesake: Bool
+    let longerNames: [String]
+    /// Newest first.
+    let messages: [KnownMessage]
+}
+
+/// The box a message is written in, with what stands around it.
+struct Composer {
+    let box: Element
+    let hasSendButton: Bool
+    /// Takes the quoted message away. WhatsApp 27.1 has no name for it, so its place tells.
+    let closeQuote: Element?
+
+    var text: String { box.text(kAXValueAttribute) }
+}
+
+/// WhatsApp's window with its list of conversations, as it was at one moment.
+struct ChatWindow {
+    let window: Element
+    let parts: [Part]
+
+    init?(of app: WhatsApp) {
+        for window in app.root.elements(kAXWindowsAttribute) {
+            let parts = ChatWindow.look(through: window)
+            if parts.contains(where: { $0.id == PartId.list }) {
+                self.window = window
+                self.parts = parts
+                return
+            }
+        }
+        return nil
+    }
+
+    private init(window: Element) {
+        self.window = window
+        parts = ChatWindow.look(through: window)
+    }
+
+    /// The same window as it is now.
+    func again() -> ChatWindow { ChatWindow(window: window) }
+
+    /// Goes through everything in a window, but not into its two long lists.
+    private static func look(through window: Element) -> [Part] {
+        var parts: [Part] = []
+        var waiting = [window]
+        var index = 0
+        while index < waiting.count && index < maxLookedAt {
+            let part = Part(waiting[index])
+            parts.append(part)
+            if part.id != PartId.list && part.id != PartId.messages { waiting += part.children }
+            index += 1
+        }
+        return parts
+    }
+
+    private func first(_ id: String) -> Part? { parts.first { $0.id == id } }
+
+    /// The name above the open conversation, or nothing when none is open.
+    var title: String { first(PartId.header)?.label ?? "" }
+    var header: Element? { first(PartId.header)?.element }
+    var searchBox: Element? { first(PartId.searchBox)?.element }
+    var isSearching: Bool { first(PartId.closeSearch) != nil }
+    /// Whether WhatsApp shows a file or picture that is about to be sent.
+    var hasEditor: Bool { first(PartId.editor) != nil }
+    var foundChats: [Part] { parts.filter { $0.id == PartId.foundChat } }
+
+    var composer: Composer? {
+        guard let box = first(PartId.composer) else { return nil }
+        let row = (box.element.element(kAXParentAttribute)?.elements(kAXChildrenAttribute) ?? [])
+            .map(Part.init)
+        let quoted = row.indices.dropLast().first { index in
+            row[index].role == "AXGenericElement" && row[index + 1].role == kAXButtonRole
+                && row[index + 1].id.isEmpty
+        }
+        return Composer(
+            box: box.element, hasSendButton: first(PartId.send) != nil,
+            closeQuote: quoted.map { row[$0 + 1].element })
+    }
+
+    /// What the messages in sight can stand for, the newest first.
+    private func readBubbles() -> [[Reading]] {
+        (first(PartId.messages)?.children ?? []).reversed().map(Part.init)
+            .filter { $0.id == PartId.bubble }
+            .map { Reading.all(in: $0.label) }
+    }
+
+    /// Whether the open conversation is the one that is meant: by its name or number, and by the
+    /// messages in it. Where somebody else has the same name, messages that are not in the other
+    /// conversation have to tell them apart. One found by its number has the name it was found
+    /// under. The person's own conversation can have any name before "(You)", so its messages tell.
+    func isShowing(_ chat: Chat, foundAs foundLabel: String? = nil) -> Bool {
+        guard !title.isEmpty else { return false }
+        let names = chat.names.map(clean)
+        let isNamed =
+            names.contains(title) || (!chat.phone.isEmpty && title.filter(\.isNumber) == chat.phone)
+            || (chat.isSelf && title.hasPrefix(names.first ?? title))
+        let isLikeOwn = chat.isSelf && title.hasSuffix(")") && title.contains("(")
+        guard isNamed || isLikeOwn || foundLabel == title else { return false }
+        if chat.messages.allSatisfy({ $0.words.isEmpty }) { return isNamed && !chat.hasNamesake }
+        let shown = readBubbles()
+        let known = shown.map { readings in chat.messages.contains { isLike(readings, $0) } }
+        let certain = findAnchors(shown, chat.messages).filter {
+            !chat.messages[$0.message].isAlsoElsewhere
+        }
+        let isTold =
+            isNamed
+            ? !chat.hasNamesake || certain.count >= telling
+            : !certain.isEmpty || (foundLabel == title && !known.contains(false))
+        let knownCount = known.filter { $0 }.count
+        return isTold && !shown.isEmpty && knownCount * 2 >= min(shown.count, chat.messages.count)
+    }
+
+    /// The conversations a search came up with that can be the one that is meant. WhatsApp can have
+    /// a name of its own for someone, so the only one it found by their number counts too.
+    func matches(for chat: Chat) -> [Part] {
+        let name = clean(chat.names.first ?? "")
+        let ends = chat.isSelf ? [",", " ("] : [","]
+        let longerNames = chat.longerNames.map(clean)
+        let named = foundChats.filter { row in
+            if row.label == name { return true }
+            let isOther = longerNames.contains { row.label.hasPrefix($0) }
+            return ends.contains { row.label.hasPrefix(name + $0) } && !isOther
+        }
+        return named.isEmpty && !chat.phone.isEmpty ? foundChats : named
+    }
+}

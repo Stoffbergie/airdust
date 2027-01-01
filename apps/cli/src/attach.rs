@@ -8,19 +8,29 @@ use crate::{Connection, access, send_unix_http};
 
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 
-/// Gives the name of the file that comes in over ssh, when the caller asked for `attach <name>`.
+/// What a caller over ssh wants instead of the tools.
+pub enum AskedOverSsh {
+    /// To hand over the file with this name, which comes in.
+    Attach(String),
+    /// To hear when there is news about this id.
+    Wait(String),
+}
+
+/// Gives what the caller over ssh asked for, when that was `attach <name>` or `wait <id>`.
 ///
 /// A key on the Mac can be limited to `airdust mcp`. The ssh server then runs that whatever is asked
 /// for, and only tells what it was. Every other wish still gets the tools.
-pub fn asked_over_ssh() -> Option<String> {
+pub fn asked_over_ssh() -> Option<AskedOverSsh> {
     let asked = env::var("SSH_ORIGINAL_COMMAND").ok()?;
-    read_attach_command(&asked)
-}
-
-fn read_attach_command(asked: &str) -> Option<String> {
-    let name = asked.trim().strip_prefix("attach ")?.trim();
-    let name = name.trim_matches(|letter| letter == '\'' || letter == '"');
-    (!name.is_empty()).then(|| name.to_string())
+    let (command, operand) = asked.trim().split_once(' ')?;
+    let operand = operand.trim();
+    let operand = operand.trim_matches(|letter| letter == '\'' || letter == '"');
+    match command {
+        _ if operand.is_empty() => None,
+        "attach" => Some(AskedOverSsh::Attach(operand.to_string())),
+        "wait" => Some(AskedOverSsh::Wait(operand.to_string())),
+        _ => None,
+    }
 }
 
 fn encode_for_address(text: &str) -> String {

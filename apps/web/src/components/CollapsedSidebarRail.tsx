@@ -24,17 +24,13 @@ interface SectionButton {
   readonly needsAnswer?: boolean;
 }
 
-function listSections(
-  hasReminders: boolean,
-  hasAccessRequests: boolean,
-): ReadonlyArray<SectionButton> {
+function listSections(hasAccessRequests: boolean): ReadonlyArray<SectionButton> {
   return [
     hasAccessRequests
       ? { id: "inbox", label: "Chats, waiting for you", needsAnswer: true }
       : { id: "inbox", label: "Chats" },
     { id: "calendar", label: "Calendar" },
     { id: "notes", label: "Notes" },
-    ...(hasReminders ? [{ id: "reminders" as const, label: "Reminders" }] : []),
   ];
 }
 
@@ -196,7 +192,6 @@ export function CollapsedSidebarRail(props: {
   readonly snoozedCount: number;
   readonly settledCount: number;
   readonly hasAccessRequests: boolean;
-  readonly showRemindersSection?: boolean | undefined;
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onSelectAccount: (accountId: string) => void;
@@ -219,7 +214,7 @@ export function CollapsedSidebarRail(props: {
           className="rounded-[7px] bg-[var(--sidebar-hover)]"
         />
         <CollapsedNavButtons
-          items={listSections(props.showRemindersSection === true, props.hasAccessRequests)}
+          items={listSections(props.hasAccessRequests)}
           activeSection={props.activeSection}
           hasInboxSubSelection={
             props.activeAccountFilter !== null || props.activeMailFolder !== null

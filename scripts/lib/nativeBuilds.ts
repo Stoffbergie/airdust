@@ -93,6 +93,7 @@ export async function buildNativeArtifacts(): Promise<{
     ]),
     buildSwift("build Swift EventKit calendar helper", calendarHelperDir),
     buildSwift("build Swift voice helper", NodePath.join(repoRoot, "apps/voice-helper")),
+    buildSwift("build Swift WhatsApp helper", NodePath.join(repoRoot, "apps/whatsapp-helper")),
     buildSwift("build Swift notifier", NodePath.join(repoRoot, "apps/notifier")),
   ] as const;
   await Promise.allSettled(builds);

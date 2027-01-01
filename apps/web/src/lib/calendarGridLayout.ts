@@ -4,6 +4,18 @@ import { toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 const MIN_BLOCK_HOURS = 0.25;
+/** What takes up room on a day: an event or a task. */
+export type Placeable = Pick<
+  CalendarEventItem,
+  | "startHour"
+  | "durationMinutes"
+  | "conflictColumn"
+  | "conflictColumns"
+  | "isCancelled"
+  | "isUnsent"
+  | "rsvpStatus"
+>;
+
 /** The part of the width that is left for meetings that are off, next to those that go on. */
 const UNATTENDED_SHARE = 0.2;
 
@@ -19,7 +31,7 @@ export function hasTimeOnDay(ev: Pick<CalendarEventItem, "isAllDay" | "durationM
   return !ev.isAllDay && ev.durationMinutes < HOURS_PER_DAY * 60;
 }
 
-function findVisibleEnd(ev: CalendarEventItem): number {
+function findVisibleEnd(ev: Placeable): number {
   return ev.startHour + Math.max(MIN_BLOCK_HOURS, ev.durationMinutes / 60);
 }
 
@@ -37,10 +49,10 @@ export function findOpeningHour(
 }
 
 /** Puts events next to each other within a part of the width of the day. */
-function placeInColumns(
-  events: ReadonlyArray<CalendarEventItem>,
+function placeInColumns<T extends Placeable>(
+  events: ReadonlyArray<T>,
   { from, share }: { readonly from: number; readonly share: number },
-): Array<CalendarEventItem> {
+): Array<T> {
   const colEnds: Array<number> = [];
   const placed = events.map((ev) => {
     const freeCol = colEnds.findIndex((end) => end <= ev.startHour);
@@ -56,7 +68,7 @@ function placeInColumns(
   }));
 }
 
-function placeCluster(cluster: ReadonlyArray<CalendarEventItem>): Array<CalendarEventItem> {
+function placeCluster<T extends Placeable>(cluster: ReadonlyArray<T>): Array<T> {
   const attended = cluster.filter(isAttended);
   if (attended.length === 0 || attended.length === cluster.length) {
     return placeInColumns(cluster, { from: 0, share: 1 });
@@ -69,15 +81,15 @@ function placeCluster(cluster: ReadonlyArray<CalendarEventItem>): Array<Calendar
   ].toSorted((a, b) => a.startHour - b.startHour);
 }
 
-/** Recomputes side-by-side overlap columns for timed events on a single day. */
-export function recomputeVisibleOverlapColumns(
-  dayEvents: ReadonlyArray<CalendarEventItem>,
-): Array<CalendarEventItem> {
+/** Recomputes side-by-side overlap columns for the events and tasks of a single day. */
+export function recomputeVisibleOverlapColumns<T extends Placeable>(
+  dayEvents: ReadonlyArray<T>,
+): Array<T> {
   const sorted = [...dayEvents].sort(
     (a, b) => a.startHour - b.startHour || b.durationMinutes - a.durationMinutes,
   );
-  const clusters: Array<Array<CalendarEventItem>> = [];
-  let current: Array<CalendarEventItem> = [];
+  const clusters: Array<Array<T>> = [];
+  let current: Array<T> = [];
   let clusterEnd = -1;
   for (const ev of sorted) {
     const end = findVisibleEnd(ev);

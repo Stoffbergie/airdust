@@ -1,5 +1,6 @@
 mod access;
 mod attach;
+mod news;
 mod tools;
 
 use std::cell::RefCell;
@@ -7,9 +8,11 @@ use std::env;
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
+
+use attach::AskedOverSsh;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -20,6 +23,8 @@ struct Connection {
     profile: Option<String>,
     /// The level the last list of tools was for. Nothing until an assistant asked for one.
     listed_level: RefCell<Option<String>>,
+    /// Tells this chat from others with the same connection. Only an MCP server is one chat.
+    session: Option<String>,
 }
 
 fn format_banner() -> String {
@@ -84,6 +89,12 @@ fn describe_read_error(err: &io::Error) -> String {
     }
 }
 
+/// Why there is no answer: Airdust could not be reached, or it said no.
+enum Failure {
+    Unreachable(String),
+    Refused(String),
+}
+
 fn send_unix_http(
     socket_path: &PathBuf,
     method: &str,
@@ -91,11 +102,25 @@ fn send_unix_http(
     token: Option<&str>,
     body: &[u8],
 ) -> Result<String, String> {
+    let longest = Some(Duration::from_secs(30));
+    ask_daemon(socket_path, method, path, token, body, longest).map_err(|failure| match failure {
+        Failure::Unreachable(message) | Failure::Refused(message) => message,
+    })
+}
+
+fn ask_daemon(
+    socket_path: &PathBuf,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: &[u8],
+    longest: Option<Duration>,
+) -> Result<String, Failure> {
     let mut stream = UnixStream::connect(socket_path)
-        .map_err(|err| describe_connect_error(socket_path, &err))?;
+        .map_err(|err| Failure::Unreachable(describe_connect_error(socket_path, &err)))?;
     stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
-        .map_err(|err| format!("Socket setup failed: {err}"))?;
+        .set_read_timeout(longest)
+        .map_err(|err| Failure::Unreachable(format!("Socket setup failed: {err}")))?;
     let mut request = format!(
         "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
         body.len()
@@ -107,17 +132,19 @@ fn send_unix_http(
     stream
         .write_all(request.as_bytes())
         .and_then(|()| stream.write_all(body))
-        .map_err(|err| format!("Socket write failed: {err}"))?;
+        .map_err(|err| Failure::Unreachable(format!("Socket write failed: {err}")))?;
     let mut response = String::new();
     stream
         .read_to_string(&mut response)
-        .map_err(|err| describe_read_error(&err))?;
+        .map_err(|err| Failure::Unreachable(describe_read_error(&err)))?;
     let Some((header_block, body_part)) = response.split_once("\r\n\r\n") else {
-        return Err(format!("Malformed daemon HTTP response: {response}"));
+        return Err(Failure::Unreachable(
+            "Airdust closed before it answered.".to_string(),
+        ));
     };
     let status = parse_http_status(header_block);
     if status >= 400 {
-        return Err(describe_failure(body_part));
+        return Err(Failure::Refused(describe_failure(body_part)));
     }
     Ok(body_part.to_string())
 }
@@ -145,7 +172,8 @@ fn post_call(
     method: &str,
     params: &Value,
 ) -> Result<String, String> {
-    let body = json!({ "method": method, "params": params }).to_string();
+    let body = json!({ "method": method, "params": params, "session": connection.session });
+    let body = body.to_string();
     send_unix_http(
         &connection.socket_path,
         "POST",
@@ -162,18 +190,32 @@ fn without_controls(text: &str) -> String {
         .collect()
 }
 
-/// Returns the data as text, after a note when some of it may be out of date or missing.
+/// Returns the data as text, after news and a note when some of it may be out of date or missing.
 fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
         serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
-    let note = parsed["note"].as_str().map(str::to_string);
-    Ok(note
+    Ok(list_texts(&parsed))
+}
+
+fn list_texts(reply: &Value) -> Vec<String> {
+    let before = [&reply["news"], &reply["note"]];
+    before
         .into_iter()
-        .chain([match &parsed["data"] {
+        .filter_map(|text| text.as_str().map(str::to_string))
+        .chain([match &reply["data"] {
             Value::String(lines) => lines.clone(),
             data => data.to_string(),
         }])
-        .collect())
+        .collect()
+}
+
+/// Returns the texts of an answer, with how to hear what becomes of it last.
+fn read_tool_answer(connection: &Connection, reply: &str) -> Result<Vec<String>, String> {
+    let parsed: Value =
+        serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
+    let mut texts = list_texts(&parsed);
+    texts.extend(news::describe_next_step(connection, &parsed));
+    Ok(texts)
 }
 
 fn negotiate_protocol(params: &Value) -> &str {
@@ -197,7 +239,7 @@ fn call_tool(connection: &Connection, id: &Value, params: &Value) -> Value {
         Err(message) => return rpc_error(id, -32602, &message),
     };
     let reply = call_daemon(connection, method, &arguments);
-    let result = match reply.and_then(|body| read_answer(&body)) {
+    let result = match reply.and_then(|body| read_tool_answer(connection, &body)) {
         Ok(texts) => {
             let content: Vec<Value> = note
                 .iter()
@@ -305,6 +347,7 @@ fn usage() -> String {
          ask               Ask for more: --reason <why> [--level <level>] [--account <which>]\n  \
          icon <icon> [color] Suggest an icon for yourself: a name such as rocket, or an SVG path\n  \
          access [--wait]   Show whether the person answered, or wait for it up to 90 seconds\n  \
+         wait <id>         End once there is news about what you wrote, or with access about that\n  \
          whoami            Show what this token may do, and in which accounts\n  \
          look [question]   Show what needs you now, or a day, person, chat or search\n  \
          open <ids>        Open up to five things by the short ids that look gives\n  \
@@ -397,6 +440,7 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
         token: env::var("AIRDUST_TOKEN").ok(),
         profile: None,
         listed_level: RefCell::new(None),
+        session: None,
     };
     let mut positional: Vec<String> = Vec::new();
     let mut remaining = args.into_iter();
@@ -520,13 +564,28 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
     Some(request)
 }
 
+/// Names one run of the MCP server, which is one chat of an assistant.
+fn name_session() -> String {
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis());
+    format!("{}-{started}", std::process::id())
+}
+
+fn exit_after_news(connection: &Connection, id: &str) -> ! {
+    match news::wait(connection, id) {
+        Ok(()) => std::process::exit(0),
+        Err(problem) => exit_with(&problem, 1),
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if asks_for_version(&args) {
         println!("{VERSION}");
         return;
     }
-    let (connection, positional) = parse_arguments(args);
+    let (mut connection, positional) = parse_arguments(args);
     let command = positional.first().map(String::as_str).unwrap_or("help");
     let operands = positional.get(1..).unwrap_or_default();
     let (operands, page) = if takes_text(command) {
@@ -540,12 +599,18 @@ fn main() {
             return;
         }
         "mcp" => match attach::asked_over_ssh() {
-            Some(name) => attach::hand_over(&connection, &name, io::stdin().lock()),
+            Some(AskedOverSsh::Attach(name)) => {
+                attach::hand_over(&connection, &name, io::stdin().lock())
+            }
+            Some(AskedOverSsh::Wait(id)) => exit_after_news(&connection, &id),
             None => {
+                connection.session = Some(name_session());
                 run_mcp_stdio(&connection);
                 return;
             }
         },
+        "wait" if operands.len() != 1 => exit_with("Usage: airdust wait <id or access>", 2),
+        "wait" => exit_after_news(&connection, &operands[0]),
         "attach" if operands.len() != 1 => exit_with("Usage: airdust attach <file>", 2),
         "attach" => attach::hand_over_file(&connection, &operands[0]),
         "search" if operands.concat().trim().is_empty() => {
@@ -621,6 +686,7 @@ mod tests {
             token: Some("token".to_string()),
             profile: None,
             listed_level: RefCell::new(None),
+            session: None,
         }
     }
 
