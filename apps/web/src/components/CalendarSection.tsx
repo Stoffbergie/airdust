@@ -13,6 +13,7 @@ export function CalendarSection({ ws }: { readonly ws: ReturnType<typeof useAird
     onShowDay: ws.setSelectedDateKey,
     onOpen: (reminderId) => ws.navigateTo("reminders", reminderId),
   });
+  const hasReminders = ws.accounts.some(({ source, enabled }) => source === "reminders" && enabled);
   const todo = useTodoColumn(ws.calendarList);
   return (
     <CalendarAgendaView
@@ -27,7 +28,7 @@ export function CalendarSection({ ws }: { readonly ws: ReturnType<typeof useAird
       visibility={ws.calendarVisibility}
       list={ws.calendarList}
       tasks={tasks}
-      todo={ws.reminders.length > 0 ? todo : undefined}
+      todo={hasReminders ? todo : undefined}
       onOpenAllReminders={() => {
         ws.changeRemindersPlace({ list: SHOW_ALL });
         ws.setSection("reminders");

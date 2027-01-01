@@ -83,6 +83,33 @@ function ToDoRow(props: { readonly reminder: ReminderSummaryView; readonly tasks
   );
 }
 
+/** The line to type a new task in. What is being added stands under it until it is in the list. */
+function NewTask({ newTask }: { readonly newTask: CalendarTasks["newTask"] }) {
+  return (
+    <div className="shrink-0 px-2">
+      <div className="flex h-10 items-center gap-2.5 px-2.5 text-ink-muted">
+        <Icon name="plus" />
+        <input
+          value={newTask.words}
+          maxLength={500}
+          aria-label="New task"
+          placeholder="New task"
+          onChange={(event) => newTask.setWords(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) newTask.add();
+          }}
+          className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-muted"
+        />
+      </div>
+      {newTask.adding.map((title) => (
+        <p key={title} className="truncate py-2 pr-2.5 pl-9 text-[13.5px] leading-6 text-ink-muted">
+          {title}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /** The tasks that wait for a time, beside the calendar they can be dragged into. */
 export function TodoPane(props: { readonly tasks: CalendarTasks; readonly onOpenAll: () => void }) {
   const { tasks } = props;
@@ -101,8 +128,9 @@ export function TodoPane(props: { readonly tasks: CalendarTasks; readonly onOpen
           All reminders
         </button>
       </header>
+      <NewTask newTask={tasks.newTask} />
       {tasks.toDo.length === 0 ? (
-        <p className="px-[18px] py-2 text-[13px] text-ink-muted">Everything has a time</p>
+        <p className="px-[18px] py-2 text-[13px] text-ink-muted">Nothing waits for a time</p>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {tasks.toDo.map((reminder) => (
