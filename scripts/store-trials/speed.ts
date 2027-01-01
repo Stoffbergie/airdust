@@ -1,0 +1,14 @@
+import * as FS from "node:fs"; const [, , R, file] = process.argv; const S = `${R}/apps/daemon/src`;
+const { StoreDb } = await import(`${S}/store/StoreDb.ts`); const Q = await import(`${S}/store/ChatQueries.ts`); const A = await import(`${S}/store/SearchAnswerQuery.ts`); const C = await import(`${S}/adapters/chatMessageStore.ts`); const K = await import(`${S}/store/chatLinks.ts`); const E = await import(`${S}/store/mostUsedEmoji.ts`);
+const tmp = `${file}.speed-${process.pid}`; FS.copyFileSync(file!, tmp); const store = new StoreDb({ dbPath: tmp, allowSend: false }); const db = store.db; const now = Date.UTC(2026, 11, 31);
+const chats = db.prepare("SELECT container_id id, account_id a, source s, count(*) n FROM items WHERE source IN ('slack','teams','whatsapp') GROUP BY 1 ORDER BY n DESC LIMIT 40").all() as any[];
+const time = (name: string, runs: number, f: (i: number) => unknown) => { const t: number[] = []; for (let i = 0; i < runs; i++) { const a = performance.now(); f(i); t.push(performance.now() - a); } t.sort((x, y) => x - y); console.log(name.padEnd(36), t[runs >> 1]!.toFixed(2).padStart(8), t[Math.floor(runs * 0.95)]!.toFixed(2).padStart(8)); };
+time("open a chat, first 40 chats", 40, (i) => Q.queryChatMessages(db, { channelId: chats[i].id, limit: 60, nowMs: now, clock: { nowMs: now, useUtc: true } }));
+time("open a chat again", 400, (i) => Q.queryChatMessages(db, { channelId: chats[i % 40].id, limit: 60, nowMs: now, clock: { nowMs: now, useUtc: true } }));
+time("scroll back, 300 messages", 120, (i) => Q.queryChatMessages(db, { channelId: chats[i % 40].id, limit: 300, nowMs: now, clock: { nowMs: now, useUtc: true } }));
+time("links of a chat", 80, (i) => K.queryChatLinks(db, chats[i % 40].id, { nowMs: now, useUtc: true }));
+time("search while typing", 60, (i) => A.answerSearch(db, { query: ["release", "the", "pat", "path state", "\"is equivalent to\"", "re"][i % 6]!, clock: { nowMs: now, useUtc: true }, limit: 20 } as any));
+const target = (c: any) => ({ source: c.s, accountId: c.a, containerId: c.id, containerExternalId: c.id.split(":").at(-1), containerName: "Made up", isSelf: () => false }); let n = 0;
+const msg = (i: number, t: string) => ({ externalId: `new${i}`, senderSubjectId: "u1", senderName: "Anna", senderInitials: "AN", senderTint: "a", createdAtMs: now + i * 1000, bodyText: t, blocks: [{ kind: "text", spans: [{ text: t }] }], links: [], files: [], reactions: [], replyCount: 0, isMention: false });
+time("store a new message", 300, (i) => C.storeChatMessages(store, target(chats[i % 40]), [msg(n++, `This is message number ${i} with some words in it, about as long as most are.`)]));
+store.close(); for (const s of ["", "-wal", "-shm"]) FS.rmSync(tmp + s, { force: true });

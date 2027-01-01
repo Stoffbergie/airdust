@@ -1,0 +1,1 @@
+const t = performance.now(); const { StoreDb } = await import(`${process.env.REPO}/apps/daemon/src/store/StoreDb.ts`); const t1 = performance.now(); const s = new StoreDb({ dbPath: process.argv[2], allowSend: false }); console.log("opened in", (performance.now() - t1).toFixed(0), "ms"); s.close();

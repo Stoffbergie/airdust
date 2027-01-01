@@ -1,0 +1,14 @@
+import { DatabaseSync } from "node:sqlite"; import * as FS from "node:fs"; import * as Z from "node:zlib";
+const O = process.argv[2] + ".parts"; FS.copyFileSync(process.argv[2]!, O); const db = new DatabaseSync(O); db.exec("PRAGMA journal_mode=OFF;PRAGMA synchronous=OFF;PRAGMA foreign_keys=OFF");
+let last = 0; const size = (n: string) => { const t = performance.now(); db.exec("VACUUM"); const s = FS.statSync(O).size / 2 ** 20; console.log(n.padEnd(46), s.toFixed(1), "MiB", last ? (s - last).toFixed(1) : "", (performance.now() - t).toFixed(0) + " ms vacuum"); last = s; };
+size("only empty space");
+console.log(db.prepare("SELECT name, round(sum(pgsize)/1048576.0,1) mb FROM dbstat WHERE aggregate=TRUE GROUP BY name ORDER BY 2 DESC LIMIT 22").all().map((r: any) => `${r.name} ${r.mb}`).join("; "));
+console.log(db.prepare("SELECT source, count(*) n, round(avg(length(id))) id, round(avg(length(account_id))) acc, round(avg(length(thread_id))) thr, round(avg(length(container_id))) con, round(avg(length(parent_item_id))) par, sum(thread_id=container_id) same, round(avg(length(global_key))) gk, sum(global_key=id) gsame, round(avg(length(external_id))) ext, round(avg(length(sender_subject_id))) sub, round(avg(length(subject))) subj, round(avg(length(snippet))) snip FROM items GROUP BY 1").all());
+const rows = db.prepare("SELECT item_rowid r, rich_codec c, rich_ir_blob b, source_raw_blob w, snippet s FROM item_blobs JOIN items i ON i.rowid=item_rowid").all() as any[];
+const t0 = performance.now(); const up = db.prepare("UPDATE item_blobs SET rich_codec=2, rich_ir_blob=? WHERE item_rowid=?"); db.exec("BEGIN"); let n = 0; const keys: Record<string, number> = {};
+for (const r of rows) { const raw = r.c === 1 ? Z.zstdDecompressSync(r.b) : Buffer.from(r.b); const o = JSON.parse(raw.toString()); for (const k of Object.keys(o)) keys[k] = (keys[k] ?? 0) + 1; if (n++ < 3) console.log(raw.toString().slice(0, 400)); const esc = JSON.stringify(r.s).slice(1, -1); const t = esc.length > 7 ? raw.toString().split(esc).join("\u0001") : raw.toString(); const b = Buffer.from(t); const z = b.length > 200 ? Z.zstdCompressSync(b) : b; up.run(z.length < b.length ? z : b, r.r); }
+db.exec("COMMIT"); console.log("keys", keys, "blob pass", (performance.now() - t0).toFixed(0), "ms"); size("text in the blob replaced by a mark");
+db.exec("UPDATE items SET global_key='' WHERE source!='mail'"); size("no second id");
+db.exec("DROP INDEX idx_items_parent_time; CREATE INDEX idx_items_parent_time ON items(parent_item_id, created_at) WHERE parent_item_id IS NOT NULL"); size("parent index only for replies");
+db.exec("DROP INDEX idx_items_thread_time; CREATE INDEX idx_items_thread_time ON items(thread_id, created_at) WHERE thread_id != container_id"); size("thread index only for threads");
+db.close(); FS.rmSync(O);
