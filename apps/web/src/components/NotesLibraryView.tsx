@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import { findPageAfter, listPageRows } from "../lib/notes/pageTree.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -23,7 +24,8 @@ interface NotesLibraryViewProps {
 
 /** The notes next to the one that is open. */
 export function NotesLibraryView(props: NotesLibraryViewProps) {
-  const { notes, openNoteId } = props;
+  const { openNoteId } = props;
+  const notes = useMemo(() => listPageRows(props.notes), [props.notes]);
   const { rows, noticeById } = useRowNotices("notes", notes);
   const [shownId, setShownId] = useState<string>();
   const findIndex = (noteId: string | null | undefined) =>
@@ -38,8 +40,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
       props.onOpenNote(openNote.id);
       return;
     }
-    const next = notes[openIndex + 1] ?? notes[openIndex - 1];
-    props.onOpenNote(next?.id ?? null);
+    props.onOpenNote(findPageAfter(notes, openIndex)?.id ?? null);
   };
   return (
     <>
