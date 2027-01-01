@@ -63,7 +63,8 @@ export async function writeInTone(
   if (!outcome.ok) return outcome;
   scoped.writing.noteToneSeen(place);
   if (sends !== undefined && scoped.heldSends !== undefined) {
-    const id = scoped.heldSends.hold({ kind: sends, params });
+    const { tone: _keptAlready, ...message } = params;
+    const id = scoped.heldSends.hold({ kind: sends, params: message });
     return { ok: true, data: describeHeldSend(place, id, words) };
   }
   const { id } = outcome.data as { readonly id: string };

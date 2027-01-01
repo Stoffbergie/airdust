@@ -43,6 +43,9 @@ interface Sender {
   readonly sign: (accountId: string) => SignedMail;
 }
 
+/** Stands where nothing was queued, as that would already save files for the message. */
+const NOT_QUEUED = "";
+
 /** Does something and takes all of it back, to tell what would have come of it. */
 function rehearse<T>(store: StoreDb, run: () => T): T {
   const outcomes: Array<T> = [];
@@ -74,6 +77,7 @@ function sendUnseen<T extends Outcome>(
   const queue = (): SendOutcome<T> => {
     const draft = write();
     if (!draft.ok) return draft;
+    if (isHeld) return { ...draft, outboxId: NOT_QUEUED };
     const queued = stageApproveAgentDraft(store, draft.id, { sign, isSentByAgent: true });
     if (queued === undefined) throw new Error("This message could not be queued");
     return { ...draft, outboxId: queued.outboxId, mailInboxId: queued.mailInboxId };
