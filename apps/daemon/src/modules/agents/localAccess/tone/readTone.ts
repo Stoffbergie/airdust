@@ -156,7 +156,6 @@ function writeTone(
 
 /** A part of an answer about one person or chat, and which messages are in there. */
 interface ShownPart {
-  readonly text: string;
   readonly shownIds: ReadonlyArray<string>;
 }
 
@@ -172,9 +171,9 @@ export async function writeWithOwnWords<Part extends ShownPart>(
 ): Promise<Part & { readonly ownWords: string }> {
   const { isAboutOne = false, scoped } = reader;
   const usual = write(0);
-  if (!isAboutOne || place === undefined || scoped.levelIn(place.accountId) === "read") {
-    return { ...usual, ownWords: "" };
-  }
+  const isLeftOut = place === undefined || scoped.levelIn(place.accountId) === "read";
+  if (!isAboutOne && !isLeftOut) reader.placesShown?.push({ place, shownIds: usual.shownIds });
+  if (!isAboutOne || isLeftOut) return { ...usual, ownWords: "" };
   const tone = await readTone(place, reader);
   let part = usual;
   let ownWords = writeTone(tone, place, part.shownIds);
@@ -197,7 +196,5 @@ export async function describeTone(
   place: WritingPlace,
   reader: Reader,
 ): Promise<string | undefined> {
-  const words = writeTone(await readTone(place, reader), place, []);
-  if (words === "") return undefined;
-  return `${words}\nIf your draft reads differently, change it with edit, and keep every fact, name and question`;
+  return writeTone(await readTone(place, reader), place, []) || undefined;
 }

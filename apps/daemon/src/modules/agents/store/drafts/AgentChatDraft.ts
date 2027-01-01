@@ -73,6 +73,7 @@ export function createAgentChatDraft(
     text,
     written,
     files: request.files,
+    isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),

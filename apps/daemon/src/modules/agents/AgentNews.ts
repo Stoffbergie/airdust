@@ -84,6 +84,7 @@ export class AgentNews {
     if (session !== undefined && operation !== "messages.status") {
       scoped.messages.noteSession(id, session);
     }
+    if ("how" in data) return undefined;
     return findDraftNews(scoped, id)?.isLast === true ? undefined : shortId;
   }
 

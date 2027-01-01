@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { ScopedCall } from "../../../calendar/store/meetingCalls.ts";
 import type { ScopedDb } from "../../scoped/ScopedDb.ts";
+import type { WritingPlace } from "../../scoped/scopedWriting.ts";
 import { joinParts, oneLine, quote, writeDay, writeTime } from "./plainLines.ts";
 
 /** The kinds whose short ids start with another letter than their own name. */
@@ -20,6 +21,14 @@ export interface Reader {
   readonly now: string;
   /** Whether the answer is about one person or chat only, which is often to write to them next. */
   readonly isAboutOne?: boolean;
+  /** Collects the persons and chats an answer about several things shows, with their messages. */
+  readonly placesShown?: Array<ShownPlace>;
+}
+
+/** Somebody the person can write to, and which messages there an answer shows. */
+export interface ShownPlace {
+  readonly place: WritingPlace;
+  readonly shownIds: ReadonlyArray<string>;
 }
 
 /** Reads a text of an entry in one line, which is empty when it has none. */

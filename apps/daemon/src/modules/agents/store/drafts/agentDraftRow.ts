@@ -16,6 +16,8 @@ export interface AgentText {
   readonly written?: WrittenText | undefined;
   /** What goes with it. */
   readonly files?: ReadonlyArray<OutgoingFile> | undefined;
+  /** Whether it is kept from the person until the connection gives it again, or for a while. */
+  readonly isHeld?: boolean | undefined;
 }
 
 interface AgentDraft extends AgentText {
@@ -103,6 +105,7 @@ export function insertAgentDraft(store: StoreDb, draft: AgentDraft): string {
       draftId,
       draftRef,
       chat,
+      isHeld: draft.isHeld,
       isEvent: draft.eventJson !== undefined,
       agentClient: connection.client,
       recipientName: draft.receiver,

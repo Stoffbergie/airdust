@@ -3,6 +3,11 @@ import { parseMailAddresses } from "@airdust/shared/mail/mailAddresses";
 import type { ScopedDb } from "../../scoped/ScopedDb.ts";
 import type { WritingPlace } from "../../scoped/scopedWriting.ts";
 
+/** Whether two are the same chat or address in the same account. */
+export function isSamePlace(one: WritingPlace, other: WritingPlace): boolean {
+  return one.accountId === other.accountId && one.receiver === other.receiver;
+}
+
 /** Finds the chat, or the person by mail, that an answer to something goes to. */
 export function findPlaceToAnswer(id: string, scoped: ScopedDb): WritingPlace | undefined {
   return scoped.writing.isChat(id)

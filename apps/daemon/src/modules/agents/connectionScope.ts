@@ -62,6 +62,7 @@ export function resolveScopedDb(
   };
   return createScopedDb(scopedHost, {
     connectionId: row.id,
+    session,
     rights: readSignedRights(row),
     sign: (accountId) => signMail(host, accountId, true),
     findFiles: (ids) => uploads.find(row.id, ids),

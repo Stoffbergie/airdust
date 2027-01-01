@@ -1,4 +1,5 @@
 import type { ScopedSearchResult } from "../../scoped/scopedSearch.ts";
+import { findPlaceToAnswer, isSamePlace } from "../tone/writingPlaces.ts";
 import {
   type Entry,
   type Reader,
@@ -91,6 +92,20 @@ function pickBest(
   return file !== undefined && files.length <= FEW ? toFileId(file) : undefined;
 }
 
+/** Notes the one chat or person by mail that everything is from, when the question names them. */
+function notePlace(
+  hits: ReadonlyArray<Entry>,
+  { person, chat }: Question,
+  { scoped, placesShown }: Reader,
+): void {
+  if ((person ?? chat) === undefined) return;
+  const shownIds = hits.map((hit) => readEntryText(hit, "id"));
+  const [place, ...others] = shownIds.map((id) => findPlaceToAnswer(id, scoped));
+  if (place === undefined) return;
+  const isOnly = others.every((other) => other !== undefined && isSamePlace(other, place));
+  if (isOnly) placesShown?.push({ place, shownIds });
+}
+
 /** Writes what a search found: the best result in full when there are few, and a line for others. */
 export async function writeResults(
   found: ScopedSearchResult,
@@ -99,9 +114,12 @@ export async function writeResults(
 ): Promise<string> {
   const { text, question } = request;
   const { hits, files, chats } = pickKinds(found, question);
+  notePlace(hits, question, reader);
   const bestId = pickBest(hits, files, question);
   const opened =
-    bestId === undefined ? undefined : await openOne(bestId, { ...reader, isAboutOne: false });
+    bestId === undefined
+      ? undefined
+      : await openOne(bestId, { scoped: reader.scoped, now: reader.now });
   const isHitOpen = opened !== undefined && hits.length > 0;
   const isFileOpen = opened !== undefined && hits.length === 0;
   const lines = [

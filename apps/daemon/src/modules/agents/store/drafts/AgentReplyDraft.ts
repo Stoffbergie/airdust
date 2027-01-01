@@ -175,7 +175,7 @@ export function describeRecipients(
 }
 
 function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
-  const { connectionId, mail, subject, text, written, files } = reply;
+  const { connectionId, mail, subject, text, written, files, isHeld } = reply;
   const [first] = reply.recipients;
   return insertAgentDraft(store, {
     connectionId,
@@ -185,6 +185,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
     text,
     written,
     files,
+    isHeld,
     receiver: first?.name || first?.address || "",
     toJson: describeRecipients(reply.recipients, reply.answered.tint),
     answeredJson: describeAnswered(reply),
@@ -193,7 +194,7 @@ function saveWrittenReply(store: StoreDb, reply: WrittenReply): string {
 }
 
 function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutcome {
-  const { connectionId, accountIds, itemId, text, written, files } = request;
+  const { connectionId, accountIds, itemId, text, written, files, isHeld } = request;
   const mail = findMailToAnswer(store, accountIds, itemId);
   const answered = mail && readAnsweredMessage(store, mail);
   if (mail === undefined || answered === undefined) {
@@ -234,6 +235,7 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
     text,
     written,
     files,
+    isHeld,
     link,
   });
   return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject, text };

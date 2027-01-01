@@ -17,10 +17,13 @@ import { isTooLong } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { nameMentions, refuseMentions } from "./agentMentions.ts";
 import { describeRecipients } from "./AgentReplyDraft.ts";
+import { showHeldDraft } from "./heldDraft.ts";
 
 /** A message of its own that a connection wants to write, so not an answer. */
 export interface MessageRequest extends AgentText {
   readonly connectionId: string;
+  /** Which of the chats that share the connection writes, when it says so. */
+  readonly session: string | undefined;
   /** The accounts the connection reads, and those of them it may write drafts in. */
   readonly accountIds: ReadonlyArray<string>;
   readonly allowedIds: ReadonlyArray<string>;
@@ -70,10 +73,13 @@ interface WaitingMessage {
   readonly toJson: string;
 }
 
-/** Lists the new messages of a connection that wait for the person, in one chat or by mail. */
+/**
+ * Lists the new messages that wait, in one chat or by mail: those of the same chat of an assistant,
+ * or of its whole connection for what goes out without the person.
+ */
 function listWaitingMessages(
   { db }: StoreDb,
-  connectionId: string,
+  { connectionId, session, isSentUnseen }: MessageRequest,
   { accountId, chatId }: { readonly accountId: string; readonly chatId?: string | undefined },
 ): ReadonlyArray<WaitingMessage> {
   return sqlAll<WaitingMessage>(
@@ -82,9 +88,12 @@ function listWaitingMessages(
             d.closing_written_json AS writtenJson, d.attachments_json AS filesJson,
             d.to_json AS toJson
      FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
-     WHERE d.agent_id = ? AND d.account_id = ? AND d.channel_id IS ? AND d.reply_json IS NULL
-       AND d.state = 'pending_review' AND i.state IN ('open', 'snoozed')`,
+     WHERE d.agent_id = ? AND (? OR d.agent_session IS ?) AND d.account_id = ? AND d.channel_id IS ?
+       AND d.reply_json IS NULL AND d.state = 'pending_review'
+       AND i.state IN ('open', 'snoozed', 'held')`,
     connectionId,
+    Number(isSentUnseen === true),
+    session ?? null,
     accountId,
     chatId ?? null,
   );
@@ -187,9 +196,10 @@ function createChatMessageDraft(
   if (isTooLong(accountId, request)) return { ok: false, problem: "tooLong" };
   validateChatFiles(request.files ?? []);
   const subject = `Message in ${name}`;
-  const waiting = listWaitingMessages(store, connectionId, { accountId, chatId: channelId });
+  const waiting = listWaitingMessages(store, request, { accountId, chatId: channelId });
   const same = waiting.find((message) => saysTheSame(message, request));
   if (same !== undefined && request.isSentUnseen !== true) {
+    showHeldDraft(store, same.id);
     return { ok: true, id: same.id, accountId, to: name, subject, channelId, text };
   }
   if (waiting.length > 0) return { ok: false, problem: "alreadyWaiting" };
@@ -208,6 +218,7 @@ function createChatMessageDraft(
     text,
     written: request.written,
     files: request.files,
+    isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
     chat: { id: channelId, name, source },
@@ -258,7 +269,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
   refuseMentions(request);
   const to = receivers.map(({ address }) => address).join(", ");
   const toJson = describeRecipients(receivers, "b");
-  const same = listWaitingMessages(store, connectionId, { accountId: account.id }).find(
+  const same = listWaitingMessages(store, request, { accountId: account.id }).find(
     (message) =>
       message.subject === subject &&
       message.text === text &&
@@ -271,6 +282,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
     const message = { accountId: account.id, subject, toJson };
     if (hasQueuedSame(store, request, message)) return { ok: false, problem: "alreadySent" };
   }
+  if (same !== undefined) showHeldDraft(store, same.id);
   const id =
     same?.id ??
     insertAgentDraft(store, {
@@ -281,6 +293,7 @@ function createMailMessageDraft(store: StoreDb, request: MessageRequest): DraftM
       text,
       written: request.written,
       files: request.files,
+      isHeld: request.isHeld,
       receiver: first.address,
       toJson,
     });

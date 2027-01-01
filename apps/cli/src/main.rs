@@ -199,22 +199,48 @@ fn read_answer(reply: &str) -> Result<Vec<String>, String> {
     Ok(list_texts(&parsed))
 }
 
+fn write_data(data: &Value) -> String {
+    match data {
+        Value::String(lines) => lines.clone(),
+        data => data.to_string(),
+    }
+}
+
 fn list_texts(reply: &Value) -> Vec<String> {
     let before = [&reply["news"], &reply["note"]];
     before
         .into_iter()
         .filter_map(|text| text.as_str().map(str::to_string))
-        .chain([match &reply["data"] {
-            Value::String(lines) => lines.clone(),
-            data => data.to_string(),
-        }])
+        .chain([write_data(&reply["data"])])
         .collect()
+}
+
+/// Says in one line what became of a message that was just written, and what can be done with it.
+/// An event is given whole, as its times and its calendar were worked out from what was asked.
+fn describe_written(data: &Value) -> Option<String> {
+    let id = data["id"].as_str().filter(|id| id.starts_with('d'))?;
+    let state = data["state"].as_str()?;
+    if !data["start"].is_null() || !data["note"].is_null() {
+        return None;
+    }
+    let receiver = data["to"]
+        .as_str()
+        .map_or_else(String::new, |to| format!(" to {to}"));
+    let next = match data["how"].as_str() {
+        Some(how) => how,
+        None if state.contains("waiting") => "edit changes it, withdraw discards it",
+        None => "status tells more",
+    };
+    Some(format!("{id}{receiver}: {state}. {next}"))
 }
 
 /// Returns the texts of an answer, with how to hear what becomes of it last.
 fn read_tool_answer(connection: &Connection, reply: &str) -> Result<Vec<String>, String> {
-    let parsed: Value =
+    let mut parsed: Value =
         serde_json::from_str(reply).map_err(|err| format!("Unreadable reply: {err}"))?;
+    if let Some(line) = describe_written(&parsed["data"]) {
+        parsed["data"] = Value::String(line);
+    }
     let mut texts = list_texts(&parsed);
     texts.extend(news::describe_next_step(connection, &parsed));
     Ok(texts)

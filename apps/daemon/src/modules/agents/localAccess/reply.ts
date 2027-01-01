@@ -1,6 +1,13 @@
 import { readId } from "./callArguments.ts";
 import { describeDraft, describeReply } from "./describeUse.ts";
-import { GOES_OUT_SOON, MAY_DRAFT, MAY_SEND, SENDING_OFF } from "./newMessage.ts";
+import {
+  GOES_OUT_SOON,
+  MAY_DRAFT,
+  MAY_SEND,
+  SENDING_OFF,
+  WAITING,
+  WAITS_ALREADY,
+} from "./newMessage.ts";
 import type { Operation } from "./ScopeGuard.ts";
 import { writeInTone } from "./tone/writeInTone.ts";
 import { findPlaceToAnswer } from "./tone/writingPlaces.ts";
@@ -42,6 +49,7 @@ const SEND_PROBLEMS = {
     message:
       "You may not send from this account. Leave a draft, or ask with request_access (airdust ask)",
   },
+  alreadyWaiting: invalid(WAITS_ALREADY),
   sendingOff: SENDING_OFF,
 } as const;
 
@@ -71,20 +79,23 @@ export const sendReply: Operation = async (scoped, params) => {
 export const draftReply: Operation = async (scoped, params) => {
   const id = readId(params, "the message to answer");
   const message = readWrittenMessage(scoped, params);
-  return writeInTone(findPlaceToAnswer(id, scoped), { scoped, params, levels: MAY_DRAFT }, () => {
-    const outcome = scoped.messages.draftReply(id, message);
-    if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
-    const { accountId, to, subject } = outcome;
-    const state = "waiting for the person to approve it";
-    const data = {
-      id: outcome.id,
-      accountId,
-      to,
-      subject,
-      ...scoped.messages.describeText(outcome),
-      files: nameFiles(message),
-      state,
-    };
-    return { ok: true, data, use: describeDraft(outcome) };
-  });
+  return writeInTone(
+    findPlaceToAnswer(id, scoped),
+    { scoped, params, levels: MAY_DRAFT },
+    (isHeld) => {
+      const outcome = scoped.messages.draftReply(id, { ...message, isHeld });
+      if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
+      const { accountId, to, subject } = outcome;
+      const data = {
+        id: outcome.id,
+        accountId,
+        to,
+        subject,
+        ...scoped.messages.describeText(outcome),
+        files: nameFiles(message),
+        state: WAITING,
+      };
+      return { ok: true, data, use: describeDraft(outcome) };
+    },
+  );
 };

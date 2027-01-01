@@ -87,6 +87,8 @@ interface ScopedDbHost {
 /** What one connection may do, and what it brings along. */
 interface ScopedGrant {
   readonly connectionId: string;
+  /** Which of the chats that share the connection asks, when it says so. */
+  readonly session: string | undefined;
   readonly rights: AgentRights;
   readonly sign: (accountId: string) => SignedMail;
   readonly findFiles: FindFiles;
