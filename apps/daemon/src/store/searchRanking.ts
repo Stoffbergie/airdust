@@ -232,8 +232,9 @@ export function findShownCopy(
   }: Pick<AnswerContext, "repeatedChats" | "shelf" | "accountIds">,
   chatId: string,
 ): string {
+  const copies = repeatedChats.get(chatId);
+  if (copies === undefined) return chatId;
   const inView = shelf.chats.filter(({ accountId }) => accountIds.has(accountId));
-  const copies = repeatedChats.get(chatId) ?? [];
   return copies.find((copyId) => inView.some(({ id }) => id === copyId)) ?? chatId;
 }
 

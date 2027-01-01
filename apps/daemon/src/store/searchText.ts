@@ -81,17 +81,18 @@ export function matchesEveryTerm(foldedText: string, foldedTerms: ReadonlyArray<
   return foldedTerms.every((term) => text.includes(` ${term}`));
 }
 
+/** Whether a term starts a word in a text, or is there as whole words when it is a phrase. */
+function hasTerm(foldedText: string, foldedTerm: string, isPhrase: boolean): boolean {
+  if (isPhrase) return ` ${foldedText} `.includes(` ${foldedTerm} `);
+  return foldedText.startsWith(foldedTerm) || foldedText.includes(` ${foldedTerm}`);
+}
+
 /** Checks that every search term matches folded text; quoted terms require whole words. */
 export function matchesEverySearchTerm(
   foldedText: string,
   terms: ReadonlyArray<SearchTerm>,
 ): boolean {
-  const text = ` ${foldedText} `;
-  return terms.every(({ text: raw, isPhrase }) => {
-    const folded = foldText(raw);
-    if (folded === "") return true;
-    return text.includes(isPhrase ? ` ${folded} ` : ` ${folded}`);
-  });
+  return matchesEverySearchTermInFields([foldedText], terms);
 }
 
 /** Matches unquoted terms anywhere in a folded filename and quoted terms as whole words. */
@@ -113,11 +114,9 @@ export function matchesEverySearchTermInFields(
   terms: ReadonlyArray<SearchTerm>,
 ): boolean {
   if (terms.length === 0) return true;
-  const padded = fields.filter((field) => field !== "").map((field) => ` ${field} `);
   return terms.every(({ text: raw, isPhrase }) => {
     const folded = foldText(raw);
     if (folded === "") return true;
-    const needle = isPhrase ? ` ${folded} ` : ` ${folded}`;
-    return padded.some((field) => field.includes(needle));
+    return fields.some((field) => hasTerm(field, folded, isPhrase));
   });
 }
