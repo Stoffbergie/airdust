@@ -40,6 +40,10 @@ export const NoteSummaryView = Schema.Struct({
   isFlagged: Schema.Boolean,
   /** Made in Airdust, so it can be changed here. */
   isOwn: Schema.Boolean,
+  /** The page that this one is inside of. */
+  parentId: Schema.optional(Schema.String),
+  /** Counts up through the pages in the order they are shown in. An Apple note has none. */
+  order: Schema.optional(Schema.Number),
 });
 export type NoteSummaryView = typeof NoteSummaryView.Type;
 

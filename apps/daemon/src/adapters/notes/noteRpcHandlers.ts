@@ -28,6 +28,7 @@ const decodeNoteEdit = Schema.decodeUnknownSync(
     saveId: Schema.optional(Schema.String),
     title: Schema.String,
     blocks: Schema.Array(NoteBlock),
+    parentId: Schema.optional(Schema.String),
   }),
 );
 

@@ -5,6 +5,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { blocksToText, boundIndent, summarizeBlocks } from "@airdust/shared/noteText";
 
 import { removeNoteIndex, writeNoteIndex } from "./noteIndex.ts";
+import { findNewPlace, hasPagesInside, listPagesInside } from "./notePages.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -30,6 +31,8 @@ export interface NoteEdit {
   readonly saveId?: string | undefined;
   readonly title: string;
   readonly blocks: ReadonlyArray<NoteBlock>;
+  /** The page a new note is made inside of. A note that exists stays where it is. */
+  readonly parentId?: string | undefined;
 }
 
 function readRow(db: DatabaseSync, noteId: string): OwnNoteRow | undefined {
@@ -108,15 +111,27 @@ export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): Note
       return { revision: row.revision, conflict: toDocument(edit.id, row) };
     }
     const revision = edit.baseRevision + 1;
+    const { parentId, position } = findNewPlace(store.db, edit.parentId);
     store.db
       .prepare(
-        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at, save_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at, save_id,
+           parent_id, position)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, blocks_json = excluded.blocks_json,
            revision = excluded.revision, updated_at = excluded.updated_at, deleted_at = NULL,
            save_id = excluded.save_id`,
       )
-      .run(edit.id, edit.title, blocksJson, revision, nowMs, nowMs, edit.saveId ?? null);
+      .run(
+        edit.id,
+        edit.title,
+        blocksJson,
+        revision,
+        nowMs,
+        nowMs,
+        edit.saveId ?? null,
+        parentId,
+        position,
+      );
     indexOwnNote(store, edit, nowMs);
     store.bumpRevision();
     return { revision };
@@ -124,8 +139,8 @@ export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): Note
 }
 
 /**
- * Deletes a note made in Airdust. It can be brought back for 30 days. With `onlyIfEmpty` a note
- * that another window wrote in meanwhile stays.
+ * Deletes a note made in Airdust with the pages inside it. They can be brought back for 30 days.
+ * With `onlyIfEmpty` a note that another window wrote in meanwhile, or put a page in, stays.
  */
 export function deleteOwnNote(
   store: StoreDb,
@@ -133,6 +148,8 @@ export function deleteOwnNote(
   { nowMs, onlyIfEmpty }: { readonly nowMs: number; readonly onlyIfEmpty: boolean },
 ): void {
   store.transaction(() => {
+    const pageIds = listPagesInside(store.db, noteId, null);
+    if (onlyIfEmpty && hasPagesInside(store.db, noteId)) return;
     const { changes } = store.db
       .prepare(
         `UPDATE own_notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL
@@ -141,27 +158,43 @@ export function deleteOwnNote(
       )
       .run(nowMs, noteId, onlyIfEmpty ? 1 : 0);
     if (changes === 0) return;
-    removeNoteIndex(store, noteId);
+    const deletePage = store.db.prepare(`UPDATE own_notes SET deleted_at = ? WHERE id = ?`);
+    for (const pageId of pageIds) deletePage.run(nowMs, pageId);
+    for (const id of [noteId, ...pageIds]) removeNoteIndex(store, id);
     store.bumpRevision();
   });
 }
 
-/** Brings a deleted note back as it was. */
+interface DeletedNoteRow extends OwnNoteRow {
+  readonly updated_at: number;
+  readonly deleted_at: number;
+}
+
+function readDeletedRow(db: DatabaseSync, noteId: string): DeletedNoteRow | undefined {
+  return sqlGet<DeletedNoteRow>(
+    db,
+    `SELECT title, blocks_json, revision, deleted_at, save_id, updated_at FROM own_notes
+     WHERE id = ? AND deleted_at IS NOT NULL`,
+    noteId,
+  );
+}
+
+/** Brings a deleted note back as it was, with the pages that were deleted together with it. */
 export function restoreOwnNote(store: StoreDb, noteId: string): void {
   ensureOwnNotesAccount(store);
   store.transaction(() => {
-    const row = sqlGet<OwnNoteRow & { readonly updated_at: number }>(
-      store.db,
-      `SELECT title, blocks_json, revision, deleted_at, save_id, updated_at FROM own_notes
-       WHERE id = ? AND deleted_at IS NOT NULL`,
-      noteId,
-    );
+    const row = readDeletedRow(store.db, noteId);
     if (row === undefined) {
       if (readOwnNote(store.db, noteId) !== undefined) return;
       throw new KnownFailure("This note was deleted over 30 days ago and is gone.");
     }
-    store.db.prepare(`UPDATE own_notes SET deleted_at = NULL WHERE id = ?`).run(noteId);
-    indexOwnNote(store, toDocument(noteId, row), row.updated_at);
+    const restorePage = store.db.prepare(`UPDATE own_notes SET deleted_at = NULL WHERE id = ?`);
+    for (const id of [noteId, ...listPagesInside(store.db, noteId, row.deleted_at)]) {
+      const page = readDeletedRow(store.db, id);
+      if (page === undefined) continue;
+      restorePage.run(id);
+      indexOwnNote(store, toDocument(id, page), page.updated_at);
+    }
     store.bumpRevision();
   });
 }
