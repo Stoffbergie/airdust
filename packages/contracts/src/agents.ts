@@ -309,6 +309,17 @@ export const AgentDraftDetailView = Schema.Struct({
 });
 export type AgentDraftDetailView = typeof AgentDraftDetailView.Type;
 
+/** How long what the person says about their tone can be. */
+export const LONGEST_TONE = 300;
+
+/** What the person told an agent about how they talk in a chat or to a mail address. */
+export const KeptToneView = Schema.Struct({
+  accountId: Schema.String,
+  receiver: Schema.String,
+  words: Schema.String,
+});
+export type KeptToneView = typeof KeptToneView.Type;
+
 /** How something is handed to an assistant: by its id, or with all that was said around it. */
 export type AgentCopyWay = "reference" | "context";
 

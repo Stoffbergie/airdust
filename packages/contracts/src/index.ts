@@ -29,6 +29,8 @@ export {
   type AgentCopyView,
   type AgentCopyWay,
   AgentDraftDetailView,
+  KeptToneView,
+  LONGEST_TONE,
   DraftEventView,
   AgentIcon,
   AgentKeyProblem,

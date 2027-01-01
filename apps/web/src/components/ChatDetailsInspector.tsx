@@ -11,6 +11,7 @@ import { ShowAllButton } from "./chatDetails/ShowAllButton.tsx";
 import { ChatMemberFinder, SHORT_LIST_LENGTH } from "./ChatMemberFinder.tsx";
 import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
+import { KeptTone } from "./KeptTone.tsx";
 import { Icon } from "./ui/icon.tsx";
 
 interface ChatDetailsInspectorProps {
@@ -172,6 +173,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
               syncLookedAt();
             }}
           />
+          <KeptTone receivers={[details.channelId]} />
           <SharedLinks channelId={details.channelId} messages={props.messages} />
           <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
           <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />

@@ -1,11 +1,12 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type ReactNode, useState } from "react";
 
-import type { MailThreadMessage } from "@airdust/contracts";
+import type { MailPerson, MailThreadMessage } from "@airdust/contracts";
 
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { describeRecipients } from "../lib/mailPeople.ts";
 import { formatFullMoment } from "../lib/pastTime.ts";
+import { KeptTone } from "./KeptTone.tsx";
 import { MailPeople } from "./MailPeople.tsx";
 import { Icon } from "./ui/icon.tsx";
 
@@ -26,6 +27,12 @@ function DetailText({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** The addresses of everyone else on a mail. */
+function listOthers(people: ReadonlyArray<MailPerson>): ReadonlyArray<string> {
+  const others = people.filter(({ isMe, email }) => !isMe && email !== "");
+  return [...new Set(others.map(({ email }) => email.trim().toLowerCase()))];
+}
+
 const LABEL =
   "-ml-1.5 flex w-fit max-w-full items-center gap-1 rounded-[7px] px-1.5 text-[13px] leading-[22px] text-ink-muted";
 
@@ -41,6 +48,7 @@ function RecipientsLabel({ message }: { readonly message: MailThreadMessage }) {
 /** Says who a mail went to, and opens everyone on it with their address, the date and account. */
 export function MailMessageDetails(props: {
   readonly message: MailThreadMessage;
+  readonly accountId: string;
   readonly accountAddress: string;
   /** Whether it can be opened, which only a mail that is close to the screen has to. */
   readonly isReady: boolean;
@@ -97,6 +105,12 @@ export function MailMessageDetails(props: {
             <DetailText>{props.accountAddress}</DetailText>
           </DetailRow>
         </dl>
+        <div className="pt-2 pr-2 empty:hidden">
+          <KeptTone
+            receivers={listOthers([sender, ...message.to, ...message.cc])}
+            accountId={props.accountId}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   );

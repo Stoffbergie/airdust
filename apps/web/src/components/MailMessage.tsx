@@ -50,6 +50,7 @@ function MessageText(props: {
 export function MailMessage(props: {
   readonly inboxId: string;
   readonly message: MailThreadMessage;
+  readonly accountId: string;
   readonly accountAddress: string;
   /** Whether there are earlier mails above it, which it can repeat. */
   readonly isFollowUp: boolean;
@@ -73,6 +74,7 @@ export function MailMessage(props: {
       recipients={
         <MailMessageDetails
           message={message}
+          accountId={props.accountId}
           accountAddress={props.accountAddress}
           isReady={wasNear}
         />
