@@ -140,7 +140,8 @@ export async function sendWhatsAppOutboxRow(
   const earlier = wasHandedOver ? await findEarlier(message) : undefined;
   if (earlier !== undefined) return earlier;
   const place = { ...findPlace(store, session, externalId), reachesId: answersId };
-  const isPlainText = file === undefined && answersId === undefined;
-  const way = pickWay(sender, place, { ...found, isPlainText, wasHandedOver });
+  const isText = file === undefined;
+  const isAnswer = answersId !== undefined;
+  const way = pickWay(sender, place, { ...found, isText, isAnswer, wasHandedOver });
   return handOver(message, way, findRefusal);
 }

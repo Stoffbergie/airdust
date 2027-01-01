@@ -23,6 +23,8 @@ export interface WindowChat {
   readonly names: ReadonlyArray<string>;
   /** The digits of the person's number, or nothing for a group and for who hides it. */
   readonly phone: string;
+  /** What WhatsApp's search can find it by, the surest first. */
+  readonly searches: ReadonlyArray<string>;
   readonly isSelf: boolean;
   /** Whether another conversation has the same name. */
   readonly hasNamesake: boolean;
@@ -132,6 +134,24 @@ export function isUnreadThere(session: WhatsAppSession, { known }: PlaceInWhatsA
   return unread !== undefined;
 }
 
+/**
+ * Lists what to search for. WhatsApp finds someone who is saved by the digits of their number, and
+ * anybody else only by their number in the groups it shows it in, or by their own name.
+ */
+function listSearches(
+  { people }: WhatsAppMessageReader,
+  peerId: string,
+  { names, phone }: Pick<WindowChat, "names" | "phone">,
+): ReadonlyArray<string> {
+  const known = [...names, people.nameOf(peerId)];
+  const written = people.findWrittenNumber(peerId) ?? "";
+  const isTheirs = written.replaceAll(/\D/g, "") === phone;
+  const searches = people.isSaved(peerId)
+    ? [phone, ...known]
+    : [isTheirs ? written : "", ...known, phone];
+  return [...new Set(searches.map(toShownName))].filter((words) => words !== "");
+}
+
 /** Goes a page further than the message to reach, because the ones around it show which it is. */
 function readBackTo(
   reader: WhatsAppMessageReader,
@@ -172,9 +192,11 @@ export function describeWindowChat(
       ({ key, name }) => shownNames.has(name) && !reader.sessionKeys.includes(key),
     );
     const wordsElsewhere = readWordsIn(db, namesakes);
+    const phone = (describePhone(peerId) ?? "").replace("+", "");
     return {
       names: [...new Set(names)],
-      phone: (describePhone(peerId) ?? "").replace("+", ""),
+      phone,
+      searches: listSearches(reader, peerId, { names, phone }),
       isSelf: peerId === session.selfId,
       hasNamesake: namesakes.length > 0,
       longerNames: listLongerNames(sessions, names[0] ?? ""),

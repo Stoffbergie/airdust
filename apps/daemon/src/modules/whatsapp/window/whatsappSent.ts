@@ -27,6 +27,8 @@ export interface SentContent {
   readonly text: string;
   /** The message it answers. */
   readonly answersId?: string | undefined;
+  /** Whether it can arrive without the message it answers, as a later try may still quote that. */
+  readonly mayLackQuote?: boolean | undefined;
   readonly file?: SentFile | undefined;
 }
 
@@ -89,8 +91,10 @@ function findAnsweredId({ blocks }: ParsedChatMessage): string | undefined {
 
 /** Whether a message is the text or answer alone, or has the file, that was given to WhatsApp. */
 function isSameContent(content: SentContent, message: ParsedChatMessage): boolean {
-  const { answersId, file, text } = content;
-  if (readOwnText(message) !== text || findAnsweredId(message) !== answersId) return false;
+  const { answersId, mayLackQuote = false, file, text } = content;
+  const answeredId = findAnsweredId(message);
+  const isSameAnswer = answeredId === answersId || (mayLackQuote && answeredId === undefined);
+  if (readOwnText(message) !== text || !isSameAnswer) return false;
   if (file === undefined) return message.files.length === 0;
   return message.files.some((arrived) => isSameFile(file, arrived));
 }
@@ -124,10 +128,11 @@ export function rememberHandedOver(
     readonly isInSight: boolean;
   },
 ): boolean {
-  const { answersId, file } = message;
+  const { answersId, mayLackQuote, file } = message;
   const content = {
     text: toSentText(message.text),
     answersId,
+    mayLackQuote,
     ...(file !== undefined && { file: { name: file.name, mimeType: file.mimeType } }),
   };
   const earlierIds = message.inChat
