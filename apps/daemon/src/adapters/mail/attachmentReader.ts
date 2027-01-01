@@ -7,13 +7,14 @@ import { shownMessageId } from "../../store/mailIdentity.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailAttachment } from "../mailReading.ts";
+import type { StoredMailFile } from "../mailThreads.ts";
 import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
   type ParsedEmlxMessage,
 } from "./emlxParser.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
-import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
+import { locateStoredMailFile, readMessageFile } from "./storedMailFiles.ts";
 
 function truncateUtf8Bytes(input: string, maxBytes: number): string {
   let out = "";

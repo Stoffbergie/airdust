@@ -1,15 +1,13 @@
 import { isSameShownMessage, messageMarkOf } from "@airdust/shared/mailMessageId";
 
-import {
-  type MailCopies,
-  readConversationOfAllAccounts,
-} from "../adapters/mail/mailConversation.ts";
+import { readConversationOfAllAccounts } from "../adapters/mail/mailConversation.ts";
 import {
   readMailByMessageId,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
-import { type StoredMailFile, toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import { toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
 import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
+import type { StoredMailFile, MailCopies } from "../adapters/mailThreads.ts";
 import { isChatWithSelf } from "../store/chatWithSelf.ts";
 import { isSameMail, shownFolderMessageId } from "../store/mailIdentity.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";

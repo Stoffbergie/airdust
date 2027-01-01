@@ -10,8 +10,8 @@ import type {
 } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import { getMailReader } from "../adapters/appModules.ts";
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
-import { queryMailedPeople } from "../adapters/mail/mailedPeople.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
@@ -312,6 +312,6 @@ export async function queryNewChatDirectory(db: DatabaseSync): Promise<NewChatDi
   return {
     people: mergePeopleAcrossAccounts(entries),
     channels: readNewChatChannels(db),
-    mailed: queryMailedPeople(db),
+    mailed: getMailReader().threads.listPeopleWrittenTo(db),
   };
 }

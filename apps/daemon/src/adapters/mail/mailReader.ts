@@ -11,6 +11,7 @@ import {
 import { discoverMailFolders, readMailFolderItems, toFolderItem } from "./mailFolders.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
 import { queryItemAttachments, readLiveBody } from "./MailThreadMessages.ts";
+import { mailThreadReader } from "./mailThreadReader.ts";
 import { keepMailWordIndexIn } from "./mailWordIndex.ts";
 import {
   describeNewestMail,
@@ -53,6 +54,7 @@ export const mailReader: MailReader = {
     readItems: readMailFolderItems,
     toItem: toFolderItem,
   },
+  threads: mailThreadReader,
   nameThreads: readThreadNaming,
   describeSender: ({ senderEmail, senderName }) => personMeta(senderEmail, senderName, false),
   readDeletedCheck,

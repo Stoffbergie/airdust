@@ -8,8 +8,7 @@ import type {
 } from "@airdust/contracts";
 import { blocksToText } from "@airdust/shared/noteText";
 
-import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
-import { queryThreadMessages } from "../adapters/mail/MailThreadMessages.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { queryCalendarEventById } from "./CalendarViewQuery.ts";
 import { queryChatPerson } from "./ChatPersonQuery.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
@@ -154,11 +153,11 @@ function readMailMessage(db: DatabaseSync, shownId: string, nowMs: number) {
     findNamedItemId(db, shownId) ?? "",
   );
   if (stored === undefined) {
-    const conversation = queryMailThreadDetail(db, shownId, nowMs);
+    const conversation = getMailReader().threads.readDetail(db, shownId, nowMs);
     return conversation?.messages.find(({ id }) => id === conversation.messageToAnswerId);
   }
   const thread = { threadId: stored.thread_id, accountId: stored.account_id };
-  return queryThreadMessages({ db, nowMs }, thread, new Set([shownId]))[0];
+  return getMailReader().threads.readMessages({ db, nowMs }, thread, new Set([shownId]))[0];
 }
 
 function readMail(db: DatabaseSync, shownId: string, nowMs: number): SearchPreviewView | undefined {

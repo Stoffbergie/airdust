@@ -4,8 +4,8 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import type { InboxItemView } from "@airdust/contracts";
 
-import { readCopiesOfThreads } from "../adapters/mail/mailConversation.ts";
-import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import type { MailCopies } from "../adapters/mailThreads.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -84,7 +84,7 @@ async function findWaiting(
     store.db,
     rows.map(({ id }) => id),
   );
-  let copies: ReturnType<typeof readCopiesOfThreads> | undefined;
+  let copies: MailCopies | undefined;
   const findReason = (row: PlacedInboxItem): ReadonlyArray<WaitingItem> => {
     const known = facts.get(row.id);
     const why = known && findWaitReason(store, known, { nowMs, copies });
@@ -100,9 +100,9 @@ async function findWaiting(
         .slice(start, start + LOOKUP_STEP)
         .flatMap(({ id }) => facts.get(id) ?? [])
         .filter(({ kind }) => kind === "mail");
-      copies = readCopiesOfThreads(store.db, mails);
+      copies = getMailReader().threads.readCopies(store.db, mails);
     }
-    waiting.push(...shareEnvelopeIndex(() => step.flatMap(findReason)));
+    waiting.push(...getMailReader().threads.shareReads(() => step.flatMap(findReason)));
     await NodeTimersPromises.setImmediate();
   }
   return waiting;

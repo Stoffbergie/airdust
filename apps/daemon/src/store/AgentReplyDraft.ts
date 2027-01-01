@@ -3,13 +3,8 @@ import type { AvatarTint, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
-import { findFolderMail } from "../adapters/mail/FolderMailQuery.ts";
-import {
-  type AuthoredMailMessage,
-  type MailThreadKey,
-  queryShownThread,
-  queryThreadMessages,
-} from "../adapters/mail/MailThreadMessages.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import type { AuthoredMailMessage, MailThreadKey } from "../adapters/mailThreads.ts";
 import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { createAgentChatDraft } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
@@ -81,7 +76,7 @@ function findNamedFolderMail(
   accountIds: ReadonlyArray<string>,
   id: string,
 ): AnswerableMail | undefined {
-  const mail = findFolderMail(store.db, accountIds, id);
+  const mail = getMailReader().threads.findFolderMail(store.db, accountIds, id);
   const account = sqlGet<{ readonly address: string }>(
     store.db,
     `SELECT address FROM accounts WHERE id = ? AND enabled = 1 AND address != ''`,
@@ -126,11 +121,11 @@ function readAnsweredMessage(
 ): AuthoredMailMessage | undefined {
   const context = { db: store.db, nowMs: Date.now() };
   if (mail.messageId !== undefined) {
-    const { messages } = queryShownThread(context, mail);
+    const { messages } = getMailReader().threads.readShown(context, mail);
     const { id = "" } = findShownMessage(messages, mail.messageId) ?? {};
-    return queryThreadMessages(context, mail, new Set([id]))[0];
+    return getMailReader().threads.readMessages(context, mail, new Set([id]))[0];
   }
-  const { messages, messageToAnswerId = "" } = queryShownThread(context, mail);
+  const { messages, messageToAnswerId = "" } = getMailReader().threads.readShown(context, mail);
   return findShownMessage(messages, messageToAnswerId);
 }
 

@@ -86,11 +86,6 @@ function toMailPerson(written: string, ownAddresses: ReadonlySet<string>): MailP
   };
 }
 
-/** Writes somebody as `Name <address>`, or as the bare address when that is all there is. */
-export function writeMailPerson({ name, email }: MailPerson): string {
-  return name === email ? email : `${name} <${email}>`;
-}
-
 function toMailPeople(
   written: ReadonlyArray<string>,
   ownAddresses: ReadonlySet<string>,

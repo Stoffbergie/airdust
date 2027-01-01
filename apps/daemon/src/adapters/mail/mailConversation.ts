@@ -9,6 +9,7 @@ import {
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "../mailReading.ts";
+import type { MailCopies, StoredMailFile } from "../mailThreads.ts";
 import {
   findEnvelopeIndex,
   readConversationEnvelopes,
@@ -19,12 +20,7 @@ import {
 } from "./envelopeReader.ts";
 import { type MailRecipients, readRecipients } from "./mailFolderEnvelope.ts";
 import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
-import {
-  type CurrentMailMessage,
-  findFileAmong,
-  type StoredMailFile,
-  withFiles,
-} from "./storedMailFiles.ts";
+import { type CurrentMailMessage, findFileAmong, withFiles } from "./storedMailFiles.ts";
 
 /** A conversation as Apple Mail has it now, and where the stored messages asked about are kept. */
 export interface MailConversation {
@@ -84,9 +80,6 @@ export function readMailConversation(
     return { ...NOTHING_FOUND, locateFile: findFileAmong([], { isNumberingKept }) };
   }
 }
-
-/** Every copy that Apple Mail has of some mails, by their Message-ID without its brackets. */
-export type MailCopies = ReadonlyMap<string, ReadonlyArray<MailEnvelopeRecord>>;
 
 /**
  * Finds the copies of everything in the conversations of some messages. Looking for many at a time

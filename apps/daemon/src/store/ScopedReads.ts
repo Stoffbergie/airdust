@@ -3,8 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { findFolderMail } from "../adapters/mail/FolderMailQuery.ts";
-import { readMailThread } from "../adapters/mail/ScopedMailThread.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -68,7 +67,7 @@ function readStoredItem(
   { item, request }: { readonly item: ItemRow; readonly request: ReadRequest },
 ): ScopedItem | undefined {
   if (item.source === "mail") {
-    return readMailThread(
+    return getMailReader().threads.readForAgent(
       db,
       {
         storedId: shownMessageId(item),
@@ -133,7 +132,7 @@ function readInboxEntry(
   );
   if (entry === undefined) return undefined;
   if (entry.kind === "mail") {
-    return readMailThread(
+    return getMailReader().threads.readForAgent(
       db,
       {
         storedId: entry.id,
@@ -170,8 +169,9 @@ export function readScopedItem(
   const accounts = filterAccounts(accountIds);
   const item = findStoredItem(db, accounts, [findNamedItemId(db, id) ?? id]);
   if (item !== undefined) return readStoredItem(db, accounts, { item, request });
-  const mail = findFolderMail(db, accountIds, id);
-  if (mail !== undefined) return readMailThread(db, { ...mail, storedId: mail.messageId }, request);
+  const mail = getMailReader().threads.findFolderMail(db, accountIds, id);
+  if (mail !== undefined)
+    return getMailReader().threads.readForAgent(db, { ...mail, storedId: mail.messageId }, request);
   return (
     readInboxEntry(db, accounts, { id, request }) ??
     findEvent(db, accounts, id) ??

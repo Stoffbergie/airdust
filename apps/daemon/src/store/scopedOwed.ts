@@ -4,8 +4,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import type { ChatSourceId } from "@airdust/contracts";
 
-import { hasLaterMail } from "../adapters/mail/laterMail.ts";
-import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { isOwnAuthorKey } from "./chatWithSelf.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
@@ -179,7 +178,7 @@ function readMailQuestion(
     .filter((mail) => readAsked(mail) !== undefined && Date.parse(String(mail["at"])) >= sinceMs);
   const { accountId, title } = item;
   const isAnsweredElsewhere = (mail: Described) =>
-    hasLaterMail(title, {
+    getMailReader().threads.hasLaterMail(title, {
       accountIds,
       addresses: listReceivers(mail)
         .map(readAddress)
@@ -221,7 +220,7 @@ export async function listOwed(
   const mails: Array<Described> = [];
   for (let start = 0; start < ownMails.length; start += STEP) {
     const step = ownMails.slice(start, start + STEP);
-    mails.push(...shareEnvelopeIndex(() => step.flatMap(readQuestions)));
+    mails.push(...getMailReader().threads.shareReads(() => step.flatMap(readQuestions)));
     await NodeTimersPromises.setImmediate();
   }
   const uniqueMails = new Map(mails.map((mail) => [mail["id"], mail])).values();

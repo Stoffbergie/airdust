@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AttachmentView, AvatarTint, MailThreadMessage } from "@airdust/contracts";
+import type { AttachmentView, AvatarTint } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { isForwardSubject } from "@airdust/shared/mailHistory";
 
@@ -11,9 +11,17 @@ import {
   shownFolderMessageId,
   shownMessageId,
 } from "../../store/mailIdentity.ts";
-import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "../../store/ownMail.ts";
+import { pickMailToAnswer, queryOwnMailAddresses } from "../../store/ownMail.ts";
 import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
 import type { MailBody } from "../mailReading.ts";
+import type {
+  AuthoredMailMessage,
+  MailDetailContext,
+  MailThreadKey,
+  ShownThread,
+  StoredMailFile,
+  ThreadEntry,
+} from "../mailThreads.ts";
 import {
   deferredMailBody,
   hydrateMailBodyFromEmlx,
@@ -29,7 +37,7 @@ import {
 import type { FolderEnvelopeDetailRow } from "./mailFolderEnvelope.ts";
 import { createMailLinker } from "./mailLink.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
-import { bareMessageId, type CurrentMailMessage, type StoredMailFile } from "./storedMailFiles.ts";
+import { bareMessageId, type CurrentMailMessage } from "./storedMailFiles.ts";
 
 interface RawMailItemRow extends StoredMailFile {
   readonly rowid: number;
@@ -94,24 +102,10 @@ function resolveAttachments(
   });
 }
 
-/** Which conversation to show, within its account. */
-export interface MailThreadKey {
-  readonly threadId: string;
-  readonly accountId: string;
-  /** A message of it in Apple Mail, for a conversation Airdust may have stored nothing of. */
-  readonly known?: StoredMailFile | undefined;
-}
-
 function formatMessageTime(createdAt: number, nowMs: number): string {
   const time = formatClock(createdAt);
   const day = formatDayLabel(createdAt, nowMs);
   return day === "Today" ? time : `${day}, ${time}`;
-}
-
-/** What every message of a thread is shown with. */
-export interface MailDetailContext {
-  readonly db: DatabaseSync;
-  readonly nowMs: number;
 }
 
 /** Reads the text and attachments of a message from its file, when Apple Mail keeps one. */
@@ -119,9 +113,6 @@ export function readLiveBody(env: FolderEnvelopeDetailRow): MailBody {
   if (env.emlxPath === undefined) return missingMailBody(env.summary);
   return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary);
 }
-
-/** A message of a thread, with whose mail it is. */
-export type AuthoredMailMessage = MailThreadMessage & { readonly author: MailAuthor };
 
 interface ReadOptions extends MailCorrespondence {
   readonly withBody: boolean;
@@ -187,20 +178,6 @@ function mapStoredMessage(
 function withCurrentFile(row: RawMailItemRow, emlxPath: string | undefined): RawMailItemRow {
   if (emlxPath === undefined) return { ...row, body_ref: null };
   return { ...row, body_state: 0, body_ref: emlxPath };
-}
-
-/** A message of a thread before its text is read. */
-export interface ThreadEntry {
-  readonly id: string;
-  readonly accountId: string;
-  readonly messageId: string;
-  readonly createdAt: number;
-  readonly author: MailAuthor;
-  readonly senderEmail: string;
-  readonly subject: string;
-  readonly snippet: string;
-  readonly locateFile: () => string | undefined;
-  readonly read: (withBody: boolean) => AuthoredMailMessage;
 }
 
 function toLiveEntry(
@@ -278,14 +255,6 @@ export function listThreadEntries(
     entries.push(toLiveEntry(context, live, correspondence));
   }
   return entries.sort((a, b) => a.createdAt - b.createdAt);
-}
-
-/** The messages of a thread, and the one Reply and Forward act on. */
-export interface ShownThread {
-  readonly messages: Array<AuthoredMailMessage>;
-  /** Whether the message with this `Message-ID` is among them, with something to read. */
-  readonly hasCopyOf: (messageId: string) => boolean;
-  readonly messageToAnswerId: string | undefined;
 }
 
 /**

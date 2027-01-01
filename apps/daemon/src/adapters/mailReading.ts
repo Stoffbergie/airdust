@@ -8,6 +8,7 @@ import type {
 
 import type { SearchContext } from "../store/SearchEngine.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { MailThreads } from "./mailThreads.ts";
 
 /** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */
 export interface MailEnvelopeRecord {
@@ -151,6 +152,7 @@ export interface MailReader {
   readonly upkeep: MailSearchUpkeep;
   readonly messages: MailMessages;
   readonly folders: MailFolders;
+  readonly threads: MailThreads;
   /** Says which conversation of Airdust a message of Apple Mail belongs to. */
   readonly nameThreads: (db: StoreDb["db"]) => (env: MailEnvelopeRecord) => string;
   /** The initials and colour that stand in for a picture of who sent a message. */
