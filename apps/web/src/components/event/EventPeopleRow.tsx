@@ -1,10 +1,10 @@
-import { Users } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import type { EventPerson } from "../../lib/event/eventForm.ts";
 import { type KnownPeople, suggestPeople, toFirstName } from "../../lib/event/eventPeople.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldInput, FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { PersonFace } from "./PersonFace.tsx";
 
 /** Who comes along, as pills, and the faces of who else could. */
@@ -44,7 +44,7 @@ export function EventPeopleRow(props: {
   };
 
   return (
-    <FieldRow icon={<Users size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="users" size="large" />}>
       {people.map((person) => (
         <Chip
           key={person.email}

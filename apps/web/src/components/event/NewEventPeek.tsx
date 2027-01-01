@@ -1,5 +1,3 @@
-import { AlignLeft } from "lucide-react";
-
 import type { EventForm, EventFormTarget } from "../../lib/event/eventForm.ts";
 import { changeForm } from "../../lib/event/formState.ts";
 import {
@@ -10,6 +8,7 @@ import {
 import { ActionButton } from "../ui/action-button.tsx";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { ToggleSwitch } from "../ui/toggle-switch.tsx";
 import { EventPeekFields } from "./EventPeekFields.tsx";
 
@@ -47,7 +46,7 @@ export function NewEventPeek(props: {
           </>
         }
       >
-        <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="text-lines" size="large" />}>
           <span className="px-1 text-[14px] text-ink">Message in the notes</span>
           <span className="ml-auto inline-flex">
             <ToggleSwitch

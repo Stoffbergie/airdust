@@ -1,4 +1,3 @@
-import { Bell, Repeat } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { NewCalendarRepeat } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import {
   NEW_REPEATS,
 } from "../../lib/event/reminders.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 
 type ChoiceGroup = "reminder" | "repeat";
@@ -58,7 +58,7 @@ export function EventReminderRow(props: {
   };
 
   return (
-    <FieldRow icon={<Bell size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="bell" size="large" />}>
       <div
         ref={rowRef}
         className="contents"
@@ -78,7 +78,7 @@ export function EventReminderRow(props: {
                 isOn={repeats !== undefined}
                 onClick={() => setChoosing("repeat")}
               >
-                <Repeat size={15} strokeWidth={2} aria-hidden="true" />
+                <Icon name="repeat" size="small" />
                 {describeRepeat(repeats, startKey)}
               </SoftChoice>
             )}

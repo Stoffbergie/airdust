@@ -1,7 +1,6 @@
-import { ChevronDown } from "lucide-react";
-
 import type { MailCalendarView } from "@airdust/contracts";
 
+import { Icon } from "../ui/icon.tsx";
 import { PopMenu } from "../ui/pop-menu.tsx";
 
 /** From which address the invites are mailed, where the calendar has none of its own. */
@@ -27,7 +26,7 @@ export function InviteSenderChoice(props: {
             <span className="truncate">
               {chosen === undefined ? "Choose who to invite from" : `Invite from ${chosen.address}`}
             </span>
-            <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
+            <Icon name="chevron-down" size="small" />
           </button>
         }
         items={choices.map(({ mailAccountId, address }) => ({

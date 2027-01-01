@@ -1,4 +1,3 @@
-import { GripVertical } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -11,6 +10,7 @@ import {
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import { REMINDER_MINUTES } from "../lib/reminderDay.ts";
 import type { ReminderDayState } from "../lib/useReminderDay.ts";
+import { Icon } from "./ui/icon.tsx";
 
 const KEY_DIRECTIONS: Readonly<Record<string, 1 | -1>> = {
   ArrowUp: -1,
@@ -165,9 +165,7 @@ export function ReminderDayBlock(props: ReminderDayBlockProps) {
     >
       <time className="shrink-0 tabular-nums">{time}</time>
       <span className={`truncate ${isDone ? "line-through" : ""}`}>{title}</span>
-      {!isDone && (
-        <GripVertical size={13} aria-hidden="true" className="ml-auto shrink-0 opacity-60" />
-      )}
+      {!isDone && <Icon name="grip" size="small" className="ml-auto opacity-60" />}
     </div>
   );
 }

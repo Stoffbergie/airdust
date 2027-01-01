@@ -1,19 +1,8 @@
-import {
-  Calendar,
-  CheckSquare,
-  FileText,
-  Inbox,
-  PanelLeft,
-  Search,
-  Settings,
-  Sparkles,
-  SquarePen,
-} from "lucide-react";
-
 import { formatMonthLabel } from "../../lib/inboxItems.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import type { InboxItem } from "../../lib/workspaceTypes.ts";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -25,13 +14,13 @@ interface FirstRunAppPreviewProps {
 }
 
 const BASE_NAV_ITEMS = [
-  { id: "inbox", label: "Inbox", icon: Inbox },
-  { id: "calendar", label: "Calendar", icon: Calendar },
-  { id: "notes", label: "Notes", icon: FileText },
+  { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
+  { id: "notes", label: "Notes", icon: "note" },
 ] as const;
 
-const REMINDERS_NAV_ITEM = { id: "reminders", label: "Reminders", icon: CheckSquare } as const;
-const AGENTS_NAV_ITEM = { id: "agents", label: "Agents", icon: Sparkles } as const;
+const REMINDERS_NAV_ITEM = { id: "reminders", label: "Reminders", icon: "reminders" } as const;
+const AGENTS_NAV_ITEM = { id: "agents", label: "Agents", icon: "agent" } as const;
 
 function navBadgeCount(id: string, inboxCount: number, reminderCount: number): string {
   if (id === "inbox" && inboxCount > 0) return String(inboxCount);
@@ -63,18 +52,18 @@ function PreviewSidebar({ ws }: { readonly ws: Workspace }) {
           <i style={{ background: "var(--tl-green)" }} />
         </span>
         <span className="first-run-preview-tools">
-          <Settings size={15} />
-          <PanelLeft size={15} />
+          <Icon name="settings" size="small" />
+          <Icon name="sidebar" size="small" />
         </span>
       </div>
       <nav className="first-run-preview-nav">
-        {navItems.map(({ id, label, icon: Icon }) => {
+        {navItems.map(({ id, label, icon }) => {
           const isInbox = id === "inbox";
           const count = navBadgeCount(id, inboxCount, reminderCount);
           return (
             <div key={id} className={`first-run-preview-nav-item ${isInbox ? "is-active" : ""}`}>
               <span>
-                <Icon size={15} strokeWidth={1.6} />
+                <Icon name={icon} size="small" filled={isInbox} />
                 {label}
               </span>
               {count !== "" && <small>{count}</small>}
@@ -104,8 +93,8 @@ function PreviewList({ ws }: { readonly ws: Workspace }) {
       <header className="first-run-preview-list-head">
         <strong>Inbox</strong>
         <span>
-          <Search size={15} />
-          <SquarePen size={15} />
+          <Icon name="search" size="small" />
+          <Icon name="compose" size="small" />
         </span>
       </header>
       <div className="first-run-preview-rows">

@@ -1,4 +1,3 @@
-import { ArrowDownToLine, Bell, Reply, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
@@ -10,36 +9,26 @@ import type {
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon, type FillableIconName } from "./ui/icon.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-
-function HalfCircleIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M12 2.5a9.5 9.5 0 0 1 0 19z" fill="currentColor" />
-    </svg>
-  );
-}
-
-const ICON = { size: 17, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 const PAGES: ReadonlyArray<{
   readonly id: Exclude<SettingsPage, ConfiguredSourceId>;
   readonly name: string;
-  readonly icon: ReactNode;
+  readonly icon: FillableIconName;
   readonly needsWorkspace: boolean;
 }> = [
   {
     id: "general",
     name: "General",
-    icon: <SlidersHorizontal {...ICON} />,
+    icon: "sliders",
     needsWorkspace: false,
   },
-  { id: "look", name: "Look", icon: <HalfCircleIcon />, needsWorkspace: false },
-  { id: "notifications", name: "Notifications", icon: <Bell {...ICON} />, needsWorkspace: true },
-  { id: "replies", name: "Replies", icon: <Reply {...ICON} />, needsWorkspace: true },
-  { id: "offline", name: "Offline", icon: <ArrowDownToLine {...ICON} />, needsWorkspace: true },
+  { id: "look", name: "Look", icon: "contrast", needsWorkspace: false },
+  { id: "notifications", name: "Notifications", icon: "bell", needsWorkspace: true },
+  { id: "replies", name: "Replies", icon: "chat", needsWorkspace: true },
+  { id: "offline", name: "Offline", icon: "cloud-off", needsWorkspace: true },
 ];
 
 const APP_NAMES: Readonly<Record<ConfiguredSourceId, string>> = {
@@ -115,7 +104,7 @@ export function SettingsNav(props: {
           <NavButton
             key={entry.id}
             name={entry.name}
-            icon={entry.icon}
+            icon={<Icon name={entry.icon} filled={entry.id === page} />}
             isOpen={entry.id === page}
             onOpen={() => onOpen(entry.id)}
           />

@@ -1,4 +1,3 @@
-import { UsersRound } from "lucide-react";
 import { type ReactElement, useContext } from "react";
 
 import type { ChatGroupView } from "@airdust/contracts";
@@ -7,6 +6,7 @@ import { ChatMessageContext, ChatPersonContext } from "../lib/chatPersonContext.
 import { readChatGroup, useChatGroup } from "../lib/useChatGroup.ts";
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 
 const NAMES_SHOWN = 3;
@@ -78,7 +78,7 @@ export function ChatGroupCard(props: { readonly handle: string; readonly trigger
     >
       <div className="flex items-center gap-[11px]">
         <span className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-avatar-blank text-ink-secondary">
-          <UsersRound size={20} strokeWidth={2} aria-hidden="true" />
+          <Icon name="users" size="large" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-[14.5px] leading-5 font-semibold wrap-break-word text-ink">

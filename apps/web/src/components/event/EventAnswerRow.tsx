@@ -1,9 +1,8 @@
-import { CircleCheck } from "lucide-react";
-
 import type { MeetingAnswer } from "@airdust/contracts";
 
 import type { CalendarEventItem, RsvpStatus } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 
 const ANSWERS: ReadonlyArray<readonly [MeetingAnswer, string]> = [
@@ -37,7 +36,7 @@ export function EventAnswerRow(props: {
   const chosen = props.chosen ?? (isUnknown ? undefined : event.rsvpStatus);
   const givenAnswer = isUnknown ? UNKNOWN_ANSWER : GIVEN_ANSWERS[event.rsvpStatus];
   return (
-    <FieldRow icon={<CircleCheck size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="check-circle" size="large" />}>
       {onAnswer === undefined ? (
         <span className="px-1 text-[14px] text-ink">{givenAnswer}</span>
       ) : (

@@ -1,4 +1,3 @@
-import { Calendar, CheckCircle2, HardDrive, RefreshCw, RotateCw, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -10,6 +9,7 @@ import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { SystemPermissionsState } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface OnboardingPermissionsPanelProps {
   readonly permissions: SystemPermissionsState;
@@ -29,14 +29,14 @@ function PermissionStatusBadge({
   if (granted) {
     return (
       <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-ok">
-        <CheckCircle2 size={14} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="check-circle" size="small" />
         <span>Granted</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-muted">
-      <ShieldAlert size={14} strokeWidth={2} aria-hidden="true" />
+      <Icon name="shield-alert" size="small" />
       <span>{deniedLabel}</span>
     </span>
   );
@@ -54,7 +54,7 @@ function PermissionsListCard(props: {
       <div className="border-b border-hairline px-4 py-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <HardDrive size={16} strokeWidth={1.9} className="mt-0.5 shrink-0 text-ink-secondary" />
+            <Icon name="drive" className="mt-0.5 text-ink-secondary" />
             <div>
               <div className="text-[14px] font-semibold text-ink">Full Disk Access</div>
               <div className="mt-0.5 text-[12px] leading-[17px] text-ink-muted">
@@ -76,7 +76,7 @@ function PermissionsListCard(props: {
             </ActionButton>
             {props.desktop && (
               <ActionButton tone="ghost" size="sm" onClick={() => void relaunchDesktopApp()}>
-                <RotateCw size={12.5} strokeWidth={2} className="mr-1 inline" />
+                <Icon name="refresh" size="tiny" className="mr-1 inline" />
                 Quit &amp; Reopen after toggling
               </ActionButton>
             )}
@@ -87,7 +87,7 @@ function PermissionsListCard(props: {
       <div className="px-4 py-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <Calendar size={16} strokeWidth={1.9} className="mt-0.5 shrink-0 text-ink-secondary" />
+            <Icon name="calendar" className="mt-0.5 text-ink-secondary" />
             <div>
               <div className="text-[14px] font-semibold text-ink">Apple Calendar</div>
               <div className="mt-0.5 text-[12px] leading-[17px] text-ink-muted">
@@ -175,7 +175,7 @@ export function OnboardingPermissionsPanel({
           disabled={checking}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
         >
-          <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
+          <Icon name="refresh" size="tiny" className={checking ? "animate-spin" : ""} />
           <span>{checking ? "Checking…" : "Re-check"}</span>
         </button>
       </div>

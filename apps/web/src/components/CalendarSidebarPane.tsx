@@ -1,5 +1,3 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
 import {
   addMonths,
   buildMonthCells,
@@ -13,6 +11,7 @@ import { CalendarListButton } from "./CalendarListButton.tsx";
 import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface CalendarSidebarPaneProps {
   readonly list: ReturnType<typeof useCalendarList>;
@@ -173,7 +172,7 @@ export function CalendarSidebarPane({
             aria-label="Previous month"
             className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
-            <ChevronLeft size={14} strokeWidth={2.1} />
+            <Icon name="chevron-left" size="small" />
           </button>
           <button
             type="button"
@@ -181,7 +180,7 @@ export function CalendarSidebarPane({
             aria-label="Next month"
             className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
-            <ChevronRight size={14} strokeWidth={2.1} />
+            <Icon name="chevron-right" size="small" />
           </button>
           <CalendarListButton list={list} />
         </div>

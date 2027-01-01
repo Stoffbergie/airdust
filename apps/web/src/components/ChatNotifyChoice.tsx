@@ -1,10 +1,10 @@
-import { Bell, BellOff } from "lucide-react";
 import { useRef } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChatNotifyView } from "@airdust/contracts";
 
 import { showFailure } from "../lib/notices.ts";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
@@ -75,7 +75,7 @@ export function ChatNotifyChoice(props: {
       showFailure(err, "Could not change this"),
     );
   const isMuted = notify.reach === "nothing";
-  const BellIcon = isMuted ? BellOff : Bell;
+  const bell = isMuted ? "bell-off" : "bell";
   return (
     <div
       role="group"
@@ -102,7 +102,7 @@ export function ChatNotifyChoice(props: {
         aria-hidden="true"
         className="inline-flex w-[18px] shrink-0 justify-center text-ink-muted"
       >
-        <BellIcon size={18} strokeWidth={1.6} />
+        <Icon name={bell} size="large" />
       </span>
       <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{describeReach(notify)}</p>
       <PopMenu

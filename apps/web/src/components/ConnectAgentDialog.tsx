@@ -1,4 +1,3 @@
-import { Loader } from "lucide-react";
 import { useState } from "react";
 
 import type { AgentChange, AgentRights } from "@airdust/contracts";
@@ -12,6 +11,7 @@ import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { AgentReach } from "./AgentReach.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PaneDialog } from "./ui/pane-dialog.tsx";
 import { SoftChoices } from "./ui/soft-choices.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -82,7 +82,7 @@ export function ConnectAgentDialog(props: {
         </>
       }
     >
-      <FieldRow icon={<Loader size={17} strokeWidth={1.85} />}>
+      <FieldRow icon={<Icon name="loader" />}>
         <SoftChoices
           label="App"
           value={clientIcon}

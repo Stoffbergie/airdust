@@ -1,5 +1,4 @@
 // @effect-diagnostics globalTimers:off
-import { FileText, Paperclip, Plus } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -11,6 +10,7 @@ import { Chip } from "../ui/chip.tsx";
 import { FieldInput, FieldRow } from "../ui/field-row.tsx";
 import { FileName } from "../ui/file-name.tsx";
 import { HoverGlide } from "../ui/hover-glide.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { PickRow } from "../ui/pick-row.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
@@ -25,8 +25,7 @@ const readChatBrand = (source: CalendarAttachedItem["source"]) =>
   isChatSource(source) ? source : "other";
 
 function ItemIcon({ item }: { readonly item: CalendarAttachedItem }) {
-  if (item.kind === "attachment")
-    return <FileText size={17} strokeWidth={1.7} aria-hidden="true" />;
+  if (item.kind === "attachment") return <Icon name="file-text" />;
   return <SourceBrandIcon kind={BRANDS[item.kind] ?? readChatBrand(item.source)} size={18} />;
 }
 
@@ -129,7 +128,7 @@ export function EventAttachedRow(props: {
   const hasItems = items.length > 0;
   const canAdd = !disabled && items.length < MAX_ATTACHED;
   return (
-    <FieldRow icon={<Paperclip size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="paperclip" size="large" />}>
       {items.map((item) => (
         <Chip
           key={toItemKey(item)}
@@ -164,7 +163,7 @@ export function EventAttachedRow(props: {
                 hasItems ? "min-w-[34px] hover:bg-soft" : ""
               }`}
             >
-              {hasItems ? <Plus size={17} aria-hidden="true" /> : "Add a mail, note or file"}
+              {hasItems ? <Icon name="plus" /> : "Add a mail, note or file"}
             </button>
           }
         >

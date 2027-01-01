@@ -1,4 +1,3 @@
-import { Sun } from "lucide-react";
 import { useState } from "react";
 
 import type {
@@ -27,6 +26,7 @@ import { AgentPane, type AgentPaneActions } from "./AgentPane.tsx";
 import { AgentSetupCard } from "./AgentSetupCard.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
@@ -57,7 +57,7 @@ function NoAgents({ onConnect }: { readonly onConnect: () => void }) {
   return (
     <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
       <EmptyState
-        icon={<Sun size={20} strokeWidth={1.75} />}
+        icon={<Icon name="agent" size="large" />}
         title="No agents yet"
         description="Let Claude Desktop, Codex or another app on this Mac read the accounts you choose."
         actions={

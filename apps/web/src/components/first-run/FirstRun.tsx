@@ -1,5 +1,4 @@
 import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
-import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
 import { readScene, STEP_COUNT } from "../../lib/firstRunScenes.ts";
@@ -7,6 +6,7 @@ import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
 import { useNotifications } from "../../lib/useNotifications.ts";
 import { HeaderWords } from "../ui/header-words.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { FirstRunDust } from "./FirstRunDust.tsx";
 import { FirstRunStepView } from "./FirstRunStepView.tsx";
 
@@ -77,7 +77,7 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
             onClick={goBack}
             className="first-run-back airdust-no-drag"
           >
-            <ChevronLeft size={18} aria-hidden="true" />
+            <Icon name="chevron-left" size="large" />
             Back
           </button>
         )}

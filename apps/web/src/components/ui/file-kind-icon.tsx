@@ -1,12 +1,11 @@
-import { File, FileAudio, Film, Image, type LucideIcon } from "lucide-react";
-
 import { type FileKind, readFileKind } from "../../lib/fileKind.ts";
+import { Icon, type IconName } from "./icon.tsx";
 
-const OUTLINES: Partial<Record<FileKind, LucideIcon>> = {
-  picture: Image,
-  video: Film,
-  sound: FileAudio,
-  other: File,
+const OUTLINES: Partial<Record<FileKind, IconName>> = {
+  picture: "image",
+  video: "film",
+  sound: "file-audio",
+  other: "file",
 };
 
 const PAGES: Partial<Record<FileKind, { readonly color: string; readonly mark: string }>> = {
@@ -28,8 +27,7 @@ export function FileKindIcon({
   const kind = readFileKind(name);
   const page = PAGES[kind];
   if (page === undefined) {
-    const Outline = OUTLINES[kind] ?? File;
-    return <Outline size={size} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />;
+    return <Icon name={OUTLINES[kind] ?? "file"} />;
   }
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" className="shrink-0" aria-hidden="true">

@@ -1,4 +1,3 @@
-import { Hash } from "lucide-react";
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ChatSourceId, SourcePartView } from "@airdust/contracts";
@@ -6,6 +5,7 @@ import { isChatSource } from "@airdust/shared/chatSources";
 
 import { useSourceParts } from "../lib/sourceSettings.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -31,11 +31,7 @@ const PartRow = memo(function PartRow(props: {
 }) {
   const { part, isChat } = props;
   return (
-    <SettingRow
-      name={part.name}
-      note={part.note}
-      icon={isChat ? <Hash size={16} strokeWidth={1.7} aria-hidden="true" /> : undefined}
-    >
+    <SettingRow name={part.name} note={part.note} icon={isChat ? <Icon name="hash" /> : undefined}>
       <ToggleSwitch
         checked={part.isOn}
         onChange={(next) => props.setPartOn(part.id, next)}

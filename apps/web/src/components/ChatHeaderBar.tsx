@@ -1,4 +1,3 @@
-import { BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatPersonView } from "@airdust/contracts";
@@ -7,6 +6,7 @@ import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 import type { ChatHeading } from "../lib/chatHeading.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { describeActivity, presenceLabel } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -96,7 +96,7 @@ export function ChatHeaderBar(props: {
           <PartnerState heading={heading} partner={props.partner} />
           {props.isMuted && (
             <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
-              <BellOff size={15} strokeWidth={1.75} />
+              <Icon name="bell-off" size="small" />
             </span>
           )}
         </>

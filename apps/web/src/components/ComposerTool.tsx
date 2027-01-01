@@ -1,7 +1,7 @@
-import type { LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon, type IconName } from "./ui/icon.tsx";
 
 /**
  * One button in the bar under a message. Pressing it leaves the cursor and what is selected where
@@ -10,13 +10,13 @@ import { IconTooltip } from "./ui/icon-tooltip.tsx";
 export function ComposerTool({
   label,
   shortcut,
-  icon: Icon,
+  icon,
   isActive,
   ...button
 }: {
   readonly label: string;
   readonly shortcut?: string | undefined;
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
   /** Whether it is on, or what it opens is open. */
   readonly isActive: boolean;
 } & Omit<ComponentProps<"button">, "type" | "className" | "children">) {
@@ -31,7 +31,7 @@ export function ComposerTool({
           isActive ? "bg-ink/9 text-ink" : "text-ink-secondary"
         }`}
       >
-        <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
+        <Icon name={icon} />
       </button>
     </IconTooltip>
   );

@@ -1,4 +1,3 @@
-import { MicOff } from "lucide-react";
 import { useCallback } from "react";
 
 import type { CallPersonView } from "@airdust/contracts";
@@ -6,6 +5,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { SoundBars } from "../SoundBars.tsx";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { StreamPicture } from "./StreamPicture.tsx";
 
 /** From this width on a tile has room for a large picture of the person. */
@@ -49,10 +49,10 @@ export function CallTile(props: {
         </>
       )}
       {person.isMuted && (
-        <MicOff
-          size={14}
-          strokeWidth={1.8}
-          aria-label="Muted"
+        <Icon
+          name="mic-off"
+          size="small"
+          label="Muted"
           className={`shrink-0 ${hasPicture ? "text-white" : "text-ink-muted"}`}
         />
       )}

@@ -1,11 +1,10 @@
-import { Hash } from "lucide-react";
-
 import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
+import { Icon } from "./icon.tsx";
 
 const BOX = {
-  sm: { box: "h-6 w-6 rounded-[7px]", icon: 13 },
-  md: { box: "h-7 w-7 rounded-[8px]", icon: 15 },
-  tile: { box: "h-[46px] w-[46px] rounded-[13px]", icon: 21 },
+  sm: "h-6 w-6 rounded-[7px]",
+  md: "h-7 w-7 rounded-[8px]",
+  tile: "h-[46px] w-[46px] rounded-[13px]",
 };
 
 interface ChannelEmblemProps {
@@ -15,14 +14,13 @@ interface ChannelEmblemProps {
 
 /** Stands where a person's avatar would, square so a channel is never taken for a person. */
 export function ChannelEmblem({ app, size = "md" }: ChannelEmblemProps) {
-  const { box, icon } = BOX[size];
   return (
     <AvatarMarks app={app} isLarge={size === "tile"}>
       <span
         aria-hidden="true"
-        className={`inline-flex shrink-0 items-center justify-center bg-avatar-blank text-ink-secondary ${box}`}
+        className={`inline-flex shrink-0 items-center justify-center bg-avatar-blank text-ink-secondary ${BOX[size]}`}
       >
-        <Hash size={icon} strokeWidth={2.2} />
+        <Icon name="hash" size="fit" className="p-[23%]" />
       </span>
     </AvatarMarks>
   );

@@ -1,13 +1,4 @@
-import {
-  File,
-  FileArchive,
-  FileAudio,
-  FileImage,
-  FileText,
-  FileVideo,
-  HardDrive,
-} from "lucide-react";
-import type { ComponentType } from "react";
+import { Icon, type IconName } from "./icon.tsx";
 
 const PAGES = new Map<string, { readonly color: string; readonly letter: string }>([
   ["pdf", { color: "var(--file-pdf)", letter: "PDF" }],
@@ -20,15 +11,13 @@ const PAGES = new Map<string, { readonly color: string; readonly letter: string 
   ["pptx", { color: "var(--file-slides)", letter: "P" }],
 ]);
 
-type Outline = ComponentType<{ readonly size: number; readonly strokeWidth: number }>;
-
-const OUTLINES: ReadonlyArray<readonly [RegExp, Outline]> = [
-  [/^(?:dmg|iso|pkg)$/, HardDrive],
-  [/^(?:zip|gz|tar|tgz|rar|7z)$/, FileArchive],
-  [/^(?:png|jpe?g|gif|webp|avif|heic|svg|tiff?)$/, FileImage],
-  [/^(?:mp4|mov|m4v|webm|mkv)$/, FileVideo],
-  [/^(?:mp3|m4a|wav|aac|ogg|flac)$/, FileAudio],
-  [/^(?:txt|md|log|json|rtf|html?)$/, FileText],
+const OUTLINES: ReadonlyArray<readonly [RegExp, IconName]> = [
+  [/^(?:dmg|iso|pkg)$/, "drive"],
+  [/^(?:zip|gz|tar|tgz|rar|7z)$/, "file-zip"],
+  [/^(?:png|jpe?g|gif|webp|avif|heic|svg|tiff?)$/, "image"],
+  [/^(?:mp4|mov|m4v|webm|mkv)$/, "film"],
+  [/^(?:mp3|m4a|wav|aac|ogg|flac)$/, "file-audio"],
+  [/^(?:txt|md|log|json|rtf|html?)$/, "file-text"],
 ];
 
 /** Shows what kind of file something is, by its name. */
@@ -59,14 +48,14 @@ export function FileTypeIcon({
       </svg>
     );
   }
-  const Icon: Outline = OUTLINES.find(([pattern]) => pattern.test(extension))?.[1] ?? File;
+  const icon = OUTLINES.find(([pattern]) => pattern.test(extension))?.[1] ?? "file";
   return (
     <span
       aria-hidden="true"
       className="flex shrink-0 justify-center text-ink-muted"
       style={{ width: size }}
     >
-      <Icon size={size - 1} strokeWidth={1.6} />
+      <Icon name={icon} />
     </span>
   );
 }

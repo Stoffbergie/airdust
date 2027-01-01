@@ -1,5 +1,4 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { Link } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
@@ -93,7 +92,7 @@ export function ComposerLinkTool(props: { readonly boxRef: RefObject<HTMLElement
       open={isOpen}
       onOpenChange={(next) => (next ? open(readLinkAtCursor(boxRef.current), false) : close())}
     >
-      <PopoverTrigger render={<ComposerTool label="Link" icon={Link} isActive={isOpen} />} />
+      <PopoverTrigger render={<ComposerTool label="Link" icon="link" isActive={isOpen} />} />
       <PopoverContent
         {...(link !== undefined && { anchor: { getBoundingClientRect: link.readPlace } })}
         side="top"

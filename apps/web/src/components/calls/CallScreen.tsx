@@ -1,4 +1,3 @@
-import { Minimize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { closeCallLobby } from "../../lib/callLobby.ts";
@@ -8,6 +7,7 @@ import { useEscapeFrom } from "../../lib/calls/useEscapeFrom.ts";
 import { openInCallApp } from "../../lib/desktopHost.ts";
 import { CloseButton } from "../ui/close-button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { CallButtons } from "./CallButtons.tsx";
 import { CallDeviceMenu } from "./CallDeviceMenu.tsx";
 import { CallHeader } from "./CallHeader.tsx";
@@ -92,7 +92,7 @@ export function CallScreen({ call }: { readonly call: LiveCall }) {
           <>
             <CallDeviceMenu call={call} />
             <IconButton label="Make small" shortcut="Esc" onClick={closeCallLobby}>
-              <Minimize2 size={16} strokeWidth={1.8} aria-hidden="true" />
+              <Icon name="minimize" />
             </IconButton>
           </>
         )}

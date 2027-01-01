@@ -1,8 +1,8 @@
-import { AlertCircle, Check } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import type { FirstRunFeedRow, FirstRunSyncRow } from "../../lib/firstRunSync.ts";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
 function isWarningStatus(status: FirstRunSyncRow["status"]): boolean {
@@ -11,7 +11,7 @@ function isWarningStatus(status: FirstRunSyncRow["status"]): boolean {
 
 function SyncStatusRing({ row }: { readonly row: FirstRunSyncRow }) {
   if (isWarningStatus(row.status)) {
-    return <AlertCircle size={26} className="first-run-warn" aria-hidden="true" />;
+    return <Icon name="alert-circle" size="large" className="first-run-warn" />;
   }
   const isDone = row.status === "done";
   const pct = Math.min(92, Math.round((row.ringShare ?? row.ratio) * 100));
@@ -26,7 +26,7 @@ function SyncStatusRing({ row }: { readonly row: FirstRunSyncRow }) {
         <circle cx="13" cy="13" r="11.5" />
         <circle cx="13" cy="13" r="11.5" />
       </svg>
-      <Check size={14} strokeWidth={3} />
+      <Icon name="check" size="small" />
     </span>
   );
 }

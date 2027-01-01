@@ -1,4 +1,3 @@
-import { FileText, Flag } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { flagNote } from "../lib/notes/noteActions.ts";
@@ -7,6 +6,7 @@ import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { ICON_BUTTON, IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface NoteHeaderProps {
@@ -24,7 +24,7 @@ export function NoteHeader({ note, title, actions, deletion }: NoteHeaderProps) 
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
       <IconTooltip label={note.folderName}>
         {note.isOwn ? (
-          <FileText size={18} strokeWidth={1.6} className="text-ink-muted" />
+          <Icon name="file-text" size="large" className="text-ink-muted" />
         ) : (
           <SourceBrandIcon kind="notes" size={18} />
         )}
@@ -42,11 +42,7 @@ export function NoteHeader({ note, title, actions, deletion }: NoteHeaderProps) 
           isPressed={isFlagged}
           onClick={() => flagNote(note.id, !isFlagged)}
         >
-          <Flag
-            size={17}
-            strokeWidth={1.6}
-            className={isFlagged ? "fill-current text-flag" : undefined}
-          />
+          <Icon name="flag" filled={isFlagged} className={isFlagged ? "text-flag" : undefined} />
         </IconButton>
         {deletion}
       </div>

@@ -1,8 +1,7 @@
-import { CalendarDays } from "lucide-react";
-
 import { resolveAccountCalendarColor } from "../../lib/calendarColors.ts";
 import type { AccountSummary } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { PopMenu } from "../ui/pop-menu.tsx";
 import { SoftChoices } from "../ui/soft-choices.tsx";
 
@@ -35,7 +34,7 @@ export function EventCalendarRow(props: {
   const { calendars, chosenId, onChange } = props;
   const { inRow, others } = splitCalendars(calendars, chosenId);
   return (
-    <FieldRow icon={<CalendarDays size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="calendar" size="large" />}>
       {onChange === undefined &&
         calendars.map((calendar) => (
           <span

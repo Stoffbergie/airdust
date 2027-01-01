@@ -1,4 +1,3 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { formatClock } from "@airdust/shared/inboxTime";
@@ -11,6 +10,7 @@ import {
   summarizeLooks,
 } from "../lib/agentActivity.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
+import { Icon } from "./ui/icon.tsx";
 
 type Activity = AgentConnection["activity"][number];
 type OpenActivity = (entry: Activity) => (() => void) | undefined;
@@ -68,7 +68,7 @@ function LooksRow({
   readonly onOpen: OpenActivity;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const Chevron = isOpen ? ChevronDown : ChevronRight;
+  const chevron = isOpen ? "chevron-down" : "chevron-right";
   return (
     <>
       <ActivityRow
@@ -77,7 +77,7 @@ function LooksRow({
         subject={isOpen ? undefined : nameLooks(step.entries)}
         isLoud={false}
         isOpen={isOpen}
-        mark={<Chevron size={16} strokeWidth={1.85} className="ml-3 shrink-0" />}
+        mark={<Icon name={chevron} className="ml-3 shrink-0" />}
         onClick={() => setIsOpen(!isOpen)}
       />
       {isOpen && (

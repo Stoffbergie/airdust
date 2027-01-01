@@ -1,7 +1,7 @@
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { addMonths, formatDayName, parseDateKey } from "../../lib/calendarDates.ts";
+import { Icon } from "../ui/icon.tsx";
 import { MonthGrid } from "../ui/month-grid.tsx";
 import { PickerButton } from "../ui/picker-button.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
@@ -43,7 +43,7 @@ export function DatePicker(props: {
             className="w-full justify-between"
           >
             <span className="truncate">{formatDayName(dateKey, props.today)}</span>
-            <Calendar size={15} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+            <Icon name="calendar" size="small" />
           </PickerButton>
         }
       >
@@ -58,7 +58,7 @@ export function DatePicker(props: {
             onClick={() => setShown(addMonths(shown, -1))}
             className={STEP_CLASS}
           >
-            <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+            <Icon name="chevron-left" />
           </button>
           <button
             type="button"
@@ -66,7 +66,7 @@ export function DatePicker(props: {
             onClick={() => setShown(addMonths(shown, 1))}
             className={STEP_CLASS}
           >
-            <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+            <Icon name="chevron-right" />
           </button>
         </div>
         <MonthGrid

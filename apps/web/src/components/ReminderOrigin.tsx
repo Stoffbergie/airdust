@@ -1,21 +1,15 @@
-import { ArrowUpRight, FileText } from "lucide-react";
-
 import type { ReminderOriginView } from "@airdust/contracts";
 
 import { formatSentTime, type ShownClock } from "../lib/reminderLabels.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FileName } from "./ui/file-name.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 function OriginFiles({ files }: { readonly files: ReminderOriginView["attachments"] }) {
   return files.map((file) => (
     <span key={file.id} className="mt-2 flex min-w-0 items-center gap-[9px] text-[14px] leading-5">
-      <FileText
-        size={17}
-        strokeWidth={1.6}
-        aria-hidden="true"
-        className="shrink-0 text-ink-muted"
-      />
+      <Icon name="file-text" className="text-ink-muted" />
       <FileName name={file.name} />
       <span className="shrink-0 text-[13px] text-ink-muted">{file.sizeLabel}</span>
     </span>
@@ -43,11 +37,10 @@ export function ReminderOrigin({
       <span className="mb-3.5 flex items-center gap-2 text-[13px] leading-[18px] font-medium text-ink-muted">
         <SourceBrandIcon kind={source === "safari" ? "other" : source} size={16} />
         <span className="truncate">{origin.placeName}</span>
-        <ArrowUpRight
-          size={15}
-          strokeWidth={2}
-          aria-hidden="true"
-          className="ml-auto shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+        <Icon
+          name="arrow-up-right"
+          size="small"
+          className="ml-auto opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
         />
       </span>
       <span className="flex items-start gap-3">

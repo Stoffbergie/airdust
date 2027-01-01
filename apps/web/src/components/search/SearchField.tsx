@@ -1,7 +1,7 @@
-import { Search } from "lucide-react";
 import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, useId, useRef } from "react";
 
 import { isCaretAtEnd, type TypedStretch } from "../../lib/search/typedText.ts";
+import { Icon } from "../ui/icon.tsx";
 
 interface SearchFieldProps {
   readonly text: string;
@@ -76,7 +76,7 @@ export function SearchField(props: SearchFieldProps) {
 
   return (
     <header className="flex h-[60px] shrink-0 items-center gap-[15px] px-[22px]">
-      <Search size={18} strokeWidth={2} className="shrink-0 text-ink-muted" aria-hidden="true" />
+      <Icon name="search" size="large" className="text-ink-muted" />
       {props.scope}
       <div className="relative min-w-0 flex-1">
         <div

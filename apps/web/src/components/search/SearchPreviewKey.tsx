@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Icon } from "../ui/icon.tsx";
 
 /**
  * Stands where the selected line had its time: the arrow that opens or closes the preview. The
@@ -9,7 +9,7 @@ export function SearchPreviewKey(props: {
   readonly onToggle: () => void;
 }) {
   const { isOpen, onToggle } = props;
-  const Arrow = isOpen ? ArrowLeft : ArrowRight;
+  const arrow = isOpen ? "arrow-left" : "arrow-right";
   return (
     <span
       aria-hidden="true"
@@ -22,7 +22,7 @@ export function SearchPreviewKey(props: {
     >
       {!isOpen && "Preview"}
       <span className="flex h-[22px] w-[22px] items-center justify-center rounded-[6px] bg-soft-strong text-ink">
-        <Arrow size={13} strokeWidth={2.2} />
+        <Icon name={arrow} size="small" />
       </span>
     </span>
   );

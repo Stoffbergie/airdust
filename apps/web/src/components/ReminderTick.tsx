@@ -1,5 +1,6 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
-import { Check } from "lucide-react";
+
+import { Icon } from "./ui/icon.tsx";
 
 /** The round tick of a reminder or one of its steps. */
 export function ReminderTick(props: {
@@ -18,7 +19,7 @@ export function ReminderTick(props: {
       className={`inline-flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-ink-muted text-accent-fg transition-colors duration-100 hover:border-ink data-[checked]:border-accent data-[checked]:bg-accent data-[disabled]:cursor-default ${props.className ?? ""}`}
     >
       <CheckboxIndicator className="inline-flex items-center justify-center">
-        <Check size={11} strokeWidth={3.5} aria-hidden="true" />
+        <Icon name="check" size="tiny" />
       </CheckboxIndicator>
     </Checkbox>
   );

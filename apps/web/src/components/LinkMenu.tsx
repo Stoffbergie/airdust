@@ -1,4 +1,3 @@
-import { ExternalLink, Link } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { copyLink } from "../lib/copyLink.ts";
@@ -8,9 +7,8 @@ import { watchLinkMenus } from "../lib/linkMenu.ts";
 import { readMailtoLink } from "../lib/mailtoLink.ts";
 import { openLink } from "../lib/openLink.ts";
 import { ContextMenu } from "./ui/context-menu.tsx";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
-
-const ICON = { size: 16, strokeWidth: 1.7 } as const;
 
 const PHONE = /^tel:/i;
 
@@ -40,14 +38,14 @@ export function LinkMenu() {
     type: "item",
     id: "open",
     label: "Open link",
-    icon: <ExternalLink {...ICON} />,
+    icon: <Icon name="open" />,
     onSelect: () => openLink(href),
   };
   const copy: MenuEntry = {
     type: "item",
     id: "copy",
     label,
-    icon: <Link {...ICON} />,
+    icon: <Icon name="link" />,
     onSelect: () => void copyLink(text),
   };
   return (
