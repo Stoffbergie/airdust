@@ -221,3 +221,13 @@ export const WhatsAppSendingView = Schema.Struct({
   app: MacAppState,
 });
 export type WhatsAppSendingView = typeof WhatsAppSendingView.Type;
+
+/** How far WhatsApp is set up on this Mac for Airdust to read it and send with it. */
+export const WhatsAppSetupView = Schema.Struct({
+  isInstalled: Schema.Boolean,
+  /** Without Full Disk Access it is not known whether a phone is linked. */
+  mayRead: Schema.Boolean,
+  isLinked: Schema.Boolean,
+  mayUseWindow: Schema.Boolean,
+});
+export type WhatsAppSetupView = typeof WhatsAppSetupView.Type;

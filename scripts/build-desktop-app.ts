@@ -130,6 +130,7 @@ function buildElectronBuilderConfig(options: {
       icon: NodePath.join(stageResources, "icon.icns"),
       hardenedRuntime: options.developerIdentity !== null,
       gatekeeperAssess: false,
+      notarize: false,
       signIgnore: [SEALED_FILES_WITHOUT_CODE],
       entitlements: entitlementsMac,
       entitlementsInherit: entitlementsMac,
@@ -140,6 +141,15 @@ function buildElectronBuilderConfig(options: {
       extendInfo: MAC_EXTEND_INFO,
     },
   };
+}
+
+/** Tells the updater which of two builds is newer. A copy of the code without its history has none. */
+function countChanges(): string | undefined {
+  const counted = NodeChildProcess.spawnSync("git", ["rev-list", "--count", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  return counted.status === 0 ? counted.stdout.trim() : undefined;
 }
 
 function stageElectronApp(
@@ -155,12 +165,14 @@ function stageElectronApp(
   );
   const desktopPkg = readJson(NodePath.join(desktopDir, "package.json"));
   const electronPkg = readJson(NodePath.join(electronDir, "package.json"));
+  const changes = process.env["AIRDUST_CHANGES"] ?? countChanges();
   writeJson(NodePath.join(stageDir, "package.json"), {
     name: "airdust",
     productName: PRODUCT_NAME,
     version: String(desktopPkg["version"] ?? "0.1.0"),
     description: "Fast, local-first macOS mail, chat, and calendar client.",
     main: "dist-electron/main.cjs",
+    ...(changes === undefined ? {} : { changes: Number(changes) }),
   });
   buildIcns(
     NodePath.join(desktopDir, "resources/icon.png"),

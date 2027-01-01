@@ -23,6 +23,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Count the changes, which tell the updater what is newer
+        run: echo "AIRDUST_CHANGES=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
       - name: Check tag matches app and CLI versions
         if: startsWith(github.ref, 'refs/tags/v')
@@ -38,8 +42,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           result="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
-            --json event,status,conclusion,createdAt \
-            --jq '[.[] | select(.event != "pull_request" and .conclusion != "cancelled")] | max_by(.createdAt) | if . == null then "" elif .status == "completed" then .conclusion else .status end')"
+            --json event,status,conclusion,updatedAt \
+            --jq '[.[] | select(.event != "pull_request" and .conclusion != "cancelled")] | max_by(.updatedAt) | if . == null then "" elif .status == "completed" then .conclusion else .status end')"
           echo "CI on this commit: ${result:-no result. Run the CI workflow on this branch first}"
           test "$result" = success
 
@@ -111,6 +115,10 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           cp Airdust-arm64.dmg release-assets/
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          jq -n --arg version "$version" --argjson changes "$AIRDUST_CHANGES" \
+            --arg image "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/Airdust-arm64.dmg" \
+            '{version: $version, changes: $changes, image: $image}' > release-assets/Airdust-update.json
           ls -la release-assets/
 
       - uses: actions/upload-artifact@v7

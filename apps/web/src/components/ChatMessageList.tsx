@@ -3,6 +3,7 @@ import { type ComponentProps, memo, useContext } from "react";
 import type { QuotedMessageView } from "@airdust/contracts";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import { isHiddenMessage, type ShownMessage } from "../lib/messageDeletions.ts";
 import { toMessageKey } from "../lib/sendingMessages.ts";
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -28,7 +29,7 @@ export interface ChatMessageActions {
 }
 
 interface ChatMessageListProps {
-  readonly messages: ReadonlyArray<ChatEntry>;
+  readonly messages: ReadonlyArray<ShownMessage>;
   /** Those before this place are not drawn yet. */
   readonly drawnFrom?: number | undefined;
   readonly focusedMessage?: FocusedChatMessage | null | undefined;
@@ -78,6 +79,7 @@ const ListedMessage = memo(function ListedMessage(props: ComponentProps<typeof C
     <div
       data-chat-message={msg.id}
       data-message-key={toMessageKey(msg)}
+      hidden={isHiddenMessage(msg)}
       className={`transition-opacity duration-[180ms] ${isDimmed ? "opacity-[0.58]" : ""}`}
     >
       <ChatMessageRow {...props} />
