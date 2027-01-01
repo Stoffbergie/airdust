@@ -135,7 +135,9 @@ export class LocalAgentCalls {
       resolveScope: (token) => this.resolveScope(token),
     });
     if (!outcome.ok && outcome.code === "unauthorized") {
-      return explainRefusedToken(this.accessRequests, call.token) ?? outcome;
+      return (
+        explainRefusedToken({ store, accessRequests: this.accessRequests }, call.token) ?? outcome
+      );
     }
     if (outcome.ok && SENDING_CALLS.has(call.operation)) this.outbox.scheduleOutboxSweep();
     if (store.revision !== revisionBefore) {

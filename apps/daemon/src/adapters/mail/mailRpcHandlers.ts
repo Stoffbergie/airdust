@@ -1,24 +1,20 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { listMoveFolders } from "../adapters/mail/mailFolderMove.ts";
-import { prepareForward } from "../outbox/forwardMail.ts";
-import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
+import { prepareForward } from "../../outbox/forwardMail.ts";
+import { readMailSignature, signMail } from "../../outbox/mailSignature.ts";
 import {
   copyRecentFile,
   keepOutgoingFiles,
   listRecentFiles,
   requireOutgoingFiles,
-} from "../outbox/outgoingFiles.ts";
+} from "../../outbox/outgoingFiles.ts";
 import {
   queryMailMessagesWithReplyTargets,
   queryMailThreadWithReplyTargets,
-} from "../outbox/replyContext.ts";
-import { sendOnce } from "../outbox/sendOnce.ts";
-import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
-import { readMessageText } from "../outbox/writtenContent.ts";
-import { stageNewMail, validateMailRecipients } from "../store/InboxMutations.ts";
-import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+} from "../../outbox/replyContext.ts";
+import { sendOnce } from "../../outbox/sendOnce.ts";
+import { requireMailThread, stageReplyToThread } from "../../outbox/stageReply.ts";
+import { readMessageText } from "../../outbox/writtenContent.ts";
 import {
   listMailFolderRpc,
   optStr,
@@ -26,13 +22,13 @@ import {
   requireActiveAccountId,
   resolveMailAccount,
   str,
-} from "./rpcHelpers.ts";
+} from "../../server/rpcHelpers.ts";
+import { stageNewMail, validateMailRecipients } from "../../store/InboxMutations.ts";
+import type { AppRpcHandler } from "../appModule.ts";
+import { listMoveFolders } from "./mailFolderMove.ts";
 
-type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
-
-/** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
-export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
-  ...COMPOSER_RPC_HANDLERS,
+/** RPC handlers that read, prepare and queue mail. */
+export const MAIL_RPC_HANDLERS: Record<string, AppRpcHandler> = {
   "mail.getDetail": (ctx, p) =>
     queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "mail.getMessage": (ctx, p) => {

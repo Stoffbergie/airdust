@@ -20,11 +20,11 @@ import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import type { CallNotifier } from "./CallNotifier.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
+import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
 import type { InboxNotifier } from "./InboxNotifier.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
-import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
@@ -101,7 +101,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
-  ...MAIL_RPC_HANDLERS,
+  ...COMPOSER_RPC_HANDLERS,
 };
 
 function findRpcHandler(method: string): RpcHandler | undefined {

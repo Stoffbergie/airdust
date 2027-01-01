@@ -12,6 +12,7 @@ import {
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
+import { storeMissingChatRow } from "./chatsWithoutRow.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import { FLAGGED_CHAT_FLAG } from "./shownInChannel.ts";
@@ -42,6 +43,7 @@ export function setInboxItemState(
   store: StoreDb,
   options: InboxPlace & { readonly id: string },
 ): InboxPlace | undefined {
+  storeMissingChatRow(store, options.id);
   const previous = readInboxPlace(store, options.id);
   if (previous === undefined) return undefined;
   store.transaction(() => {
@@ -130,6 +132,7 @@ export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
 export function setInboxItemUnread(store: StoreDb, id: string, unread: boolean): boolean {
   const next = unread ? 1 : 0;
   const changed = store.transaction(() => {
+    storeMissingChatRow(store, id);
     const updated = store.db
       .prepare(`UPDATE inbox_items SET unread = ?, rev = rev + 1 WHERE id = ? AND unread <> ?`)
       .run(next, id, next);
@@ -185,6 +188,7 @@ function syncFlaggedChatItems(store: StoreDb, id: string): void {
 export function toggleInboxItemFlag(store: StoreDb, id: string): void {
   const now = Date.now();
   store.transaction(() => {
+    storeMissingChatRow(store, id);
     store.db
       .prepare(
         `UPDATE inbox_items SET flagged = CASE WHEN flagged = 1 THEN 0 ELSE 1 END, rev = rev + 1 WHERE id = ?`,

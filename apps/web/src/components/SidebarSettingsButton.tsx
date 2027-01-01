@@ -1,7 +1,6 @@
-import { Settings, TriangleAlert } from "lucide-react";
-
 import type { SourceProblem } from "../lib/workspaceProblem.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const BUTTON_CLASS =
   "airdust-press airdust-sidebar-item airdust-fold-in inline-flex cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]";
@@ -19,7 +18,7 @@ function SettingsGearButton(props: {
         aria-label="Settings"
         className={`${BUTTON_CLASS} ${props.sizeClass}`}
       >
-        <Settings size={15} strokeWidth={1.85} aria-hidden="true" />
+        <Icon name="settings" />
       </button>
     </IconTooltip>
   );
@@ -54,12 +53,7 @@ export function SidebarSettingsButton(props: {
               aria-label={`${labelPrefix}, ${problem.message}`}
               className={`${BUTTON_CLASS} ${sizeClass}`}
             >
-              <TriangleAlert
-                size={17}
-                strokeWidth={2}
-                className="text-overlap"
-                aria-hidden="true"
-              />
+              <Icon name="alert" className="text-overlap" />
             </button>
           </IconTooltip>
           {problem.opens === "unsent" && (

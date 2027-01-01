@@ -7,6 +7,7 @@ import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
 import { useOlderFiles } from "../lib/useOlderFiles.ts";
+import { useSteady } from "../lib/useSteady.ts";
 import { useThreadBox } from "../lib/useThreadBox.ts";
 import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
@@ -99,7 +100,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
   const repliesDay = describeRepliesDay(props, replyTotal > 0 && missingNote === undefined);
-  const threadActions = {
+  const threadActions = useSteady<ChatMessageActions>({
     ...props.actions,
     onOpenThread: undefined,
     onReply: box.onReply,
@@ -107,7 +108,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
       ? (text: string) => writeInBox(box.boxKey, box.inputRef, text)
       : undefined,
     boxKey: props.actions.boxKey && box.boxKey,
-  };
+  });
 
   return (
     <ChatSidePane

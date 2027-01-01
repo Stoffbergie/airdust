@@ -64,6 +64,7 @@ function createDescriber(
   return (message) =>
     describeChatMessage(
       db,
+      chatId,
       message,
       writeReactions(reactionsById.get(message.id) ?? [], (id) => names.get(id)),
     );
@@ -71,6 +72,7 @@ function createDescriber(
 
 function describeChatMessage(
   db: DatabaseSync,
+  chatId: string,
   message: ChatMessageRow,
   reactions: string | undefined,
 ): Record<string, unknown> {
@@ -82,7 +84,7 @@ function describeChatMessage(
     id: message.id,
     from: message.sender_name,
     at: formatLocalIso(message.created_at),
-    text: [writeChatText(message), ...said].filter((part) => part !== "").join("\n"),
+    text: [writeChatText(db, chatId, message), ...said].filter((part) => part !== "").join("\n"),
     edited: message.edited_at !== null || undefined,
     deleted: (message.flags_mask & DELETED_FLAG) !== 0 || undefined,
     reactions,

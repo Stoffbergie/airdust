@@ -1055,9 +1055,14 @@
 .airdust-no-drag,
 .airdust-pop,
 .airdust-scrim[data-shown="true"],
+[popover],
 [role="dialog"],
 [data-slot$="-backdrop"],
 .airdust-drag-region
   :is(button, a, input, [role="toolbar"], [contenteditable], [tabindex], [title]) {
   -webkit-app-region: no-drag;
+}
+
+[role="tooltip"]::backdrop {
+  display: none;
 }

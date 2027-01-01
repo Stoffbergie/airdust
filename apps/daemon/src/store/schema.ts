@@ -4,7 +4,12 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { IS_VOICE_MESSAGE_SQL } from "../adapters/chatFileNames.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { noteOlderChats, threadStoredQuotes, threadStoredWhatsAppQuotes } from "./quotedThreads.ts";
+import {
+  noteOlderChats,
+  queueDeletedQuotes,
+  threadStoredQuotes,
+  threadStoredWhatsAppQuotes,
+} from "./quotedThreads.ts";
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
@@ -174,6 +179,7 @@ export function applyStoreSchema(db: DatabaseSync): void {
   if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
   threadStoredQuotes(db);
   threadStoredWhatsAppQuotes(db);
+  queueDeletedQuotes(db);
   noteOlderChats(db);
 }
 

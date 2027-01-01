@@ -1,3 +1,5 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type {
   ChatBodyBlock,
   ChatButtonView,
@@ -9,6 +11,7 @@ import { groupNeighbours } from "@airdust/shared/writtenText";
 
 import { CELL_LINE_BREAK, listChatLinks } from "../adapters/chatBody.ts";
 import { type BodyRow, readMessageBody } from "./chatMessageBody.ts";
+import { hideDeletedWords } from "./chatQuotes.ts";
 
 /** Writes text with one look, or a link with its address once behind all its words. */
 function writeRun(spans: ReadonlyArray<ChatTextSpan>): string {
@@ -40,8 +43,13 @@ function writeButtons(buttons: ReadonlyArray<ChatButtonView>): string {
 }
 
 /** Writes a message as plain text that keeps where its links lead. */
-export function writeChatText(row: BodyRow & { readonly snippet: string }): string {
-  const { blocks, links, buttons = [] } = readMessageBody(row);
+export function writeChatText(
+  db: DatabaseSync,
+  containerId: string,
+  row: BodyRow & { readonly snippet: string },
+): string {
+  const { blocks: storedBlocks, links, buttons = [] } = readMessageBody(row);
+  const blocks = hideDeletedWords(db, containerId, storedBlocks);
   const text = blocks
     .filter(({ kind }) => kind !== "pictures")
     .map(writeBlock)

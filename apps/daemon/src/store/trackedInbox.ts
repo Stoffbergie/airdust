@@ -2,6 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { InboxItemView } from "@airdust/contracts";
 
+import { CHAT_INBOX_PREFIX } from "./chatsWithoutRow.ts";
+import type { ChatClock } from "./chatTimeLabels.ts";
 import {
   KINDS_DATED_BY_ARRIVAL,
   listNewestItems,
@@ -11,6 +13,7 @@ import {
 } from "./InboxQueries.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
 import { sqlAll } from "./queryRows.ts";
+import { readSettledChats } from "./SettledChatsQuery.ts";
 import { CHAT_LIST_TABLES, findChatsOfPresence, findTouchedChats } from "./trackedChatLists.ts";
 import type { ChangesByTable, ListRow, TrackedList } from "./trackedList.ts";
 
@@ -69,6 +72,36 @@ export function trackInboxItems(
     readPlace: ({ cameAt }) => cameAt,
     readTieBreak: ({ item }) => item.arrivedAt,
     show: listNewestItems,
+  };
+}
+
+/**
+ * Tells how to read the chats that are not in the inbox, all of them or only what changed. Snoozed
+ * ones are left out until they come back.
+ */
+export function trackSettledChats(
+  db: DatabaseSync,
+  options: { readonly accountIds: ReadonlyArray<string>; readonly clock: ChatClock },
+): TrackedList<PlacedInboxItem, ReadonlyArray<InboxItemView>> {
+  return {
+    tables: INBOX_TABLES,
+    findTouched: (changes) => {
+      const chatIds = findTouchedChats(db, changes);
+      const triaged = changes["local_triage_intent"]?.ids ?? [];
+      const ofChats = triaged.filter((id) => id.startsWith(CHAT_INBOX_PREFIX));
+      return (
+        chatIds && [...new Set([...chatIds.map((id) => `${CHAT_INBOX_PREFIX}${id}`), ...ofChats])]
+      );
+    },
+    outside: {
+      now: describeAllPresence(),
+      findTouched: (before) =>
+        findChatsOfPresence(db, before).map((id) => `${CHAT_INBOX_PREFIX}${id}`),
+    },
+    readRows: (ids) => readSettledChats(db, options, ids),
+    readPlace: ({ cameAt }) => cameAt,
+    readTieBreak: ({ item }) => item.arrivedAt,
+    show: (rows) => rows.map(({ item }) => item),
   };
 }
 

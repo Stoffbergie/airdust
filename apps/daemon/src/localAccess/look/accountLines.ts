@@ -1,7 +1,7 @@
 import type { AccountReadState } from "../../store/accountReadState.ts";
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 import { describeSendingIn } from "../sendingNotes.ts";
-import { joinParts, oneLine } from "./plainLines.ts";
+import { joinParts, oneLine, quote } from "./plainLines.ts";
 
 const LEVELS = {
   read: "read only",
@@ -26,14 +26,20 @@ function describeCalendar(scoped: ScopedDb, account: ScopedDb["accounts"][number
   return CALENDAR_NOTES[scoped.calendar.findInviteKind(account.id) ?? "alone"];
 }
 
+const SENDING_OFF =
+  "Sending is turned off in Airdust, so nothing goes out before the person turns it on in Settings";
+
 function describeRead({ lastRead, lastReadAt }: AccountReadState): string {
   if (lastRead === undefined || lastReadAt === undefined) return "";
   const read = `read ${lastReadAt.slice(0, 16).replace("T", " ")}`;
   return lastRead.isWhole ? read : `${read}, as far as it tells`;
 }
 
-/** Says what may be read and written in which accounts, and when each was last read. */
-export function writeAccounts(scoped: ScopedDb): string {
+/** Says what may be read and written in which accounts, and when each was last read if asked. */
+export function writeAccounts(
+  scoped: ScopedDb,
+  { withReadTimes }: { readonly withReadTimes: boolean },
+): string {
   const names = scoped.accounts.map(({ name }) => oneLine(name));
   const lines = scoped.accounts.map((account) => {
     const level = scoped.levelIn(account.id);
@@ -43,9 +49,9 @@ export function writeAccounts(scoped: ScopedDb): string {
       isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
       describeCalendar(scoped, account),
-      describeRead(scoped.readState(account)),
+      withReadTimes ? describeRead(scoped.readState(account)) : "",
     ]);
-    return note === "" ? name : `${name} (${note})`;
+    return note === "" ? quote(name) : `${quote(name)} (${note})`;
   });
   const ability =
     scoped.level === "write"
@@ -55,6 +61,7 @@ export function writeAccounts(scoped: ScopedDb): string {
   return [
     `You may ${ability}, in ${String(lines.length)} accounts`,
     ...lines,
+    ...(scoped.level === "write" && !scoped.canSend ? [SENDING_OFF] : []),
     ...(hasCalendar && !scoped.calendar.canChange ? [CHANGES_OFF] : []),
   ].join("\n");
 }

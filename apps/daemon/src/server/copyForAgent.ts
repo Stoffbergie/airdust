@@ -86,7 +86,8 @@ export function copyForAgent(
     .filter((id) => ids.includes(id) || ids.includes(rowIdOfShownMessage(id)));
   const pickedIds = chosenIds.length > 0 ? chosenIds : ids;
   if (way === "reference") {
-    const reference = writeReference(item, shortenHandover(store, pickedIds));
+    const shortId = shortenHandover(store, pickedIds);
+    const reference = writeReference(item, { ids: pickedIds, shortId });
     return { text: `${reference}\n`, way, messageCount: 0 };
   }
   const account = queryGrantableAccounts(store.db).find(({ id }) => id === item.accountId);

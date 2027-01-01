@@ -14,7 +14,7 @@ import { VOICE_RPC_HANDLERS } from "./voiceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-/** What the box a message is written in asks for, registered with the mail handlers. */
+/** What the box a message is written in asks for, registered on `DaemonRpcHandlers`. */
 export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
   ...SUGGESTED_REPLY_RPC_HANDLERS,
   ...VOICE_RPC_HANDLERS,

@@ -4,14 +4,13 @@ import type { ChatLineNews } from "../chatLines.ts";
 import { openWebSocket } from "../webSocket.ts";
 import { SlackApiError } from "./slackApiError.ts";
 import { asRecord, asString, type SlackWorkspaceSession } from "./slackHttp.ts";
+import { noteToldDeletion } from "./slackToldDeletions.ts";
 
 const LINE_URL = "wss://wss-primary.slack.com/";
 const PING_EVERY_MS = 30_000;
 const SILENT_AFTER_MS = 100_000;
 const CONNECT_LIMIT_MS = 15_000;
 const MAX_FOLLOWED = 200;
-/** A message of a few seconds old is not taken for deleted yet when it is missing. */
-const DELETED_SHOWS_AFTER_MS = 12_000;
 /** What the Slack app sends along when it only wants the connection. */
 const START_ARGS = "?agent=client&org_wide_aware=true&connect_only=true&ms_latest=true";
 
@@ -45,15 +44,16 @@ function readChannelId(event: Record<string, unknown>): string | undefined {
   return id === "" ? undefined : id;
 }
 
+function isReply(message: Record<string, unknown>): boolean {
+  const threadTs = asString(message["thread_ts"]);
+  return threadTs !== "" && threadTs !== message["ts"];
+}
+
 /**
  * A message in the conversation itself shows when that is read again. A reply can be in a thread
  * that is older than what is read then, and only the list says so.
  */
 function isOnlyInChannel(event: Record<string, unknown>): boolean {
-  const isReply = (message: Record<string, unknown>) => {
-    const threadTs = asString(message["thread_ts"]);
-    return threadTs !== "" && threadTs !== message["ts"];
-  };
   return event["type"] === "message" && !isReply(event) && !isReply(asRecord(event["message"]));
 }
 
@@ -107,10 +107,15 @@ export class SlackLine {
       const event = asRecord(parseJsonSafe(String(data), {}));
       if (event["type"] === "presence_change") this.notePresence(event);
       if (NEWS_TYPE.test(asString(event["type"]))) {
-        const news = { externalId: readChannelId(event), isOnlyThere: isOnlyInChannel(event) };
-        onNews(news);
-        if (event["subtype"] === "message_deleted")
-          setTimeout(() => onNews(news), DELETED_SHOWS_AFTER_MS).unref();
+        const externalId = readChannelId(event);
+        if (event["subtype"] === "message_deleted" && externalId !== undefined) {
+          noteToldDeletion({
+            channelId: externalId,
+            messageId: asString(event["deleted_ts"]),
+            isReply: isReply(asRecord(event["previous_message"])),
+          });
+        }
+        onNews({ externalId, isOnlyThere: isOnlyInChannel(event) });
       }
     });
     socket.addEventListener("close", () => clearInterval(this.pingTimer), { once: true });

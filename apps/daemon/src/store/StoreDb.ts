@@ -73,6 +73,7 @@ export class StoreDb {
     this.db = connection;
     this.searchWrites = new SearchEntryWrites(connection);
     this.db.exec(`
+      PRAGMA auto_vacuum = INCREMENTAL;
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
       PRAGMA journal_size_limit = 8388608;
