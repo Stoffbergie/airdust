@@ -1,3 +1,4 @@
+import { QUIET_CHAT_SOURCES_SQL } from "../../../accounts/store/SourceSwitches.ts";
 import { buildChatFileNamesSql } from "../../messages/chatFileNames.ts";
 import { DM_READ_UP_TO_SQL, SETTLED_UP_TO_SQL } from "./ChatListQuery.ts";
 import { COMES_TO_INBOX_SQL } from "./chatNotify.ts";
@@ -22,7 +23,7 @@ const IS_SAID_BY_OTHERS_SQL = `(i.container_id = c.id
 export function buildNewestMessageRows(rowsFrom: string): string {
   return `SELECT r.id, r.account_id, r.account_label, r.source, r.kind, r.channel_id,
       r.calendar_day, r.calendar_day_num, r.draft_ref, r.agent_client, r.title, r.time_label,
-      r.group_label, r.event_start_at, r.state, r.unread, r.flagged, r.overlap_cue, r.rev,
+      r.group_label, r.event_start_at, 'settled' AS state, r.unread, r.flagged, r.overlap_cue, r.rev,
       IFNULL(newest.id, r.target_id) AS target_id,
       IIF(newest.id IS NULL, r.thread_id, IFNULL(newest.parent_item_id, c.id)) AS thread_id,
       IFNULL(newest.created_at, r.arrived_at) AS arrived_at,
@@ -43,7 +44,8 @@ export function buildNewestMessageRows(rowsFrom: string): string {
  * the inbox, 1 when it is only what the person keeps out, and otherwise NULL.
  */
 export const UNREAD_IN_SETTLED_SQL = `(SELECT MAX(
-    IIF(i.created_at > ${CONNECTED_MS_SQL} AND ${COMES_TO_INBOX_SQL}, 2, 1))
+    IIF(i.created_at > ${CONNECTED_MS_SQL} AND ${COMES_TO_INBOX_SQL}
+      AND c.source NOT IN (${QUIET_CHAT_SOURCES_SQL}), 2, 1))
   FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
   JOIN items i ON ${IS_SAID_BY_OTHERS_SQL}
   WHERE c.id = row.channel_id AND (i.flags_mask & ${String(READ_FLAG)}) = 0

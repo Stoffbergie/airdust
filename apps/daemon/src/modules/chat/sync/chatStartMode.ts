@@ -37,6 +37,7 @@ interface StoredMessage {
 function listUnreadMessages(
   store: StoreDb,
   conversation: StoredConversation,
+  sinceMs: number,
 ): ReadonlyArray<ChatInboxCandidate> {
   const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, conversation.id));
   if (readUpToMs === undefined) return [];
@@ -49,7 +50,7 @@ function listUnreadMessages(
      WHERE c.id = ? AND i.created_at > ? AND ${IS_NOT_DONE_SQL}
        AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = 0`,
     conversation.id,
-    readUpToMs,
+    Math.max(readUpToMs, sinceMs),
   ).map((message) => ({
     itemId: message.id,
     threadId: message.parent_item_id ?? conversation.id,
@@ -65,8 +66,12 @@ function listUnreadMessages(
   }));
 }
 
-/** Shows the newest unread message of a stored conversation in the inbox, if it comes in. */
-export function projectStoredUnread(store: StoreDb, conversation: StoredConversation): boolean {
+/** Shows the newest unread message since a moment of a stored conversation, if it comes in. */
+export function projectStoredUnread(
+  store: StoreDb,
+  conversation: StoredConversation,
+  sinceMs = 0,
+): boolean {
   return projectChatConversationToInbox(store, {
     source: conversation.source,
     accountId: conversation.account_id,
@@ -74,7 +79,7 @@ export function projectStoredUnread(store: StoreDb, conversation: StoredConversa
     containerId: conversation.id,
     containerKind: conversation.kind,
     containerName: conversation.name,
-    candidates: listUnreadMessages(store, conversation),
+    candidates: listUnreadMessages(store, conversation, sinceMs),
   });
 }
 

@@ -6,6 +6,7 @@ import {
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "../list/chatContainerMeta.ts";
+import { hasChosenReach } from "../store/list/chatNotify.ts";
 import { IS_GROUP_SQL } from "../store/list/groupChat.ts";
 import { projectStoredUnread, type StoredConversation } from "./chatStartMode.ts";
 
@@ -18,11 +19,12 @@ interface StoredGroup extends StoredConversation {
 }
 
 /** From when everything comes in from a group that an older version stored. */
-function readGroupFromMs(store: StoreDb, group: StoredGroup, nowMs: number): number {
+function readGroupFromMs(store: StoreDb, group: StoredGroup, weekAgoMs: number): number {
   const meta = readChatContainerMeta(store, group.id);
   if (meta.smallGroupFromMs !== undefined) return meta.smallGroupFromMs;
-  const readUpToMs = chatReadUpToMs(meta) ?? group.newest_ms ?? 0;
-  return Math.max(readUpToMs, nowMs - MOST_DAYS_BACK * DAY_MS);
+  const newestMs = group.newest_ms ?? 0;
+  if (meta.notify !== undefined && hasChosenReach(meta.notify)) return newestMs;
+  return Math.max(chatReadUpToMs(meta) ?? newestMs, weekAgoMs);
 }
 
 /**
@@ -33,6 +35,7 @@ export function bringInGroupsOnce(store: StoreDb): void {
   const isDone = sqlGet(store.db, `SELECT 1 FROM source_settings WHERE id = ?`, DONE_KEY);
   if (isDone !== undefined) return;
   const nowMs = Date.now();
+  const weekAgoMs = nowMs - MOST_DAYS_BACK * DAY_MS;
   const groups = sqlAll<StoredGroup>(
     store.db,
     `SELECT c.id, c.source, c.account_id, c.workspace_name, c.kind, c.name, c.is_included,
@@ -43,9 +46,9 @@ export function bringInGroupsOnce(store: StoreDb): void {
   store.transaction(() => {
     for (const group of groups) {
       updateChatContainerMeta(store, group.id, {
-        everyMessageFromMs: readGroupFromMs(store, group, nowMs),
+        everyMessageFromMs: readGroupFromMs(store, group, weekAgoMs),
       });
-      if (group.is_included === 1) projectStoredUnread(store, group);
+      if (group.is_included === 1) projectStoredUnread(store, group, weekAgoMs);
     }
     store.db
       .prepare(`INSERT INTO source_settings(id, config_json, updated_at) VALUES (?, '1', ?)`)
