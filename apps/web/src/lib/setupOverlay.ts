@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { openRequest } from "./accessRequests.ts";
 import { saveFirstRunStep } from "./firstRun.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
@@ -8,7 +9,6 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 /** Ends the setup, unless the person went to another step meanwhile. */
 export async function finishOnboardingOverlay(
   ws: Workspace,
-  section: "inbox" | "agents",
   expectedStep: Workspace["setupStep"],
   latestSetupStepRef: { readonly current: Workspace["setupStep"] },
 ): Promise<boolean> {
@@ -18,15 +18,15 @@ export async function finishOnboardingOverlay(
   if (latestSetupStepRef.current !== expectedStep) return false;
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
-  ws.setSection(section);
+  ws.setSection("inbox");
   return true;
 }
 
-/** Goes to Agents at once, so that it never takes the person away from where they went after. */
-async function leaveSetupForAgents(ws: Workspace): Promise<void> {
+/** Leaves at once, so that it never takes the person away from where they went after. */
+async function leaveSetupFor(ws: Workspace, show: () => void): Promise<void> {
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
-  ws.setSection("agents");
+  show();
   if (await ws.completeOnboarding()) saveFirstRunStep(null);
 }
 
@@ -35,7 +35,7 @@ export async function connectOnboardingAgent(
   ws: Workspace,
   request: Parameters<Workspace["connectAgent"]>[0],
 ): Promise<void> {
-  if (await ws.connectAgent(request)) await leaveSetupForAgents(ws);
+  if (await ws.connectAgent(request)) await leaveSetupFor(ws, () => ws.openSettings("agents"));
 }
 
 /** Runs something when a condition starts to hold, with what is known at that moment. */
@@ -55,7 +55,7 @@ export function useNewcomer(ws: Workspace): void {
   const [earlierIds] = useState(() => new Set(requests.map(({ id }) => id)));
   const newcomer = requests.find(({ id, agentId }) => agentId === undefined && !earlierIds.has(id));
   useWhenTrue(newcomer !== undefined && ws.setupStep === "agent", () => {
-    if (newcomer !== undefined) ws.setSelectedAgentId(newcomer.id);
-    void leaveSetupForAgents(ws);
+    if (newcomer === undefined) return;
+    void leaveSetupFor(ws, () => openRequest(ws, newcomer.id));
   });
 }

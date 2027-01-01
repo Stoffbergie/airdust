@@ -2,6 +2,7 @@ import type { AgentChange, AgentLevel, AgentRights } from "@airdust/contracts";
 import { AGENT_LEVELS, canWriteIn, changeAgentRights } from "@airdust/shared/agentRights";
 
 import { type AccountGroup, isSideCalendar, joinSideCalendars } from "./accountGroups.ts";
+import { formatPastTime } from "./pastTime.ts";
 import type { AccountSummary, AgentConnection } from "./workspaceTypes.ts";
 
 const LEVEL_WORDS: Record<AgentLevel, string> = {
@@ -52,4 +53,11 @@ export function findClientLogo(client: string): "claude" | "codex" | "other" {
 /** Whether a connection can be given more, which takes a connection that Airdust signed. */
 export function canChangeAccess({ revoked, isAltered }: AgentConnection): boolean {
   return !revoked && !isAltered;
+}
+
+/** Says when an agent was last used, or why it is not. */
+export function describeLastUse({ revoked, lastActive }: AgentConnection): string {
+  if (revoked) return "Access revoked";
+  if (lastActive === undefined) return "Not used yet";
+  return `Last used ${formatPastTime(lastActive).replace("Yesterday", "yesterday")}`;
 }

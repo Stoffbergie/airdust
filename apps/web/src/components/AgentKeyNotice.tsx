@@ -67,13 +67,11 @@ export function AgentKeyNotice(props: {
     </>
   );
   return (
-    <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
-      <EmptyState
-        icon={<Icon name="key" size="large" />}
-        title={isConfirming ? "Start over with a new key?" : "Agents are paused"}
-        description={isConfirming ? START_OVER_WARNING : EXPLANATIONS[props.problem]}
-        actions={actions}
-      />
-    </main>
+    <EmptyState
+      icon={<Icon name="key" size="large" />}
+      title={isConfirming ? "Start over with a new key?" : "Agents are paused"}
+      description={isConfirming ? START_OVER_WARNING : EXPLANATIONS[props.problem]}
+      actions={actions}
+    />
   );
 }

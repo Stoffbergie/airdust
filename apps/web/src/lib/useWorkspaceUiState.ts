@@ -43,12 +43,14 @@ function useShownMail(countOpening: () => void) {
   const [accountFilter, setAccountFilterRaw] = useState<string | null>(null);
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
+  const [openRequestId, setOpenRequestId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
   const [pickedRowId, setPickedRowId] = useState<string | null>(null);
   const setAccountFilter = useCallback(
     (next: string | null, options?: { readonly clearSelection?: boolean }) => {
       countOpening();
       setInspectedHistoryId(null);
+      setOpenRequestId(null);
       setActiveMailFolderRaw(null);
       if (options?.clearSelection === true) setSelectedInboxId(null);
       setAccountFilterRaw(next);
@@ -64,6 +66,7 @@ function useShownMail(countOpening: () => void) {
     (next: MailFolderSelection | null) => {
       countOpening();
       setInspectedHistoryId(null);
+      setOpenRequestId(null);
       setAccountFilterRaw(null);
       setSelectedInboxId(null);
       setActiveMailFolderRaw(next);
@@ -78,6 +81,8 @@ function useShownMail(countOpening: () => void) {
     setActiveMailFolder,
     selectedInboxId,
     setSelectedInboxId,
+    openRequestId,
+    setOpenRequestId,
     inspectedHistoryId,
     setInspectedHistoryId,
     pickedRowId,

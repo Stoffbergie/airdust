@@ -29,13 +29,12 @@ function listSections(
   hasAccessRequests: boolean,
 ): ReadonlyArray<SectionButton> {
   return [
-    { id: "inbox", label: "Inbox" },
+    hasAccessRequests
+      ? { id: "inbox", label: "Inbox, waiting for you", needsAnswer: true }
+      : { id: "inbox", label: "Inbox" },
     { id: "calendar", label: "Calendar" },
     { id: "notes", label: "Notes" },
     ...(hasReminders ? [{ id: "reminders" as const, label: "Reminders" }] : []),
-    hasAccessRequests
-      ? { id: "agents", label: "Agents, waiting for you", needsAnswer: true }
-      : { id: "agents", label: "Agents" },
   ];
 }
 

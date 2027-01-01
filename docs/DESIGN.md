@@ -37,14 +37,14 @@ The setup of a new Mac is black in every theme, with one ball of dust behind it 
 
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
 
-1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row.
+1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row. What agents ask for stands above the feed, like the meetings that are on, with what it asks in amber. It opens beside the list, cannot be settled or snoozed, and goes when it is answered.
 2. **Chat Stream (Teams, Slack, WhatsApp):** One column of messages beside the inbox with a docked composer, and a pane beside it for a thread or for details on request. See "Chats" and "Conversations".
 3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
 4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.
 
 ## Settings
 
-- **One list.** The pages about Airdust as a whole come first: General, Look, Notifications, Replies and Offline. Under them is every app with its own page, one click away.
+- **One list.** The pages about Airdust as a whole come first: General, Look, Notifications, Replies, Offline and Agents. Under them is every app with its own page, one click away.
 - **An app that needs something says so in the list** in amber, "Sign in" or "No access". One that is off or was never connected is muted. One that is well says nothing.
 - **Every app page has the same order:** its accounts, what comes in, the app itself, then what Airdust can change, which stays within reach while the app is off.
 - **A switch lives in one place.** What is about one app is on the page of that app. What is about all of them, like sending, is on a page above.

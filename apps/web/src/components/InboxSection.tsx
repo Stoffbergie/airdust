@@ -1,3 +1,10 @@
+import {
+  findOpenRequest,
+  listWaitingRequests,
+  openRequest,
+  type RequestGroup,
+} from "../lib/accessRequests.ts";
+import { groupAccounts } from "../lib/accountGroups.ts";
 import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
 import { useFailedMailRows } from "../lib/sentMailRow.ts";
@@ -7,11 +14,13 @@ import {
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "../lib/workspaceSlices.ts";
+import { AccessRequestPane } from "./AccessRequestPane.tsx";
 import { ChatsSection } from "./ChatsSection.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
 import { MeetingsNow } from "./MeetingsNow.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
+import { RequestRows } from "./RequestRows.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -49,6 +58,27 @@ function buildAskActions(ws: Workspace) {
   };
 }
 
+function describeOpenedRequest(ws: Workspace, opened: RequestGroup | undefined) {
+  if (opened === undefined) return {};
+  return {
+    openedChat: (
+      <AccessRequestPane
+        key={opened[0].request.groupId}
+        group={opened}
+        accounts={ws.accounts}
+        onApprove={ws.approveAccessRequests}
+        onDecline={ws.declineAccessRequest}
+      />
+    ),
+  };
+}
+
+/** Opens something from the list, also in place of a request. */
+function selectListed(ws: Workspace, id: string, options: { readonly markRead: boolean }) {
+  ws.setOpenRequestId(null);
+  ws.selectInboxItem(id, options);
+}
+
 /** What is selected in the list while a chat from elsewhere is open: its own row, if it has one. */
 function describeOpenedChat(ws: Workspace) {
   if (ws.section !== "chats") return { openedChat: null };
@@ -67,7 +97,7 @@ function describeOpenedChat(ws: Workspace) {
     onOpenSnooze: () => openInboxSnooze(ws, row?.id ?? null),
     onSelectItem: (id: string, options: { readonly markRead: boolean }) => {
       ws.setSection("inbox");
-      ws.selectInboxItem(id, options);
+      selectListed(ws, id, options);
     },
   };
 }
@@ -86,14 +116,29 @@ function describeDrafts(ws: Workspace) {
   };
 }
 
-function renderMeetingsNow(ws: Workspace) {
+function renderAboveList(
+  ws: Workspace,
+  requests: ReadonlyArray<RequestGroup>,
+  openedRequest: RequestGroup | undefined,
+) {
   if (ws.activeMailFolder !== null || ws.accountFilter !== null) return null;
   return (
-    <MeetingsNow
-      meetings={(ws.snapshot?.meetingsNow ?? []).filter(({ call }) => call?.endedAt === undefined)}
-      fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
-      onOpenEvent={(eventId) => ws.navigateTo("calendar", eventId)}
-    />
+    <>
+      <RequestRows
+        requests={requests}
+        groups={groupAccounts(ws.accounts)}
+        lines={ws.look.inboxLines}
+        openGroupId={openedRequest?.[0].request.groupId}
+        onOpen={(requestId) => openRequest(ws, requestId)}
+      />
+      <MeetingsNow
+        meetings={(ws.snapshot?.meetingsNow ?? []).filter(
+          ({ call }) => call?.endedAt === undefined,
+        )}
+        fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
+        onOpenEvent={(eventId) => ws.navigateTo("calendar", eventId)}
+      />
+    </>
   );
 }
 
@@ -101,10 +146,12 @@ function renderMeetingsNow(ws: Workspace) {
 export function InboxSection({ ws }: { readonly ws: Workspace }) {
   const zeroFacts = buildZeroFacts(ws);
   useFailedMailRows(ws);
+  const requests = listWaitingRequests(ws.snapshot);
+  const openedRequest = findOpenRequest(ws.snapshot, ws);
   return (
     <WaitingDraftsContext value={describeDrafts(ws)}>
       <InboxWorkspaceView
-        meetingsNow={renderMeetingsNow(ws)}
+        meetingsNow={renderAboveList(ws, requests, openedRequest)}
         mailClosedNote={<MailClosedNote ws={ws} />}
         folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
         lines={ws.look.inboxLines}
@@ -146,7 +193,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
           ws.setAccountFilter(null);
           ws.setActiveMailFolder(null);
         }}
-        onSelectItem={ws.selectInboxItem}
+        onSelectItem={(id, options) => selectListed(ws, id, options)}
         onSettle={ws.settleItem}
         onRestoreToInbox={ws.restoreToInbox}
         onArchive={ws.archiveItem}
@@ -189,6 +236,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onMailNote={ws.mailNote}
         noteReminders={readNoteReminders(ws)}
         {...describeOpenedChat(ws)}
+        {...describeOpenedRequest(ws, openedRequest)}
       />
     </WaitingDraftsContext>
   );

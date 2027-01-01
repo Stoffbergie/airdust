@@ -1,4 +1,3 @@
-import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { EventFormProvider } from "./components/event/EventFormProvider.tsx";
@@ -12,7 +11,7 @@ import { isDesktopHost } from "./lib/desktopHost.ts";
 import { MeetingsNowContext } from "./lib/meetingCall.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
-import { canOpenActivity, isInboxListShown, readNoteReminders } from "./lib/workspaceSlices.ts";
+import { isInboxListShown, readNoteReminders } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -76,38 +75,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     );
   }
   if (ws.section === "reminders") return <RemindersSection ws={ws} />;
-  if (ws.section === "outbox" || ws.section === "back-online") {
-    return <OfflineSectionPane ws={ws} />;
-  }
-  return (
-    <AgentsView
-      agents={ws.agents}
-      requests={ws.snapshot?.accessRequests ?? []}
-      onSetIcon={ws.setAgentIcon}
-      onApproveRequests={ws.approveAccessRequests}
-      onDeclineRequest={ws.declineAccessRequest}
-      keyProblem={ws.snapshot?.agentKeyProblem}
-      onRetryKey={ws.retryAgentKey}
-      onStartOver={ws.startAgentsOver}
-      accounts={ws.accounts}
-      drafts={ws.drafts}
-      selectedAgentId={ws.selectedAgentId}
-      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
-      lastConnectedToken={ws.lastConnectedToken}
-      onDismissToken={() => ws.setLastConnectedToken(null)}
-      onSelectAgent={ws.setSelectedAgentId}
-      onChangeAgent={ws.changeAgent}
-      onSetRevoked={ws.setAgentRevoked}
-      onRemoveAgent={ws.removeAgent}
-      onConnectAgent={() => {
-        ws.setSetupOrigin("agents");
-        ws.setSetupStep("agent");
-      }}
-      onOpenSearch={() => ws.setActiveModal("command-palette")}
-      canOpenActivity={(entry) => canOpenActivity(ws, entry)}
-      onNavigate={ws.navigateTo}
-    />
-  );
+  return <OfflineSectionPane ws={ws} />;
 }
 
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */

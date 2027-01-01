@@ -1,4 +1,10 @@
-import type { AccessRequestView, AgentIcon, AgentLevel, AgentRights } from "@airdust/contracts";
+import type {
+  AccessRequestView,
+  AgentIcon,
+  AgentLevel,
+  AgentRights,
+  WorkspaceSnapshot,
+} from "@airdust/contracts";
 import {
   AGENT_LEVELS,
   findSendingKind,
@@ -54,7 +60,7 @@ function filterGroups(
 }
 
 /** Puts each request beside the connection that made it, and those asked in one go together. */
-export function listRequestGroups(
+function listRequestGroups(
   requests: ReadonlyArray<AccessRequestView>,
   agents: ReadonlyArray<AgentConnection>,
 ): ReadonlyArray<RequestGroup> {
@@ -136,8 +142,8 @@ function nameReading(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup
   return waiting.agent === undefined ? "read your accounts" : "read more accounts";
 }
 
-/** Puts everything a request adds in one question. */
-export function askQuestion(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
+/** Everything that a request adds, in words. Empty for a request that adds nothing. */
+function describeAdded(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
   const adds = (right: AgentLevel) => keepAdded(waiting, groups, right).length > 0;
   const sendingIds = keepAdded(waiting, groups, "write").flatMap(({ accounts }) =>
     accounts.map(({ id }) => id),
@@ -147,7 +153,58 @@ export function askQuestion(waiting: WaitingRequest, groups: ReadonlyArray<Accou
     ...(adds("read") ? [nameReading(waiting, groups)] : []),
     ...(adds("draft") && sendingIds.length === 0 ? ["write drafts"] : []),
   ];
+  return abilities.join(" and ");
+}
+
+/** Puts everything a request adds in one question. */
+export function askQuestion(waiting: WaitingRequest, groups: ReadonlyArray<AccountGroup>): string {
+  const added = describeAdded(waiting, groups);
   const { name } = waiting.request;
-  if (abilities.length === 0) return `${name} asks for access`;
-  return `Let ${name} ${abilities.join(" and ")}?`;
+  return added === "" ? `${name} asks for access` : `Let ${name} ${added}?`;
+}
+
+/** Says in a few words what was asked in one go. */
+export function describeAsked(
+  [first, ...others]: RequestGroup,
+  groups: ReadonlyArray<AccountGroup>,
+): string {
+  if (others.length > 0) return `${String(others.length + 1)} agents ask to connect`;
+  const added = describeAdded(first, groups);
+  return added === "" ? "Asks for access" : `Asks to ${added}`;
+}
+
+/** What waits for a yes or no. Nothing can be answered while the key of the agents is in trouble. */
+export function listWaitingRequests(
+  snapshot: Pick<WorkspaceSnapshot, "accessRequests" | "agents" | "agentKeyProblem"> | null,
+): ReadonlyArray<RequestGroup> {
+  if (snapshot === null || snapshot.agentKeyProblem !== undefined) return [];
+  return listRequestGroups(snapshot.accessRequests ?? [], snapshot.agents);
+}
+
+/** The request that is open beside the inbox. */
+export function findOpenRequest(
+  snapshot: Parameters<typeof listWaitingRequests>[0],
+  place: { readonly section: string; readonly openRequestId: string | null },
+): RequestGroup | undefined {
+  if (place.section !== "inbox" || place.openRequestId === null) return undefined;
+  return listWaitingRequests(snapshot).find((group) =>
+    group.some(({ request }) => request.id === place.openRequestId),
+  );
+}
+
+/** Opens a request beside the inbox, in place of what was open there. */
+export function openRequest(
+  ws: {
+    readonly setSection: (section: "inbox") => void;
+    readonly setAccountFilter: (
+      accountId: null,
+      options: { readonly clearSelection: boolean },
+    ) => void;
+    readonly setOpenRequestId: (id: string) => void;
+  },
+  requestId: string,
+): void {
+  ws.setSection("inbox");
+  ws.setAccountFilter(null, { clearSelection: true });
+  ws.setOpenRequestId(requestId);
 }

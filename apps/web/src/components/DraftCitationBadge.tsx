@@ -1,12 +1,12 @@
 import type { DraftCitationView } from "@airdust/contracts";
 
-import type { NavSection } from "../lib/workspaceTypes.ts";
+import type { JumpPlace } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { HoverPeekCard } from "./ui/hover-peek-card.tsx";
 
 interface DraftCitationBadgeProps {
   readonly citation: DraftCitationView;
-  readonly onJump: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onJump: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }
 
 /** Interactive inline `[1]`/`[2]` citation pill displaying Doop `04b` source quote hover card. */
