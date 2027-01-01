@@ -8,7 +8,7 @@ import { describeRead, describeReadFile } from "../describeUse.ts";
 import { describeOutOfDate } from "../outOfDate.ts";
 import { FILE_PROBLEMS } from "../readAttachment.ts";
 import type { Operation } from "../ScopeGuard.ts";
-import { writeOwnWords } from "../tone/readTone.ts";
+import { writeWithOwnWords } from "../tone/readTone.ts";
 import { findPlaceToAnswer } from "../tone/writingPlaces.ts";
 import {
   type Entry,
@@ -101,7 +101,7 @@ interface Written {
   readonly given: ScopedItem;
 }
 
-function writeItem(item: ScopedItem, asked: Asked, reader: Reader, room = 0): Written {
+function writeItem(item: ScopedItem, asked: Asked, reader: Reader, room: number): Written {
   const shortId = pickShortId(asked, item.kind, reader);
   const isConversation = item.kind === "mail" || item.kind === "chat";
   if (!isConversation) {
@@ -112,9 +112,9 @@ function writeItem(item: ScopedItem, asked: Asked, reader: Reader, room = 0): Wr
     const text = writeRestOfMessage(item, asked, reader);
     return { text, given: { ...item, messages: [{ id: asked.id }] } };
   }
-  const opened = { shortId, messageId: asked.id, beside: asked.beside, room };
+  const opened = { shortId, messageId: asked.id, beside: asked.beside };
   if (item.kind === "mail") return { text: writeMail(item, opened, reader), given: item };
-  const { text, messages } = writeChat(item, opened, reader);
+  const { text, messages } = writeChat(item, { ...opened, room }, reader);
   return { text, given: { ...item, messages } };
 }
 
@@ -130,10 +130,13 @@ async function openItem(asked: Asked, reader: Reader): Promise<Opened | undefine
   const { id, beside } = asked;
   const item = scoped.read({ id, beside, offset: undefined, limit: undefined, isFull: false });
   if (item === undefined) return undefined;
-  const usual = writeItem(item, asked, reader);
-  const shownIds = readEntryList(usual.given, "messages").map((one) => readEntryBody(one, "id"));
-  const ownWords = await writeOwnWords(findPlaceOf(item, asked, reader), shownIds, reader);
-  const { text, given } = ownWords === "" ? usual : writeItem(item, asked, reader, ownWords.length);
+  const write = (room: number) => {
+    const written = writeItem(item, asked, reader, room);
+    const shown = readEntryList(written.given, "messages");
+    return { ...written, shownIds: shown.map((message) => readEntryBody(message, "id")) };
+  };
+  const place = findPlaceOf(item, asked, reader);
+  const { text, given, ownWords } = await writeWithOwnWords(place, write, reader);
   scoped.recordUse(describeRead(given));
   const account =
     scoped.accounts.find(({ id: accountId }) => accountId === item.accountId)?.name ?? "";

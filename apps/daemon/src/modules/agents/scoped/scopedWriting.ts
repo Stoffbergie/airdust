@@ -30,6 +30,12 @@ export interface CloseReceiver {
   readonly name: string;
 }
 
+/** A message in the name of the person, with only its own words. */
+export interface OwnMessageText {
+  readonly id: string;
+  readonly text: string;
+}
+
 /** How the person writes, in the accounts a connection may read. */
 export interface ScopedWriting {
   /** Whether a mail address is one of the person's own. */
@@ -43,16 +49,17 @@ export interface ScopedWriting {
   isChat(id: string): boolean;
   /** Finds the chat an id is of. Nothing for a chat the person has with themselves or a bot. */
   findChatPlace(id: string): WritingPlace | undefined;
-  /** What the person wrote in a chat last, newest first. Nothing of what is shown already. */
-  listOwnTexts(chatId: string, shownIds: ReadonlyArray<string>): ReadonlyArray<string>;
-  /** How many of some messages the person wrote in a chat. */
-  countOwn(chatId: string, messageIds: ReadonlyArray<string>): number;
+  /** What was sent in the person's name in a chat last, newest first. */
+  listOwnMessages(chatId: string): ReadonlyArray<OwnMessageText>;
   /** Finds who is in the same small chats as somebody, or the other groups for a group. */
   listCloseChats(place: WritingPlace): ReadonlyArray<CloseReceiver>;
   /** Finds who has a mail address at the same company, unless that is the person's own. */
   listCloseAddresses(place: WritingPlace): ReadonlyArray<CloseReceiver>;
   /** Leaves out what an assistant wrote and the person sent as it was. */
-  leaveOutAssistants(accountId: string, texts: ReadonlyArray<string>): ReadonlyArray<string>;
+  leaveOutAssistants(
+    accountId: string,
+    messages: ReadonlyArray<OwnMessageText>,
+  ): ReadonlyArray<OwnMessageText>;
   /** What the person said about someone they hardly wrote to yet. */
   readTone(place: WritingPlace): string | undefined;
   keepTone(place: WritingPlace, words: string): void;
@@ -70,35 +77,19 @@ const LATELY_MS = 90 * DAY_MS;
 /** Shorter texts can be the same by chance when only a part of them is. */
 const LONG_ENOUGH_TO_TELL = 20;
 
-const IS_OWN_IN_CHAT_SQL = `i.container_id = ?1
-  AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = ${String(SELF_FLAG)}`;
-const IS_GIVEN_SQL = "i.id IN (SELECT value FROM json_each(?2))";
-
-function countOwn(db: DatabaseSync, chatId: string, messageIds: ReadonlyArray<string>): number {
-  const found = sqlGet<{ readonly amount: number }>(
+function listOwnMessages(db: DatabaseSync, chatId: string): ReadonlyArray<OwnMessageText> {
+  const rows = sqlAll<BodyRow & { readonly id: string }>(
     db,
-    `SELECT count(*) AS amount FROM items i WHERE ${IS_OWN_IN_CHAT_SQL} AND ${IS_GIVEN_SQL}`,
-    chatId,
-    JSON.stringify(messageIds),
-  );
-  return found?.amount ?? 0;
-}
-
-function listOwnTexts(
-  db: DatabaseSync,
-  chatId: string,
-  shownIds: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  const rows = sqlAll<BodyRow>(
-    db,
-    `SELECT i.snippet, b.rich_codec, b.rich_ir_blob
+    `SELECT i.id, i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE ${IS_OWN_IN_CHAT_SQL} AND NOT ${IS_GIVEN_SQL} AND ${IS_NOT_UNSENT_SQL}
+     WHERE i.container_id = ? AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = ${String(SELF_FLAG)}
+       AND ${IS_NOT_UNSENT_SQL}
      ORDER BY i.created_at DESC LIMIT ${String(TEXTS_READ)}`,
     chatId,
-    JSON.stringify(shownIds),
   );
-  return rows.map(readOwnWords).filter((text) => text !== "");
+  return rows
+    .map((row) => ({ id: row.id, text: readOwnWords(row) }))
+    .filter(({ text }) => text !== "");
 }
 
 function findChatPlace(
@@ -228,8 +219,8 @@ const readLetters = (text: string) => foldText(text).replaceAll(/[^\p{L}\p{N}]/g
 function leaveOutAssistants(
   db: DatabaseSync,
   accountId: string,
-  texts: ReadonlyArray<string>,
-): ReadonlyArray<string> {
+  messages: ReadonlyArray<OwnMessageText>,
+): ReadonlyArray<OwnMessageText> {
   const written = sqlAll<{ readonly text: string }>(
     db,
     `SELECT closing_text AS text FROM drafts
@@ -247,7 +238,7 @@ function leaveOutAssistants(
         (one.length >= LONG_ENOUGH_TO_TELL && letters.startsWith(one)),
     );
   };
-  return texts.filter((text) => !isByAssistant(text));
+  return messages.filter(({ text }) => !isByAssistant(text));
 }
 
 /** Opens how the person writes, for the accounts of one connection. */
@@ -262,12 +253,11 @@ export function openScopedWriting(
     isOwnAddress: (address) => queryOwnMailAddresses(db).has(address.toLowerCase()),
     isChat: (id) => findChatOf(store, accountIds, id) !== undefined,
     findChatPlace: (id) => findChatPlace(store, accountIds, id),
-    listOwnTexts: (chatId, shownIds) => listOwnTexts(db, chatId, shownIds),
-    countOwn: (chatId, messageIds) => countOwn(db, chatId, messageIds),
+    listOwnMessages: (chatId) => listOwnMessages(db, chatId),
     listCloseChats: (place) =>
       place.kind === "group" ? listOtherGroups(db, place) : listChatsOfTeammates(db, place),
     listCloseAddresses: (place) => listCloseAddresses(db, place),
-    leaveOutAssistants: (accountId, texts) => leaveOutAssistants(db, accountId, texts),
+    leaveOutAssistants: (accountId, messages) => leaveOutAssistants(db, accountId, messages),
     readTone: ({ accountId, receiver }) =>
       sqlGet<{ readonly words: string }>(
         db,
