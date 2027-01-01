@@ -1,4 +1,3 @@
-import { PanelLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
@@ -14,6 +13,7 @@ import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.
 import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
 interface SectionButton {
@@ -69,7 +69,7 @@ function ExpandButton({ onExpand }: { readonly onExpand: () => void }) {
           aria-label="Expand sidebar"
           className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
         >
-          <PanelLeft size={15} strokeWidth={1.9} />
+          <Icon name="sidebar" />
         </button>
       </IconTooltip>
       <ShortLine />
@@ -115,7 +115,7 @@ function CollapsedAccountsList(props: {
                 <AccountGlyph
                   icon={acc.icon}
                   provider={acc.mailProvider}
-                  size={14.5}
+                  size="small"
                   className="shrink-0"
                 />
                 {count > 0 && (
@@ -166,7 +166,7 @@ function CollapsedNavButtons(props: {
                   : "text-[var(--sidebar-ink)]"
               }`}
             >
-              <SectionNavIcon id={item.id} size={15.5} strokeWidth={2} />
+              <SectionNavIcon id={item.id} isOpen={isActive} />
               {item.needsAnswer === true && (
                 <span
                   className="absolute top-1 right-1 h-2 w-2 rounded-full bg-flag ring-1 ring-[var(--sidebar-ink-active)]"

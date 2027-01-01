@@ -1,8 +1,7 @@
-import { Megaphone } from "lucide-react";
-
 import { closeFeedback, openFeedback } from "../../lib/feedback/feedbackActions.ts";
 import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { IconTooltip } from "../ui/icon-tooltip.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 const ACTIVE_CLASS = "airdust-sidebar-active text-[var(--sidebar-ink-active)]";
 
@@ -30,7 +29,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
         className={`airdust-sidebar-item flex h-[31px] w-full cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] font-medium tracking-[-0.01em] hover:bg-[var(--sidebar-hover)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-ink)]"}`}
       >
         <span className="inline-flex items-center gap-2.5">
-          <Megaphone size={15.5} strokeWidth={1.75} aria-hidden="true" />
+          <Icon name="megaphone" filled={isOpen} />
           <span className="airdust-fold-in">Feedback</span>
         </span>
         {dot}
@@ -43,7 +42,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
         {...button}
         className={`airdust-press airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] hover:text-[var(--sidebar-ink-active)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-muted)]"}`}
       >
-        <Megaphone size={15} strokeWidth={1.85} aria-hidden="true" />
+        <Icon name="megaphone" filled={isOpen} />
         {hasNews && <span className="absolute top-1 right-1 flex">{dot}</span>}
       </button>
     </IconTooltip>

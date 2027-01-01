@@ -1,8 +1,8 @@
-import { PanelLeft } from "lucide-react";
 import { flushSync } from "react-dom";
 
 import type { useCalendarList } from "../lib/calendarVisibility.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const BUTTON = "[data-calendar-list-button]";
 
@@ -30,7 +30,7 @@ export function CalendarListButton({
         aria-label={label}
         className="airdust-press inline-flex h-[26px] w-[26px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
       >
-        <PanelLeft size={15} strokeWidth={1.85} />
+        <Icon name="sidebar" />
       </button>
     </IconTooltip>
   );

@@ -1,5 +1,3 @@
-import { PenLine, Settings } from "lucide-react";
-
 import { countMailboxRole, MAILBOX_ROLES } from "../lib/mailboxRoles.ts";
 import type {
   AccountSummary,
@@ -8,6 +6,7 @@ import type {
   MailFolderSummary,
 } from "../lib/workspaceTypes.ts";
 import { ContextMenu } from "./ui/context-menu.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { MailboxIcon } from "./ui/mailbox-icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 
@@ -121,14 +120,14 @@ function buildAccountMenuItems(
       type: "item",
       id: "rename",
       label: "Rename",
-      icon: <PenLine size={15} strokeWidth={1.8} />,
+      icon: <Icon name="pen" />,
       onSelect: () => props.onStartRename(account.id),
     },
     {
       type: "item",
       id: "configure",
       label: "Account settings",
-      icon: <Settings size={15} strokeWidth={1.8} />,
+      icon: <Icon name="settings" />,
       onSelect: props.onOpenMailSettings,
     },
   ];

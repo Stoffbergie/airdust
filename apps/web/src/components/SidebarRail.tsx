@@ -117,7 +117,7 @@ function SidebarPrimaryNav(props: {
             }`}
           >
             <span className="inline-flex items-center gap-2.5">
-              <SectionNavIcon id={item.id} />
+              <SectionNavIcon id={item.id} isOpen={isActive} />
               <span className="airdust-fold-in">{item.label}</span>
             </span>
             {item.count !== undefined && (
