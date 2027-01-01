@@ -7,7 +7,7 @@ export function pickExamples(texts: ReadonlyArray<string>): ReadonlyArray<string
   const starts = new Set<string>();
   const differing = texts.filter((text) => {
     const words = text.toLowerCase().split(/\s+/);
-    const start = words.slice(2, 5).join(" ") || "short";
+    const start = words.slice(2, 5).join(" ") || text.toLowerCase();
     if (starts.has(start)) return false;
     starts.add(start);
     return true;
@@ -22,9 +22,9 @@ export function quoteExample(text: string): string {
     .replaceAll(/\s*\n+\s*/g, " / ")
     .replaceAll(/[^\S\n]+/g, " ")
     .replaceAll('"', "'");
-  const isLong = line.length > EXAMPLE_START + EXAMPLE_END + 10;
-  const shown = isLong
-    ? `${line.slice(0, EXAMPLE_START).trimEnd()} [...] ${line.slice(-EXAMPLE_END).trimStart()}`
-    : line;
-  return `"${shown}"`;
+  const characters = Array.from(line);
+  const isLong = characters.length > EXAMPLE_START + EXAMPLE_END + 10;
+  const start = characters.slice(0, EXAMPLE_START).join("").trimEnd();
+  const end = characters.slice(-EXAMPLE_END).join("").trimStart();
+  return `"${isLong ? `${start} [...] ${end}` : line}"`;
 }

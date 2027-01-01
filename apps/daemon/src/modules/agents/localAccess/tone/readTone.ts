@@ -144,7 +144,7 @@ function writeTone(
   const to = kind === "group" ? "in" : "to";
   return joinParts(
     [
-      said === undefined ? "" : `The person said about them: ${quoteExample(said)}`,
+      said === undefined ? "" : `The person said about them: ${JSON.stringify(oneLine(said))}`,
       missing.length === 0 ? "" : `The person wrote there before: ${quoteAll(missing)}`,
       ...near.map(
         ({ name, texts }) => `The person wrote ${to} ${oneLine(name)}: ${quoteAll(texts)}`,
