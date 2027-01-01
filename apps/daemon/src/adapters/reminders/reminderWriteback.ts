@@ -15,7 +15,7 @@ import {
 } from "../../store/storedReminderLinks.ts";
 import { removeStoredRows } from "../noteReminderSettings.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
-import { showReminderFromCopy, syncRemindersFromDisk } from "../syncNotesReminders.ts";
+import { showReminderFromCopy, syncRemindersFromDisk } from "../syncReminders.ts";
 import { isMadeUpReminderId, type ReminddRecord } from "./reminddReader.ts";
 import {
   askForReminderAccess,
