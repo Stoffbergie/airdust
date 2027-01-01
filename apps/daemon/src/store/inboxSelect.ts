@@ -3,6 +3,7 @@ import type { InboxTriageState } from "@airdust/contracts";
 import { isBehindUnsentPartSql } from "../outbox/outboxLanes.ts";
 import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { LAST_TEXT_SQL } from "./ChatListQuery.ts";
+import { IS_GROUP_SQL } from "./groupChat.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
 import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
 
@@ -39,6 +40,7 @@ export interface InboxRowSql {
   readonly peer_value: string | null;
   readonly peer_is_bot: number;
   readonly is_self: number;
+  readonly is_direct: number;
   readonly is_voice: number;
   readonly unread: number;
   readonly flagged: number;
@@ -92,6 +94,10 @@ const SENDER_SUBJECT_SQL = `IIF(${IS_REACTION_SQL},
   (SELECT c.meta_json ->> '$.reaction.by' FROM containers c WHERE c.id = i.channel_id),
   it.sender_subject_id)`;
 
+/** SQL that is true for an inbox row `i` of a chat with one person. */
+const IS_DIRECT_SQL = `i.kind = 'channel' AND EXISTS (SELECT 1 FROM containers c
+  WHERE c.id = i.channel_id AND c.kind = 'dm' AND NOT ${IS_GROUP_SQL})`;
+
 /** Selects rows from the inbox, or from another query `i` that has the same columns. */
 export function buildInboxSelect(
   followsOwnAnswers: boolean,
@@ -104,6 +110,7 @@ export function buildInboxSelect(
          it.sender_email, COALESCE(${SENDER_SUBJECT_SQL}, '') AS sender_subject_id,
          ${INBOX_PEER_COLUMNS_SQL},
          i.kind != 'channel' AND COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
+         ${IS_DIRECT_SQL} AS is_direct,
          i.kind = 'channel' AND EXISTS (SELECT 1 FROM voice_texts v
            JOIN items said ON said.id = v.item_id AND said.snippet = ''
            WHERE v.item_id = ${followsOwnAnswers ? "IFNULL(m.id, i.target_id)" : "i.target_id"}

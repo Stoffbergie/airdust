@@ -76,7 +76,7 @@ function buildRow(
     source: "mail",
     accountId,
     account: "",
-    group: "Today",
+    group: "New",
     sender: nameRecipients(people),
     senderEmail: people[0]?.address,
     title: subject,

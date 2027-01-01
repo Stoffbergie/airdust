@@ -23,7 +23,7 @@ function count(amount: number, singular: string): string {
 }
 
 const LISTS = {
-  inbox: { title: "Inbox", singular: "item" },
+  inbox: { title: "Chats", singular: "item" },
   chats: { title: "Chats", singular: "chat" },
   calendar: { title: "Calendar", singular: "event" },
 } as const;
@@ -37,7 +37,7 @@ const KIND_NAMES = {
   file: "files",
 } as const;
 
-/** Describes a list request, such as `Inbox`, `Looked at 12 items`. */
+/** Describes a list request, such as `Chats`, `Looked at 12 items`. */
 export function describeList(section: keyof typeof LISTS, amount: number): AgentUse {
   const { title, singular } = LISTS[section];
   return { title, description: `Looked at ${count(amount, singular)}`, section };

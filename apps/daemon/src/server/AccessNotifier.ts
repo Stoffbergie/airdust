@@ -27,7 +27,7 @@ function describeRequest(
   return {
     id: readNoteId(id),
     title,
-    body: "Answer it in your inbox.",
+    body: "Answer it at the top of Chats.",
     link: writeItemLink({ source: "agents", targetId: id }),
   };
 }

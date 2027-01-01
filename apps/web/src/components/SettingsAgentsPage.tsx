@@ -122,7 +122,7 @@ export function SettingsAgentsPage({ ws }: { readonly ws: Workspace }) {
         ))}
       </SettingGroup>
       <p className="-mt-3.5 text-[13px] leading-[18px] text-ink-muted">
-        When an agent asks for access, it comes into your inbox at the top.
+        When an agent asks for access, it stands at the top of Chats.
       </p>
     </SettingsPageFrame>
   );

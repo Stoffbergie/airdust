@@ -64,7 +64,7 @@ export function SettingsLookPage({ ws }: { readonly ws: ReturnType<typeof useAir
           <AppIconChoice value={ws.appIcon} onChange={ws.setAppIcon} />
         </SettingRow>
       </SettingGroup>
-      <SettingSection heading="Inbox list">
+      <SettingSection heading="Chats list">
         <InboxLinesPicker
           value={ws.look.inboxLines}
           onChange={(inboxLines) => ws.setLook({ inboxLines })}

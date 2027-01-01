@@ -71,7 +71,10 @@ function buildActionsForWorkspace(args: {
   readonly isOffline: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
-  readonly listActions: Pick<WorkspaceActionContext, "findItem" | "isListed" | "leaveList">;
+  readonly listActions: Pick<
+    WorkspaceActionContext,
+    "findItem" | "leavesWhenRestored" | "leaveList"
+  >;
   readonly refreshSnapshot: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {

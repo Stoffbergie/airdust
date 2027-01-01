@@ -125,6 +125,14 @@ export const ChannelLatestView = Schema.Struct({
 });
 export type ChannelLatestView = typeof ChannelLatestView.Type;
 
+/** Who is in every chat, to find one by a person. */
+export const ChatPeopleView = Schema.Struct({
+  names: Schema.Array(Schema.String),
+  /** The places in `names` of the people in a chat, by its id. */
+  chats: Schema.Record(Schema.String, Schema.Array(Schema.Number)),
+});
+export type ChatPeopleView = typeof ChatPeopleView.Type;
+
 /** A search close to one that found nothing, and what it would find. */
 export const CloseSearchView = Schema.Struct({
   query: Schema.String,

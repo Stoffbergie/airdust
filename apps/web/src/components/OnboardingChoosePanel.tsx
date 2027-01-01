@@ -65,7 +65,7 @@ export function OnboardingChoosePanel({
         Set up your sources
       </h1>
       <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
-        Choose which local accounts and apps on this Mac feed your Unified Inbox and Calendar.
+        Choose which local accounts and apps on this Mac go into Chats and Calendar.
       </p>
 
       {needsPermissions && (

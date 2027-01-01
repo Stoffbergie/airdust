@@ -68,7 +68,7 @@ export function FirstRunAllClear({ ws, onDone }: FirstRunAllClearProps) {
             isDisabled={isOpening}
             onClick={() => setIsOpening(true)}
           >
-            Open your inbox
+            Open your chats
           </FirstRunButton>
         </div>
       </header>

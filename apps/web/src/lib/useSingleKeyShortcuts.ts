@@ -28,7 +28,8 @@ function isArrowForFocusedList(key: string): boolean {
 
 /**
  * Binds single keys while no field, menu or dialog has the keyboard. Someone who types on when
- * their field goes away is still typing until they pause or press a key that is not a character.
+ * their field goes away is still typing until they pause or press a key that is not a character. A
+ * key that something on the page already took, such as the rows of a search, is left alone.
  */
 export function useSingleKeyShortcuts(enabled: boolean, actions: KeyActions): void {
   const latest = useRef({ enabled, actions });
@@ -43,7 +44,7 @@ export function useSingleKeyShortcuts(enabled: boolean, actions: KeyActions): vo
         return;
       }
       const key = event.key.toLowerCase();
-      if (!latest.current.enabled || hasModifier(event)) return;
+      if (!latest.current.enabled || event.defaultPrevented || hasModifier(event)) return;
       if (event.repeat && !REPEATABLE_KEYS.has(key)) return;
       if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]') !== null) return;
       if (isArrowForFocusedList(key)) return;

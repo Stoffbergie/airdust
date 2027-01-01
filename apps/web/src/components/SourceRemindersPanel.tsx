@@ -130,7 +130,7 @@ export function SourceRemindersPanel({
     <SourceSetupShell stepIndex={1} onClose={onBack}>
       <SourceSetupTitle source="reminders">Configure Apple Reminders</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
-        Keep due tasks searchable and optionally surface them in your Unified Inbox.
+        Keep due tasks searchable and optionally show them in Chats.
       </p>
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Reminders access</div>
       <div className="mb-4 overflow-hidden rounded-[11px] bg-ink/4">
@@ -161,14 +161,14 @@ export function SourceRemindersPanel({
           lists={lists}
           onToggle={toggle}
         />
-        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox delivery</div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Reminders in Chats</div>
         <div className="overflow-hidden rounded-[11px] bg-ink/4">
           <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] text-ink">
-            <span>Show due reminders in Unified Inbox</span>
+            <span>Show due reminders in Chats</span>
             <ToggleSwitch
               checked={surfaceInInbox}
               onChange={setSurfaceInInbox}
-              label="Show due reminders in Unified Inbox"
+              label="Show due reminders in Chats"
               disabled={!granted}
             />
           </div>

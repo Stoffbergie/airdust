@@ -7,8 +7,10 @@ import {
 import { groupAccounts } from "../lib/accountGroups.ts";
 import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
+import { openChat } from "../lib/search/openSearchResult.ts";
 import { useFailedMailRows } from "../lib/sentMailRow.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import type { ChatFinderSource } from "../lib/useChatFinder.ts";
 import {
   readNoteReminders,
   resolveAccountFilterLabel,
@@ -36,6 +38,22 @@ function buildZeroFacts(ws: Workspace) {
       ws.setSetupStep("choose");
     },
     onRefreshSnapshot: () => void ws.refreshSnapshot(),
+  };
+}
+
+/** What the search in the list of all chats looks through. The mail of one account has none. */
+function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
+  if (ws.activeMailFolder !== null || ws.accountFilter !== null) return undefined;
+  return {
+    channels: ws.channels,
+    directMessages: ws.directMessages,
+    clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
+    openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
+    onOpenChat: (chatId) => openChat(ws, chatId),
+    onSearchMessages: (text) => {
+      ws.setSearchedText(text);
+      ws.setActiveModal("command-palette");
+    },
   };
 }
 
@@ -207,6 +225,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onChangeRsvp={ws.setInviteRsvp}
         askActions={buildAskActions(ws)}
         onSendMailReply={ws.stageMailReply}
+        chatFinder={describeChatFinder(ws)}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.openCompose()}
         onOpenSnooze={() => openInboxSnooze(ws, ws.selectedInboxItem?.id ?? null)}

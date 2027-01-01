@@ -18,8 +18,8 @@ export function InboxTriageButtons(props: InboxTriageButtonsProps) {
   return (
     <>
       {isPutAway(item) ? (
-        <IconButton label="Move to Inbox" onClick={() => props.onRestoreToInbox(item.id)}>
-          <Icon name="inbox" />
+        <IconButton label="Move to New" onClick={() => props.onRestoreToInbox(item.id)}>
+          <Icon name="move-up" />
         </IconButton>
       ) : (
         <IconButton label="Settle" onClick={() => props.onSettle(item.id)}>

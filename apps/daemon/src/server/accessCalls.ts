@@ -36,7 +36,7 @@ const MAX_ACCOUNT_LENGTH = 100;
 
 const WAITING = {
   state: "waiting",
-  note: "Ask the person to look at the top of the inbox in Airdust. Nothing changes until they approve it there",
+  note: "Ask the person to look at the top of Chats in Airdust. Nothing changes until they approve it there",
 };
 
 const REQUEST_NOTES = {

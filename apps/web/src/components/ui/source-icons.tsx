@@ -20,7 +20,7 @@ export const ACCOUNT_ICON_OPTIONS: ReadonlyArray<{ readonly id: string; readonly
   ];
 
 const SECTION_ICONS: Readonly<Record<JumpPlace, FillableIconName>> = {
-  inbox: "inbox",
+  inbox: "chats",
   chats: "chats",
   calendar: "calendar",
   notes: "note",

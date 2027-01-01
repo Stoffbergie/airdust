@@ -25,7 +25,7 @@ export interface CancelledSend {
 }
 
 /** What is said of a reply that was stopped and came from a draft. */
-export const WAITS_AS_DRAFT = "Not sent. It waits in your inbox as a draft";
+export const WAITS_AS_DRAFT = "Not sent. It waits under New as a draft";
 
 /** Says how a cancel went, unless that shows by itself. */
 export function describeCancel(res: CancelledSend, isInView: boolean): string | undefined {

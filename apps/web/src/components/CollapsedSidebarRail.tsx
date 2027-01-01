@@ -27,8 +27,8 @@ interface SectionButton {
 function listSections(hasAccessRequests: boolean): ReadonlyArray<SectionButton> {
   return [
     hasAccessRequests
-      ? { id: "inbox", label: "Inbox, waiting for you", needsAnswer: true }
-      : { id: "inbox", label: "Inbox" },
+      ? { id: "inbox", label: "Chats, waiting for you", needsAnswer: true }
+      : { id: "inbox", label: "Chats" },
     { id: "calendar", label: "Calendar" },
     { id: "notes", label: "Notes" },
   ];

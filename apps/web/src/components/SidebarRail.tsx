@@ -60,7 +60,7 @@ function SidebarPrimaryNav(props: {
     readonly label: string;
     readonly count?: number | undefined;
   }> = [
-    { id: "inbox", label: "Inbox", count: props.counts.inbox > 0 ? props.counts.inbox : undefined },
+    { id: "inbox", label: "Chats", count: props.counts.inbox > 0 ? props.counts.inbox : undefined },
     {
       id: "calendar",
       label: "Calendar",

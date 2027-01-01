@@ -18,6 +18,7 @@ import {
   type FindPictureUrl,
   readPersonPictureUrl,
   readPictureUrls,
+  SELF_PERSON,
 } from "./personPictures.ts";
 import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -86,6 +87,25 @@ function findRowPicture(row: InboxRowSql, findPicture: FindPictureUrl): string |
   return picture ?? findSenderAvatarUrl(findPicture, row);
 }
 
+/** Who a row shows: the other one of two, or whoever wrote last in a chat with more people. */
+function describeSender(row: InboxRowSql, findPicture: FindPictureUrl) {
+  const isDirect = row.is_direct === 1;
+  if (row.answered_arrived_at !== null && !isDirect) {
+    return {
+      sender: row.sender,
+      initials: "YO",
+      tint: "e" as const,
+      avatarUrl: findPicture(row.account_id, SELF_PERSON),
+    };
+  }
+  return {
+    sender: isDirect ? row.title : row.sender,
+    initials: row.initials ?? undefined,
+    tint: (row.tint ?? undefined) as AvatarTint | undefined,
+    avatarUrl: findRowPicture(row, findPicture),
+  };
+}
+
 /** Shows a stored row of the inbox as the window gets it. */
 export function mapInboxRow(
   row: InboxRowSql,
@@ -100,16 +120,13 @@ export function mapInboxRow(
     accountId: row.account_id,
     account: row.account_label,
     group: shown.group,
-    sender: row.sender,
     senderEmail: row.sender_email ?? undefined,
     title: row.title,
     snippet: row.snippet,
     time: shown.time,
     ...readMoments(row),
     eventStartAt: row.event_start_at ?? undefined,
-    initials: row.initials ?? undefined,
-    tint: (row.tint ?? undefined) as AvatarTint | undefined,
-    avatarUrl: findRowPicture(row, findPicture),
+    ...describeSender(row, findPicture),
     presence: readPersonPresenceForRow(row),
     channelId: row.channel_id ?? undefined,
     threadParentId: readThreadParentId(row),

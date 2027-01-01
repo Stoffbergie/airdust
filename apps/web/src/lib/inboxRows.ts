@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 
+import { isSettledChat } from "./chatList.ts";
 import type { InboxLines } from "./look.ts";
 import { LINE_HEIGHT, ROW_HEIGHT, type RowsInView } from "./useRowsInView.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
 /** The sizes of the inbox in pixels, which say where a row is before it is rendered. */
-export interface InboxSizes {
+interface InboxSizes {
   readonly padding: number;
   readonly rowHeight: number;
   readonly rowGap: number;
@@ -28,26 +29,58 @@ export interface InboxGroup {
   readonly name: string;
   readonly items: ReadonlyArray<InboxItem>;
   readonly firstIndex: number;
+  /** How its rows look. Settled chats are always on one line. */
+  readonly lines: InboxLines;
   /** Where the group starts and ends, in pixels from the top of the list. */
   readonly top: number;
   readonly bottom: number;
 }
 
-/** Puts the items under their days, and works out where each day is in the list. */
+/** What decides where the rows of a list are. */
+export interface InboxLayout {
+  readonly lines: InboxLines;
+  /** Whether it is the list with the settled chats below what is new. */
+  readonly isChats: boolean;
+}
+
+/** The height of the line that says there is nothing new. */
+export const NOTHING_NEW_HEIGHT = 36;
+
+/** Whether the list starts with the line that there is nothing new. */
+export function hasNothingNew(items: ReadonlyArray<InboxItem>, { isChats }: InboxLayout): boolean {
+  return isChats && items[0] !== undefined && isSettledChat(items[0]);
+}
+
+/** Where the first group starts. */
+function measureStart(hasNothingNewLine: boolean, { padding, rowGap }: InboxSizes): number {
+  return padding + (hasNothingNewLine ? NOTHING_NEW_HEIGHT + rowGap : 0);
+}
+
+/** Puts the items under their headings, and works out where each of those is in the list. */
 export function groupItems(
   items: ReadonlyArray<InboxItem>,
-  sizes: InboxSizes,
+  layout: InboxLayout,
 ): ReadonlyArray<InboxGroup> {
-  const { rowHeight, rowGap, labelHeight } = sizes;
+  const list = INBOX_SIZES[layout.lines];
   let firstIndex = 0;
-  let top = sizes.padding;
+  let nextTop = measureStart(hasNothingNew(items, layout), list);
   return [...Map.groupBy(items, (item) => item.group)].map(([name, inGroup]) => {
+    const isSettled = layout.isChats && isSettledChat(inGroup[0]!);
+    const lines = isSettled ? "one" : layout.lines;
+    const { rowHeight, rowGap, labelHeight, groupMargin } = INBOX_SIZES[lines];
+    const top = firstIndex === 0 ? nextTop : nextTop + groupMargin;
     const bottom = top + labelHeight + inGroup.length * (rowHeight + rowGap) - rowGap;
-    const group = { name, items: inGroup, firstIndex, top, bottom };
+    const group = { name, items: inGroup, firstIndex, lines, top, bottom };
     firstIndex += inGroup.length;
-    top = bottom + rowGap + sizes.groupMargin;
+    nextTop = bottom + list.rowGap;
     return group;
   });
+}
+
+/** Where a row is, in pixels from the top of the list. */
+export function findRowTop(group: InboxGroup, offset: number): number {
+  const { labelHeight, rowHeight, rowGap } = INBOX_SIZES[group.lines];
+  return group.top + labelHeight + offset * (rowHeight + rowGap);
 }
 
 /** Whether a group has rows to render: near the screen, or kept wherever the list is scrolled. */
@@ -63,64 +96,44 @@ export function isGroupNear(
   );
 }
 
-/** The room that groups which are not rendered take up after another one, or from the top. */
+/** The room that groups which are not rendered take up after another one, or from the first. */
 export function measureGroupSpace(
   after: InboxGroup | undefined,
-  last: InboxGroup,
-  sizes: InboxSizes,
+  [first, last]: readonly [InboxGroup, InboxGroup],
+  lines: InboxLines,
 ): number {
-  return last.bottom - (after === undefined ? sizes.padding : after.bottom + sizes.rowGap);
+  return last.bottom - (after === undefined ? first.top : after.bottom + INBOX_SIZES[lines].rowGap);
 }
 
-function findIdsInView(
-  groups: ReadonlyArray<InboxGroup>,
-  inView: RowsInView,
-  sizes: InboxSizes,
-): ReadonlySet<string> {
-  const lineHeight = sizes.rowHeight + sizes.rowGap;
-  const ids = groups.flatMap(({ items, top }) => {
-    const rowsTop = top + sizes.labelHeight;
-    const first = Math.floor((inView.top - rowsTop) / lineHeight);
-    const last = Math.floor((inView.bottom - rowsTop) / lineHeight);
-    return items.slice(Math.max(0, first), Math.max(0, last + 1)).map((item) => item.id);
+function findIdsInView(groups: ReadonlyArray<InboxGroup>, inView: RowsInView): ReadonlySet<string> {
+  const ids = groups.flatMap((group) => {
+    const { rowHeight, rowGap } = INBOX_SIZES[group.lines];
+    const rowsTop = findRowTop(group, 0);
+    const first = Math.floor((inView.top - rowsTop) / (rowHeight + rowGap));
+    const last = Math.floor((inView.bottom - rowsTop) / (rowHeight + rowGap));
+    return group.items.slice(Math.max(0, first), Math.max(0, last + 1)).map((item) => item.id);
   });
   return new Set(ids);
-}
-
-function rowTopInGroup(group: InboxGroup, offset: number, sizes: InboxSizes): number {
-  return group.top + sizes.labelHeight + offset * (sizes.rowHeight + sizes.rowGap);
 }
 
 /** Finds where to scroll in the new layout so the row at `scrollTop` stays in place. */
 export function projectScrollTop(
   scrollTop: number,
-  from: { readonly groups: ReadonlyArray<InboxGroup>; readonly sizes: InboxSizes },
-  to: { readonly groups: ReadonlyArray<InboxGroup>; readonly sizes: InboxSizes },
+  from: ReadonlyArray<InboxGroup>,
+  to: ReadonlyArray<InboxGroup>,
 ): number {
-  if (scrollTop <= 0) return 0;
-  let anchorId: string | undefined;
-  let fraction = 0;
-  const fromLine = from.sizes.rowHeight + from.sizes.rowGap;
-  for (const group of from.groups) {
-    if (group.bottom < scrollTop) continue;
-    const rowsTop = group.top + from.sizes.labelHeight;
-    const rawIndex = Math.max(
-      0,
-      Math.min(group.items.length - 1, Math.floor((scrollTop - rowsTop) / fromLine)),
-    );
-    anchorId = group.items[rawIndex]?.id;
-    fraction = Math.max(
-      0,
-      Math.min(1, (scrollTop - rowTopInGroup(group, rawIndex, from.sizes)) / fromLine),
-    );
-    break;
-  }
-  if (anchorId === undefined) return scrollTop;
-  const toLine = to.sizes.rowHeight + to.sizes.rowGap;
-  for (const group of to.groups) {
-    const index = group.items.findIndex((item) => item.id === anchorId);
-    if (index === -1) continue;
-    return Math.max(0, Math.round(rowTopInGroup(group, index, to.sizes) + fraction * toLine));
+  const group = from.find(({ bottom }) => bottom >= scrollTop);
+  if (scrollTop <= 0 || group === undefined) return Math.max(0, scrollTop);
+  const fromLine = findRowTop(group, 1) - findRowTop(group, 0);
+  const passed = (scrollTop - findRowTop(group, 0)) / fromLine;
+  const index = Math.max(0, Math.min(group.items.length - 1, Math.floor(passed)));
+  const fraction = Math.max(0, Math.min(1, passed - index));
+  const anchorId = group.items[index]?.id;
+  for (const next of to) {
+    const place = next.items.findIndex((item) => item.id === anchorId);
+    if (place === -1) continue;
+    const toLine = findRowTop(next, 1) - findRowTop(next, 0);
+    return Math.max(0, Math.round(findRowTop(next, place) + fraction * toLine));
   }
   return scrollTop;
 }
@@ -135,19 +148,19 @@ export function useHeldRows(
   items: ReadonlyArray<InboxItem>,
   groups: ReadonlyArray<InboxGroup>,
   inView: RowsInView,
-  sizes: InboxSizes,
+  lines: InboxLines,
 ): ReadonlyArray<number> {
-  const [last, setLast] = useState({ items, groups, inView, sizes, heldIds: NO_IDS });
+  const [last, setLast] = useState({ items, groups, inView, lines, heldIds: NO_IDS });
   if (last.items !== items) {
     setLast({
       items,
       groups,
       inView,
-      sizes,
-      heldIds: findIdsInView(last.groups, last.inView, last.sizes),
+      lines,
+      heldIds: findIdsInView(last.groups, last.inView),
     });
-  } else if (last.inView !== inView || last.sizes !== sizes) {
-    setLast({ items, groups, inView, sizes, heldIds: NO_IDS });
+  } else if (last.inView !== inView || last.lines !== lines) {
+    setLast({ items, groups, inView, lines, heldIds: NO_IDS });
   }
   const { heldIds } = last;
   return useMemo(() => {

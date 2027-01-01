@@ -93,8 +93,8 @@ function findRefusal(asker: AccessAsker, recent: ReadonlyArray<AccessRequest>): 
   );
   if (countGroups(own.filter(({ state }) => state === "waiting")) >= limit.waiting) {
     return isConnected
-      ? "Your last request still waits for the person, at the top of the inbox in Airdust"
-      : "Too many requests wait for the person already, at the top of the inbox in Airdust";
+      ? "Your last request still waits for the person, at the top of Chats in Airdust"
+      : "Too many requests wait for the person already, at the top of Chats in Airdust";
   }
   const agreed = own.filter(({ state }) => state === "approved");
   if (countGroups(own) - countGroups(agreed) < limit.refused) return undefined;

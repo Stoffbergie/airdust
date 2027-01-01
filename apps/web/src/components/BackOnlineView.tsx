@@ -242,7 +242,7 @@ export function BackOnlineView(props: BackOnlineViewProps) {
           onClick={() => void dismissToInbox()}
           className="cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13.5px] font-semibold text-ink transition-colors hover:bg-surface-hover disabled:cursor-default disabled:opacity-50"
         >
-          Open inbox
+          Open Chats
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">

@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+
+import { isPutAway } from "../lib/inboxItems.ts";
+import type { InboxItem } from "../lib/workspaceTypes.ts";
+import { Icon } from "./ui/icon.tsx";
+
+function RowButton(props: {
+  readonly action: "settle" | "snooze" | "restore";
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      data-line-action={props.action}
+      aria-label={props.label}
+      title={props.label}
+      className="pointer-events-auto inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-ink"
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/**
+ * Buttons in place of the time of a row while the pointer or the keyboard is on it. The list
+ * handles their presses, and the keyboard has the shortcuts and the menu of the row for the same.
+ */
+export function InboxRowActions({ item }: { readonly item: InboxItem }) {
+  return (
+    <span
+      data-inbox-id={item.id}
+      className="airdust-line-actions pointer-events-none absolute inset-y-0 right-0.5 flex items-center pl-1.5"
+    >
+      {isPutAway(item) ? (
+        <RowButton action="restore" label="Move to New">
+          <Icon name="move-up" />
+        </RowButton>
+      ) : (
+        <>
+          <RowButton action="settle" label="Settle">
+            <Icon name="check" />
+          </RowButton>
+          <RowButton action="snooze" label="Snooze">
+            <Icon name="clock" />
+          </RowButton>
+        </>
+      )}
+    </span>
+  );
+}

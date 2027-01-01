@@ -149,14 +149,18 @@ export function readShownList(itemId: string): ShownList | undefined {
   return { name: shownListName, rows: shownItems };
 }
 
-/** Lets the list on screen say how far down it is scrolled. */
-export function useListScroll(listRef: RefObject<HTMLElement | null>): void {
+/** Lets the list with this name say how far down it is scrolled, but not what was found in it. */
+export function useListScroll(
+  listRef: RefObject<HTMLElement | null>,
+  listKey: string | undefined,
+): void {
   useEffect(() => {
+    if (listKey === undefined) return;
     readListScroll = () => listRef.current?.scrollTop ?? 0;
     return () => {
       readListScroll = () => 0;
     };
-  }, [listRef]);
+  }, [listRef, listKey]);
 }
 
 /** Reads the list with this name when its first row is in sight, for a new row to stand there. */

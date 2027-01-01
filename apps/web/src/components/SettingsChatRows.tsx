@@ -38,7 +38,7 @@ function DirectMessagesRow({ ws, source }: ChatRowsProps) {
   return (
     <SettingRow
       name={DIRECT_LABEL}
-      detail="When off, they stay out of the inbox"
+      detail="When off, they do not come in as new"
       icon={<Icon name="at" />}
     >
       <ToggleSwitch checked={dmsToggle.checked} onChange={dmsToggle.toggle} label={DIRECT_LABEL} />
@@ -271,7 +271,7 @@ export function SettingsChatRows({ ws, source }: ChatRowsProps) {
   return (
     <>
       <ChatAccountsGroup ws={ws} source={source} />
-      <SettingGroup heading="Comes into your inbox">
+      <SettingGroup heading="Comes in as new">
         <DirectMessagesRow ws={ws} source={source} />
         <SourcePartRows source={source} revision={ws.revision} />
       </SettingGroup>

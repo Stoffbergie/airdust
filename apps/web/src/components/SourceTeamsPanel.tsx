@@ -38,12 +38,12 @@ const START_OPTIONS = [
   {
     id: "unread" as const,
     title: "Bring unread chats",
-    desc: "Already-read chats stay out of Inbox; active unread threads open in Inbox",
+    desc: "Chats you have read start as settled, and unread ones as new",
   },
   {
     id: "zero" as const,
     title: "Start from zero",
-    desc: "Only new chats and mentions land in Inbox",
+    desc: "Only new chats and mentions come in as new",
   },
 ];
 
@@ -136,7 +136,7 @@ export function SourceTeamsPanel({
           onToggle={(key) => setChannels((prev) => ({ ...prev, [key]: !prev[key] }))}
         />
       )}
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox starting point</div>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Where to start</div>
       <div className="mb-3.5 grid grid-cols-2 gap-2">
         {START_OPTIONS.map((opt) => (
           <button

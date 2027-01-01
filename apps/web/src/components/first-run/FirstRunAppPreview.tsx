@@ -14,7 +14,7 @@ interface FirstRunAppPreviewProps {
 }
 
 const BASE_NAV_ITEMS = [
-  { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "inbox", label: "Chats", icon: "chats" },
   { id: "calendar", label: "Calendar", icon: "calendar" },
   { id: "notes", label: "Notes", icon: "note" },
 ] as const;
@@ -81,7 +81,7 @@ function PreviewList({ ws }: { readonly ws: Workspace }) {
   return (
     <section className="first-run-preview-list">
       <header className="first-run-preview-list-head">
-        <strong>Inbox</strong>
+        <strong>Chats</strong>
         <span>
           <Icon name="search" size="small" />
           <Icon name="compose" size="small" />
@@ -89,7 +89,7 @@ function PreviewList({ ws }: { readonly ws: Workspace }) {
       </header>
       <div className="first-run-preview-rows">
         {rows.length === 0 ? (
-          <div className="first-run-preview-empty">Your inbox is clear.</div>
+          <div className="first-run-preview-empty">Nothing new</div>
         ) : (
           rows.map((item, index) => (
             <div

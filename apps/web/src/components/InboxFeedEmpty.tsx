@@ -22,9 +22,9 @@ export function InboxFeedEmpty(props: {
   return (
     <div className="flex flex-1 flex-col items-start gap-2 px-4 py-4 text-[12.5px] text-ink-muted">
       <span>
-        {props.accountFilterLabel !== null
-          ? `Nothing waiting in ${props.accountFilterLabel}`
-          : `No messages in ${props.title}`}
+        {props.accountFilterLabel !== null && `Nothing waiting in ${props.accountFilterLabel}`}
+        {isInbox && "Nothing new"}
+        {props.folder !== undefined && `No messages in ${props.title}`}
       </span>
       {props.accountFilterLabel !== null && (
         <button
