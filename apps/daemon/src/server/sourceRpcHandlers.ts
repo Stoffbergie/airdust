@@ -1,8 +1,10 @@
 import type { ChatSourceId, ConfiguredSourceId, SourceConfigPatch } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES, isChatSource } from "@airdust/shared/chatSources";
 
+import { openChatApp, waitForSignIn } from "../adapters/chatSignInWait.ts";
 import { applyChatStartMode } from "../adapters/chatStartMode.ts";
 import { applyFolderSettings, isFolderIncluded } from "../adapters/folderSettings.ts";
+import { stopWaitingForSignIn } from "../adapters/runningSignInWaits.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
@@ -32,6 +34,10 @@ function connectChat(
   if (ctx.mode === "local-fixtures") return { ok: true, isReading: true };
   const error = `${CHAT_SOURCE_NAMES[source]} cannot be reached right now`;
   return ctx.onConnectChat?.(source, optStr(p, "accountId")) ?? { ok: false, error };
+}
+
+function readAwaitedSource(p: Record<string, unknown>): "teams" | "slack" {
+  return p["source"] === "slack" ? "slack" : "teams";
 }
 
 /** What Settings changes about the sources and their accounts, registered on `DaemonRpcHandlers`. */
@@ -114,6 +120,19 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "sources.unlockTeamsSession": (ctx, p) => connectChat(ctx, "teams", p),
+  "sources.waitForSignIn": async (ctx, p) => ({
+    isFound:
+      ctx.mode !== "live" ||
+      (await waitForSignIn(ctx.store, readAwaitedSource(p), optStr(p, "accountId"))),
+  }),
+  "sources.stopWaitingForSignIn": (_ctx, p) => {
+    stopWaitingForSignIn(readAwaitedSource(p));
+    return { ok: true };
+  },
+  "sources.openChatApp": async (ctx, p) => {
+    if (ctx.mode === "live") await openChatApp(readAwaitedSource(p));
+    return { ok: true };
+  },
   "sources.unlockSlackSession": (ctx, p) => connectChat(ctx, "slack", p),
   "sources.unlockWhatsappSession": (ctx, p) => connectChat(ctx, "whatsapp", p),
 };

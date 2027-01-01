@@ -1,4 +1,5 @@
 import type { ChatSourceId } from "@airdust/contracts";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import type { AccountSummary } from "./workspaceTypes.ts";
 
@@ -57,6 +58,18 @@ export const CHAT_SIGN_IN_WORDS: Readonly<Record<ChatSourceId, ChatSignInWords>>
   slack: { ...SIGN_IN, first: "Add Slack" },
   whatsapp: TURN_ON,
 };
+
+/** What the person does in the app before Airdust can go on. */
+export function describeSignInWait(
+  source: ChatSourceId,
+  name: string | undefined,
+  hasOthers: boolean,
+): string {
+  const app = CHAT_SOURCE_NAMES[source];
+  if (name === undefined || name === "") return `Sign in to ${app}. Airdust does the rest.`;
+  const step = source === "teams" && hasOthers ? "Switch to" : "Sign in to";
+  return `${step} ${name} in ${app}. Airdust does the rest.`;
+}
 
 /** Whether a chat account cannot be read until the person signs in or gives access. */
 export function needsFreshSignIn({ freshness }: AccountSummary): boolean {

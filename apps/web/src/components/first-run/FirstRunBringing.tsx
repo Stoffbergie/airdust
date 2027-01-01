@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useState } from "react";
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import { advanceBar, EMPTY_BAR, placeBar } from "../../lib/firstRunBar.ts";
+import { findFailure, findWait, type FirstRunWait } from "../../lib/firstRunSignIn.ts";
 import {
   buildFirstRunSyncState,
   type FirstRunReconnectTarget,
@@ -107,6 +108,7 @@ function BringingFooter(props: {
   readonly mode: BringingMode;
   readonly state: FirstRunSyncState;
   readonly progress: number;
+  readonly wait: FirstRunWait | undefined;
   readonly onSignIn: (target: FirstRunReconnectTarget) => void;
   readonly onSkipReconnect: (key: string) => void;
   readonly onRetryOffline: () => void;
@@ -115,6 +117,21 @@ function BringingFooter(props: {
 }) {
   const { mode, state, progress } = props;
   const firstReconnect = state.needsSignIn[0];
+  if (mode === "reconnect" && props.wait !== undefined) {
+    return (
+      <div
+        className="first-run-foot-row first-run-enter"
+        style={{ "--delay": "0s" } as CSSProperties}
+      >
+        <FirstRunButton isMain onClick={props.wait.onOpenApp}>
+          {props.wait.openLabel}
+        </FirstRunButton>
+        <FirstRunButton isQuiet onClick={props.wait.onCancel}>
+          Cancel
+        </FirstRunButton>
+      </div>
+    );
+  }
   if (mode === "reconnect" && firstReconnect !== undefined) {
     return (
       <div
@@ -205,10 +222,13 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
     signingInSources: readSigningIn(signIns),
     skippedReconnectKeys,
   });
-  const mode = resolvePauseMode(state, firstSyncPending || calendarFirstSyncPending);
+  const wait = findWait(signIns, ws.accounts);
+  const isInitialPending = firstSyncPending || calendarFirstSyncPending;
+  const mode = wait !== undefined ? "reconnect" : resolvePauseMode(state, isInitialPending);
   const isPaused = mode !== "syncing";
   const progress = useSyncBar(state, isPaused, { onProgress, onDone });
   const { title, subtitle } = describeHeading(state, mode);
+  const signInNote = wait?.help ?? findFailure(signIns, state.needsSignIn[0]);
   const calendarDay = String(ws.snapshot?.todayDayOfMonth ?? 15);
   const calendarMonth = formatMonthLabel(ws.nowMs);
 
@@ -239,10 +259,11 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
       <header className="first-run-top is-tight">
         <DialogTitle className="first-run-title first-run-enter">{title}</DialogTitle>
         <p
+          aria-live="polite"
           className="first-run-subtitle first-run-enter"
           style={{ "--delay": "0.08s" } as CSSProperties}
         >
-          {subtitle}
+          {mode === "reconnect" ? (signInNote ?? subtitle) : subtitle}
         </p>
       </header>
       <FirstRunBringingPanes
@@ -253,6 +274,7 @@ export function FirstRunBringing({ ws, onProgress, onDone }: FirstRunBringingPro
       />
       <BringingFooter
         mode={mode}
+        wait={wait}
         state={state}
         progress={progress}
         onSignIn={handleSignIn}

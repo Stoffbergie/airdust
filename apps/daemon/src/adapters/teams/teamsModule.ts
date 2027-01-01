@@ -1,10 +1,21 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodePath from "node:path";
+
 import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
 import { listTeamsJobs, syncLiveTeamsAsync } from "./syncTeams.ts";
 import { clearTeamsApiSessions } from "./teamsApi.ts";
+import { TEAMS_BUNDLE_ID } from "./teamsApp.ts";
+import {
+  DEFAULT_TEAMS_COOKIES,
+  readStoredTeamsSignInTag,
+  hasTeamsLocalProfile,
+} from "./teamsCookies.ts";
 import { TEAMS_OWN_PRESENCE } from "./teamsOwnPresence.ts";
 import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teamsReactions.ts";
+import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import {
-  hasTeamsLocalProfile,
+  doesTeamsKeyFit,
+  getUnlockedTeamsAuthToken,
   isTeamsSessionUnlocked,
   lockTeamsSession,
   unlockTeamsSession,
@@ -25,6 +36,12 @@ function lockTeams(): void {
   lockTeamsSession();
 }
 
+function canUseTeamsAccount(accountId: string): boolean {
+  const identity = parseTeamsAccountId(accountId);
+  if (identity === undefined) return false;
+  return getUnlockedTeamsAuthToken(identity.tenantId, identity.oid) !== undefined;
+}
+
 const COMPANY_EMOJI_RE = /^:[^:\s]+:$/;
 
 function toShownTeamsEmoji(sign: string): string | undefined {
@@ -38,6 +55,12 @@ export const teamsModule: ChatAppModule = {
     unlock: () => unlockTeamsSession(),
     isUnlocked: isTeamsSessionUnlocked,
     lock: lockTeams,
+    lookAgain: () => Promise.resolve(),
+    doesKeyFit: doesTeamsKeyFit,
+    readStoredSignInTag: readStoredTeamsSignInTag,
+    canUse: canUseTeamsAccount,
+    listFolders: () => [NodePath.dirname(DEFAULT_TEAMS_COOKIES)],
+    bundleId: TEAMS_BUNDLE_ID,
     findOnThisMac: findTeamsOnThisMac,
   },
   listJobs: (store) => listTeamsJobs(store),

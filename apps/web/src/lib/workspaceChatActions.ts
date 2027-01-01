@@ -1,5 +1,6 @@
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import {
   chatDraftKey,
@@ -7,6 +8,7 @@ import {
   rememberChatDraftKey,
   takeBackChatMessage,
 } from "./chatDelivery.ts";
+import { requestChatSignIn } from "./chatSignInRequests.ts";
 import { toSentText } from "./draftText.ts";
 import { endTold, tell } from "./headerNotices.ts";
 import { tellSent } from "./heldMailActions.ts";
@@ -54,81 +56,24 @@ export function sendTextTo(
     });
 }
 
-interface UnlockSessionOptions {
-  readonly accountId?: string | undefined;
-  readonly onSignedIn?: ((ids: ReadonlyArray<string>) => void) | undefined;
-}
-
-interface ChatUnlock {
-  readonly method:
-    | "sources.unlockTeamsSession"
-    | "sources.unlockSlackSession"
-    | "sources.unlockWhatsappSession";
-  readonly label: string;
-  /** Said when the app has other accounts than the one asked for. */
-  readonly elsewhere: string;
-}
-
-const TEAMS_UNLOCK: ChatUnlock = {
-  method: "sources.unlockTeamsSession",
-  label: "Microsoft Teams",
-  elsewhere: "Sign in to that workspace in Microsoft Teams first",
-};
-const SLACK_UNLOCK: ChatUnlock = {
-  method: "sources.unlockSlackSession",
-  label: "Slack",
-  elsewhere: "Sign in to that workspace in Slack first",
-};
-const WHATSAPP_UNLOCK: ChatUnlock = {
-  method: "sources.unlockWhatsappSession",
-  label: "WhatsApp",
-  elsewhere: "WhatsApp is signed in with another number",
-};
-
-async function runChatSessionUnlock(
+/** Connects an app for the card that lists its accounts, and says how that went. */
+async function connectChatApp(
   ctx: WorkspaceActionContext,
-  { method, label, elsewhere }: ChatUnlock,
-  options?: UnlockSessionOptions,
+  source: "teams" | "slack",
 ): Promise<boolean> {
-  const noticeId = `connect-${method}`;
-  try {
-    const res = await callDaemonRpc<{
-      readonly ok: boolean;
-      readonly isReading: boolean;
-      readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
-      readonly error?: string;
-    }>(method, { accountId: options?.accountId });
-    await ctx.refreshSnapshot();
-    if (!res.ok) {
-      const text = `Could not connect ${label}`;
-      showFailureNotice(
-        res.error === undefined ? describeFailure(undefined, text) : { text: res.error },
-        noticeId,
-      );
-      return false;
-    }
+  const noticeId = `connect-${source}`;
+  const outcome = await requestChatSignIn(source, undefined);
+  await ctx.refreshSnapshot();
+  if (outcome.kind === "signed_in") {
     endTold(noticeId);
-    if (
-      options?.accountId !== undefined &&
-      res.signedInAccountIds !== undefined &&
-      !res.signedInAccountIds.includes(options.accountId)
-    ) {
-      tell(elsewhere);
-      return false;
-    }
-    if (res.signedInAccountIds !== undefined) {
-      options?.onSignedIn?.(res.signedInAccountIds);
-    }
-    tell(
-      res.isReading
-        ? `Getting ${label} conversations…`
-        : `${label} is connected, but its signed-in accounts are switched off`,
-    );
     return true;
-  } catch (err) {
-    showFailureNotice(describeFailure(err, `Could not connect ${label}`), noticeId);
-    return false;
   }
+  const text =
+    outcome.kind === "failed"
+      ? outcome.reason
+      : `Sign in to ${CHAT_SOURCE_NAMES[source]} on this Mac, then connect again`;
+  showFailureNotice({ text }, noticeId);
+  return false;
 }
 
 const NOT_SENT = "Could not send the message";
@@ -241,11 +186,7 @@ export function createChatActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
-    unlockTeamsSession: (options?: UnlockSessionOptions) =>
-      runChatSessionUnlock(ctx, TEAMS_UNLOCK, options),
-    unlockSlackSession: (options?: UnlockSessionOptions) =>
-      runChatSessionUnlock(ctx, SLACK_UNLOCK, options),
-    unlockWhatsappSession: (options?: UnlockSessionOptions) =>
-      runChatSessionUnlock(ctx, WHATSAPP_UNLOCK, options),
+    unlockTeamsSession: () => connectChatApp(ctx, "teams"),
+    unlockSlackSession: () => connectChatApp(ctx, "slack"),
   };
 }

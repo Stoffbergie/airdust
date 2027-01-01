@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import { describeAddedApp, findOpenApp } from "../../lib/firstRunSignIn.ts";
 import {
   buildFirstRunTiles,
   type FirstRunSourceItem,
@@ -163,6 +164,13 @@ function usePartActivation() {
   };
 }
 
+function isMailSwitchedOff(ws: Workspace): boolean {
+  return (
+    ws.sourceConfigs?.mail.isOff === true ||
+    ws.sources.find((source) => source.id === "mail")?.state === "off"
+  );
+}
+
 function isMailDiscovering(ws: Workspace, isMailOff: boolean): boolean {
   return (
     ws.snapshot?.firstSyncPending === true &&
@@ -180,9 +188,7 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
   const reminders = useSourceParts("reminders", ws.revision);
   const signIns = useChatSignIns(ws);
 
-  const isMailOff =
-    ws.sourceConfigs?.mail.isOff === true ||
-    ws.sources.find((source) => source.id === "mail")?.state === "off";
+  const isMailOff = isMailSwitchedOff(ws);
   const isDiscoveringMail = isMailDiscovering(ws, isMailOff);
 
   const tiles = buildFirstRunTiles({
@@ -212,7 +218,9 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
 
   const handleToggleTile = (tile: FirstRunTileData, next: boolean) => {
     if (tile.isSignedOut && isChatSource(tile.id)) {
-      signIns[tile.id].signIn();
+      const { waitingFor, stopWaiting, signIn } = signIns[tile.id];
+      if (waitingFor === null) signIn();
+      else stopWaiting();
       return;
     }
     if (tile.id === "notes" || tile.id === "reminders") activation.cancel(tile.id);
@@ -243,10 +251,12 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
       <header className="first-run-top">
         <DialogTitle className="first-run-title first-run-enter">Found on your Mac.</DialogTitle>
         <p
+          aria-live="polite"
           className="first-run-subtitle first-run-enter"
           style={{ "--delay": "0.08s" } as CSSProperties}
         >
-          Click anything you’d rather leave out, or open it to choose accounts.
+          {describeAddedApp(signIns, tiles) ??
+            "Click anything you’d rather leave out, or open it to choose accounts."}
         </p>
       </header>
       <div className="first-run-grid">
@@ -258,6 +268,7 @@ export function FirstRunSources({ ws, onContinue }: FirstRunSourcesProps) {
             isOpen={popover.openTile === tile.id}
             mainRef={popover.bindMainRef(tile.id)}
             moreRef={popover.bindMoreRef(tile.id)}
+            onOpenApp={findOpenApp(signIns, tile.id)}
             onToggleTile={(next) => handleToggleTile(tile, next)}
             onToggleItem={(item, next) => handleToggleItem(tile, item, next)}
             onToggleOpen={() => popover.toggleOpen(tile.id)}

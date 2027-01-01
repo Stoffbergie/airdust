@@ -3,12 +3,18 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { ChatSourceId } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
-import { CHAT_SIGN_IN_WORDS, describeSignedOut, needsFreshSignIn } from "../lib/chatSignInWords.ts";
+import {
+  CHAT_SIGN_IN_WORDS,
+  describeSignedOut,
+  describeSignInWait,
+  needsFreshSignIn,
+} from "../lib/chatSignInWords.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
-import { useChatSignIn } from "../lib/useChatSignIn.ts";
+import { type ChatSignInWait, useChatSignIn } from "../lib/useChatSignIn.ts";
 import { useOptimisticToggle } from "../lib/useOptimisticToggle.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
+import { ChatSignInWaitRow } from "./ChatSignInWaitRow.tsx";
 import { EmptyChatAccountRow } from "./EmptyChatAccountRow.tsx";
 import { SourcePartRows } from "./SourcePartRows.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -116,20 +122,31 @@ function useRestoreAccountActionFocus(isBusy: boolean, signedIn: boolean, enable
   };
 }
 
+function CatchingUpNote({ account }: { readonly account: AccountSummary }) {
+  if (account.freshness !== "unavailable") return null;
+  return (
+    <span role="status" className="text-[13.5px] text-ink-muted">
+      Catching up
+    </span>
+  );
+}
+
 function ChatAccountRow(props: {
   readonly source: ChatSourceId;
   readonly account: AccountSummary;
   readonly isNameShared: boolean;
   readonly isSigningInThis: boolean;
   readonly isAnySigningIn: boolean;
+  readonly wait: ChatSignInWait | undefined;
+  readonly failureReason: string | undefined;
   readonly onSignIn: () => void;
   readonly onSignOut: () => void;
 }) {
-  const { account, isNameShared, isSigningInThis, isAnySigningIn } = props;
+  const { account, isNameShared, isSigningInThis, isAnySigningIn, wait } = props;
   const words = CHAT_SIGN_IN_WORDS[props.source];
   const signedIn = isSignedIn(account);
   const { buttonRef, rememberActionFocus, rememberSignInFocus } = useRestoreAccountActionFocus(
-    isSigningInThis,
+    isSigningInThis || wait !== undefined,
     signedIn,
     account.enabled,
   );
@@ -139,6 +156,7 @@ function ChatAccountRow(props: {
   if (signedIn) {
     return (
       <SettingRow name={name} note={detail}>
+        <CatchingUpNote account={account} />
         <ActionButton
           ref={buttonRef}
           tone="soft"
@@ -155,8 +173,19 @@ function ChatAccountRow(props: {
   }
   const status = isSigningInThis ? words.busyNote : describeSignedOut(account, words);
   const note = [isNameShared ? detail : undefined, status].filter(Boolean).join(" · ");
+  if (wait !== undefined) {
+    return (
+      <ChatSignInWaitRow
+        name={name}
+        note={isNameShared ? detail : undefined}
+        source={props.source}
+        help={describeSignInWait(props.source, targetLabel, wait.hasOthers)}
+        wait={wait}
+      />
+    );
+  }
   return (
-    <SettingRow name={name} note={note}>
+    <SettingRow name={name} note={note} detail={isSigningInThis ? undefined : props.failureReason}>
       <div className="flex max-w-full flex-wrap items-center gap-2">
         {account.enabled && !isSigningInThis && (
           <ActionButton
@@ -210,7 +239,8 @@ function useRestoreFirstAccountFocus(accountCount: number, isSigningIn: boolean)
 }
 
 function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
-  const { isSigningIn, signingInTarget, signIn, cancelSignIn } = useChatSignIn(ws, source);
+  const { isSigningIn, signingInTarget, signIn, cancelSignIn, findFailure, findWait } =
+    useChatSignIn(ws, source);
   const accounts = ws.accounts.filter(
     (account) => account.source === source && !isPlaceholderAccount(account.id),
   );
@@ -238,6 +268,8 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
               isNameShared={isNameShared}
               isSigningInThis={signingInTarget === account.id || signingInTarget === ""}
               isAnySigningIn={isSigningIn}
+              wait={findWait(account.id)}
+              failureReason={findFailure(account.id)}
               onSignIn={() =>
                 canRestoreLocally
                   ? void ws.updateAccount({ accountId: account.id, enabled: true })
@@ -254,6 +286,8 @@ function ChatAccountsGroup({ ws, source }: ChatRowsProps) {
           <EmptyChatAccountRow
             source={source}
             isSigningIn={isSigningIn}
+            wait={findWait("")}
+            failureReason={findFailure("")}
             onKeyboardSignIn={markKeyboardSignIn}
             onSignIn={() => signIn()}
           />

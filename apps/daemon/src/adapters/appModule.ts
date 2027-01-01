@@ -38,6 +38,20 @@ export interface AppSignIn {
   readonly unlock: () => Promise<AppUnlockResult>;
   readonly isUnlocked: () => boolean;
   readonly lock: () => void;
+  /**
+   * Finds what the app wrote since the sign-ins were read, without asking macOS for the Keychain.
+   * An app without it is read anew each time.
+   */
+  readonly lookAgain?: (() => Promise<void>) | undefined;
+  /** Whether the key that was read opens what the app stores now, also when nobody is signed in. */
+  readonly doesKeyFit?: (() => boolean) | undefined;
+  /** Tells the locked sign-ins the app stores apart from earlier ones, or is "" without any. */
+  readonly readStoredSignInTag?: (() => string) | undefined;
+  /** Whether a listed account can be used, and its service did not turn the sign-in down. */
+  readonly canUse?: ((accountId: string) => boolean) | undefined;
+  /** The folders the app writes its sign-ins to, for an app that can be waited for. */
+  readonly listFolders?: (() => ReadonlyArray<string>) | undefined;
+  readonly bundleId?: string | undefined;
   readonly findOnThisMac: () => AppOnThisMac | undefined;
   /** The account id of an offer that goes away once the app is not found anymore. */
   readonly withdrawnOfferId?: string | undefined;

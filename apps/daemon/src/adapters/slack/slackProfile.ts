@@ -99,6 +99,11 @@ function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
   ].filter((p) => NodeFS.existsSync(p));
 }
 
+/** Lists the locked session cookies Slack stores, which are none once nobody is signed in. */
+export function listLockedSlackDCookies(installRoot: string): ReadonlyArray<Uint8Array> {
+  return resolveSlackCookiePaths(installRoot).flatMap(readSlackEncryptedDCookies);
+}
+
 /** Decrypts the Slack session cookies of a desktop profile in memory. */
 export function extractSlackDCookies(
   installRoot: string,
@@ -119,6 +124,17 @@ export function extractSlackDCookies(
   return [...cookies];
 }
 
+/** Lists the folders Slack Desktop writes its sign-ins to. */
+export function listSlackSignInFolders(): ReadonlyArray<string> {
+  const installRoot = resolveSlackInstall()?.root;
+  if (installRoot === undefined) return SLACK_PATHS.map(({ root }) => root);
+  return [
+    NodePath.join(installRoot, "Network"),
+    installRoot,
+    NodePath.join(installRoot, "Local Storage", "leveldb"),
+  ];
+}
+
 function readModifiedTag(filePath: string): string {
   try {
     const stat = NodeFS.statSync(filePath);
@@ -133,7 +149,11 @@ export function readSlackProfileTag(installRoot: string): string {
   const leveldbPath = NodePath.join(installRoot, "Local Storage", "leveldb");
   const leveldbFiles = NodeFS.existsSync(leveldbPath) ? NodeFS.readdirSync(leveldbPath) : [];
   return [
-    ...resolveSlackCookiePaths(installRoot),
+    ...resolveSlackCookiePaths(installRoot).flatMap((path) => [
+      path,
+      `${path}-wal`,
+      `${path}-journal`,
+    ]),
     ...leveldbFiles.map((name) => NodePath.join(leveldbPath, name)),
   ]
     .map(readModifiedTag)
