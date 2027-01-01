@@ -10,7 +10,6 @@ import {
   classifyChatSendStatus,
   classifyUnsentError,
 } from "../chatSendFailure.ts";
-import { asRecord } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { drawCompanyEmoji, nameCompanyEmoji } from "./teamsCompanyEmoji.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
@@ -86,7 +85,8 @@ export async function postTeamsMessage(
       { operation: "send", method: "POST", url, body, beforeAttempt, onTurnedDown },
       deps,
     );
-    const arrival = asRecord(await response.json())["OriginalArrivalTime"];
+    const answer = (await response.json()) as Record<string, unknown>;
+    const arrival = answer["OriginalArrivalTime"];
     const sentMs = typeof arrival === "number" ? arrival : (deps?.nowMs?.() ?? Date.now());
     return { status: "confirmed", providerRef: `teams:${String(sentMs)}` };
   } catch (err) {
