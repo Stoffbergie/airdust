@@ -26,7 +26,7 @@ import {
 } from "./outboxPolicy.ts";
 import { claimNextEligibleRow, persistDeliveryOutcome } from "./outboxQueueState.ts";
 import { prepareMail } from "./prepareMail.ts";
-import { returnUnreached } from "./returnUnreached.ts";
+import { queueAgain } from "./queueAgain.ts";
 import { watchPermission } from "./sendPermission.ts";
 import { isMail, type MailAnswer } from "./waitingMail.ts";
 
@@ -128,9 +128,10 @@ async function deliverOrDoubt(
 /**
  * Single lint-enforced outbox dispatcher. Atomically claims eligible `pending_undo` rows inside
  * `BEGIN IMMEDIATE` (re-checking `allowSend`, enabled account, and agent send policy), never
- * flushes historical `staged_no_send` rows, and never auto-retries `uncertain` rows. A message goes
- * back to the queue only when no connection was made or the sign-in is still being renewed, which
- * leaves no doubt that it did not go out.
+ * flushes historical `staged_no_send` rows, and never claims `uncertain` rows, which `DoubtSettler`
+ * looks for first. A message only goes back to the queue from here when there is no doubt that it
+ * did not go out: no connection was made, the sign-in is still being renewed, or `queueAgain` knows
+ * the failure as one that passes.
  */
 export async function dispatchPendingOutbox(
   store: StoreDb,
@@ -169,13 +170,12 @@ export async function dispatchPendingOutbox(
       startedAt,
       error: outcome.status === "confirmed" ? undefined : outcome.reason,
     });
-    if (
-      outcome.status === "failed" &&
-      returnUnreached(store, row, { reason: outcome.reason, sendingStops })
-    ) {
-      unreachedAccountIds.add(row.accountId);
-      continue;
-    }
+    const again =
+      outcome.status === "failed"
+        ? queueAgain(store, row, { reason: outcome.reason, sendingStops })
+        : undefined;
+    if (again === "unreached") unreachedAccountIds.add(row.accountId);
+    if (again !== undefined) continue;
     done[persistDeliveryOutcome(store, row, outcome)] += 1;
     options.onSettled?.();
   }

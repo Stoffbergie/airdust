@@ -37,8 +37,9 @@ export function checkEarlierSend(
   row: ClaimedOutboxRow,
   hasSentCopy: SentCopyCheck | undefined,
 ): OutboxDeliveryOutcome | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
+  const { messageId, mayHaveBeenSent, wasInDoubt } = row.payload;
+  const needsLook = mayHaveBeenSent === 1 || wasInDoubt === 1;
+  if (!needsLook || typeof messageId !== "string") return undefined;
   const isFound = hasSentCopy?.(messageId, row.accountId);
   if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
   return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
@@ -48,8 +49,9 @@ function findSentCopy(
   row: ReturnType<typeof readHeldMail>,
   hasSentCopy: SentCopyCheck,
 ): { readonly messageId: string; readonly isFound: boolean | undefined } | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.state !== "uncertain" || typeof messageId !== "string") return undefined;
+  const { messageId, wasInDoubt } = row.payload;
+  const needsLook = row.state === "uncertain" || wasInDoubt === 1;
+  if (!needsLook || typeof messageId !== "string") return undefined;
   return { messageId, isFound: hasSentCopy(messageId, row.account_id) };
 }
 

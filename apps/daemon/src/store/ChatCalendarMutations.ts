@@ -23,7 +23,7 @@ import {
   listSentFileIds,
   unwrapQueuedChatOutcome,
 } from "./queuedChatSend.ts";
-import { chooseQuote } from "./quotedThreads.ts";
+import { chooseQuote, isThreadedByQuotes } from "./quotedThreads.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -32,16 +32,21 @@ export {
   upsertLocalCalendarEvent,
 } from "./CalendarMutations.ts";
 
+/**
+ * Refuses a reply in a thread of another conversation. One in a Teams chat is taken although its
+ * thread is gone, as it waits for the person once it is sent.
+ */
 function assertChatParentOwned(
   store: StoreDb,
   channelId: string,
   accountId: string,
   parentId?: string,
 ): void {
-  if (
-    parentId !== undefined &&
-    findChatThreadRoot(store, { channelId, accountId, parentId }) === undefined
-  ) {
+  if (parentId === undefined) return;
+  const isOfTeamsChat =
+    parentId.startsWith(`teams-msg:${channelId}:`) && isThreadedByQuotes(store.db, channelId);
+  if (isOfTeamsChat) return;
+  if (findChatThreadRoot(store, { channelId, accountId, parentId }) === undefined) {
     throw new Error("Thread parent does not belong to the selected channel and account");
   }
 }

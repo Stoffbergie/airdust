@@ -13,9 +13,8 @@ import {
   type ReminderLink,
   resolveReminderLink,
 } from "../../store/storedReminderLinks.ts";
-import { removeStoredRows } from "../noteReminderSettings.ts";
+import { removeStoredRows } from "../storedFolders.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
-import { showReminderFromCopy, syncRemindersFromDisk } from "../syncReminders.ts";
 import { isMadeUpReminderId, type ReminddRecord } from "./reminddReader.ts";
 import {
   askForReminderAccess,
@@ -37,6 +36,7 @@ import {
   type ReminderRemoval,
 } from "./reminderRemovals.ts";
 import { loadStoredReminder } from "./storedReminder.ts";
+import { showReminderFromCopy, syncRemindersFromDisk } from "./syncReminders.ts";
 
 /** Longer than the undo toast stays up, so an undo the user can see always wins. */
 const REMOVE_DELAY_MS = 10_000;
@@ -327,4 +327,19 @@ export class ReminderWriteback {
     const isGone = result.ok || result.error === "reminder_not_found";
     return isGone ? undefined : toRefusal(result).message;
   }
+}
+
+/** The writer of each store that has real accounts. */
+const writebacks = new WeakMap<StoreDb, ReminderWriteback>();
+
+/** Gets ready to change Apple Reminders, and answers with how to stop. */
+export function startReminderWriteback(store: StoreDb, onNotify: () => void): () => void {
+  const writeback = new ReminderWriteback({ store, onNotify });
+  writebacks.set(store, writeback);
+  return () => writeback.dispose();
+}
+
+/** Finds what changes Apple Reminders, which sample data does not have. */
+export function findReminderWriteback(store: StoreDb): ReminderWriteback | undefined {
+  return writebacks.get(store);
 }

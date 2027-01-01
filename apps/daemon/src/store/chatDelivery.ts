@@ -53,11 +53,14 @@ const FAILURE_REASONS: Record<string, string> = {
   http_403: "You are not allowed to post here.",
   http_413: "The message is too long.",
   is_archived: "This channel is archived.",
+  left_waiting: "Airdust was updated before this went out.",
   msg_too_long: "The message is too long.",
+  not_arrived: "It did not arrive.",
   not_in_channel: "You are not in this channel.",
   offline: "There is no connection.",
   onedrive_signed_out:
     "Teams is not signed in to your OneDrive any more. Open a file from a chat in Teams, then try again.",
+  quote_gone: "The message you replied to is gone. Send again to leave out the quote.",
   rate_limited: "Too many messages were sent at once.",
   refused: "This account may not post here.",
   restricted_action: "You are not allowed to post here.",
@@ -66,6 +69,7 @@ const FAILURE_REASONS: Record<string, string> = {
   signed_out: "The sign-in has expired.",
   storage_limit_reached: "The workspace has no room left for files.",
   upload_failed: "A file could not be uploaded.",
+  upload_refused: "A file could not be uploaded.",
   ...WHATSAPP_REASONS,
 };
 

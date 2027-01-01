@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off extendsNativeError:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { decodeEntities } from "../mail/htmlText.ts";
+import { decodeEntities } from "../formats/htmlText.ts";
 
 const TAGS_AT_ONCE = 5000;
 const LETTERS_AT_ONCE = 500_000;

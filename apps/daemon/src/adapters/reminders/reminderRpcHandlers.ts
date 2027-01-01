@@ -1,26 +1,26 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { openInReminders } from "../adapters/reminders/openReminder.ts";
-import { refreshReminderInboxRow } from "../adapters/reminders/reminderInboxSync.ts";
-import { takeFailedReminderRemovals } from "../adapters/reminders/reminderRemovals.ts";
-import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { optStr, str } from "../../server/rpcHelpers.ts";
 import {
   addReminderStep,
   removeReminderStep,
   setReminderFlag,
   setReminderStepDone,
-} from "../store/ReminderExtras.ts";
-import { queryReminderOrigin } from "../store/ReminderOriginQuery.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { optStr, str } from "./rpcHelpers.ts";
-
-type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+} from "../../store/ReminderExtras.ts";
+import { queryReminderOrigin } from "../../store/ReminderOriginQuery.ts";
+import type { AppRpcHandler } from "../appModule.ts";
+import { openInReminders } from "./openReminder.ts";
+import { refreshReminderInboxRow } from "./reminderInboxSync.ts";
+import { takeFailedReminderRemovals } from "./reminderRemovals.ts";
+import { findReminderWriteback, type ReminderWriteback } from "./reminderWriteback.ts";
 
 function requireWriteback(ctx: DaemonRpcContext): ReminderWriteback {
-  if (ctx.reminderWriteback === undefined) {
+  const writeback = findReminderWriteback(ctx.store);
+  if (writeback === undefined) {
     throw new KnownFailure("Sample reminders are not in Apple Reminders");
   }
-  return ctx.reminderWriteback;
+  return writeback;
 }
 
 function readShownReminder(p: Record<string, unknown>) {
@@ -32,7 +32,7 @@ function readTime(value: unknown): number | undefined {
 }
 
 /** RPC methods that change a reminder in Apple Reminders, or what Airdust keeps with it. */
-export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
+export const REMINDER_RPC_HANDLERS: Record<string, AppRpcHandler> = {
   "reminders.create": async (ctx, p) => {
     const title = str(p, "title").trim();
     if (title.length === 0) throw new KnownFailure("Write what to remind you of");

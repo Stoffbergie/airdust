@@ -1,3 +1,4 @@
+import type { ChatOutboxMessage } from "../../outbox/outboxPolicy.ts";
 import { escapeHtml } from "../../outbox/writtenHtml.ts";
 import { LAST_MESSAGE_COLUMNS_SQL, type LastMessageRow } from "../../store/ChatListQuery.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
@@ -6,6 +7,7 @@ import { sqlGet } from "../../store/queryRows.ts";
 import { isThreadedByQuotes } from "../../store/quotedThreads.ts";
 import { DELETED_FLAG } from "../../store/shownInChannel.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { asString } from "../jsonValue.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 
 const PREVIEW_LENGTH = 100;
@@ -16,6 +18,9 @@ export interface TeamsReplyQuote {
   /** What Teams keeps beside the text to know which message is quoted, as JSON. */
   readonly quotedMessages: string;
 }
+
+/** For a reply that waits because the message it quotes is no longer there. */
+export const QUOTE_GONE = "error:quote_gone";
 
 interface TeamsReplyPlace {
   readonly parentExternalId?: string | undefined;
@@ -80,24 +85,35 @@ function quoteMessage(
 }
 
 /**
- * Finds how a reply gets into its thread: at the address of the thread in a channel, and with a
- * quote in a chat. A message that was picked to be answered is the only one that is quoted then, so
- * without it the reply is a plain message. Otherwise it is the one that was chosen when the reply
- * was written, or else the first of the thread. Nothing for a thread that is not of this
- * conversation.
+ * Finds the quote a reply in a chat goes out with: of the message that was picked to be answered,
+ * or else of the one that was chosen when the reply was written. Nothing else is quoted in its
+ * place.
  */
-export function findTeamsReplyPlace(
+function findQuote(
   store: StoreDb,
   thread: TeamsThread,
-  reply: { readonly answersId: string; readonly quotesId: string },
-): TeamsReplyPlace | undefined {
-  if (thread.parentId.length === 0) return {};
+  payload: ChatOutboxMessage["payload"],
+): TeamsReplyQuote | undefined {
+  const chosenId = asString(payload["answersId"]) || asString(payload["quotesId"]);
+  return quoteMessage(store, thread, chosenId || thread.parentId);
+}
+
+/**
+ * Finds how a reply gets into its thread: at the address of the thread in a channel, and with a
+ * quote in a chat. Says why not for a thread that is not of this conversation, and for a quote of a
+ * message that is gone.
+ */
+export function placeTeamsReply(
+  store: StoreDb,
+  { accountId, payload }: ChatOutboxMessage,
+  channelId: string,
+): ({ readonly ok: true } & TeamsReplyPlace) | { readonly ok: false; readonly reason: string } {
+  const thread = { channelId, accountId, parentId: asString(payload["parentId"]) };
+  if (thread.parentId.length === 0) return { ok: true };
   const parentExternalId = findChatThreadRoot(store, thread);
-  if (parentExternalId === undefined) return undefined;
-  if (!isThreadedByQuotes(store.db, thread.channelId)) return { parentExternalId };
-  if (reply.answersId.length > 0) return { quote: quoteMessage(store, thread, reply.answersId) };
-  return {
-    quote:
-      quoteMessage(store, thread, reply.quotesId) ?? quoteMessage(store, thread, thread.parentId),
-  };
+  if (parentExternalId === undefined) return { ok: false, reason: "error:parent_channel_mismatch" };
+  if (!isThreadedByQuotes(store.db, channelId)) return { ok: true, parentExternalId };
+  if (payload["isWithoutQuote"] === 1) return { ok: true };
+  const quote = findQuote(store, thread, payload);
+  return quote === undefined ? { ok: false, reason: QUOTE_GONE } : { ok: true, quote };
 }

@@ -1,9 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
+import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
+import { contentIdKey } from "../adapters/formats/mimeDecoding.ts";
 import { decodeAttachmentBytes, parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
-import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
-import { contentIdKey } from "../adapters/mail/mimeDecoding.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import { readSignatureFile } from "../adapters/mail/signatureFiles.ts";
 import { type InlineImage, type OriginalMail, saveOriginalMail } from "./originalMail.ts";

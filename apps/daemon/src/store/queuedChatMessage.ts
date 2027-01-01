@@ -217,6 +217,25 @@ export function showQueuedChatMessage(store: StoreDb, outboxId: string): void {
   persistChatAttachments(store, { ...place, files, threadId: parentId ?? channelId });
 }
 
+/**
+ * Has a queued reply go without its quote when it is sent again, as the message it quotes is gone.
+ * It becomes a message of the conversation itself when nothing is left of its thread either.
+ */
+export function leaveOutGoneQuote(store: StoreDb, outboxId: string): void {
+  store.transaction(() => {
+    store.db
+      .prepare(
+        `UPDATE outbox SET payload_json = iif(
+           EXISTS (SELECT 1 FROM items WHERE id = payload_json ->> '$.parentId'),
+           json_set(payload_json, '$.isWithoutQuote', 1),
+           json_remove(payload_json, '$.parentId'))
+         WHERE id = ?`,
+      )
+      .run(outboxId);
+    showQueuedChatMessage(store, outboxId);
+  });
+}
+
 /** Takes a queued message out of its conversation. */
 export function hideQueuedChatMessage(store: StoreDb, outboxId: string): void {
   store.deleteItem(readQueuedChat(store, outboxId).message.itemId);

@@ -13,6 +13,7 @@ import {
   IS_MEETING_SQL,
   isMailMeeting,
   isOnlyForCalendar,
+  MAIL_MEETING_KINDS,
 } from "../store/meetingPayload.ts";
 import { requireMeetingSwitches } from "../store/meetingQueue.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
@@ -84,8 +85,10 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
     settleUncertainAnswer(store, { id: outboxId, accountId: held.account_id }, payload);
     return;
   }
-  if (held.kind === CALENDAR_CHANGE_KIND) {
-    settleUncertainChange(store, { id: outboxId, accountId: held.account_id }, payload);
+  const isToldByMail = held.kind === MAIL_MEETING_KINDS.change;
+  if (held.kind === CALENDAR_CHANGE_KIND || isToldByMail) {
+    const change = { id: outboxId, accountId: held.account_id, isToldByMail };
+    settleUncertainChange(store, change, payload);
     return;
   }
   if (!isCreate(payload)) {
@@ -109,6 +112,20 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
     )
     .run(state, Date.now(), outboxId);
   store.bumpRevision();
+}
+
+/**
+ * Looks in the calendar for something that is in doubt. It counts as failed when the calendar does
+ * not have it, or still has to send its invites, and stays in doubt when the calendar cannot tell.
+ */
+export function settleDoubtfulEvent(store: StoreDb, outboxId: string): void {
+  const held = readHeld(store, outboxId);
+  if (held?.state !== "uncertain") return;
+  try {
+    store.transaction(() => settleUncertainEvent(store, outboxId, held));
+  } catch (err) {
+    if (!(err instanceof KnownFailure)) throw err;
+  }
 }
 
 /** Looks in Sent for a mail that may have gone out. It only goes again when it is not there. */
@@ -182,7 +199,7 @@ export async function sendMeetingAgain(
   const result = store.db
     .prepare(
       `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?,
-         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent')
+         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent', '$.tries')
        WHERE ${MEETING_FILTER} AND state IN ('staged_no_send', 'failed')`,
     )
     .run(now, now, outboxId);

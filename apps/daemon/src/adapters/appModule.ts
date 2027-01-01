@@ -1,7 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
-import type { ChatSourceId, ConfiguredSourceId, OutOfOffice } from "@airdust/contracts";
+import type {
+  ChatSourceId,
+  ConfiguredSourceId,
+  OutOfOffice,
+  SourceConfigMap,
+} from "@airdust/contracts";
 
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
@@ -121,6 +126,19 @@ export interface AppFiles {
   ) => Promise<void>;
 }
 
+/** A folder or list as it is stored. Older ones have no key. */
+export interface AppFolder {
+  readonly name: string;
+  readonly key?: string | undefined;
+}
+
+/** The folders or lists of an app, each of which can be switched off. */
+export interface AppFolders {
+  readonly isIncluded: (folder: AppFolder, configs: SourceConfigMap, isFixture: boolean) => boolean;
+  /** Hides what is stored of those that are off. Says whether something changed. */
+  readonly applySettings: (store: StoreDb, configs: SourceConfigMap, isFixture: boolean) => boolean;
+}
+
 /** The apps on this Mac that are no chat app. */
 export type MacAppId = Exclude<ConfiguredSourceId, ChatSourceId>;
 
@@ -137,4 +155,9 @@ export interface MacAppModule {
   /** What the window can ask of the app, by the name of the request. */
   readonly rpcHandlers: Readonly<Record<string, AppRpcHandler>>;
   readonly files?: AppFiles | undefined;
+  readonly folders?: AppFolders | undefined;
+  /** Gets ready to write to the app, and answers with how to stop. Only for real accounts. */
+  readonly startWriting?: ((store: StoreDb, onChanged: () => void) => () => void) | undefined;
+  /** Brings an inbox row of the app in line with what is stored. Leaves every other row alone. */
+  readonly refreshInboxRow?: ((store: StoreDb, inboxId: string) => void) | undefined;
 }

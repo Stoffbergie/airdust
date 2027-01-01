@@ -6,9 +6,10 @@ import { rememberNoteFolders } from "../../store/FolderPartInventory.ts";
 import { APPLE_NOTES_ACCOUNT_ID, writeNoteIndex } from "../../store/noteIndex.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { isNoteFolderIncluded, removeStoredRows } from "../noteReminderSettings.ts";
+import { removeStoredRows } from "../storedFolders.ts";
 import { ensureSystemAccount, isSystemAccountOff } from "../systemAccount.ts";
 import { syncWhenChanged } from "../unchangedSource.ts";
+import { isNoteFolderIncluded } from "./noteFolders.ts";
 import {
   type AppleNoteSummary,
   type DecodedAppleNote,

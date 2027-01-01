@@ -1,7 +1,6 @@
-import { getChatApp, getMacApp } from "../adapters/appModules.ts";
+import { getChatApp, listMacApps } from "../adapters/appModules.ts";
 import { listCalendarDatabases } from "../adapters/calendar/calendarDatabases.ts";
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
-import { listReminddFiles } from "../adapters/reminders/reminddReader.ts";
 import { whatsAppChatsPath } from "../adapters/whatsapp/whatsappFolder.ts";
 import type { LocalSource } from "./LocalNews.ts";
 
@@ -30,7 +29,10 @@ export function listLocalSources(readers: LocalReaders): ReadonlyArray<LocalSour
     },
     { name: "calendar", listDatabases: listCalendarDatabases, read: readCalendar },
     { name: "mail", listDatabases: listMailDatabases, read: readOthers },
-    { name: "notes", listDatabases: getMacApp("notes").listDatabases, read: readOthers },
-    { name: "reminders", listDatabases: listReminddFiles, read: readOthers },
+    ...listMacApps().map(({ id, listDatabases }) => ({
+      name: id,
+      listDatabases,
+      read: readOthers,
+    })),
   ];
 }

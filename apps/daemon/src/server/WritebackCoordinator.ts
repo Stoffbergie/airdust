@@ -1,17 +1,16 @@
 // @effect-diagnostics globalTimers:off globalDate:off
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
-import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
-import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
+import { DoubtSettler } from "../outbox/DoubtSettler.ts";
 import type { MeetingCalendar } from "../outbox/makeCalendarEvent.ts";
 import { dispatchPendingOutbox } from "../outbox/outboxDispatcher.ts";
 import type { OutboxLane } from "../outbox/outboxLanes.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
-import { reconcileUncertainMailOutbox } from "../outbox/reconcileUncertainMail.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
@@ -31,11 +30,11 @@ export class WritebackCoordinator {
     isMailWaiting: () => !this.closed && hasQueuedMail(this.store),
     onChange: () => void this.runOutboxTick(),
   });
-  private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
   readonly quietMail: QuietMail | undefined;
   readonly feedback: FeedbackDesk;
   private readonly looks: ConversationLooks;
+  private readonly doubts: DoubtSettler;
   /** Changes Apple Calendar for an invite that goes out by mail. */
   calendar: MeetingCalendar | undefined;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,12 +89,20 @@ export class WritebackCoordinator {
       isOffline: () => args.connectivity.isOffline(),
       checkMail: this.mailAnswerCheck.check,
       isMailCaughtUp: () => args.connectivity.isMailCaughtUp(this.mailAnswerCheck.answeredSinceMs),
-      onChanged: () => {
-        args.onNotify();
-        void this.runOutboxTick();
-      },
+      onChanged: this.goOn,
+    });
+    this.doubts = new DoubtSettler({
+      store: args.store,
+      runner: this.mailRunner,
+      isOffline: () => args.connectivity.isOffline(),
+      onChanged: this.goOn,
     });
   }
+
+  private readonly goOn = (): void => {
+    this.tellNews();
+    void this.runOutboxTick();
+  };
 
   /** Mail may have been closed during a time offline, and only fetches mail while it is open. */
   askMailAgain(): void {
@@ -122,7 +129,6 @@ export class WritebackCoordinator {
       if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
         stopWaitingForMail(this.store);
       }
-      reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
       this.looks.start();
       if (this.store.allowSend) {
         const { hasMore } = await dispatchPendingOutbox(this.store, {
@@ -144,7 +150,7 @@ export class WritebackCoordinator {
         lane.isAskedAgain ||= hasMore;
       }
       this.tellChanges(reported);
-      void this.checkMeetings();
+      this.doubts.start();
     } catch {
       void 0;
     } finally {
@@ -154,20 +160,12 @@ export class WritebackCoordinator {
     }
   }
 
-  /** Asks Teams on its own time, so a slow answer holds up no mail or message. */
-  private async checkMeetings(): Promise<void> {
-    if (this.connectivity.isOffline()) return;
-    const before = this.store.revision;
-    try {
-      await this.meetingCheck.run(this.store);
-      this.tellChanges(before);
-    } catch (err) {
-      process.stderr.write(`[airdustd] could not check sent meetings: ${String(err)}\n`);
-    }
+  private tellChanges(revisionBefore: number): void {
+    if (this.store.revision !== revisionBefore) this.tellNews();
   }
 
-  private tellChanges(revisionBefore: number): void {
-    if (this.closed || this.store.revision === revisionBefore) return;
+  private tellNews(): void {
+    if (this.closed) return;
     refreshInviteInbox(this.store, Date.now());
     this.onNotify();
     try {
@@ -210,6 +208,7 @@ export class WritebackCoordinator {
     this.feedback.stop();
     this.closed = true;
     this.looks.stop();
+    this.doubts.stop();
     this.mailTriage.dispose();
     this.quietMail?.dispose();
     if (this.outboxTimer !== undefined) {

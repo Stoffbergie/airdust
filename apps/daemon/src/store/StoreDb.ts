@@ -12,7 +12,7 @@ import {
   type MacKeyState,
   serializeMacRecord,
 } from "./connectionMac.ts";
-import { heldStateSql, settleInterrupted } from "./heldState.ts";
+import { heldStateSql, settleUnsent } from "./heldState.ts";
 import { KnownChatListings } from "./KnownChatListings.ts";
 import { computeHmac, isSignedWith, requireMacKeySecret } from "./macKey.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -89,7 +89,7 @@ export class StoreDb {
     }
     this.loadAccountSequences();
     this.purgeUnsafeRowidItems();
-    settleInterrupted(this.db);
+    settleUnsent(this.db);
   }
 
   private purgeUnsafeRowidItems(): void {

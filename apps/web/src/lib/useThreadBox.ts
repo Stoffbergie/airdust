@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from "react";
 
 import { answerMessage } from "./answeredMessage.ts";
 import { chatDraftKey } from "./chatDelivery.ts";
+import { useHasStartedReply } from "./savedDrafts.ts";
 import { focusUnlessTyping } from "./textBoxFocus.ts";
 import type { ChatEntry } from "./workspaceTypes.ts";
 
@@ -39,12 +40,14 @@ export function useThreadBox(options: ThreadBoxOptions): ThreadBox {
     if (focusCount > 0) focusUnlessTyping(inputRef.current);
   }, [focusCount]);
   const boxKey = chatDraftKey(channelId, parentId);
+  const hasText = useHasStartedReply(boxKey);
   if (!isThreadedByQuotes) {
     return { boxKey, inputRef, placeholder: undefined, canReply: true, onReply: undefined };
   }
   const first = messages.find(({ id }) => id === parentId);
   const placeholder = describeAnswered(messages);
-  const canReply = first !== undefined && (first.isDeleted !== true || placeholder !== undefined);
+  const isThere = first !== undefined && (first.isDeleted !== true || placeholder !== undefined);
+  const canReply = isThere || hasText;
   const pickMessage = (msg: ChatEntry) => {
     answerMessage(boxKey, msg);
     inputRef.current?.focus();

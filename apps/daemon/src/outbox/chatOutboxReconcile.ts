@@ -77,6 +77,16 @@ export function findSentChatItemId(store: StoreDb, localItemId: string): string 
   return resolveCanonicalChatItemId(store, { ...sent, payload }, sent.providerRef)?.id;
 }
 
+/** Moves a reply that went out without a quote into the conversation itself, as Teams shows it. */
+function moveOutOfThread(store: StoreDb, itemId: string): void {
+  store.db
+    .prepare(
+      `UPDATE items SET kind = 'chat', thread_id = container_id, parent_item_id = NULL WHERE id = ?`,
+    )
+    .run(itemId);
+  store.db.prepare(`UPDATE attachments SET thread_id = container_id WHERE item_id = ?`).run(itemId);
+}
+
 /** Reconciles a local staged chat placeholder item after terminal outbox delivery. */
 export function reconcileChatOutboxItem(
   store: StoreDb,
@@ -103,6 +113,7 @@ export function reconcileChatOutboxItem(
     store.deleteItem(itemId);
     return;
   }
+  if (row.payload["isWithoutQuote"] === 1) moveOutOfThread(store, itemId);
   store.db
     .prepare(
       `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = COALESCE(?, created_at),

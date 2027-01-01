@@ -10,14 +10,14 @@ import type {
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
+import { leaveOutGoneQuote } from "../../store/queuedChatMessage.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyUnsentError } from "../chatSendFailure.ts";
-import { asString } from "../jsonValue.ts";
 import { ensureTeamsSession, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { readCompanyEmojiKeys } from "./teamsCompanyEmoji.ts";
 import { isTeamsPicture, uploadTeamsPictures } from "./teamsPictures.ts";
 import { postTeamsMessage } from "./teamsPost.ts";
-import { findTeamsReplyPlace, type TeamsReplyQuote } from "./teamsReplyPlace.ts";
+import { placeTeamsReply, QUOTE_GONE, type TeamsReplyQuote } from "./teamsReplyPlace.ts";
 import { type SharedFiles, shareTeamsFiles } from "./teamsSharedFiles.ts";
 import { describeUploadFailure } from "./teamsUploadFailure.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
@@ -75,20 +75,14 @@ function validateTeamsTarget(
   ) {
     return { ok: false, reason: "error:channel_account_mismatch" };
   }
-  const { accountId } = row;
-  const parentId = asString(row.payload["parentId"]);
-  const answersId = asString(row.payload["answersId"]);
-  const quotesId = asString(row.payload["quotesId"]);
-  const thread = { channelId, accountId, parentId };
-  const place = findTeamsReplyPlace(store, thread, { answersId, quotesId });
-  if (place === undefined) return { ok: false, reason: "error:parent_channel_mismatch" };
+  const place = placeTeamsReply(store, row, channelId);
+  if (!place.ok) return place;
   const bodyText = resolveChatBody(row);
   if (bodyText.length === 0 && row.files === undefined)
     return { ok: false, reason: "error:empty_message_body" };
   return {
-    ok: true,
-    externalId: container.external_id,
     ...place,
+    externalId: container.external_id,
     written: readWritten(row.payload["written"]) ?? readPlainText(bodyText),
   };
 }
@@ -157,7 +151,10 @@ export async function sendTeamsOutboxRow(
   const identity = parseTeamsAccountId(row.accountId);
   if (identity === undefined) return { status: "failed", reason: "error:invalid_teams_account" };
   const target = validateTeamsTarget(store, row);
-  if (!target.ok) return { status: "failed", reason: target.reason };
+  if (!target.ok) {
+    if (target.reason === QUOTE_GONE) leaveOutGoneQuote(store, row.id);
+    return { status: "failed", reason: target.reason };
+  }
   if (!isTeamsSessionUnlocked()) return { status: "failed", reason: "error:signed_out" };
   let session: TeamsAuthSession;
   try {

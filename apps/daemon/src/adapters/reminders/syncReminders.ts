@@ -1,14 +1,17 @@
 // @effect-diagnostics globalDate:off
-import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { rememberReminderLists } from "../store/FolderPartInventory.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
-import { isReminderListIncluded, removeStoredRows } from "./noteReminderSettings.ts";
+import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
+import { rememberReminderLists } from "../../store/FolderPartInventory.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { removeStoredRows } from "../storedFolders.ts";
+import { ensureSystemAccount, isSystemAccountOff } from "../systemAccount.ts";
+import { syncWhenChanged } from "../unchangedSource.ts";
 import {
   DEFAULT_REMINDERS_DIR,
   fingerprintReminder,
+  listReminddFiles,
   type ReminddRecord,
   readReminddStores,
-} from "./reminders/reminddReader.ts";
+} from "./reminddReader.ts";
 import {
   clearDeletedReminderMarkers,
   hasReminderDateChanged,
@@ -17,14 +20,10 @@ import {
   returnReminderWhenDue,
   syncReminderInboxRow,
   syncReminderInboxRows,
-} from "./reminders/reminderInboxSync.ts";
-import { loadRemovedReminderIds } from "./reminders/reminderRemovals.ts";
-import {
-  hideMovedReminders,
-  indexReminderRow,
-  REMINDERS_ACCOUNT_ID,
-} from "./reminders/storedReminder.ts";
-import { ensureSystemAccount, isSystemAccountOff } from "./systemAccount.ts";
+} from "./reminderInboxSync.ts";
+import { isReminderListIncluded } from "./reminderLists.ts";
+import { loadRemovedReminderIds } from "./reminderRemovals.ts";
+import { hideMovedReminders, indexReminderRow, REMINDERS_ACCOUNT_ID } from "./storedReminder.ts";
 
 /**
  * Restores a reminder from a copy while Apple Reminders cannot be read, keeping it hidden when its
@@ -145,4 +144,10 @@ export function syncRemindersFromDisk(
     }
   });
   if (readout.readError !== undefined) throw readout.readError;
+}
+
+/** Reads Apple Reminders again when it wrote something, or when what is stored changed. */
+export function syncChangedReminders(store: StoreDb): void {
+  const source = { name: "reminders", databases: listReminddFiles() };
+  syncWhenChanged(store, source, () => syncRemindersFromDisk(store));
 }
