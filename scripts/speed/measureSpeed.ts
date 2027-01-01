@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
 
+import { registerApps } from "../../apps/daemon/src/adapters/registerApps.ts";
 import { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { measureActions } from "./actionWork.ts";
 import { measureAnswers } from "./answerWork.ts";
@@ -36,6 +37,7 @@ async function measureSpeed(): Promise<void> {
     throw new Error("The speed check only runs in a made-up home folder; use pnpm speed:ratchet");
   }
   freezeTheWorld();
+  registerApps();
   buildMadeUpHome(homeDir, NOW_MS);
   startCounting();
   const store = new StoreDb({

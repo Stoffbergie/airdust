@@ -5,6 +5,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChatAppOf, getChatApp, listChatApps } from "./appModules.ts";
 import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
@@ -14,7 +15,6 @@ import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
 import { areChatRequestsPaused, keepChatReach } from "./chatReach.ts";
 import { requireFullPass } from "./chatRequestPace.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
-import { SOURCES } from "./liveChatSources.ts";
 import { reportSyncError } from "./syncAllProviders.ts";
 
 const lastSyncs = new Map<ChatSourceId, Promise<void>>();
@@ -34,7 +34,7 @@ function syncAfterRunning(
   const next = (lastSyncs.get(source) ?? Promise.resolve())
     .then(async () => {
       waitingSyncs.delete(source);
-      await SOURCES[source].sync(store, onChanged);
+      await getChatApp(source).sync(store, onChanged);
     })
     .catch((err: unknown) => reportSyncError(source, err));
   waitingSyncs.set(source, next);
@@ -76,11 +76,11 @@ async function unlockAndStartSync(
   source: ChatSourceId,
   { onChanged, wantedAccountId }: ChatConnectOptions,
 ): Promise<ChatConnectResult> {
-  const { unlock, isUnlocked, listJobs } = SOURCES[source];
-  const { ok, error, problem = "signed_out" } = await unlock();
+  const { signIn, listJobs } = getChatApp(source);
+  const { ok, error, problem = "signed_out" } = await signIn.unlock();
   let isReading = false;
   let signedInAccountIds: ReadonlyArray<string> | undefined;
-  if (isUnlocked()) {
+  if (signIn.isUnlocked()) {
     const found = listJobs(store);
     signedInAccountIds = found.jobs.map((job) => job.account.id);
     storeSignedInAccounts(store, found, wantedAccountId);
@@ -161,7 +161,8 @@ function forgetUnusedSignIns(
   triedSources.delete(source);
   forgetReachableChatConversations(source);
   keepChatReach(source, []);
-  if (SOURCES[source].isUnlocked()) SOURCES[source].lock();
+  const { signIn } = getChatApp(source);
+  if (signIn.isUnlocked()) signIn.lock();
 }
 
 /**
@@ -189,7 +190,7 @@ async function refreshChatSource(
 ): Promise<void> {
   if (areChatRequestsPaused(source)) return;
   forgetUnusedSignIns(store, source);
-  if (SOURCES[source].isUnlocked()) {
+  if (getChatApp(source).signIn.isUnlocked()) {
     onSignInsRead(source);
     return syncAfterRunning(store, source, onChanged);
   }
@@ -220,16 +221,12 @@ export async function syncChatProviders(
   options.onChanged();
 }
 
-function sourceOfAccount(accountId: string): ChatSourceId | undefined {
-  return CHAT_SOURCES.find((source) => accountId.startsWith(`${source}:`));
-}
-
 /** Finds an account that is signed in and turned on. */
 export function findChatDriver(store: StoreDb, accountId: string): ChatDriver | undefined {
-  const kind = sourceOfAccount(accountId);
-  const providers = kind !== undefined ? [SOURCES[kind]] : Object.values(SOURCES);
-  return providers
-    .filter(({ isUnlocked }) => isUnlocked())
+  const app = findChatAppOf(accountId);
+  const apps = app !== undefined ? [app] : listChatApps();
+  return apps
+    .filter(({ signIn }) => signIn.isUnlocked())
     .flatMap(({ listJobs }) => listEnabledJobs(store, listJobs(store)))
     .find(({ account }) => account.id === accountId)?.driver;
 }
@@ -243,7 +240,7 @@ export async function refreshChatPeople(
   isWanted: () => boolean,
   onChanged: () => void,
 ): Promise<void> {
-  const unlocked = Object.values(SOURCES).filter(({ isUnlocked }) => isUnlocked());
+  const unlocked = listChatApps().filter(({ signIn }) => signIn.isUnlocked());
   const drivers = unlocked.flatMap(({ listJobs }) => listJobs(store).jobs.map((job) => job.driver));
   const refreshes = drivers.flatMap((driver) =>
     [refreshPeoplePresence, refreshPeoplePictures].map((refresh) => async () => {
@@ -264,5 +261,5 @@ export function lockAllChatSessions(): void {
   userUnlockedUntilMs.clear();
   triedSources.clear();
   forgetReachableChatConversations();
-  for (const { lock } of Object.values(SOURCES)) lock();
+  for (const { signIn } of listChatApps()) signIn.lock();
 }

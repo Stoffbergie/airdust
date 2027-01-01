@@ -1,8 +1,8 @@
 import type { OwnIdentity, StatusLine } from "../../store/ownPresenceState.ts";
 import type { PersonPresence } from "../../store/peoplePresence.ts";
+import type { OwnPresenceApp } from "../appModule.ts";
 import { addChatLine, noteChatLineNews } from "../chatLines.ts";
 import { noteChatProblem } from "../chatReach.ts";
-import type { OwnPresenceApp } from "../ownPresenceApps.ts";
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
   asRecord,

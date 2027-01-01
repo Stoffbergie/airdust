@@ -1,5 +1,5 @@
+import { getChatApp } from "../adapters/appModules.ts";
 import { listCalendarDatabases } from "../adapters/calendar/calendarDatabases.ts";
-import { SOURCES } from "../adapters/liveChatSources.ts";
 import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { DEFAULT_NOTES_DB } from "../adapters/notes/noteStoreReader.ts";
 import { listReminddFiles } from "../adapters/reminders/reminddReader.ts";
@@ -25,7 +25,8 @@ export function listLocalSources(readers: LocalReaders): ReadonlyArray<LocalSour
   return [
     {
       name: "whatsapp",
-      listDatabases: () => (SOURCES.whatsapp.isUnlocked() ? [whatsAppChatsPath()] : []),
+      listDatabases: () =>
+        getChatApp("whatsapp").signIn.isUnlocked() ? [whatsAppChatsPath()] : [],
       read: readWhatsApp,
     },
     { name: "calendar", listDatabases: listCalendarDatabases, read: readCalendar },
