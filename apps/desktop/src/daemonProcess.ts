@@ -125,6 +125,7 @@ function spawnDetachedDaemon(options: {
   readonly daemonBinaryPath: string;
   readonly calendarHelperPath: string;
   readonly voiceHelperPath: string;
+  readonly whatsappHelperPath: string;
   readonly notifierPath: string;
   readonly dataDir: string;
   readonly port: number;
@@ -136,6 +137,7 @@ function spawnDetachedDaemon(options: {
     AIRDUST_PORT: String(options.port),
     AIRDUST_CALENDAR_HELPER: options.calendarHelperPath,
     AIRDUST_VOICE_HELPER: options.voiceHelperPath,
+    AIRDUST_WHATSAPP_HELPER: options.whatsappHelperPath,
     AIRDUST_NOTIFIER: options.notifierPath,
     AIRDUST_REQUIRE_CONFIRMATION: process.platform === "darwin" ? "1" : "0",
   };
@@ -206,6 +208,7 @@ export async function ensureDaemonRunning(options: {
   readonly daemonBinaryPath: string;
   readonly calendarHelperPath: string;
   readonly voiceHelperPath: string;
+  readonly whatsappHelperPath: string;
   readonly notifierPath: string;
 }): Promise<DaemonEndpoint> {
   const dataDir = defaultDataDir({
@@ -240,6 +243,7 @@ export async function ensureDaemonRunning(options: {
     daemonBinaryPath: options.daemonBinaryPath,
     calendarHelperPath: options.calendarHelperPath,
     voiceHelperPath: options.voiceHelperPath,
+    whatsappHelperPath: options.whatsappHelperPath,
     notifierPath: options.notifierPath,
     dataDir,
     port,

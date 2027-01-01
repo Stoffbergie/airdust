@@ -1,7 +1,9 @@
+// @effect-diagnostics globalTimers:off
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { asRecord } from "../jsonValue.ts";
 import { runMacTool } from "../macTool.ts";
-import { withQuietWhatsApp } from "./whatsappApp.ts";
+import { readWhatsAppState, withQuietWhatsApp } from "./whatsappApp.ts";
+import { askWhatsAppHelper, hasWhatsAppHelper } from "./whatsappHelper.ts";
 import type { WindowChat } from "./whatsappWindowChat.ts";
 import { WINDOW_ELEMENTS_SOURCE } from "./whatsappWindowElements.ts";
 import { WINDOW_FRONT_SOURCE } from "./whatsappWindowFront.ts";
@@ -21,11 +23,17 @@ const PROGRAM = [
 ].join("\n");
 const ASK_TIMEOUT_MS = 20_000;
 const TASK_TIMEOUT_MS = 120_000;
+const HELPER_TIMEOUT_MS = 30_000;
+/**
+ * How long a chat stays open out of sight for the next message, before nothing in it counts as
+ * read.
+ */
+const CLOSE_CHAT_AFTER_MS = 30_000;
 
 /** How often to look whether WhatsApp's window is free, and for how long. */
 export const FREE_INTERVAL_MS = 3000;
 export const FREE_WAIT_MS = 60_000;
-const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked"]);
+const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked", "whatsapp_uncovered"]);
 
 /** Whether WhatsApp's window cannot be used at this moment, while it may be a little later. */
 export function isFreeLater(reason: string): boolean {
@@ -33,6 +41,7 @@ export function isFreeLater(reason: string): boolean {
 }
 
 let lastTask: Promise<unknown> = Promise.resolve();
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function runProgram(task: object, timeoutMs: number): Promise<Record<string, unknown>> {
   const args = ["-l", "JavaScript", "-e", PROGRAM];
@@ -45,7 +54,10 @@ let hadAccess = false;
 
 /** Whether macOS lets Airdust use the windows of other apps, which it can also ask the person for. */
 export async function hasWindowAccess(isAsking = false): Promise<boolean> {
-  const { isAllowed } = await runProgram({ kind: "ask", isAsking }, ASK_TIMEOUT_MS);
+  const { isAllowed } =
+    !isAsking && hasWhatsAppHelper()
+      ? await askWhatsAppHelper({ kind: "access" }, ASK_TIMEOUT_MS)
+      : await runProgram({ kind: "ask", isAsking }, ASK_TIMEOUT_MS);
   hadAccess = isAllowed === true;
   return hadAccess;
 }
@@ -65,6 +77,38 @@ async function describeNow(describeChat: DescribeChat): Promise<WindowChat | str
   }
 }
 
+/** Whether texts go out by keys that WhatsApp hears while nothing of it is in sight. */
+export async function canTypeOutOfSight(): Promise<boolean> {
+  return hasWhatsAppHelper() && (await readWhatsAppState()) === "hidden";
+}
+
+function closeChatLater(): void {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => {
+    void inTurn(() => askWhatsAppHelper({ kind: "close" }, HELPER_TIMEOUT_MS));
+  }, CLOSE_CHAT_AFTER_MS);
+  closeTimer.unref();
+}
+
+async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
+  if (task.kind !== "text" || !(await canTypeOutOfSight())) {
+    return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
+  }
+  clearTimeout(closeTimer);
+  try {
+    return await askWhatsAppHelper({ ...task, chat }, HELPER_TIMEOUT_MS);
+  } finally {
+    closeChatLater();
+  }
+}
+
+/** Has one thing after the other use WhatsApp. */
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const answer = lastTask.then(run);
+  lastTask = answer.catch(() => undefined);
+  return answer;
+}
+
 /**
  * Does something in WhatsApp's window, in the background and one thing after the other. Asks for
  * the conversation when its turn has come, and does nothing when there is none by then.
@@ -73,11 +117,9 @@ export function runInWindow(describeChat: DescribeChat, task: WindowTask): Promi
   const run = async (): Promise<WindowAnswer> => {
     const chat = await describeNow(describeChat);
     if (typeof chat === "string") return { reason: chat, mayBeSent: false };
-    const { reason, mayBeSent, isLeft } = await runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
+    const { reason, mayBeSent, isLeft } = await runTask(task, chat);
     if (typeof mayBeSent !== "boolean") return { reason: "whatsapp_no_answer", mayBeSent: true };
     return { mayBeSent, isLeft: isLeft === true, ...(typeof reason === "string" && { reason }) };
   };
-  const answer = lastTask.then(() => withQuietWhatsApp(run));
-  lastTask = answer;
-  return answer;
+  return inTurn(() => withQuietWhatsApp(run));
 }

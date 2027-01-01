@@ -1,6 +1,6 @@
 import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { findSendShortcut, hasSendShortcut } from "./whatsappShortcut.ts";
-import { hadWindowAccess, hasWindowAccess } from "./whatsappWindow.ts";
+import { canTypeOutOfSight, hadWindowAccess, hasWindowAccess } from "./whatsappWindow.ts";
 import { describeWindowChat, type PlaceInWhatsApp, type WindowChat } from "./whatsappWindowChat.ts";
 
 /** The shortcut the person added, and who it sends a text to. */
@@ -12,6 +12,8 @@ export interface ShortcutWay {
 /** In WhatsApp's own window. */
 export interface WindowWay {
   readonly describeChat: () => WindowChat;
+  /** What sends a text instead while the window cannot be used. */
+  readonly otherwise?: ShortcutWay | undefined;
 }
 
 export type SendWay = ShortcutWay | WindowWay;
@@ -26,25 +28,28 @@ interface MessageParts {
 /** What this Mac has to send with. */
 export interface SendMeans {
   readonly mayUseWindow: boolean;
+  /** Whether WhatsApp takes a text without coming in sight, which is the quickest. */
+  readonly isOutOfSight: boolean;
   readonly shortcutId?: string | undefined;
 }
 
 /**
  * Finds what there is to send a message with, or says what is missing. Everything can go through
  * WhatsApp's own window. A text goes out by the shortcut for those who added it, as that is
- * quicker.
+ * quicker, unless WhatsApp is out of sight and takes it there.
  */
 export async function findSendMeans(parts: MessageParts): Promise<SendMeans | string> {
   const { hasText, hasFiles, isAnswer } = parts;
   if (!hasText && !hasFiles) return "empty_message_body";
   const isForShortcut = hasText && !isAnswer;
-  const [mayUseWindow, shortcutId] = await Promise.all([
+  const [mayUseWindow, isOutOfSight, shortcutId] = await Promise.all([
     hasWindowAccess(),
+    canTypeOutOfSight(),
     isForShortcut ? findSendShortcut() : undefined,
   ]);
   if ((hasFiles || isAnswer) && !mayUseWindow) return "whatsapp_no_access";
   if (!mayUseWindow && shortcutId === undefined) return "whatsapp_no_access";
-  return { mayUseWindow, shortcutId };
+  return { mayUseWindow, isOutOfSight, shortcutId };
 }
 
 /**
@@ -74,8 +79,9 @@ export function pickWay(
   place: PlaceInWhatsApp,
   message: SendMeans & { readonly isPlainText: boolean; readonly wasHandedOver: boolean },
 ): SendWay {
-  const { mayUseWindow, shortcutId, isPlainText, wasHandedOver } = message;
+  const { mayUseWindow, isOutOfSight, shortcutId, isPlainText, wasHandedOver } = message;
   const isForShortcut = isPlainText && (!wasHandedOver || !mayUseWindow);
-  if (shortcutId !== undefined && isForShortcut) return { shortcutId, to };
-  return { describeChat: () => describeWindowChat(session, place) };
+  const shortcut = shortcutId !== undefined && isForShortcut ? { shortcutId, to } : undefined;
+  if (shortcut !== undefined && !(mayUseWindow && isOutOfSight)) return shortcut;
+  return { describeChat: () => describeWindowChat(session, place), otherwise: shortcut };
 }

@@ -27,6 +27,9 @@ import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
 import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
+/** A message is there within a moment, so only what takes longer is looked for with more rest. */
+const FIRST_LOOKS_MS = 2000;
+const FIRST_INTERVAL_MS = 60;
 const LOOK_INTERVAL_MS = 400;
 const LOOK_AGAIN_MS = 5000;
 const LOOK_AFTER_SEND_MS = 20_000;
@@ -130,7 +133,8 @@ async function lookForMessage(
   message: OutgoingMessage,
   lookForMs: number,
 ): Promise<OutboxDeliveryOutcome | undefined> {
-  const deadline = Date.now() + lookForMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + lookForMs;
   for (;;) {
     const chat = await lookInChat(message);
     const sent = chat && findSent(message, chat);
@@ -140,7 +144,8 @@ async function lookForMessage(
       if (chat === undefined) return NOT_LOOKED;
       return chat.isInSight ? undefined : askToLook(message);
     }
-    await NodeTimersPromises.setTimeout(LOOK_INTERVAL_MS);
+    const isSoon = Date.now() - startedAt < FIRST_LOOKS_MS;
+    await NodeTimersPromises.setTimeout(isSoon ? FIRST_INTERVAL_MS : LOOK_INTERVAL_MS);
   }
 }
 
@@ -221,6 +226,14 @@ async function sendByShortcut(
   return { mayBeSent: true, ...(!hasWorked && { reason: "shortcut_failed" }) };
 }
 
+/** Whether what went wrong passes by itself, with nothing sent and no file left in the window. */
+function canTryAgain(
+  message: OutgoingMessage,
+  { reason = "", mayBeSent, isLeft = false }: WindowAnswer,
+): boolean {
+  return !mayBeSent && isFreeLater(reason) && !isPreviewLeft(message, isLeft);
+}
+
 /**
  * Waits a while when the person is using WhatsApp, so that nothing changes under their hands. Looks
  * each time its turn has come whether the message may still go out, and notes only then that
@@ -229,7 +242,7 @@ async function sendByShortcut(
 async function runWhenFree(
   message: OutgoingMessage,
   path: string,
-  { describeChat, ...steps }: HandOverSteps & WindowWay,
+  { describeChat, otherwise, ...steps }: HandOverSteps & WindowWay,
 ): Promise<WindowAnswer> {
   const deadline = Date.now() + FREE_WAIT_MS;
   let isLeft = false;
@@ -249,11 +262,11 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
-    const canWait = isFreeLater(reason) && !isPreviewLeft(message, isLeft);
-    if (mayBeSent || !canWait || Date.now() >= deadline) {
+    if (Date.now() >= deadline || !canTryAgain(message, { reason, mayBeSent, isLeft })) {
       return { reason: waitsFor, mayBeSent, isLeft };
     }
     if (!message.wasHandedOver && !isLeft) forgetHandedOver(message.store, message.outboxId);
+    if (otherwise !== undefined && !isLeft) return sendByShortcut(message, otherwise, steps);
     await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
   }
 }

@@ -1,0 +1,89 @@
+import ApplicationServices
+import Foundation
+
+private let searchSeconds = 2.0
+/// Where nothing can be written there is no box to wait for.
+private let boxSeconds = 0.8
+/// WhatsApp puts back what the person had written there a moment after the box itself.
+private let draftSeconds = 0.3
+
+private func focusSearch(in app: WhatsApp) throws -> Element {
+    guard let window = ChatWindow(of: app), let box = window.searchBox,
+        try app.assure(in: window.window, { app.press(.f, with: .maskCommand) }, { box.isOn(kAXFocusedAttribute) })
+    else { throw Refusal("whatsapp_window_changed") }
+    return box
+}
+
+/// Finds a conversation with WhatsApp's own search, while nothing of it is in sight.
+private func search(for chat: Chat, in app: WhatsApp) throws -> Part {
+    let box = try focusSearch(in: app)
+    let words = chat.phone.isEmpty ? clean(chat.names.first ?? "") : chat.phone
+    app.type(words)
+    let isTyped = becomesTrue(1) { clean(box.text(kAXValueAttribute)) == words }
+    guard isTyped else { throw Refusal("whatsapp_chat_not_found") }
+    let found = until(searchSeconds) { () -> [Part]? in
+        let rows = ChatWindow(of: app)?.matches(for: chat) ?? []
+        return rows.isEmpty ? nil : rows
+    }
+    guard let found else { throw Refusal("whatsapp_chat_not_found") }
+    guard found.count == 1 else { throw Refusal("whatsapp_same_name") }
+    return found[0]
+}
+
+/// Opens a conversation that was found. WhatsApp has to be awake for that, as it hears no click
+/// before, and stays so until there is a box to write in.
+private func openFound(_ row: Part, in window: Element, of app: WhatsApp) throws {
+    var openedAt: Date?
+    let isOpen = try app.whileAwake(window, { row.element.act(kAXPressAction) }) {
+        guard let shown = ChatWindow(of: app), !shown.title.isEmpty else { return false }
+        let since = openedAt ?? Date()
+        openedAt = since
+        return shown.composer != nil || -since.timeIntervalSinceNow > boxSeconds
+    }
+    if !isOpen { throw Refusal("whatsapp_chat_not_found") }
+}
+
+/// Closes the open conversation, so that nothing new in it counts as read while nobody looks.
+func closeChat(in app: WhatsApp) throws {
+    guard let window = ChatWindow(of: app), !window.title.isEmpty else { return }
+    let isClosed = try app.assure(
+        in: window.window, { app.press(.w, with: [.maskCommand, .maskShift]) },
+        { window.again().title.isEmpty })
+    if !isClosed { throw Refusal("whatsapp_busy") }
+}
+
+/// Gives the search box the focus first, as Escape closes the open conversation otherwise.
+private func closeSearch(in app: WhatsApp) throws {
+    guard let window = ChatWindow(of: app), window.isSearching else { return }
+    _ = try focusSearch(in: app)
+    let isClosed = try app.assure(
+        in: window.window, { app.press(.escape) }, { !window.again().isSearching })
+    if !isClosed { throw Refusal("whatsapp_busy") }
+}
+
+/// Has a conversation open while WhatsApp stays out of sight, and proves that it is the right one.
+/// Does nothing more when it is open already.
+func open(_ chat: Chat, in app: WhatsApp) throws -> ChatWindow {
+    guard let window = ChatWindow(of: app) else { throw Refusal("whatsapp_no_window") }
+    if window.hasEditor { throw Refusal("whatsapp_busy") }
+    if window.composer != nil && window.isShowing(chat) { return window }
+    try closeChat(in: app)
+    try closeSearch(in: app)
+    do {
+        let row = try search(for: chat, in: app)
+        try openFound(row, in: window.window, of: app)
+        let hasDraftAt = Date(timeIntervalSinceNow: draftSeconds)
+        try closeSearch(in: app)
+        let opened = until(2) { () -> ChatWindow? in
+            let now = window.again()
+            return now.isShowing(chat, foundAs: row.label) ? now : nil
+        }
+        guard let opened else { throw Refusal("whatsapp_chat_not_found") }
+        pause(hasDraftAt.timeIntervalSinceNow)
+        return opened
+    } catch {
+        try? closeChat(in: app)
+        try? closeSearch(in: app)
+        throw error
+    }
+}
