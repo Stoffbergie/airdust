@@ -1,6 +1,5 @@
+import { getMailReader } from "../adapters/appModules.ts";
 import { isReadOnThisMac } from "../adapters/chatReach.ts";
-import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
-import { decodeAttachmentBytes } from "../adapters/mail/emlxParser.ts";
 import { queryMessageFiles } from "../store/chatFiles.ts";
 import type { KeptFilesSource } from "../store/keptFiles.ts";
 import type { AttachmentPlace, FileProblem, FileText } from "../store/scopedAttachments.ts";
@@ -20,13 +19,12 @@ function findMailFiles(
   { store }: KeptFilesSource,
   { messageId, name }: AttachmentPlace,
 ): ReadonlyArray<FoundFile> {
-  const attachments = readShownMessage(store, messageId)?.attachments ?? [];
-  return attachments
+  return getMailReader()
+    .messages.listFiles(store, messageId)
     .filter(({ filename, isInline }) => filename === name && !isInline)
-    .map((attachment) => ({
-      ...attachment,
-      read: async () =>
-        attachment.isDownloaded ? decodeAttachmentBytes(attachment) : { problem: "notHere" },
+    .map((file) => ({
+      ...file,
+      read: async () => (file.isDownloaded ? file.read() : { problem: "notHere" }),
     }));
 }
 

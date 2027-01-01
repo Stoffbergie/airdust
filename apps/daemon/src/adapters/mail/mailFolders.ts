@@ -13,10 +13,10 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { shownFolderMessageId } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
   BACKGROUND_LOCK_WAIT_MS,
   findEnvelopeIndex,
-  type MailEnvelopeRecord,
   readFolderEnvelopes,
   readMailboxCatalog,
   withEnvelopeIndex,

@@ -1,7 +1,7 @@
 import { foldText } from "../../store/searchText.ts";
 import { htmlToParagraphs } from "../formats/htmlText.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { parseEmlxBuffer } from "./emlxParser.ts";
-import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { isAnotherMessage } from "./storedMailFiles.ts";
 
 const MAX_TEXT_LENGTH = 100_000;

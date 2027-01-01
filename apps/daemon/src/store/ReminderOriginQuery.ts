@@ -4,14 +4,8 @@ import type { AvatarTint, ReminderOriginView, SourceKind } from "@airdust/contra
 import { isChatSource } from "@airdust/shared/chatSources";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
-import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
-import {
-  readMailByMessageId,
-  readShownFolderMessage,
-} from "../adapters/mail/mailFolderEnvelope.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { queryItemAttachments, readLiveBody } from "../adapters/mail/MailThreadMessages.ts";
-import { readDeletedCheck } from "../adapters/mail/SearchMailQuery.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import {
   messageIdForms,
@@ -84,14 +78,17 @@ function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView 
     avatarUrl: readSenderAvatarUrl(db, row),
     sentAt: row.created_at,
     text: row.snippet,
-    attachments: queryItemAttachments(db, row.item_id).filter((file) => !file.isInline),
+    attachments: getMailReader()
+      .messages.listStoredAttachments(db, row.item_id)
+      .filter((file) => !file.isInline),
   };
 }
 
 function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOriginView {
-  const { initials, tint } = personMeta(env.senderEmail, env.senderName, false);
+  const { messages, describeSender } = getMailReader();
+  const { initials, tint } = describeSender(env);
   const targetId = shownFolderMessageId(env);
-  const body = readLiveBody(readShownFolderMessage(targetId) ?? env);
+  const body = messages.readBody(env);
   return {
     targetId,
     source: "mail",
@@ -119,7 +116,7 @@ function readCopyOrigin(
   copies: ReadonlyArray<MailEnvelopeRecord>,
 ): ReminderOriginView | undefined {
   const newestFirst = copies.toSorted((a, b) => b.dateReceivedMs - a.dateReceivedMs);
-  const isDeleted = readDeletedCheck({ db });
+  const isDeleted = getMailReader().readDeletedCheck(db);
   const newest = newestFirst.find((mail) => !isDeleted(mail));
   return newest === undefined ? undefined : toFolderOrigin(db, newest);
 }
@@ -128,7 +125,8 @@ function readCopyOrigin(
 function readShownCopies(db: DatabaseSync, messageId: string): ReadonlyArray<MailEnvelopeRecord> {
   const accounts = sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`);
   const enabled = new Set(accounts.map(({ id }) => id));
-  return readMailByMessageId(messageId).filter((mail) => enabled.has(mail.accountId));
+  const copies = getMailReader().messages.findByMessageId(messageId);
+  return copies.filter((mail) => enabled.has(mail.accountId));
 }
 
 interface StoredCopyRow extends StoredMailIdentity {

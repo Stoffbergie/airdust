@@ -1,7 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { MailThreadDetail } from "@airdust/contracts";
 import { formatMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { listFileNames } from "../../outbox/outgoingFiles.ts";
@@ -13,18 +12,13 @@ import {
 import { queryOwnMailAddresses, resolveMailAuthor } from "../../store/ownMail.ts";
 import { readOwnPictureUrl } from "../../store/personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import type { AuthoredMailMessage, AuthoredMailThread, ShownThread } from "../mailThreads.ts";
 import { isWrittenByMe } from "./mailCorrespondence.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { inGeneration, readCurrentGeneration } from "./mailIndexGeneration.ts";
 import { createMailLinker } from "./mailLink.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
-import {
-  type AuthoredMailMessage,
-  mapLiveMessage,
-  queryShownThread,
-  queryThreadMessages,
-  type ShownThread,
-} from "./MailThreadMessages.ts";
+import { mapLiveMessage, queryShownThread, queryThreadMessages } from "./MailThreadMessages.ts";
 import { bareMessageId } from "./storedMailFiles.ts";
 
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
@@ -192,11 +186,6 @@ function queryStagedMailReplies(
   return stagedRows
     .filter((row) => !isShownAsSent(row, hasCopyOf))
     .map((r) => mapStagedReplyRow(db, r));
-}
-
-/** A mail thread, with whose mail each message is. */
-export interface AuthoredMailThread extends MailThreadDetail {
-  readonly messages: ReadonlyArray<AuthoredMailMessage>;
 }
 
 function queryFolderMessageDetail(

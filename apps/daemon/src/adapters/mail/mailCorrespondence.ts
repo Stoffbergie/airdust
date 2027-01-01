@@ -5,7 +5,7 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import { isFormForMe } from "../../outbox/mailParties.ts";
 import { type MailAuthor, queryOwnMailAddresses, resolveMailAuthor } from "../../store/ownMail.ts";
-import type { HydratedMailBody } from "./MailBodyHydrator.ts";
+import type { MailBody } from "../mailReading.ts";
 import type { MailConversation } from "./mailConversation.ts";
 import type { MailRecipients } from "./mailFolderEnvelope.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
@@ -86,11 +86,6 @@ function toMailPerson(written: string, ownAddresses: ReadonlySet<string>): MailP
   };
 }
 
-/** Writes somebody as `Name <address>`, or as the bare address when that is all there is. */
-export function writeMailPerson({ name, email }: MailPerson): string {
-  return name === email ? email : `${name} <${email}>`;
-}
-
 function toMailPeople(
   written: ReadonlyArray<string>,
   ownAddresses: ReadonlySet<string>,
@@ -106,7 +101,7 @@ function toMailPeople(
 
 /** Says who wrote a message and who got it: as its file has it, or else as Apple Mail's index has. */
 export function describeCorrespondence(
-  body: HydratedMailBody,
+  body: MailBody,
   { isOwn, recipients, ownAddresses }: MailCorrespondence,
 ): Pick<MailThreadMessage, "isOwn" | "to" | "cc"> {
   const written = { to: body.toList, cc: body.ccList };

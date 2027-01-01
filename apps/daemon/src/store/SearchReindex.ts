@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatBodyBlock } from "@airdust/contracts";
 
+import { getMailReader } from "../adapters/appModules.ts";
 import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
-import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -30,7 +30,7 @@ interface QueuedItemRow {
 
 function readStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefined {
   if (row.body_ref !== null) {
-    const parsed = readMessageFile(row.body_ref, row.global_key);
+    const parsed = getMailReader().messages.readFileText(row.body_ref, row.global_key);
     if (parsed === undefined) return undefined;
     if (parsed.textBody.length > 0) return parsed.textBody;
     return htmlToParagraphs(parsed.htmlBody).join("\n\n") || row.snippet;

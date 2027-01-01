@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { MailPerson } from "@airdust/contracts";
+
 import { sqlAll } from "./queryRows.ts";
 
 /**
@@ -54,4 +56,9 @@ export function pickMailToAnswer<T extends { readonly author: MailAuthor }>(
     mails.findLast((mail) => mail.author === "other-account") ??
     mails.at(-1)
   );
+}
+
+/** Writes somebody as `Name <address>`, or as the bare address when that is all there is. */
+export function writeMailPerson({ name, email }: MailPerson): string {
+  return name === email ? email : `${name} <${email}>`;
 }

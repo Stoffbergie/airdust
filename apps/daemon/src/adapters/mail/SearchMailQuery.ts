@@ -14,13 +14,8 @@ import { buildRangeCondition, limitToFiles } from "../../store/searchConditions.
 import type { SearchContext } from "../../store/SearchEngine.ts";
 import { limitFound } from "../../store/SearchItemQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "../../store/searchScoring.ts";
-import type { StoreDb } from "../../store/StoreDb.ts";
-import {
-  BACKGROUND_LOCK_WAIT_MS,
-  type MailEnvelopeRecord,
-  readNewestRowId,
-  withEnvelopeIndex,
-} from "./envelopeReader.ts";
+import type { UnstoredMail, MailEnvelopeRecord } from "../mailReading.ts";
+import { BACKGROUND_LOCK_WAIT_MS, readNewestRowId, withEnvelopeIndex } from "./envelopeReader.ts";
 import { inGeneration, readCurrentGeneration, readInboxIdNaming } from "./mailIndexGeneration.ts";
 import { findEnvelopeIndex } from "./mailPaths.ts";
 import { searchAppleMail } from "./mailSearchReader.ts";
@@ -76,14 +71,14 @@ function isOneOfEach({ isConnectionSearch, terms, narrowing }: SearchContext): b
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */
-export function readDeletedCheck(store: Pick<StoreDb, "db">): (env: MailEnvelopeRecord) => boolean {
+export function readDeletedCheck(db: DatabaseSync): (env: MailEnvelopeRecord) => boolean {
   const deleted = new Set<string | undefined>(
     sqlAll<{ readonly inbox_id: string }>(
-      store.db,
+      db,
       `SELECT inbox_id FROM local_triage_intent WHERE state = 'deleted'`,
     ).map((row) => row.inbox_id),
   );
-  const inboxIdOf = readInboxIdNaming(store);
+  const inboxIdOf = readInboxIdNaming({ db });
   return (env) => deleted.has(inboxIdOf(env));
 }
 
@@ -99,7 +94,8 @@ function readStoredCheck(db: DatabaseSync): (env: MailEnvelopeRecord) => boolean
   };
 }
 
-function readThreadNaming(db: DatabaseSync): (env: MailEnvelopeRecord) => string {
+/** Says which conversation of Airdust a message of Apple Mail belongs to. */
+export function readThreadNaming(db: DatabaseSync): (env: MailEnvelopeRecord) => string {
   const generation = readCurrentGeneration({ db });
   return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
 }
@@ -215,7 +211,7 @@ export function findUnstoredMail(
   if (!isMailEnabled(ctx.db)) return [];
   try {
     const isStored = ctx.narrowing?.people === undefined ? readStoredCheck(ctx.db) : () => false;
-    const isDeleted = readDeletedCheck(ctx);
+    const isDeleted = readDeletedCheck(ctx.db);
     const isOnePerConversation = isOneOfEach(ctx);
     const hasNewerStored = isOnePerConversation ? readNewerStoredCheck(ctx) : () => false;
     return searchAppleMail({
@@ -245,12 +241,6 @@ function readNewerElsewhereCheck(
   return ({ id, kind }) =>
     kind === "mail" &&
     threadIds.has(String(readThread.get(rowIdOfShownMessage(id))?.["threadId"] ?? ""));
-}
-
-/** Mail that only Apple Mail has, and which stored mail it takes the place of. */
-export interface UnstoredMail {
-  readonly hits: ReadonlyArray<SearchHitView>;
-  readonly replaces: (stored: SearchHitView) => boolean;
 }
 
 /** Searches the mail that only Apple Mail has. */

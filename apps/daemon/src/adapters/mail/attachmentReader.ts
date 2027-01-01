@@ -6,22 +6,15 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 import { shownMessageId } from "../../store/mailIdentity.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailAttachment } from "../mailReading.ts";
+import type { StoredMailFile } from "../mailThreads.ts";
 import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
   type ParsedEmlxMessage,
 } from "./emlxParser.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
-import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
-
-/** Decoded mail attachment payload returned over loopback `/api/attachments`. */
-export interface DecodedMailAttachment {
-  readonly filename: string;
-  /** The whole name it was sent with. `filename` is safe to save with, and may be shorter. */
-  readonly sentName: string;
-  readonly mimeType: string;
-  readonly bytes: Buffer;
-}
+import { locateStoredMailFile, readMessageFile } from "./storedMailFiles.ts";
 
 function truncateUtf8Bytes(input: string, maxBytes: number): string {
   let out = "";
@@ -108,7 +101,7 @@ export function readMailAttachmentBytes(
   store: StoreDb,
   shownId: string,
   partId: string,
-): DecodedMailAttachment | undefined {
+): MailAttachment | undefined {
   try {
     const source = resolveMailSource(store, shownId);
     if (source === undefined) return undefined;

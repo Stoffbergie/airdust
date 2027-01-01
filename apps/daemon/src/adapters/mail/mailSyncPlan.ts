@@ -1,6 +1,6 @@
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { mailFlagsMask } from "./mailIngest.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
 import { listParts, readInParts } from "./readInParts.ts";

@@ -4,8 +4,7 @@ import type { MailThreadMessage } from "@airdust/contracts";
 import { isUnreadAddress } from "@airdust/shared/automaticMail";
 import { repeatsOtherMail } from "@airdust/shared/mailHistory";
 
-import { listThreadEntries } from "../adapters/mail/MailThreadMessages.ts";
-import { hasUnsubscribeLink } from "../adapters/mail/scopedMailLinks.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { readConversation } from "../outbox/alreadyAnswered.ts";
 import { isFormForMe } from "../outbox/mailParties.ts";
 import { asksForAnswer, queryReplyTargets, readListKind } from "../outbox/replyContext.ts";
@@ -167,7 +166,10 @@ function isSubscription(
   { bodyHtml = "", bodyParagraphs }: MailThreadMessage,
   subject: string,
 ): boolean {
-  return hasUnsubscribeLink(bodyHtml) && !repeatsOtherMail(bodyParagraphs.join("\n"), subject);
+  return (
+    getMailReader().threads.hasUnsubscribeLink(bodyHtml) &&
+    !repeatsOtherMail(bodyParagraphs.join("\n"), subject)
+  );
 }
 
 /** When to look from, and what was looked up before for more than one entry. */
@@ -180,7 +182,7 @@ export interface WaitLookup {
 function doesMailWait(store: StoreDb, row: OpenInboxRow, lookup: WaitLookup): boolean {
   const { nowMs, copies } = lookup;
   if (isUnreadAddress(row.senderEmail) && !asksForAnswer(store, row.messageId)) return false;
-  const mails = listThreadEntries({ db: store.db, nowMs }, row);
+  const mails = getMailReader().threads.listEntries({ db: store.db, nowMs }, row);
   const last = mails.at(-1);
   if (last === undefined) return false;
   const isAnswer = mails.some(({ author }) => author !== "someone-else");

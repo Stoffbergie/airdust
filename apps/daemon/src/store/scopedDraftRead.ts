@@ -2,9 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AgentDraftDetailView, MailPerson } from "@airdust/contracts";
 
-import { writeMailPerson } from "../adapters/mail/mailCorrespondence.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { parseDraftEvent } from "./draftEvent.ts";
+import { writeMailPerson } from "./ownMail.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 

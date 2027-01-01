@@ -5,12 +5,8 @@ import * as NodePath from "node:path";
 import { isNumberedMessageId, type StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import {
-  findEnvelopeIndex,
-  type MailEnvelopeRecord,
-  readEnvelopesByRowId,
-  withEnvelopeIndex,
-} from "./envelopeReader.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
+import { findEnvelopeIndex, readEnvelopesByRowId, withEnvelopeIndex } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { readHighestRowId } from "./mailEnvelopeLookup.ts";
 import {

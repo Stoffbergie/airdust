@@ -1,4 +1,5 @@
 import { sqlAll } from "../../store/queryRows.ts";
+import type { LaterMail } from "../mailThreads.ts";
 import {
   findEnvelopeIndex,
   isShownMail,
@@ -9,13 +10,6 @@ import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
 /** What mail programs put before the subject they answer or forward, like `Re:`. */
 const SUBJECT_PREFIXES = /^(?:\s*(?:re|fwd?|aw|wg|antw|sv|vs|tr|rv)\s*:)+\s*/i;
-
-/** Which mail counts: from one of these people, in one of these accounts, come in after a moment. */
-interface LaterMail {
-  readonly accountIds: ReadonlyArray<string>;
-  readonly addresses: ReadonlyArray<string>;
-  readonly afterMs: number;
-}
 
 function readBareSubject(subject: string): string {
   return decodeMimeHeaderWord(subject).trim().replace(SUBJECT_PREFIXES, "").toLowerCase();

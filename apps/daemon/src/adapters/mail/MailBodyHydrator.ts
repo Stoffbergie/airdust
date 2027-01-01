@@ -6,6 +6,7 @@ import { decodeLosslessBlob } from "../../store/blobCodec.ts";
 import { formatBytesLabel, sqlGet } from "../../store/queryRows.ts";
 import { htmlToParagraphs } from "../formats/htmlText.ts";
 import { contentIdKey } from "../formats/mimeDecoding.ts";
+import type { MailBody } from "../mailReading.ts";
 import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
@@ -13,17 +14,6 @@ import {
 } from "./emlxParser.ts";
 import { sanitizeMailHtml } from "./sanitizeMailHtml.ts";
 import { readMessageFile } from "./storedMailFiles.ts";
-
-export interface HydratedMailBody {
-  readonly paragraphs: Array<string>;
-  readonly bodyHtml: string | undefined;
-  /** Who it went to, or nobody when there is no file that says so. */
-  readonly toList: Array<string>;
-  readonly ccList: Array<string>;
-  readonly isPartial: boolean;
-  readonly isDeferred?: boolean | undefined;
-  readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
-}
 
 /** A picture Apple Mail takes away meanwhile is left out, so the rest of the mail still opens. */
 function readPicture(att: ParsedEmlxAttachment): string | undefined {
@@ -45,7 +35,7 @@ function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
 }
 
 /** What can be shown of a message Apple Mail has not downloaded. */
-export function missingMailBody(snippet: string): HydratedMailBody {
+export function missingMailBody(snippet: string): MailBody {
   return {
     paragraphs: [snippet],
     bodyHtml: undefined,
@@ -56,7 +46,7 @@ export function missingMailBody(snippet: string): HydratedMailBody {
 }
 
 /** Stands in for a body that is only read once the message is opened. */
-export function deferredMailBody(): HydratedMailBody {
+export function deferredMailBody(): MailBody {
   return {
     paragraphs: [],
     bodyHtml: undefined,
@@ -73,7 +63,7 @@ export function hydrateMailBodyFromEmlx(
   bodyRef: string,
   messageId: string,
   fallbackSnippet: string,
-): HydratedMailBody {
+): MailBody {
   const parsed = readMessageFile(bodyRef, messageId);
   if (parsed === undefined) return missingMailBody(fallbackSnippet);
   const inlineImages = buildInlineImagesMap(parsed);
@@ -116,7 +106,7 @@ export function hydrateStoredMailBody(
     readonly body_ref: string | null;
     readonly global_key: string;
   },
-): HydratedMailBody {
+): MailBody {
   if (row.body_state === 0 && row.body_ref !== null) {
     return hydrateMailBodyFromEmlx(row.body_ref, row.global_key, row.snippet);
   }

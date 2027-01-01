@@ -1,23 +1,15 @@
-import {
-  isNumberedMessageId,
-  isSameMessage,
-  type StoredMailIdentity,
-} from "../../store/mailIdentity.ts";
+import { isNumberedMessageId, isSameMessage } from "../../store/mailIdentity.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
+import type { StoredMailFile } from "../mailThreads.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import {
   findEnvelopeIndex,
-  type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
-
-/** A stored message and the file it was last read from. */
-export interface StoredMailFile extends StoredMailIdentity {
-  readonly body_ref: string | null;
-}
 
 /** A message as Apple Mail has it now, with its file when Mail keeps one. */
 export interface CurrentMailMessage extends MailEnvelopeRecord {

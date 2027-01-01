@@ -1,17 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { FolderMail } from "../mailThreads.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { inGeneration, readCurrentGeneration } from "./mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
-import type { MailThreadKey } from "./MailThreadMessages.ts";
 import { readDeletedCheck } from "./SearchMailQuery.ts";
 import { toStoredMailFile } from "./storedMailFiles.ts";
-
-/** A mail Airdust did not store itself, with the conversation it is in. */
-export interface FolderMail extends MailThreadKey {
-  readonly messageId: string;
-  readonly subject: string;
-}
 
 /**
  * Finds a mail that only Apple Mail has, in the allowed accounts. Its conversation leaves out trash
@@ -25,7 +19,7 @@ export function findFolderMail(
   const messageId = id.replace(/^mail-row-/, "folder-row-");
   const env = readShownFolderMessage(messageId);
   if (env === undefined || !accountIds.includes(env.accountId)) return undefined;
-  if (readDeletedCheck({ db })(env)) return undefined;
+  if (readDeletedCheck(db)(env)) return undefined;
   const numbered = inGeneration(env, readCurrentGeneration({ db }));
   return {
     messageId,

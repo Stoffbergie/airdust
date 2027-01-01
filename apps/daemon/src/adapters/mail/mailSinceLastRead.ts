@@ -2,9 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { DAY_MS, sqlAll } from "../../store/queryRows.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
   isInMailboxes,
-  type MailEnvelopeRecord,
   readMailboxCatalog,
   readMailEnvelopes,
   readNewestRowId,
