@@ -1,4 +1,4 @@
-import { type PointerEvent, useMemo, useState } from "react";
+import { type PointerEvent, useState } from "react";
 
 import { toDateKey } from "./calendarDates.ts";
 import { listToDo, placeTasks } from "./calendarTasks.ts";
@@ -27,16 +27,16 @@ export function useCalendarTasks(options: {
     void change(reminder, { dueAt, isAllDay: false });
   const { drag, grab } = useTaskDrag(clock, setTime);
 
-  const inCalendar = useMemo(() => {
-    if (drag?.dueAt === undefined) return placeTasks(reminders, clock);
-    const held = { ...drag.reminder, dueAt: drag.dueAt, isAllDay: false };
-    const others = reminders.filter(({ id }) => id !== held.id);
-    return placeTasks([...others, held], clock);
-  }, [reminders, clock, drag]);
-  const toDo = useMemo(
-    () => listToDo(reminders, { nowMs: clock.nowMs, tickedIds }),
-    [reminders, clock, tickedIds],
-  );
+  const shown =
+    drag?.dueAt === undefined
+      ? reminders
+      : reminders.map((reminder) =>
+          reminder.id === drag.reminder.id
+            ? { ...reminder, dueAt: drag.dueAt, isAllDay: false }
+            : reminder,
+        );
+  const inCalendar = placeTasks(shown, clock);
+  const toDo = listToDo(reminders, { nowMs: clock.nowMs, tickedIds });
 
   return {
     clock,

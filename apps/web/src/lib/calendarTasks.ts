@@ -85,7 +85,7 @@ export function listToDo(
   const never = Number.MAX_SAFE_INTEGER;
   return reminders
     .filter((reminder) =>
-      tickedIds.has(reminder.id) ? true : !reminder.completed && !isInCalendar(reminder, nowMs),
+      reminder.completed ? tickedIds.has(reminder.id) : !isInCalendar(reminder, nowMs),
     )
     .toSorted((a, b) => (a.dueAt ?? never) - (b.dueAt ?? never) || a.title.localeCompare(b.title));
 }

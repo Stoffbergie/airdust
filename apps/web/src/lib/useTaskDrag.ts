@@ -66,7 +66,8 @@ export function useTaskDrag(
   useEffect(() => () => followingRef.current?.abort(), []);
 
   const grab = (event: PointerEvent<HTMLElement>, reminder: ReminderSummaryView) => {
-    if (event.button !== 0 || reminder.completed) return;
+    const isInPopup = event.target instanceof Node && !event.currentTarget.contains(event.target);
+    if (isInPopup || event.button !== 0 || reminder.completed) return;
     const from = { clientX: event.clientX, clientY: event.clientY };
     const isBlock = event.currentTarget.closest("[data-day-columns]") !== null;
     const grabbedPx = isBlock ? event.clientY - event.currentTarget.getBoundingClientRect().top : 0;
