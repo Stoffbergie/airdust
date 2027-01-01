@@ -19,7 +19,6 @@ interface SidebarCounts {
   readonly inbox: number;
   readonly calendarPending: number;
   readonly notes: number;
-  readonly remindersOpen: number;
   readonly snoozed: number;
   readonly settled: number;
   readonly mailByAccount: Readonly<Record<string, number>>;
@@ -33,7 +32,6 @@ interface SidebarRailProps {
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
-  readonly showRemindersSection?: boolean | undefined;
   readonly counts: SidebarCounts;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mailFolders: ReadonlyArray<MailFolderSummary>;
@@ -53,7 +51,6 @@ interface SidebarRailProps {
 function SidebarPrimaryNav(props: {
   readonly activeSection: NavSection;
   readonly hasInboxSubSelection: boolean;
-  readonly showRemindersSection: boolean;
   readonly counts: SidebarCounts;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onOpenInboxMenu: (x: number, y: number) => void;
@@ -71,13 +68,6 @@ function SidebarPrimaryNav(props: {
     },
     { id: "notes", label: "Notes", count: props.counts.notes > 0 ? props.counts.notes : undefined },
   ];
-  if (props.showRemindersSection) {
-    navItems.push({
-      id: "reminders",
-      label: "Reminders",
-      count: props.counts.remindersOpen > 0 ? props.counts.remindersOpen : undefined,
-    });
-  }
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Primary">
       {navItems.map((item) => {
@@ -144,7 +134,6 @@ export function SidebarRail(props: SidebarRailProps) {
           hasInboxSubSelection={
             props.activeAccountFilter !== null || props.activeMailFolder !== null
           }
-          showRemindersSection={props.showRemindersSection ?? false}
           counts={props.counts}
           onSelectSection={props.onSelectSection}
           onOpenInboxMenu={(x, y) => setMenu({ kind: "inbox", x, y })}
