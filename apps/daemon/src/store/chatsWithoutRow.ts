@@ -48,8 +48,7 @@ const LISTED_MS_SQL = `IFNULL(c.meta_json ->> '$.latestMs', 0)`;
 
 /**
  * Chats that never had an inbox row, as settled rows of the inbox. One that shows what the person
- * wrote came in just before that, so that it shows as their answer, and one of which no message is
- * stored yet just before the newest, so that this one still comes in.
+ * wrote came in just before that, so that it shows as their answer.
  */
 export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.account_id,
     c.workspace_name AS account_label, c.source, 'channel' AS kind,
@@ -63,7 +62,7 @@ export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.acco
     ) AS snippet,
     strftime('%H:%M', IFNULL(m.created_at, ${LISTED_MS_SQL}) / 1000, 'unixepoch') AS time_label,
     'Earlier' AS group_label,
-    IIF(m.id IS NULL, MAX(0, ${LISTED_MS_SQL} - 1), m.created_at - (${IS_OWN_SQL})) AS arrived_at,
+    IIF(m.id IS NULL, ${LISTED_MS_SQL}, m.created_at - (${IS_OWN_SQL})) AS arrived_at,
     NULL AS event_start_at,
     IIF(m.id IS NULL OR ${IS_OWN_SQL}, e.initials, m.sender_initials) AS initials,
     IIF(m.id IS NULL OR ${IS_OWN_SQL}, e.tint, m.sender_tint) AS tint,
@@ -82,15 +81,21 @@ export const ONE_CHAT_WITHOUT_ROW_SQL = `${CHATS_WITHOUT_ROW_SQL}
   AND c.id = substr(?, ${String(CHAT_INBOX_PREFIX.length + 1)})`;
 
 const STORED_COLUMNS = `id, account_id, account_label, source, kind, target_id, thread_id, channel_id, sender, title,
-  snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged`;
+  snippet, time_label, group_label, initials, tint, state, unread, flagged`;
+
+/**
+ * A chat of which no message is stored yet came in just before the newest, so that this one still
+ * comes in.
+ */
+const STORED_ARRIVAL_SQL = `IIF(target_id = channel_id, MAX(0, arrived_at - 1), arrived_at)`;
 
 /** Gives a chat that never had an inbox row a settled one, so that it can be moved or marked. */
 export function storeMissingChatRow(store: StoreDb, inboxId: string): void {
   if (!inboxId.startsWith(CHAT_INBOX_PREFIX)) return;
   store.db
     .prepare(
-      `INSERT INTO inbox_items(${STORED_COLUMNS})
-       SELECT ${STORED_COLUMNS} FROM (${ONE_CHAT_WITHOUT_ROW_SQL})`,
+      `INSERT INTO inbox_items(${STORED_COLUMNS}, arrived_at)
+       SELECT ${STORED_COLUMNS}, ${STORED_ARRIVAL_SQL} FROM (${ONE_CHAT_WITHOUT_ROW_SQL})`,
     )
     .run(inboxId);
 }

@@ -217,7 +217,7 @@ export function listMailFolderRpc(
   });
 }
 
-/** Has an item that was put back count as new, while a chat that was put away keeps its time. */
+/** Has an item that was put back count as new, while a chat from the settled ones keeps its time. */
 function setWakeTime(
   store: StoreDb,
   item: {
@@ -227,9 +227,8 @@ function setWakeTime(
   },
 ): void {
   const { id, previousState, nowMs } = item;
-  const wasPutAway =
-    previousState !== undefined && previousState !== "open" && previousState !== "snoozed";
-  if (!id.startsWith(CHAT_INBOX_PREFIX) || !wasPutAway) {
+  const isNewAgain = previousState === undefined || previousState === "snoozed";
+  if (!id.startsWith(CHAT_INBOX_PREFIX) || isNewAgain) {
     store.db
       .prepare(`UPDATE local_triage_intent SET woke_at = ? WHERE inbox_id = ?`)
       .run(nowMs, id);
