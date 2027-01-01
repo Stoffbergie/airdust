@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { chatBodyToSearchText } from "../adapters/chatBody.ts";
 import type { ParsedChatFile, ParsedChatMessage } from "../adapters/chatMessage.ts";
+import { hideDeletedWords } from "./chatQuotes.ts";
 import { sqlAll } from "./queryRows.ts";
 
 /** The words said in the voice messages of a chat message. */
@@ -33,9 +34,9 @@ export function dropMessageFiles(
 /** The words search finds a chat message by, with what is said in its voice messages. */
 export function readChatSearchText(
   db: DatabaseSync,
-  itemId: string,
+  { itemId, containerId }: { readonly itemId: string; readonly containerId: string },
   { blocks, files }: Pick<ParsedChatMessage, "blocks"> & Partial<Pick<ParsedChatMessage, "files">>,
 ): string {
-  const text = chatBodyToSearchText(blocks);
+  const text = chatBodyToSearchText(hideDeletedWords(db, containerId, blocks));
   return files?.length === 0 ? text : `${text}\n${readVoiceWords(db, itemId)}`.trimEnd();
 }

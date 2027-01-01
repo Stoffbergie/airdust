@@ -15,7 +15,6 @@ import {
 import { storeChatThread } from "./chatConversationSync.ts";
 import { noteChatMessageDeleted } from "./chatDeletedMessages.ts";
 import type { ChatMessagePage } from "./chatDriver.ts";
-import { countDeletedReply } from "./chatMessageStore.ts";
 import { classifyChatProblem } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
 
@@ -157,6 +156,5 @@ export async function deleteOwnChatMessage(store: StoreDb, itemId: string): Prom
   }
   noteChatMessageDeleted(itemId);
   const page = await readWhatIsLeft(target);
-  countDeletedReply(store, itemId);
   if (storeChatThread(store, driver, { listed, page })) store.bumpRevision();
 }
