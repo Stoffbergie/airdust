@@ -1,92 +1,22 @@
 import { formatLocalIso } from "../../store/ScopedItem.ts";
-import { findTopic } from "../../store/scopedSearchWords.ts";
-import { foldText } from "../../store/searchText.ts";
 import type { TimeRange } from "../../store/searchTimeWords.ts";
 import { ArgumentError } from "../callArguments.ts";
-import { describeList, describeSearch } from "../describeUse.ts";
-import { type Entry, type Reader, readEntryText } from "./entryLines.ts";
+import { describeList } from "../describeUse.ts";
+import { findClosestName, suggestPerson } from "./closestName.ts";
+import type { Reader } from "./entryLines.ts";
 import { canReadCalendar, NO_CALENDAR, writeEventsByDay } from "./eventLines.ts";
+import { findByName } from "./findByName.ts";
 import { writeFreeTimes } from "./freeTime.ts";
 import { ALL_KINDS, describeMissing, WRITTEN_KINDS } from "./missingLines.ts";
-import { openOne } from "./openItems.ts";
-import { writePersonWithTone } from "./personTone.ts";
 import { joinParts, quote, writeDay } from "./plainLines.ts";
 import type { Question } from "./question.ts";
-import { FEW, RESULTS } from "./resultLines.ts";
-import {
-  findAccounts,
-  isToSomeone,
-  MOST_CHATS,
-  pickTime,
-  search,
-  searchWhoWrote,
-} from "./searchQuestion.ts";
-import { writeInState } from "./stateLines.ts";
+import { findAccounts, isToSomeone, pickTime, search, searchWhoWrote } from "./searchQuestion.ts";
+import { type Answer, writeInState } from "./stateLines.ts";
 
 const EVENTS = 40;
 /** The last moment a date can have. */
 const LAST_MS = 8_640_000_000_000_000 - 86_400_000;
 const NOTHING = "Nothing found";
-
-/** Opens the chat that is called exactly this, unless it is a direct one, which a person has. */
-async function openChatCalled(name: string, reader: Reader): Promise<string | undefined> {
-  const wanted = foldText(name).replace(/^#/, "");
-  const { items } = reader.scoped.listChats({
-    offset: 0,
-    limit: MOST_CHATS,
-    called: wanted,
-  });
-  const isExact = (one: Entry) =>
-    readEntryText(one, "name").toLowerCase() === name.toLowerCase().replace(/^#/, "");
-  const [chat, ...others] = items
-    .filter(
-      (one) => one["kind"] !== "direct message" && foldText(readEntryText(one, "name")) === wanted,
-    )
-    .toSorted((a, b) => Number(isExact(b)) - Number(isExact(a)));
-  if (chat === undefined) return undefined;
-  const opened = await openOne(readEntryText(chat, "id"), reader);
-  const ids = others.map((one) => reader.scoped.shortenId("chat", readEntryText(one, "id")));
-  const note = ids.length === 0 ? "" : `Other chats with this name: ${ids.join(", ")}`;
-  return opened && joinParts([opened, note], "\n\n");
-}
-
-/** Whether these are whole words of a name, or an address, as the start of one can be any word. */
-function isCalled(
-  person: { readonly name?: unknown; readonly email?: unknown },
-  who: string,
-): boolean {
-  const names = foldText(String(person.name)).split(" ");
-  const isAddress = String(person.email).toLowerCase() === who.toLowerCase();
-  return (
-    isAddress ||
-    foldText(who)
-      .split(" ")
-      .every((word) => names.includes(word))
-  );
-}
-
-/** Tells what is recent with the person that is called this, the one heard from last if several. */
-async function findPerson(who: string, reader: Reader, nowMs: number): Promise<string | undefined> {
-  const { scoped } = reader;
-  const outcome = await scoped.readPerson({ who, nowMs, limit: RESULTS });
-  scoped.recordUse(describeSearch({ query: who }));
-  if (outcome.found === "nobody") return undefined;
-  if (outcome.found === "one") {
-    return isCalled(outcome, who) ? writePersonWithTone(outcome, reader) : undefined;
-  }
-  const choices = outcome.choices.filter((one) => isCalled(one, who));
-  const heardAt = (one: Entry) => Date.parse(readEntryText(one, "lastHeardFrom")) || 0;
-  const [first, ...others] = choices.toSorted((a, b) => heardAt(b) - heardAt(a));
-  if (first === undefined) return undefined;
-  const likelyWho = readEntryText(first, "who");
-  const likely = await scoped.readPerson({ who: likelyWho, nowMs, limit: RESULTS });
-  if (likely.found !== "one") return undefined;
-  if (others.length === 0) return writePersonWithTone(likely, reader);
-  const names = others.map((one) =>
-    joinParts([readEntryText(one, "name"), readEntryText(one, "who")], " "),
-  );
-  return `${await writePersonWithTone(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
-}
 
 /** Says which days a time is about, such as `from Mon 28 Dec on`. */
 function describeSpan({ fromMs, toMs }: TimeRange, { now }: Reader): string {
@@ -126,21 +56,6 @@ async function describeDays(text: string, question: Question, nowMs: number, rea
   );
 }
 
-/** Finds a chat or a person when the question is about nothing more than their name. */
-async function findByName(
-  { words, allWords, times, skip, hasAlternatives }: Question,
-  nowMs: number,
-  reader: Reader,
-): Promise<string | undefined> {
-  const hasTimeLimit = times.length > 0 && words === allWords;
-  if (words === "" || words.includes('"') || hasTimeLimit || skip > 0) return undefined;
-  if (hasAlternatives) return undefined;
-  const name = findTopic(allWords);
-  if (name === "") return undefined;
-  const chat = (await openChatCalled(allWords, reader)) ?? (await openChatCalled(name, reader));
-  return chat ?? findPerson(name, reader, nowMs);
-}
-
 /** Says when the person is free, in all calendars that may be read. */
 function findFreeTimes(
   question: Question,
@@ -174,27 +89,45 @@ function listLookedFor(question: Question) {
   return question.hasLink || isToSomeone(question) ? WRITTEN_KINDS : ALL_KINDS;
 }
 
-/** Answers one question: a day, a chat or person by name, or else what a search for it finds. */
+/** Finds what is in a state, what is asked for by its name, or else what a search finds. */
+async function findAnswer(
+  text: string,
+  { question, nowMs }: { readonly question: Question; readonly nowMs: number },
+  reader: Reader,
+): Promise<Answer> {
+  const { account, state } = question;
+  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
+  if (state !== undefined) {
+    return writeInState(text, { question, state, accountIds, nowMs }, reader);
+  }
+  const plain = await answerPlainly(text, { question, nowMs }, reader);
+  if (plain !== undefined && plain !== "") return { text: plain, isFound: true };
+  const searched = { text, question, isBesideMeetings: false, nowMs };
+  const found = plain ?? (await searchWhoWrote(searched, reader));
+  if (found !== "") {
+    const suggestion = suggestPerson(searched, reader);
+    return { text: joinParts([suggestion, found], "\n"), isFound: true };
+  }
+  const missing = describeMissing({ kinds: listLookedFor(question), accountIds }, reader);
+  return { text: joinParts([`${NOTHING} for ${quote(text)}.`, missing], " "), isFound: false };
+}
+
+/**
+ * Answers one question: a day, a chat or person by name, or else what a search for it finds. When
+ * that is nothing because of a misspelt name, it is asked again with the name that was meant.
+ */
 export async function answerQuestion(
   text: string,
   { question, nowMs }: { readonly question: Question; readonly nowMs: number },
   reader: Reader,
 ): Promise<string> {
-  const { account, state, freeFor } = question;
+  const { freeFor } = question;
   if (freeFor !== undefined) return findFreeTimes(question, { minutes: freeFor, nowMs }, reader);
-  const accountIds = account === undefined ? undefined : findAccounts(account, reader);
-  if (state !== undefined) {
-    return writeInState(text, { question, state, accountIds, nowMs }, reader);
-  }
-  const direct = await answerPlainly(text, { question, nowMs }, reader);
-  if (direct !== undefined) return direct;
-  const found = await searchWhoWrote({ text, question, isBesideMeetings: false, nowMs }, reader);
-  if (found !== "") return found;
-  return joinParts(
-    [
-      `${NOTHING} for ${quote(text)}.`,
-      describeMissing({ kinds: listLookedFor(question), accountIds }, reader),
-    ],
-    " ",
-  );
+  const found = await findAnswer(text, { question, nowMs }, reader);
+  if (found.isFound || question.skip > 0) return found.text;
+  const closest = findClosestName({ text, question, nowMs }, reader);
+  if (closest?.meant === undefined) return joinParts([found.text, closest?.note], " ");
+  const { meant } = closest;
+  const answer = await findAnswer(meant.text, { question: meant.question, nowMs }, reader);
+  return `${closest.note}\n${answer.text}`;
 }

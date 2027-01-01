@@ -12,6 +12,8 @@ import { RESULTS, writeResults } from "./resultLines.ts";
 /** Enough to look a chat up among all of them. */
 export const MOST_CHATS = 100_000;
 const NAMES_LENGTH = 500;
+const OWN_CHAT =
+  /^(?:me|notes? (?:to )?(?:me|self)|(?:(?:messages?|notes?|chat|dm) (?:to |with )?)?(?:myself|self|yourself))$/;
 const NO_MORE = "That was all, no more found.";
 
 /** Finds the accounts a short name stands for. */
@@ -27,11 +29,27 @@ export function findAccounts(name: string, { scoped }: Reader): ReadonlyArray<st
   );
 }
 
+/** Whether this means the chat a person has with themselves, in the words of any app. */
+export function meansOwnChat(name: string): boolean {
+  return OWN_CHAT.test(foldText(name));
+}
+
+/** Whether this is the chat a person has with themselves. */
+export function isWithSelf(chat: Entry): boolean {
+  return chat["isWithSelf"] === true;
+}
+
+/** Whether a chat with oneself goes by this folded name, with or without the `(you)` after it. */
+export function isOwnName(chat: Entry, wanted: string): boolean {
+  const name = foldText(readEntryText(chat, "name"));
+  return name === wanted || name === `${wanted} you`;
+}
+
 /**
- * Finds the chat with this id, those that are called this, or else those with all of these words in
- * their name.
+ * Finds the chat with this id, those that are called this, those the person has with themselves
+ * when that is meant, or else those with all of these words in their name.
  */
-function findChats(
+export function findChats(
   name: string,
   accountIds: ReadonlyArray<string> | undefined,
   { scoped }: Reader,
@@ -47,12 +65,15 @@ function findChats(
     name: foldText(readEntryText(chat, "name")),
   }));
   const exact = chats.filter((chat) => chat.name === wanted);
+  const own = items.filter(
+    (chat) => isWithSelf(chat) && (meansOwnChat(wanted) || isOwnName(chat, wanted)),
+  );
+  if (exact.length === 0 && own.length > 0) return own.map((chat) => readEntryText(chat, "id"));
   const found =
     exact.length > 0
       ? exact
       : chats.filter((chat) => wanted.split(" ").every((word) => chat.name.includes(word)));
-  if (found.length > 0) return found.map(({ id }) => id);
-  throw new ArgumentError(`No chat you may read has "${name}" in its name`);
+  return found.map(({ id }) => id);
 }
 
 /** Gives the day that is meant: for what is planned today or the next one, and else the last one. */
@@ -125,6 +146,7 @@ export async function search(asked: SearchedQuestion, reader: Reader): Promise<s
   const { scoped } = reader;
   const { from, kind, hasLink, hasFile, fileType, skip } = question;
   const places = findPlaces(question, asked.nowMs, reader);
+  if (places.chatIds?.length === 0) return "";
   const always = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
   const find = async (query: string, time: TimeRange | undefined, offset = skip) => {
     const range = time ?? (query === "" ? always : undefined);

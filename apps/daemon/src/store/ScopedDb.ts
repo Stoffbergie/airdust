@@ -19,7 +19,7 @@ import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
 import { type ChatPage, listScopedChats, listScopedInbox } from "./scopedChats.ts";
 import type { Page, PageOf } from "./scopedPages.ts";
-import { findSearchedPeople, type PeopleRequest } from "./scopedPeople.ts";
+import { openScopedPeople, type ScopedPeople } from "./scopedPeople.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
 import { readScopedItem } from "./ScopedReads.ts";
 import {
@@ -31,13 +31,12 @@ import {
 } from "./scopedSearch.ts";
 import { listByState, type ListedState } from "./scopedStates.ts";
 import { openScopedWriting, type ScopedWriting } from "./scopedWriting.ts";
-import type { SearchedPeople } from "./searchConditions.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
-export interface ScopedDb {
+export interface ScopedDb extends ScopedPeople {
   readonly connectionId: string;
   readonly accounts: ReadonlyArray<GrantableAccount>;
   readonly level: AgentLevel;
@@ -57,8 +56,6 @@ export interface ScopedDb {
   listInbox(page: Page): PageOf<Record<string, unknown>>;
   /** Lists what is unread, flagged, done and so on. */
   listByState(asked: ListedState): Promise<ReadonlyArray<Record<string, unknown>>>;
-  /** Finds whom a search can be about. */
-  findPeople(request: PeopleRequest): SearchedPeople;
   search(search: SearchRequest): Promise<ScopedSearchResult>;
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
@@ -115,7 +112,7 @@ export function createScopedDb(
         searchOwnMail: async (request) => searchOwnMail(host, accounts, request),
       }),
     catchUp: (request) => catchUpScoped(store, accountIds, request),
-    findPeople: (request) => findSearchedPeople(store.db, accountIds, request),
+    ...openScopedPeople(store.db, accountIds),
     readPerson: (request) =>
       readScopedPerson(store, accountIds, {
         ...request,
