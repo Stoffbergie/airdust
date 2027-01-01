@@ -7,7 +7,7 @@ import { readVoiceState } from "../../../voice/store/voiceState.ts";
 import type { ChatFilePlace } from "../../messages/chatMessage.ts";
 import type { ChatTimeStretch } from "../../sync/chatDriver.ts";
 import { CHAT_SOURCES_SQL } from "../chatSourcesSql.ts";
-import { IS_THREAD_REPLY_SQL, SELF_FLAG } from "../list/shownInChannel.ts";
+import { DELETED_FLAG, IS_THREAD_REPLY_SQL, SELF_FLAG } from "../list/shownInChannel.ts";
 import { readAuthorId } from "./chatAuthorId.ts";
 import { formatChatSent } from "./chatSent.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
@@ -131,6 +131,7 @@ export function queryRecentFiles(
      JOIN containers c ON c.id = a.container_id AND c.is_included = 1
      JOIN accounts owner ON owner.id = c.account_id AND owner.enabled = 1
      WHERE a.container_id = ? AND ${KIND_SQL[kind]}
+       AND (i.flags_mask & ${String(DELETED_FLAG)}) = 0
      ORDER BY a.created_at DESC LIMIT ?`,
     channelId,
     limit,

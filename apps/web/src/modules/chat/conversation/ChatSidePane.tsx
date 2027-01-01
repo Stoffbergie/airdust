@@ -135,6 +135,7 @@ export function ChatSidePane(props: {
   const leaveOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    if (event.repeat) return;
     if (inFront > 0) pages.onBack();
     else onClose();
   };

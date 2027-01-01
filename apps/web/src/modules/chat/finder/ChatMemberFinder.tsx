@@ -52,7 +52,7 @@ function MemberRow(props: {
         type="button"
         aria-label={[`About ${name}`, activity].filter(Boolean).join(", ")}
         onClick={() => onOpenPerson({ personId: id, fallback })}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink"
+        className="flex h-full min-w-0 flex-1 cursor-pointer scroll-mt-[66px] items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink"
       >
         <AvatarBadge
           initials={initials}
