@@ -230,6 +230,9 @@
 .note-title {
   field-sizing: content;
 }
+.note-body[contenteditable] > [data-kind="check"] {
+  padding-right: 64px;
+}
 .note-body[contenteditable] .note-tick {
   cursor: pointer;
 }

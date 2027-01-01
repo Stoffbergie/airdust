@@ -85,7 +85,8 @@ function recordDeletedReminder(reminderId: string): void {
   markReminderDeletedInClipboard(reminderId);
 }
 
-function readFreshKnownReminder(reminderId: string): KnownReminder | undefined {
+/** Finds a reminder that was made just now and is not in the workspace yet. */
+export function readFreshKnownReminder(reminderId: string): KnownReminder | undefined {
   const known = knownReminders.get(reminderId);
   if (known === undefined) return undefined;
   if (Date.now() - (known.recordedAt ?? 0) > KNOWN_REMINDER_TTL_MS) {
@@ -275,8 +276,7 @@ async function removeReminder(
   }
 }
 
-/** Does one thing at a time with the reminders of a note. */
-export async function changeOnce(writing: NoteWriting, change: () => Promise<void>): Promise<void> {
+async function changeOnce(writing: NoteWriting, change: () => Promise<void>): Promise<void> {
   if (busyNotes.has(writing)) return;
   busyNotes.add(writing);
   try {

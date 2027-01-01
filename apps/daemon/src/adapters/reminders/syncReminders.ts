@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
 import { rememberReminderLists } from "../../store/FolderPartInventory.ts";
-import { followReminder } from "../../store/noteTasks.ts";
+import { followReminder, releaseDeletedReminder } from "../../store/noteTasks.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { removeStoredRows } from "../storedFolders.ts";
 import { ensureSystemAccount, isSystemAccountOff } from "../systemAccount.ts";
@@ -67,10 +67,10 @@ function updateNoteLines(
 ): void {
   const nowMs = Date.now();
   for (const { id, completed, due } of changed) {
-    followReminder(store, { reminderId: id, isDone: completed, due, isDeleted: false }, nowMs);
+    followReminder(store, { reminderId: id, isDone: completed, due }, nowMs);
   }
   for (const reminderId of deletedIds) {
-    followReminder(store, { reminderId, isDone: false, isDeleted: true }, nowMs);
+    releaseDeletedReminder(store, reminderId, nowMs);
   }
 }
 
@@ -99,6 +99,7 @@ function planReminderSync(
   const isUnread = (row: { readonly list_key: string }) =>
     options.hasReadError && !options.readListKeys.has(row.list_key);
   const dropped = missing.filter((row) => !isUnread(row));
+  const gone = dropped.filter((row) => !switchedOffById.has(row.id));
   return {
     reminders,
     changed,
@@ -111,7 +112,9 @@ function planReminderSync(
       const current = switchedOffById.get(row.id);
       return current === undefined ? [] : [current];
     }),
-    deletedIds: dropped.filter((row) => !switchedOffById.has(row.id)).map((row) => row.id),
+    deletedIds: gone.map((row) => row.id),
+    /** Without those that were done, as only the newest of them are read. */
+    deletedOpenIds: gone.filter((row) => row.completed === 0).map((row) => row.id),
   };
 }
 
@@ -149,7 +152,7 @@ export function syncRemindersFromDisk(
     rememberSwitchedOffReminderDueDates(store, plan.newlyHiddenIds);
     const hiddenCount = hideMovedReminders(store, plan.hiddenReminders);
     removeStoredRows(store, "reminders_index", plan.deletedIds);
-    updateNoteLines(store, plan.changed, plan.deletedIds);
+    updateNoteLines(store, plan.changed, plan.deletedOpenIds);
     const hasInboxChanged = syncReminderInboxRows(store, plan.reminders, {
       surfaceInInbox: cfg.surfaceInInbox,
       unreadIds: plan.unreadIds,

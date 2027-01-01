@@ -1,4 +1,5 @@
 import type { NoteBlock } from "@airdust/contracts";
+import { spansToText } from "@airdust/shared/noteText";
 
 import { readReminderSpanId } from "./noteFormatting.ts";
 
@@ -15,10 +16,7 @@ export function readReminderId({ kind, spans }: NoteBlock): string | undefined {
 
 /** Reads the words of a line. */
 export function readLineText({ spans }: NoteBlock): string {
-  return spans
-    .map(({ text }) => text)
-    .join("")
-    .trim();
+  return spansToText(spans).trim();
 }
 
 /** Whether a line is something to do that has no time yet. */

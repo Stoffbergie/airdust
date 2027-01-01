@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { FailedReminderRemoval } from "@airdust/contracts";
 
+import { releaseDeletedReminder } from "../../store/noteTasks.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { forgetReminderExtras } from "../../store/ReminderExtras.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -132,6 +133,7 @@ export function loadRemovedReminderIds(
     const isGone = !isPresent && readout.readError === undefined;
     if (removedAt !== null && isGone) {
       store.db.prepare(`DELETE FROM reminder_removals WHERE reminder_id = ?`).run(id);
+      releaseDeletedReminder(store, id, Date.now());
       forgetReminderExtras(store, id);
     } else if (removedAt !== null && isPresent && removedAt < settledBefore) {
       failReminderRemoval(store, id, "Apple Reminders kept it");
