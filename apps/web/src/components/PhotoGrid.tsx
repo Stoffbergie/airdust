@@ -5,7 +5,13 @@ import type { AttachmentView } from "@airdust/contracts";
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
 import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile, saveFile } from "../lib/fileTransfers.ts";
-import { canShowWholePhoto, isOnlyInWindow, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
+import {
+  canShowWholePhoto,
+  groupFiles,
+  isOnlyInWindow,
+  toFileUrl,
+  toPhotoUrl,
+} from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
 const TILE = { width: 150, height: 112 };
@@ -23,10 +29,13 @@ function measureAlone({ width = 0, height = 0 }: PhotoSize) {
   return { width: width * scale, height: Math.max(ALONE.leastHeight, height * scale) };
 }
 
-/** Names a photo the same once its message was stored, which changes its id and maybe its size. */
+/**
+ * Names a photo by its place among all photos of the message. Storing a message may change the id,
+ * the name and the size of its photos, but never their order.
+ */
 function toPhotoKey(photo: AttachmentView, files: ReadonlyArray<AttachmentView>): string {
-  const alike = files.filter(({ name }) => name === photo.name);
-  return `${photo.name} ${String(alike.indexOf(photo))}`;
+  const place = groupFiles(files, new Set()).photo.indexOf(photo);
+  return `photo ${String(place)}`;
 }
 
 /** Rows of three, or four in a square. */
