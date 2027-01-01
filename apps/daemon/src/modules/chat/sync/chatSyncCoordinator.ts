@@ -99,6 +99,18 @@ async function readSignIns(
   return signIn.unlock();
 }
 
+/** Has the app get a new sign-in out of sight for an account that was asked for and has none. */
+async function renewMissingSignIn(
+  store: StoreDb,
+  app: ChatAppModule,
+  accountId: string | undefined,
+): Promise<void> {
+  const { renewNow } = app.signIn;
+  if (accountId === undefined || renewNow === undefined || !app.signIn.isUnlocked()) return;
+  if (listUsableAccountIds(store, app).includes(accountId)) return;
+  await renewNow(store, accountId).catch((err: unknown) => reportSyncError(app.id, err));
+}
+
 /** Lists the accounts of an app that have a sign-in to read with. */
 export function listUsableAccountIds(
   store: StoreDb,
@@ -122,6 +134,7 @@ async function unlockAndStartSync(
   const app = getChatApp(source);
   const { signIn, listJobs } = app;
   const { ok, error, problem = "signed_out" } = await readSignIns(store, app);
+  await renewMissingSignIn(store, app, wantedAccountId);
   let isReading = false;
   let signedInAccountIds: ReadonlyArray<string> | undefined;
   if (signIn.isUnlocked()) {

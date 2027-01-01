@@ -12,10 +12,12 @@ import {
   rememberStartedTeams,
 } from "../store/startedTeams.ts";
 import {
+  canRestartTeams,
   findTeamsRun,
   keepTeamsHidden,
   openTeamsHidden,
   quitHiddenTeams,
+  quitUnusedTeams,
   type TeamsRun,
 } from "./teamsApp.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
@@ -28,6 +30,8 @@ const MAX_LOOKS = 360;
 const MAX_QUITS = 10;
 /** Three minutes, as there is a look every 15 seconds while the Mac is awake. */
 const MAX_LOOKS_AT_OPEN_TEAMS = 12;
+/** How long somebody who asked for a sign-in waits before they are asked to help. */
+const RENEW_NOW_MS = 25_000;
 const WAITS_AFTER_FAILURE_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
 const SIGN_IN_PAGE = "https://login.microsoftonline.com/";
 
@@ -235,9 +239,11 @@ async function startTeamsFor(
 
 async function renewEndingSignIns(store: StoreDb, isWanted: () => boolean): Promise<boolean> {
   const endingIds = listEndingAccounts(store);
-  if (endingIds.length > 0 && (await findTeamsRun()) !== undefined) {
+  const openRun = endingIds.length > 0 ? await findTeamsRun() : undefined;
+  if (openRun !== undefined) {
     await noteOpenTeams(endingIds);
-    return false;
+    const leftIds = listLeftByOpenTeams(endingIds);
+    return leftIds.length > 0 && restartTeamsFor(store, openRun, leftIds, isWanted);
   }
   noteClosedTeams();
   const accountIds = endingIds.filter(
@@ -246,6 +252,56 @@ async function renewEndingSignIns(store: StoreDb, isWanted: () => boolean): Prom
   if (accountIds.length === 0 || !(await canStartTeams()) || !isWanted()) return false;
   await startTeamsFor(store, accountIds, isWanted);
   return true;
+}
+
+/**
+ * Starts an open Teams again out of sight, as it only renews the account it shows while it is open.
+ * Leaves it alone while somebody uses it or is in a call. It stays open afterwards, as it was.
+ */
+async function restartTeamsFor(
+  store: StoreDb,
+  run: TeamsRun,
+  accountIds: ReadonlyArray<string>,
+  isWanted: () => boolean,
+): Promise<boolean> {
+  if (!(await canTeamsRenew()) || !(await canRestartTeams(run))) return false;
+  await quitUnusedTeams();
+  for (let look = 0; look < MAX_QUITS && (await findTeamsRun()) !== undefined; look += 1) {
+    await NodeTimersPromises.setTimeout(LOOK_EVERY_MS);
+  }
+  if ((await findTeamsRun()) !== undefined) return false;
+  await startTeamsFor(store, accountIds, isWanted);
+  if ((await findTeamsRun()) === undefined) await openTeamsHidden();
+  return true;
+}
+
+/**
+ * Gets a new sign-in for an account somebody asked for, with Teams out of sight. Says whether it is
+ * there. Nothing happens while Teams is used.
+ */
+export async function renewTeamsSignInNow(store: StoreDb, accountId: string): Promise<boolean> {
+  if (process.platform !== "darwin" || isRenewing) return false;
+  const giveUpAtMs = Date.now() + RENEW_NOW_MS;
+  const isWanted = () => Date.now() < giveUpAtMs && isTeamsSessionUnlocked();
+  isRenewing = true;
+  try {
+    const run = await findTeamsRun();
+    if (run !== undefined) await restartTeamsFor(store, run, [accountId], isWanted);
+    else if (await canStartTeams()) await startTeamsFor(store, [accountId], isWanted);
+    return hasNewSignIn(accountId);
+  } finally {
+    renewingIds = [];
+    isRenewing = false;
+  }
+}
+
+/** Lists the accounts an open Teams had its time for, and whose last try is long enough ago. */
+function listLeftByOpenTeams(endingIds: ReadonlyArray<string>): ReadonlyArray<string> {
+  return endingIds.filter(
+    (accountId) =>
+      (looksAtOpenTeams.get(accountId) ?? 0) >= MAX_LOOKS_AT_OPEN_TEAMS &&
+      Date.now() >= (failedTries.get(accountId)?.tryAgainAtMs ?? 0),
+  );
 }
 
 /**

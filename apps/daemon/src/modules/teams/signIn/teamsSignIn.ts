@@ -12,6 +12,7 @@ import {
 import {
   isTeamsRenewalExpected,
   isTeamsSignInComing,
+  renewTeamsSignInNow,
   renewTeamsSignIns,
 } from "./teamsSignInRenewal.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
@@ -55,6 +56,7 @@ export const TEAMS_SIGN_IN: AppSignIn = {
   isRenewalExpected: isTeamsRenewalExpected,
   isComing: isTeamsSignInComing,
   renew: renewTeamsSignIns,
+  renewNow: renewTeamsSignInNow,
   listFolders: () => [NodePath.dirname(DEFAULT_TEAMS_COOKIES)],
   bundleId: TEAMS_BUNDLE_ID,
   findOnThisMac: findTeamsOnThisMac,

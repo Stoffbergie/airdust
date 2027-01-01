@@ -56,6 +56,8 @@ export interface AppSignIn {
   readonly doesKeyFit?: (() => boolean) | undefined;
   /** Tells the locked sign-ins the app stores apart from earlier ones, or is "" without any. */
   readonly readStoredSignInTag?: (() => string) | undefined;
+  /** Gets a new sign-in without the person, when that is possible now. Says whether it did. */
+  readonly renewNow?: ((store: StoreDb, accountId: string) => Promise<boolean>) | undefined;
   /** Whether a listed account can be used, and its service did not turn the sign-in down. */
   readonly canUse?: ((accountId: string) => boolean) | undefined;
   /** Whether the sign-in of an account gets renewed by itself, so nobody has to do anything yet. */

@@ -47,6 +47,11 @@ $.NSRunningApplication.runningApplicationsWithBundleIdentifier("${TEAMS_BUNDLE_I
   .filter((app) => app.hidden && !app.active)
   .forEach((app) => app.terminate);`;
 
+const QUIT_WHEN_UNUSED_SCRIPT = `ObjC.import("AppKit");
+$.NSRunningApplication.runningApplicationsWithBundleIdentifier("${TEAMS_BUNDLE_ID}").js
+  .filter((app) => !app.active)
+  .forEach((app) => app.terminate);`;
+
 /**
  * Teams comes to the front once while it starts, also when it was asked to start hidden. This hides
  * it at that moment and gives the keyboard back. A Teams that somebody opens later is left alone.
@@ -117,6 +122,19 @@ export async function openTeamsHidden(): Promise<void> {
 export async function keepTeamsHidden(): Promise<void> {
   const watch = ["-l", "JavaScript", "-e", KEEP_HIDDEN_SCRIPT];
   await askMac("/usr/bin/osascript", watch, START_TIMEOUT_MS + ASK_MAC_TIMEOUT_MS);
+}
+
+/** Whether an open Teams can start again unnoticed: it is not in front and keeps nothing awake. */
+export async function canRestartTeams({ id }: TeamsRun): Promise<boolean> {
+  const inFront = await askMac("/usr/bin/lsappinfo", ["front"]);
+  if (inFront.includes(id)) return false;
+  const awake = await askMac("/usr/bin/pmset", ["-g", "assertions"]);
+  return !/MSTeams|Microsoft Teams/i.test(awake);
+}
+
+/** Has a Teams that is open but not in front quit, as with the Quit of its menu. */
+export async function quitUnusedTeams(): Promise<void> {
+  await askMac("/usr/bin/osascript", ["-l", "JavaScript", "-e", QUIT_WHEN_UNUSED_SCRIPT]);
 }
 
 /** Has Teams quit, unless it can be seen by then. */
