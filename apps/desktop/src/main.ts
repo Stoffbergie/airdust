@@ -140,6 +140,7 @@ function openOrFocusMainWindow(): void {
   mainWindow = createMainWindow({
     appUrl: targetUrl,
     preloadPath: NodePath.join(__dirname, "preload.cjs"),
+    isAskedFor: () => userActivated,
   });
   mainWindow.on("closed", () => {
     mainWindow = null;

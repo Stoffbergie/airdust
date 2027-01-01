@@ -42,6 +42,12 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 - `pnpm test` counts the work Airdust does (`scripts/speed`) and `pnpm build` the size of the window. Both fail when it is more than `scripts/speed/limits.json` allows. When something got cheaper, run `pnpm speed:ratchet` to lower the limits.
 - Before opening or updating a PR, run `pnpm typecheck && pnpm test && pnpm build && pnpm test:rust`. CI runs the full gate, including `pnpm style:check`, on every PR. Merge only once `Checks, tests & build` passes on the latest commit.
 
+## Trying it on the Mac
+
+- `airdust-update` is a command on Dirk's own machines, not in this repo. It builds the newest `main` and puts it on Dirk's Mac. Name a branch or commit for something else, and use `airdust-update back` for the version before. Only for tests that need Dirk's own data.
+- For every other test, `airdust-update copy [branch or commit]` runs the app beside Dirk's, with made-up data and without a window. It prints the port of its service: test the copy through that port only, and send the token in `ui.token` in the copy's `data` folder as `x-airdust-ui-token`. Don't use the `airdust` command line or MCP for it, because their saved connection leads to Dirk's installed app.
+- Workers queue by themselves. `airdust-update hold "why"` keeps everybody off Dirk's Airdust, and `airdust-update resume` ends that.
+
 ## Workflow & PRs
 
 - Work in a git worktree, never in the main checkout.
