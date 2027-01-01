@@ -1,13 +1,7 @@
 import { getChatApp, listMacApps } from "../adapters/appModules.ts";
 import { listCalendarDatabases } from "../adapters/calendar/calendarDatabases.ts";
-import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { whatsAppChatsPath } from "../adapters/whatsapp/whatsappFolder.ts";
 import type { LocalSource } from "./LocalNews.ts";
-
-function listMailDatabases(): ReadonlyArray<string> {
-  const index = findEnvelopeIndex();
-  return index === undefined ? [] : [index.indexPath];
-}
 
 /** How the apps on this Mac are read again. */
 export interface LocalReaders {
@@ -28,7 +22,6 @@ export function listLocalSources(readers: LocalReaders): ReadonlyArray<LocalSour
       read: readWhatsApp,
     },
     { name: "calendar", listDatabases: listCalendarDatabases, read: readCalendar },
-    { name: "mail", listDatabases: listMailDatabases, read: readOthers },
     ...listMacApps().map(({ id, listDatabases }) => ({
       name: id,
       listDatabases,

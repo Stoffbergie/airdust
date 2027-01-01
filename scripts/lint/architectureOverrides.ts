@@ -83,7 +83,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
             {
               name: "node:sqlite",
               message:
-                "Keep SQLite access inside apps/daemon/src/store/ (read-only upstream readers belong inside their adapter folder).",
+                "Keep SQLite access inside apps/daemon/src/store/ (what reads an app, or what is stored of it, belongs inside that app's folder).",
             },
           ],
           patterns: [
