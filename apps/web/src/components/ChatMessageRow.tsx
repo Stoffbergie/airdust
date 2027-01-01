@@ -1,4 +1,3 @@
-import { Bell, CornerUpRight } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
@@ -16,6 +15,7 @@ import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { ChatSeenMark } from "./ChatSeenMark.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. A narrow row has fewer. */
 const BESIDE_TOOLBAR =
@@ -30,11 +30,10 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
     ((reach === "posts" || reach === "mentions") && msg.highlighted);
   if (!comesIn || msg.isSelf) return null;
   return (
-    <Bell
-      size={13}
-      strokeWidth={2}
-      aria-hidden="true"
-      className="shrink-0 self-center text-ink-muted transition duration-200 starting:scale-60 starting:opacity-0"
+    <Icon
+      name="bell"
+      size="small"
+      className="self-center text-ink-muted transition duration-200 starting:scale-60 starting:opacity-0"
     />
   );
 }
@@ -81,7 +80,7 @@ function RowStart({
           <span
             className={`sticky top-2 flex items-center justify-center ${isGroupStart ? "h-9" : "h-[22px]"}`}
           >
-            <CornerUpRight size={isGroupStart ? 24 : 20} strokeWidth={2.4} aria-hidden="true" />
+            <Icon name="forward" size="large" />
           </span>
         </span>
       )}

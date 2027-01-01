@@ -1,9 +1,8 @@
-import { Pencil, Trash2 } from "lucide-react";
-
 import { AgentCopyButton } from "../AgentCopyButton.tsx";
 import { CloseButton } from "../ui/close-button.tsx";
 import { HeaderWords } from "../ui/header-words.tsx";
 import { ICON_BUTTON, IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 /** The bar over the panel. Changing and deleting show where they are allowed. */
 export function EventPanelHeader(props: {
@@ -24,17 +23,12 @@ export function EventPanelHeader(props: {
       )}
       {onEdit !== undefined && (
         <IconButton label="Edit event" onClick={onEdit}>
-          <Pencil size={17} strokeWidth={1.7} aria-hidden="true" />
+          <Icon name="pen" />
         </IconButton>
       )}
       {onDelete !== undefined && (
         <IconButton label="Delete event" isPressed={props.isDeleting} onClick={onDelete}>
-          <Trash2
-            size={17}
-            strokeWidth={1.7}
-            aria-hidden="true"
-            className={props.isDeleting === true ? "text-danger" : ""}
-          />
+          <Icon name="trash" className={props.isDeleting === true ? "text-danger" : ""} />
         </IconButton>
       )}
       {props.eventId !== undefined && props.isCurrent === true && (

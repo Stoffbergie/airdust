@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { addMonths, formatDayInSentence, parseDateKey } from "../lib/calendarDates.ts";
@@ -23,6 +22,7 @@ import { type MonthEvents, useMonthEvents } from "../lib/useSnoozeData.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 import { DayTimeBar } from "./ui/day-time-bar.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { MonthGrid } from "./ui/month-grid.tsx";
 
 const ICON_BUTTON_CLASS =
@@ -62,7 +62,7 @@ function MonthPart(props: {
           onClick={() => browse(-1)}
           className={ICON_BUTTON_CLASS}
         >
-          <ChevronLeft size={16} strokeWidth={2} />
+          <Icon name="chevron-left" />
         </button>
         <button
           type="button"
@@ -70,7 +70,7 @@ function MonthPart(props: {
           onClick={() => browse(1)}
           className={ICON_BUTTON_CLASS}
         >
-          <ChevronRight size={16} strokeWidth={2} />
+          <Icon name="chevron-right" />
         </button>
       </div>
       <div className="px-3.5">
@@ -233,7 +233,7 @@ export function SnoozePicker(props: SnoozePickerProps) {
           onClick={onBack}
           className={ICON_BUTTON_CLASS}
         >
-          <ChevronLeft size={17} strokeWidth={2} />
+          <Icon name="chevron-left" />
         </button>
         <input
           type="text"

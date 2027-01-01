@@ -1,4 +1,3 @@
-import { MessageCircle } from "lucide-react";
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { ChannelMemberView } from "@airdust/contracts";
@@ -9,6 +8,7 @@ import { useRowsInView } from "../lib/useRowsInView.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { FieldInput } from "./ui/field-row.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { describeActivity } from "./ui/presence-mark.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
@@ -76,11 +76,10 @@ function MemberRow(props: {
       className={`${row.className} cursor-pointer`}
     >
       {face}
-      <MessageCircle
-        size={15}
-        strokeWidth={1.75}
-        aria-hidden="true"
-        className="shrink-0 text-ink-muted opacity-0 group-hover/member:opacity-100 group-focus-visible/member:opacity-100"
+      <Icon
+        name="chat"
+        size="small"
+        className="text-ink-muted opacity-0 group-hover/member:opacity-100 group-focus-visible/member:opacity-100"
       />
     </button>
   );

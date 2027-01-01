@@ -1,8 +1,8 @@
-import { Flag } from "lucide-react";
 import { memo } from "react";
 
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ReminderTick } from "./ReminderTick.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 export const REMINDER_ROW_HEIGHT = 55;
 
@@ -49,12 +49,7 @@ export const ReminderRow = memo(function ReminderRow(props: {
         </span>
       </button>
       {reminder.flagged && (
-        <Flag
-          size={13}
-          role="img"
-          aria-label="Flagged"
-          className="mt-[3px] shrink-0 fill-flag text-flag"
-        />
+        <Icon name="flag" size="small" label="Flagged" filled className="mt-[3px] text-flag" />
       )}
     </div>
   );

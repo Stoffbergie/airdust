@@ -1,9 +1,8 @@
-import { AlignLeft, Paperclip, Users } from "lucide-react";
-
 import { hideGeneratedAddresses } from "@airdust/shared/automaticMail";
 
 import { discardLocalDraftWithUndo, type LocalDraftEntry } from "../lib/savedDraftEntries.ts";
 import { useCopied } from "../lib/useCopied.ts";
+import { Icon } from "./ui/icon.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
 /** Right-hand detail panel for an unfinished local email or reply draft in Outbox. */
@@ -26,7 +25,7 @@ export function OutboxDraftPane(props: {
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-3">
         {draft.recipients.length > 0 && (
           <div className="flex items-start gap-3.5">
-            <Users size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+            <Icon name="users" className="mt-1 text-ink-muted" />
             <span
               title={draft.recipients}
               className="min-w-0 flex-1 text-[14px] font-medium break-words text-ink"
@@ -37,7 +36,7 @@ export function OutboxDraftPane(props: {
         )}
         {draft.fileNames.length > 0 && (
           <div className="flex items-start gap-3.5">
-            <Paperclip size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+            <Icon name="paperclip" className="mt-1 text-ink-muted" />
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {draft.fileNames.map((name) => (
                 <span
@@ -51,7 +50,7 @@ export function OutboxDraftPane(props: {
           </div>
         )}
         <div className="flex items-start gap-3.5">
-          <AlignLeft size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+          <Icon name="text-lines" className="mt-1 text-ink-muted" />
           <p className="min-w-0 flex-1 text-[14.5px] leading-[1.6] break-words whitespace-pre-wrap text-ink select-text">
             {draft.preview}
           </p>

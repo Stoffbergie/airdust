@@ -1,10 +1,9 @@
-import { Settings2 } from "lucide-react";
-
 import type { CallDeviceKind } from "../../lib/calls/CallConnection.ts";
 import type { LiveCall } from "../../lib/calls/callState.ts";
 import { chooseDevice } from "../../lib/calls/liveCall.ts";
 import { type CallDevices, useCallDevices } from "../../lib/useCallDevices.ts";
 import { IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 import type { MenuEntry } from "../ui/menu-entry.tsx";
 import { PopMenu } from "../ui/pop-menu.tsx";
 import { DeviceIcon } from "./DeviceIcon.tsx";
@@ -50,7 +49,7 @@ export function CallDeviceMenu({ call }: { readonly call: LiveCall }) {
       items={entries.length === 0 ? [nothing] : entries}
       trigger={
         <IconButton label="Devices">
-          <Settings2 size={16} strokeWidth={1.8} aria-hidden="true" />
+          <Icon name="sliders" />
         </IconButton>
       }
     />

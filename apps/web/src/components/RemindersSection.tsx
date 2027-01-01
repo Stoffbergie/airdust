@@ -1,4 +1,3 @@
-import { AlarmClock } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { readListNames } from "../lib/reminderRows.ts";
@@ -9,6 +8,7 @@ import { InboxReminderPane } from "./InboxReminderPane.tsx";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { RemindersView } from "./RemindersView.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -30,7 +30,7 @@ function SnoozedUntil({ time }: { readonly time: string }) {
       </span>
       <span className="inline-flex shrink-0 text-ink-muted @min-[640px]:hidden">
         <IconTooltip label={label}>
-          <AlarmClock size={16} strokeWidth={1.7} role="img" aria-label={label} />
+          <Icon name="alarm" label={label} />
         </IconTooltip>
       </span>
     </>

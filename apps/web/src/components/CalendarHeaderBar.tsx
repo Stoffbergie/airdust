@@ -1,5 +1,3 @@
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
-
 import { addDays, formatCalendarPeriodHeading } from "../lib/calendarDates.ts";
 import type { useCalendarList } from "../lib/calendarVisibility.ts";
 import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
@@ -7,6 +5,7 @@ import { CalendarListButton } from "./CalendarListButton.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface CalendarHeaderBarProps {
@@ -50,7 +49,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               aria-label="Previous"
               className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
             >
-              <ChevronLeft size={14} strokeWidth={2.1} />
+              <Icon name="chevron-left" size="small" />
             </button>
             <ActionButton
               tone="soft"
@@ -65,7 +64,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               aria-label="Next"
               className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
             >
-              <ChevronRight size={14} strokeWidth={2.1} />
+              <Icon name="chevron-right" size="small" />
             </button>
           </div>
         </div>
@@ -86,7 +85,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
                 aria-label="New event"
                 className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
               >
-                <Plus size={16.5} strokeWidth={1.85} />
+                <Icon name="plus" />
               </button>
             </IconTooltip>
           )}
@@ -97,7 +96,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               aria-label="Search calendar"
               className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
             >
-              <Search size={15.5} strokeWidth={1.85} />
+              <Icon name="search" />
             </button>
           </IconTooltip>
         </div>

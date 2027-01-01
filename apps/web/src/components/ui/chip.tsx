@@ -1,5 +1,6 @@
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { Icon } from "./icon.tsx";
 
 const SHAPE_CLASSES = {
   person: "rounded-[17px] pl-1",
@@ -40,7 +41,7 @@ export function Chip(props: {
           aria-label={props.removeLabel ?? "Remove"}
           className="-mr-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-soft-strong hover:text-ink"
         >
-          <X size={12} strokeWidth={2.4} aria-hidden="true" />
+          <Icon name="x" size="tiny" />
         </button>
       )}
     </span>

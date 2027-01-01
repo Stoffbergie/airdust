@@ -1,10 +1,9 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
-
 import type { OwnPresenceAccount, OwnPresenceView } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import { describeShown, findDot } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { PresenceDot } from "./PresenceDot.tsx";
 
@@ -56,7 +55,7 @@ export function PresenceAccounts(props: {
   readonly onToggle: () => void;
 }) {
   const { view, clock, isOpen } = props;
-  const Chevron = isOpen ? ChevronDown : ChevronRight;
+  const chevron = isOpen ? "chevron-down" : "chevron-right";
   return (
     <section aria-label="What people see">
       <h3>
@@ -67,7 +66,7 @@ export function PresenceAccounts(props: {
           className="flex h-[38px] w-full cursor-pointer items-center justify-between rounded-[9px] px-2.5 text-left text-[12.5px] text-ink-muted transition-colors hover:bg-surface-hover"
         >
           What people see
-          <Chevron size={15} strokeWidth={1.8} aria-hidden="true" />
+          <Icon name={chevron} size="small" />
         </button>
       </h3>
       {isOpen &&

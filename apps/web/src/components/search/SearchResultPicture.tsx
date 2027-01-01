@@ -1,5 +1,3 @@
-import { File } from "lucide-react";
-
 import type { SearchResultView } from "@airdust/contracts";
 
 import { parseDateKey, toDateKey } from "../../lib/calendarDates.ts";
@@ -9,6 +7,7 @@ import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { type AvatarApp, chatAppOf } from "../ui/avatar-marks.tsx";
 import { ChannelEmblem } from "../ui/channel-emblem.tsx";
 import { ChatAvatar } from "../ui/chat-avatar.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
 const PICTURE_SIZE = { sm: 24, md: 28 };
@@ -52,7 +51,7 @@ export function SearchResultPicture(props: {
   if (result.kind === "file") {
     return (
       <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-ink-muted">
-        <File size={18} strokeWidth={1.8} aria-hidden="true" />
+        <Icon name="file" size="large" />
       </span>
     );
   }

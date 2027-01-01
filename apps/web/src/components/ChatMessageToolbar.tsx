@@ -1,4 +1,3 @@
-import { MessageCircle, Reply, SmilePlus } from "lucide-react";
 import { useContext, useState } from "react";
 
 import { ChatPersonContext } from "../lib/chatPersonContext.ts";
@@ -13,6 +12,7 @@ import {
 } from "./ChatMessageMenu.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { ReactionEmoji } from "./ReactionEmoji.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const ACTION_BUTTON =
   "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-ink/7 hover:text-ink aria-pressed:bg-ink/9 aria-expanded:bg-ink/9 aria-expanded:text-ink";
@@ -75,7 +75,7 @@ export function ChatMessageToolbar(props: {
                 title="Add a reaction"
                 className={ACTION_BUTTON}
               >
-                <SmilePlus size={17} strokeWidth={1.6} />
+                <Icon name="smile" />
               </button>
             }
             isOpen={isPicking}
@@ -94,7 +94,7 @@ export function ChatMessageToolbar(props: {
           onClick={onOpenThread}
           className={ACTION_BUTTON}
         >
-          <MessageCircle size={17} strokeWidth={1.6} />
+          <Icon name="chat" />
         </button>
       )}
       {onReply !== undefined && (
@@ -105,7 +105,7 @@ export function ChatMessageToolbar(props: {
           onClick={onReply}
           className={ACTION_BUTTON}
         >
-          <Reply size={17} strokeWidth={1.6} />
+          <Icon name="reply" />
         </button>
       )}
       <AgentCopyButton id={props.messageId} className={ACTION_BUTTON} />

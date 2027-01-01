@@ -1,10 +1,9 @@
-import { Archive, Check, Clock, Flag, Inbox, Mail, MailOpen, Trash2 } from "lucide-react";
-
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
 import { ContextMenu } from "./ui/context-menu.tsx";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 
 interface InboxRowMenuProps {
@@ -31,7 +30,7 @@ function appendTriageEntries(
       type: "item",
       id: "restore",
       label: "Move to Inbox",
-      icon: <Inbox size={13.5} />,
+      icon: <Icon name="inbox" />,
       onSelect: () => props.onRestoreToInbox?.(item.id),
     });
   } else if (props.onSettle !== undefined) {
@@ -39,7 +38,7 @@ function appendTriageEntries(
       type: "item",
       id: "settle",
       label: "Settle",
-      icon: <Check size={13.5} />,
+      icon: <Icon name="check" />,
       onSelect: () => props.onSettle?.(item.id),
     });
   }
@@ -48,7 +47,7 @@ function appendTriageEntries(
       type: "item",
       id: "snooze",
       label: "Snooze…",
-      icon: <Clock size={13.5} />,
+      icon: <Icon name="clock" />,
       onSelect: () => props.onOpenSnoozeFor?.(item.id),
     });
   }
@@ -57,7 +56,7 @@ function appendTriageEntries(
       type: "item",
       id: "flag",
       label: item.flagged ? "Remove flag" : "Flag",
-      icon: <Flag size={13.5} />,
+      icon: <Icon name="flag" />,
       onSelect: () => props.onToggleFlag?.(item.id),
     });
   }
@@ -66,7 +65,7 @@ function appendTriageEntries(
       type: "item",
       id: "unread",
       label: item.unread ? "Mark as read" : "Mark as unread",
-      icon: item.unread ? <MailOpen size={13.5} /> : <Mail size={13.5} />,
+      icon: <Icon name={item.unread ? "mail-open" : "mail"} />,
       onSelect: () => void props.onSetUnread(item.id, !item.unread),
     });
   }
@@ -75,7 +74,7 @@ function appendTriageEntries(
       type: "item",
       id: "archive",
       label: "Archive",
-      icon: <Archive size={13.5} />,
+      icon: <Icon name="archive" />,
       onSelect: () => props.onArchive?.(item.id),
     });
   }
@@ -88,13 +87,13 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
   const isFromFolder = isFolderRow(item);
   const entries: Array<MenuEntry> = [];
   if (!isFromFolder) appendTriageEntries(entries, item, props);
-  entries.push(...listAgentCopyEntries(item.id, 13.5));
+  entries.push(...listAgentCopyEntries(item.id));
   if (!isFromFolder && props.onDelete !== undefined) {
     entries.push({
       type: "item",
       id: "delete",
       label: "Delete",
-      icon: <Trash2 size={13.5} />,
+      icon: <Icon name="trash" />,
       danger: true,
       onSelect: () => props.onDelete?.(item.id),
     });

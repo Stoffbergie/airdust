@@ -1,4 +1,3 @@
-import { ExternalLink, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
@@ -11,6 +10,7 @@ import { useWasNearView } from "../lib/nearView.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
 import { knownFacts, readVideoFacts, type VideoFacts } from "../lib/videoFacts.ts";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 import { VideoStill } from "./VideoStill.tsx";
 
@@ -49,7 +49,7 @@ function VideoFileActions(props: { readonly itemId: string; readonly video: Atta
           disabled={isDownloading}
           onClick={() => void openVideoFile(itemId, video)}
         >
-          <ExternalLink size={15} strokeWidth={1.75} />
+          <Icon name="open" size="small" />
         </IconButton>
       )}
       <SaveFileButton itemId={itemId} file={video} />
@@ -137,7 +137,7 @@ export function VideoTile(props: {
             />
           )}
           <span className="absolute inset-0 m-auto flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--media-scrim)] text-[var(--media-ink)] backdrop-blur-[12px]">
-            <Play size={20} strokeWidth={0} fill="currentColor" className="ml-0.5" />
+            <Icon name="play" size="large" filled className="ml-0.5" />
           </span>
           {durationMs !== undefined && (
             <span className="absolute right-2.5 bottom-2.5 rounded-[6px] bg-[var(--media-scrim)] px-[7px] py-0.5 text-[12px] leading-4 text-[var(--media-ink)] tabular-nums">

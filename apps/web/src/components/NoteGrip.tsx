@@ -1,7 +1,7 @@
-import { GripVertical } from "lucide-react";
 import { useEffect } from "react";
 
 import type { useLineDragging } from "../lib/notes/useLineDragging.ts";
+import { Icon } from "./ui/icon.tsx";
 
 interface NoteGripProps {
   readonly dragging: ReturnType<typeof useLineDragging>;
@@ -35,7 +35,7 @@ export function NoteGrip({ dragging }: NoteGripProps) {
         style={{ top: grip.top }}
         className="absolute left-[3px] z-10 flex h-6 w-[18px] cursor-grab touch-none items-center justify-center rounded-[6px] text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] active:cursor-grabbing"
       >
-        <GripVertical size={14} strokeWidth={2} />
+        <Icon name="grip" size="small" />
       </button>
       {dropTop !== undefined && (
         <div

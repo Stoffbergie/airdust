@@ -1,5 +1,3 @@
-import { AlignLeft, AtSign, CalendarDays, Clock, MapPin, Pencil, Repeat } from "lucide-react";
-
 import type { AgentDraftDetailView, DraftEventView } from "@airdust/contracts";
 
 import { toDateKey } from "../lib/calendarDates.ts";
@@ -7,6 +5,7 @@ import { describeWhen } from "../lib/event/panelText.ts";
 import { useClock } from "../lib/useClock.ts";
 import { InviteSenderChoice } from "./event/InviteSenderChoice.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 /** What a field of the event was before the draft, when it is not the same. */
@@ -53,17 +52,17 @@ export function DraftEvent(props: {
   return (
     <div className="flex flex-col gap-1 px-6 pt-5 pb-5 text-[14px] leading-6 text-ink">
       {isRenamed && (
-        <FieldRow icon={<Pencil size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="pen" size="large" />}>
           <span className="px-1 [overflow-wrap:anywhere]">{draft.subject}</span>
           <OldValue now={draft.subject} before={before.title} />
         </FieldRow>
       )}
-      <FieldRow icon={<Clock size={18} strokeWidth={1.6} />}>
+      <FieldRow icon={<Icon name="clock" size="large" />}>
         <span className="px-1 tabular-nums">{when}</span>
         <OldValue now={when} before={oldWhen} />
       </FieldRow>
       {before?.isOneOfSeries === true && (
-        <FieldRow icon={<Repeat size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="repeat" size="large" />}>
           <span className="px-1">Only this date changes, not the other ones</span>
         </FieldRow>
       )}
@@ -73,16 +72,16 @@ export function DraftEvent(props: {
         </FieldRow>
       )}
       {(event.locationName !== "" || Boolean(before?.locationName)) && (
-        <FieldRow icon={<MapPin size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="pin" size="large" />}>
           <span className="px-1 [overflow-wrap:anywhere]">{event.locationName || "No place"}</span>
           <OldValue now={event.locationName} before={before?.locationName} />
         </FieldRow>
       )}
-      <FieldRow icon={<CalendarDays size={18} strokeWidth={1.6} />}>
+      <FieldRow icon={<Icon name="calendar" size="large" />}>
         <span className="px-1">{event.calendarName}</span>
       </FieldRow>
       {event.senders !== undefined && (
-        <FieldRow icon={<AtSign size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="at" size="large" />}>
           <InviteSenderChoice
             choices={event.senders}
             chosenId={event.senderId}
@@ -92,7 +91,7 @@ export function DraftEvent(props: {
         </FieldRow>
       )}
       {losesNotes && (
-        <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
+        <FieldRow icon={<Icon name="text-lines" size="large" />}>
           <OldValue now={draft.closingText} before={before.notes} />
         </FieldRow>
       )}

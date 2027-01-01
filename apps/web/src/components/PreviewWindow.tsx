@@ -1,4 +1,3 @@
-import { ExternalLink, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import { toFileUrl } from "../lib/messageFiles.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
@@ -63,12 +63,12 @@ export function PreviewWindow(props: {
             label={isDesktop ? "Open in its app" : "Open in new tab"}
             onClick={openExternal}
           >
-            <ExternalLink size={16} strokeWidth={1.75} />
+            <Icon name="open" />
           </IconButton>
           <SaveFileButton itemId={itemId} file={file} />
           <span className="mx-1 h-[18px] w-px bg-hairline-strong" />
           <IconButton label="Close" shortcut={isDesktop ? "Esc" : undefined} onClick={onClose}>
-            <X size={16} strokeWidth={1.75} />
+            <Icon name="x" />
           </IconButton>
         </div>
       </header>

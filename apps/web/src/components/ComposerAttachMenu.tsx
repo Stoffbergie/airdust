@@ -7,7 +7,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { File as FileIcon, Image, Plus } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
@@ -18,6 +17,7 @@ import { ComposerTool } from "./ComposerTool.tsx";
 import { FileKindIcon } from "./ui/file-kind-icon.tsx";
 import { FileName } from "./ui/file-name.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const ROW =
   "flex h-9 cursor-pointer items-center gap-[11px] rounded-[9px] px-[11px] text-[14px] font-medium text-ink outline-none";
@@ -41,7 +41,7 @@ export function ComposerAttachMenu(props: {
   ];
   return (
     <Menu open={isOpen} onOpenChange={setIsOpen}>
-      <MenuTrigger render={<ComposerTool label="Attach" icon={Plus} isActive={isOpen} />} />
+      <MenuTrigger render={<ComposerTool label="Attach" icon="plus" isActive={isOpen} />} />
       <MenuContent
         side="top"
         align="start"
@@ -55,11 +55,11 @@ export function ComposerAttachMenu(props: {
       >
         <HoverGlide rows='[role^="menuitem"]' className="rounded-[9px] bg-soft" follows="focus" />
         <MenuItem value="media" className={ROW} onSelect={() => mediaRef.current?.click()}>
-          <Image size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          <Icon name="image" />
           Photo or video
         </MenuItem>
         <MenuItem value="file" className={ROW} onSelect={() => fileRef.current?.click()}>
-          <FileIcon size={17} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          <Icon name="file" />
           File from this Mac
         </MenuItem>
         {recent.length > 0 && (

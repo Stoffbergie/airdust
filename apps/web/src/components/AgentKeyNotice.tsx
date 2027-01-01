@@ -1,10 +1,10 @@
-import { KeyRound } from "lucide-react";
 import { useState } from "react";
 
 import type { AgentKeyProblem } from "@airdust/contracts";
 
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const EXPLANATIONS: Record<AgentKeyProblem, string> = {
   unreadable:
@@ -69,7 +69,7 @@ export function AgentKeyNotice(props: {
   return (
     <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
       <EmptyState
-        icon={<KeyRound size={20} strokeWidth={1.75} />}
+        icon={<Icon name="key" size="large" />}
         title={isConfirming ? "Start over with a new key?" : "Agents are paused"}
         description={isConfirming ? START_OVER_WARNING : EXPLANATIONS[props.problem]}
         actions={actions}

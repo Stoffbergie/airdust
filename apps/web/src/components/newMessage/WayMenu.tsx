@@ -1,7 +1,7 @@
-import { ChevronDown } from "lucide-react";
 import type { RefObject } from "react";
 
 import { nameWay, type Way } from "../../lib/newMessage/recipients.ts";
+import { Icon } from "../ui/icon.tsx";
 import { PopMenu } from "../ui/pop-menu.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
@@ -44,7 +44,7 @@ export function WayMenu(props: {
         >
           <WayIcon way={way} />
           {nameWay(way)}
-          <ChevronDown size={14} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />
+          <Icon name="chevron-down" size="small" className="text-ink-muted" />
         </button>
       }
       items={ways.map((option) => {

@@ -1,4 +1,3 @@
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { type ReactNode, type RefObject, useRef } from "react";
 
 import type { DraftCitationView, DraftClaimView, WrittenText } from "@airdust/contracts";
@@ -14,6 +13,7 @@ import { DraftRecipientsStrip } from "./DraftRecipientsStrip.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { MessageComposer } from "./MessageComposer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function DraftBodyWithCitations(props: {
   readonly paragraphs: ReadonlyArray<string>;
@@ -56,7 +56,7 @@ function DraftClaimsBar(props: {
         claim.removed ? (
           <div key={claim.id} className="flex items-center justify-between text-[12.5px] text-ok">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <CheckCircle2 size={14} aria-hidden="true" /> All statements match local sources.
+              <Icon name="check-circle" size="small" /> All statements match local sources.
             </span>
             <button
               type="button"
@@ -72,7 +72,7 @@ function DraftClaimsBar(props: {
             className="flex items-center justify-between gap-3 rounded-[8px] bg-overlap-soft px-3 py-2"
           >
             <div className="flex items-center gap-2 text-[12.5px] text-ink">
-              <AlertTriangle size={14} className="shrink-0 text-overlap" aria-hidden="true" />
+              <Icon name="alert" size="small" className="text-overlap" />
               <span>
                 <strong className="font-semibold text-overlap">Unverified claim:</strong>{" "}
                 {claim.reason}

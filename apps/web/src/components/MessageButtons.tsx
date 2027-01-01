@@ -1,11 +1,10 @@
-import { Copy, CornerUpLeft, ExternalLink } from "lucide-react";
-
 import type { ChatButtonView } from "@airdust/contracts";
 
 import { openLink } from "../lib/openLink.ts";
 import { useCopied } from "../lib/useCopied.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function LinkButton({ label, target }: { readonly label: string; readonly target: string }) {
   return (
@@ -17,7 +16,7 @@ function LinkButton({ label, target }: { readonly label: string; readonly target
         onClick={() => openLink(target)}
       >
         {label}
-        <ExternalLink size={13} strokeWidth={2} aria-hidden="true" />
+        <Icon name="open" size="small" />
       </ActionButton>
     </IconTooltip>
   );
@@ -34,7 +33,7 @@ function CallButton({ label, target }: { readonly label: string; readonly target
         onClick={() => void copy()}
       >
         <span aria-live="polite">{resultLabel ?? label}</span>
-        <Copy size={13} strokeWidth={2} aria-hidden="true" />
+        <Icon name="copy" size="small" />
       </ActionButton>
     </IconTooltip>
   );
@@ -60,7 +59,7 @@ export function MessageButtons(props: {
               onClick={() => onWriteText?.(label)}
             >
               {label}
-              <CornerUpLeft size={13} strokeWidth={2} aria-hidden="true" />
+              <Icon name="reply" size="small" />
             </ActionButton>
           );
         }

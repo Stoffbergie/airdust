@@ -1,10 +1,9 @@
-import { X } from "lucide-react";
-
 import type { TypedRecipient } from "@airdust/shared/mailAddresses";
 
 import { describePerson } from "../lib/replyPeople.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** The size of the people on a line: in the box of a reply, or in the window of a new message. */
 export type RecipientSize = "sm" | "lg";
@@ -60,7 +59,7 @@ export function RecipientPill(props: {
         onClick={props.onRemove}
         className="airdust-press mr-0.5 ml-0.5 inline-flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-70 hover:bg-ink/9 hover:opacity-100"
       >
-        <X size={12} strokeWidth={2.4} aria-hidden="true" />
+        <Icon name="x" size="tiny" />
       </button>
     </span>
   );

@@ -28,7 +28,7 @@ export function NoteItemList({ words, near, onPick, onClose }: NoteItemListProps
         id,
         label: name.trim() || "(No subject)",
         hint,
-        icon: source,
+        icon: { app: source },
       })),
     [byLink],
   );

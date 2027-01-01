@@ -1,5 +1,4 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { ExternalLink, Flag, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
@@ -7,6 +6,7 @@ import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { ReminderTick } from "./ReminderTick.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const HEADER_BUTTON =
   "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
@@ -66,19 +66,14 @@ export function ReminderHeader(props: {
             isDisabled={props.onOpenInReminders === undefined}
             onClick={props.onOpenInReminders}
           >
-            <ExternalLink size={16} strokeWidth={1.7} aria-hidden="true" />
+            <Icon name="open" />
           </HeaderButton>
           <span aria-hidden="true" className="mx-1 h-[18px] w-px bg-hairline-strong" />
           <HeaderButton label="Flag" isPressed={isFlagged} onClick={props.onFlag}>
-            <Flag
-              size={16}
-              strokeWidth={1.7}
-              aria-hidden="true"
-              className={isFlagged ? "fill-flag text-flag" : ""}
-            />
+            <Icon name="flag" filled={isFlagged} className={isFlagged ? "text-flag" : undefined} />
           </HeaderButton>
           <HeaderButton label="Delete" onClick={props.onDelete}>
-            <Trash2 size={16} strokeWidth={1.7} aria-hidden="true" />
+            <Icon name="trash" />
           </HeaderButton>
         </Toolbar>
       </div>

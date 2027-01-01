@@ -1,7 +1,6 @@
-import { Globe, Play } from "lucide-react";
-
 import { usePictureFailure } from "../lib/usePictureFailure.ts";
 import { LinkCard } from "./LinkCard.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const VIDEO_PAGE =
   /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?|shorts\/|live\/)|youtu\.be\/|(?:www\.)?vimeo\.com\/\d+(?:[/?#]|$))/i;
@@ -23,7 +22,7 @@ export function PageCard(props: {
     <LinkCard url={url} className="mb-1 flex h-[72px] items-center gap-[13px] p-2 pr-3.5">
       {!hasPicture && props.keepsPicturePlace === true && (
         <span className={`${PICTURE_SHAPE} flex items-center justify-center text-ink-muted`}>
-          <Globe size={20} strokeWidth={1.6} aria-hidden="true" />
+          <Icon name="globe" size="large" />
         </span>
       )}
       {hasPicture && (
@@ -38,7 +37,7 @@ export function PageCard(props: {
           />
           {VIDEO_PAGE.test(url) && (
             <span className="absolute inset-0 m-auto flex size-7 items-center justify-center rounded-full bg-black/60 text-white">
-              <Play size={14} aria-hidden="true" className="translate-x-px fill-current" />
+              <Icon name="play" size="small" filled className="translate-x-px" />
             </span>
           )}
         </span>

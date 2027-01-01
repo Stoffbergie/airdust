@@ -1,10 +1,9 @@
-import { Check, Download } from "lucide-react";
-
 import type { AttachmentView } from "@airdust/contracts";
 
 import { handleFileResult } from "../../lib/fileFailures.ts";
 import { cancelFile, saveFile, useFileTransfer } from "../../lib/fileTransfers.ts";
 import { IconButton } from "./icon-button.tsx";
+import { Icon } from "./icon.tsx";
 
 const RING_LENGTH = 44;
 
@@ -49,7 +48,7 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
     if (transfer.action !== "save") {
       return (
         <IconButton label="Wait for file to finish opening" disabled>
-          <Download size={16} strokeWidth={1.75} className="opacity-45" />
+          <Icon name="download" className="opacity-45" />
         </IconButton>
       );
     }
@@ -65,7 +64,7 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
     const label = transfer.isConfirmed ? "Saved to Downloads" : "Download started";
     return (
       <IconButton label={label} onClick={() => undefined}>
-        <Check size={16} strokeWidth={2} className="text-ok" />
+        <Icon name="check" className="text-ok" />
       </IconButton>
     );
   }
@@ -78,11 +77,7 @@ export function SaveFileButton(props: { readonly itemId: string; readonly file: 
   };
   return (
     <IconButton label={failedLabel ?? "Download"} onClick={handleSave}>
-      <Download
-        size={16}
-        strokeWidth={1.75}
-        className={failed === undefined ? "" : "text-danger"}
-      />
+      <Icon name="download" className={failed === undefined ? "" : "text-danger"} />
     </IconButton>
   );
 }

@@ -1,8 +1,8 @@
 import { ListboxItem } from "@ui-sdk/react/listbox";
-import { Flag, Lock, SquareCheck } from "lucide-react";
 import { memo } from "react";
 
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import { Icon } from "./ui/icon.tsx";
 
 /** One note in the list: its title, when it changed, and the first thing still to do in it. */
 export const NoteListRow = memo(function NoteListRow({
@@ -25,22 +25,17 @@ export const NoteListRow = memo(function NoteListRow({
       <span className="flex items-center gap-2 text-[13.5px] leading-[19px] font-medium text-ink">
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {note.isFlagged && (
-          <Flag
-            size={14}
-            strokeWidth={2}
-            aria-label="Flagged"
-            className="shrink-0 fill-current text-flag"
-          />
+          <Icon name="flag" size="small" label="Flagged" filled className="text-flag" />
         )}
         <span className="shrink-0 text-[12px] font-normal text-ink-muted tabular-nums">
           {note.updatedTime}
         </span>
       </span>
       <span className="flex items-center gap-2 text-[12.5px] leading-[18px] text-ink-muted">
-        {note.locked && <Lock size={13} strokeWidth={2} aria-hidden className="shrink-0" />}
+        {note.locked && <Icon name="lock" size="small" />}
         {checklistTotal > 0 && (
           <span className="inline-flex shrink-0 items-center gap-2 text-[12px] tabular-nums">
-            <SquareCheck size={14} strokeWidth={2} aria-hidden />
+            <Icon name="reminders" size="small" />
             {String(checklistDone)}/{String(checklistTotal)}
           </span>
         )}

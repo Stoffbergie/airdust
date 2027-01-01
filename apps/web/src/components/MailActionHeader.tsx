@@ -1,11 +1,11 @@
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { Archive, Check, Clock, Flag, Forward, Inbox } from "lucide-react";
 
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { AgentCopyButton } from "./AgentCopyButton.tsx";
 import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const TOOLBAR_BTN =
   "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
@@ -40,19 +40,19 @@ function TriageButtons(props: MailActionHeaderProps) {
             aria-label="Move to Inbox"
             className={TOOLBAR_BTN}
           >
-            <Inbox size={17} strokeWidth={1.6} aria-hidden="true" />
+            <Icon name="inbox" />
           </ToolbarButton>
         </IconTooltip>
       ) : (
         <IconTooltip label="Settle" shortcut="E">
           <ToolbarButton onClick={props.onSettle} aria-label="Settle" className={TOOLBAR_BTN}>
-            <Check size={17} strokeWidth={1.8} aria-hidden="true" />
+            <Icon name="check" />
           </ToolbarButton>
         </IconTooltip>
       )}
       <IconTooltip label="Snooze" shortcut="H">
         <ToolbarButton onClick={props.onOpenSnooze} aria-label="Snooze" className={TOOLBAR_BTN}>
-          <Clock size={17} strokeWidth={1.6} aria-hidden="true" />
+          <Icon name="clock" />
         </ToolbarButton>
       </IconTooltip>
       <IconTooltip label={flagged ? "Remove flag" : "Flag"} shortcut="S">
@@ -62,12 +62,7 @@ function TriageButtons(props: MailActionHeaderProps) {
           aria-pressed={flagged}
           className={TOOLBAR_BTN}
         >
-          <Flag
-            size={17}
-            strokeWidth={1.6}
-            aria-hidden="true"
-            className={flagged ? "fill-flag text-flag" : ""}
-          />
+          <Icon name="flag" filled={flagged} className={flagged ? "text-flag" : undefined} />
         </ToolbarButton>
       </IconTooltip>
     </>
@@ -91,14 +86,14 @@ export function MailActionHeader(props: MailActionHeaderProps) {
       >
         <IconTooltip label="Forward" shortcut="F">
           <ToolbarButton onClick={props.onForward} aria-label="Forward" className={TOOLBAR_BTN}>
-            <Forward size={17} strokeWidth={1.6} aria-hidden="true" />
+            <Icon name="forward" />
           </ToolbarButton>
         </IconTooltip>
         {props.filing !== undefined && (
           <>
             <IconTooltip label="Archive" shortcut="A">
               <ToolbarButton onClick={props.onArchive} aria-label="Archive" className={TOOLBAR_BTN}>
-                <Archive size={17} strokeWidth={1.6} aria-hidden="true" />
+                <Icon name="archive" />
               </ToolbarButton>
             </IconTooltip>
             <span className="mx-1 h-[18px] w-px bg-hairline" aria-hidden="true" />

@@ -1,4 +1,3 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import type { AgentChange, AgentRights } from "@airdust/contracts";
@@ -17,6 +16,7 @@ import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { ReachAccount } from "./ReachAccount.tsx";
 import { AccountGroupIcon, AppIcon } from "./ui/account-icons.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SoftChoices } from "./ui/soft-choices.tsx";
 
 export interface ReachProps {
@@ -102,7 +102,7 @@ function PartRow(
 function SideCalendars(props: ReachProps & { readonly calendars: ReadonlyArray<AccountSummary> }) {
   const { calendars, rights } = props;
   const [isOpen, setIsOpen] = useState(false);
-  const Chevron = isOpen ? ChevronDown : ChevronRight;
+  const chevron = isOpen ? "chevron-down" : "chevron-right";
   const openCount = findOpen(rights, calendars).length;
   const total = calendars.length === 1 ? "1 calendar" : `${String(calendars.length)} calendars`;
   const state = openCount === 0 ? "off" : `${String(openCount)} on`;
@@ -115,7 +115,7 @@ function SideCalendars(props: ReachProps & { readonly calendars: ReadonlyArray<A
         className="flex h-10 cursor-pointer items-center gap-3 rounded-[9px] pr-2 pl-9 text-[14px] text-ink-muted hover:text-ink"
       >
         <span className="flex w-5 shrink-0 justify-center">
-          <Chevron size={16} strokeWidth={1.85} />
+          <Icon name={chevron} />
         </span>
         Birthdays and holidays, {total}, {state}
       </button>
@@ -153,7 +153,7 @@ export function ReachRow(props: ReachProps & { readonly group: AccountGroup }) {
     isOff ? "Switched off in Airdust" : undefined,
     address,
   ];
-  const Chevron = isOpen ? ChevronDown : ChevronRight;
+  const chevron = isOpen ? "chevron-down" : "chevron-right";
   return (
     <div className="border-b border-hairline">
       <ReachAccount
@@ -168,7 +168,7 @@ export function ReachRow(props: ReachProps & { readonly group: AccountGroup }) {
               aria-expanded={isOpen}
               onClick={() => setIsOpen(!isOpen)}
             >
-              <Chevron size={16} strokeWidth={1.85} />
+              <Icon name={chevron} />
             </IconButton>
           )
         }

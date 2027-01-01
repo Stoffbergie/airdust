@@ -1,9 +1,9 @@
-import { ChevronLeft } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 
 import { closeFeedback } from "../../lib/feedback/feedbackActions.ts";
 import { useFeedback } from "../../lib/feedback/feedbackState.ts";
 import { CloseButton } from "../ui/close-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 const CORNER_CLASS =
   "airdust-raised fixed bottom-3 left-[calc(var(--sidebar-width)+8px)] z-[46] max-h-[calc(100vh-24px)] max-w-[calc(100vw-var(--sidebar-width)-20px)] rounded-[16px] shadow-[var(--shadow-modal)] [--sidebar-width:inherit]";
@@ -51,7 +51,7 @@ export function FeedbackPanel(props: {
             onClick={props.onBack}
             className="airdust-press -ml-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink"
           >
-            <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+            <Icon name="chevron-left" />
           </button>
         )}
         <h2 className="mr-auto text-[17px] leading-6 font-[650] tracking-[-0.015em]">

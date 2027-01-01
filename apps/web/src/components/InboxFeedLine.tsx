@@ -1,6 +1,5 @@
 import { HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { ListboxItem } from "@ui-sdk/react/listbox";
-import { Check, Clock, Inbox } from "lucide-react";
 import { memo } from "react";
 
 import { useAgentCopyNote } from "../lib/agentCopy.ts";
@@ -15,6 +14,7 @@ import {
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
 import { InboxRowTime } from "./InboxRowTime.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 const ACTION_CLASS =
@@ -40,7 +40,7 @@ function LineActions({ item }: { readonly item: InboxItem }) {
         title={settleLabel}
         className={ACTION_CLASS}
       >
-        {isAway ? <Inbox size={15} strokeWidth={1.9} /> : <Check size={15} strokeWidth={2} />}
+        {isAway ? <Icon name="inbox" size="small" /> : <Icon name="check" size="small" />}
       </button>
       <button
         type="button"
@@ -50,7 +50,7 @@ function LineActions({ item }: { readonly item: InboxItem }) {
         title="Snooze"
         className={ACTION_CLASS}
       >
-        <Clock size={15} strokeWidth={1.9} />
+        <Icon name="clock" size="small" />
       </button>
     </span>
   );

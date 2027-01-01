@@ -1,4 +1,3 @@
-import { Globe } from "lucide-react";
 import { useState } from "react";
 
 import type { SharedLinkView } from "@airdust/contracts";
@@ -9,6 +8,7 @@ import { useSenderIconUrl } from "../../lib/senderIconCache.ts";
 import { useChatLinks } from "../../lib/useChatLinks.ts";
 import type { ChatEntry } from "../../lib/workspaceTypes.ts";
 import { GitHubMark } from "../ui/github-mark.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { DetailsRow } from "./DetailsRow.tsx";
 import { DetailsSection } from "./DetailsSection.tsx";
 import { ShowAllButton } from "./ShowAllButton.tsx";
@@ -23,7 +23,7 @@ function SiteIcon({ url }: { readonly url: string }) {
   const isAsked = !isKnown && isPublicPage(url);
   const iconUrl = useSenderIconUrl(isAsked ? `icon@${new URL(url).hostname}` : undefined);
   if (isKnown) return <GitHubMark size={18} />;
-  if (iconUrl === null) return <Globe size={18} strokeWidth={1.6} />;
+  if (iconUrl === null) return <Icon name="globe" size="large" />;
   return <img src={iconUrl} alt="" className="size-[18px] rounded-[4px] object-contain" />;
 }
 

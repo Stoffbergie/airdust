@@ -1,4 +1,4 @@
-import { Minus, Plus } from "lucide-react";
+import { Icon } from "./icon.tsx";
 
 const STEP_BUTTON =
   "flex h-9 w-[34px] cursor-pointer items-center justify-center rounded-[10px] text-ink-secondary hover:bg-soft disabled:cursor-default disabled:opacity-40";
@@ -22,7 +22,7 @@ export function CountStepper(props: {
         onClick={() => onChange(count - 1)}
         className={STEP_BUTTON}
       >
-        <Minus size={14} strokeWidth={2.2} />
+        <Icon name="minus" size="small" />
       </button>
       <b
         aria-live="polite"
@@ -37,7 +37,7 @@ export function CountStepper(props: {
         onClick={() => onChange(count + 1)}
         className={STEP_BUTTON}
       >
-        <Plus size={14} strokeWidth={2.2} />
+        <Icon name="plus" size="small" />
       </button>
     </span>
   );

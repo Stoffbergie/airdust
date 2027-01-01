@@ -1,5 +1,4 @@
 // @effect-diagnostics globalDate:off
-import { Check, Clock, Loader2 } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 
 import type { AwayNewsView, OutboxItemView } from "@airdust/contracts";
@@ -9,6 +8,7 @@ import { describeOutboxReason } from "../lib/outboxLabels.ts";
 import { useBackOnlineSummary, useDismissBackOnline } from "../lib/useBackOnlineSummary.ts";
 import { BackOnlineHeldSection } from "./BackOnlineHeldSection.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const MOVED_DATE_FMT = new Intl.DateTimeFormat(undefined, {
@@ -53,7 +53,7 @@ function SentStatusIcon({ item }: { readonly item: OutboxItemView }) {
   if (item.state === "sent") {
     return (
       <span className="inline-flex w-5 shrink-0 justify-center">
-        <Check size={17} strokeWidth={2.3} className="text-ok" aria-hidden="true" />
+        <Icon name="check" className="text-ok" />
         <span className="sr-only">Sent</span>
       </span>
     );
@@ -65,19 +65,14 @@ function SentStatusIcon({ item }: { readonly item: OutboxItemView }) {
         className="inline-flex shrink-0 items-center gap-1 text-[12px] text-ink-muted"
         title={label}
       >
-        <Clock size={14} strokeWidth={2} aria-hidden="true" />
+        <Icon name="clock" size="small" />
         <span>{label}</span>
       </span>
     );
   }
   return (
     <span className="inline-flex w-5 shrink-0 justify-center">
-      <Loader2
-        size={16}
-        strokeWidth={2}
-        className="animate-spin text-ink-muted motion-reduce:animate-none"
-        aria-hidden="true"
-      />
+      <Icon name="loader" className="animate-spin text-ink-muted motion-reduce:animate-none" />
       <span className="sr-only">Sending</span>
     </span>
   );
