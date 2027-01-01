@@ -8,7 +8,8 @@ import { foldText } from "../../store/searchText.ts";
 import { tightenSqliteFilePermissions } from "../../store/sqliteFilePermissions.ts";
 import { BACKGROUND_LOCK_WAIT_MS, subjectPrefixOf } from "./envelopeReader.ts";
 
-const MAX_TEXT_LENGTH = 2000;
+/** How much of a text is in the index. */
+export const MAX_TEXT_LENGTH = 2000;
 const INDEX_BATCH_SIZE = 2000;
 const SETTLE_TIME_MS = 2000;
 /** How many of the newest texts are compared each time, also as Mail gives free numbers out again. */
