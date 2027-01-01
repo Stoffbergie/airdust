@@ -32,6 +32,21 @@ interface NoteWriterProps {
   readonly onOpenItem: (place: ItemPlace) => void;
 }
 
+/** Deletes the note once, however often that is asked meanwhile. */
+function useNoteDeletion(deleteOpenNote: () => Promise<void>) {
+  const [isDeleting, setIsDeleting] = useState(false);
+  const remove = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteOpenNote();
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+  return { isDeleting, remove };
+}
+
 /** A note made in Airdust, open for writing. */
 export function NoteWriter(props: NoteWriterProps) {
   const {
@@ -50,26 +65,18 @@ export function NoteWriter(props: NoteWriterProps) {
   const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
   const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
-  const [isDeleting, setIsDeleting] = useState(false);
+  const { isDeleting, remove } = useNoteDeletion(() =>
+    deleteNote(
+      { ...note, title, insideCount: place.insideCount },
+      save,
+      onOpenNote,
+      onRestored,
+    ).then((isDeleted) => {
+      if (isDeleted) onDeleted();
+    }),
+  );
   const hasPagesInside = place.inside.length > 0;
   const isNew = document.title === "" && document.blocks.length === 0;
-  const remove = async () => {
-    if (isDeleting) return;
-    setIsDeleting(true);
-    try {
-      if (
-        await deleteNote(
-          { ...note, title, insideCount: place.insideCount },
-          save,
-          onOpenNote,
-          onRestored,
-        )
-      )
-        onDeleted();
-    } finally {
-      setIsDeleting(false);
-    }
-  };
   const readOwnNote = useCallback(
     () => Promise.resolve(writing.writingRef.current?.text),
     [writing.writingRef],
