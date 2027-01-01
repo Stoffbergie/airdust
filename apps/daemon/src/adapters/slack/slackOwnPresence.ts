@@ -3,7 +3,7 @@ import type { PersonPresence } from "../../store/peoplePresence.ts";
 import type { OwnPresenceApp } from "../appModule.ts";
 import { addChatLine, noteChatLineNews } from "../chatLines.ts";
 import { noteChatProblem } from "../chatReach.ts";
-import { slackEmojiToShortcode } from "./slackEmoji.ts";
+import { emojiToShortcode } from "../emojiShortcodes.ts";
 import {
   asRecord,
   asString,
@@ -92,7 +92,7 @@ function writeStatus(line: StatusLine | undefined) {
   if (line === undefined) {
     return { status_text: "", status_emoji: "", status_expiration: 0 };
   }
-  const shortcode = slackEmojiToShortcode(line.emoji);
+  const shortcode = emojiToShortcode(line.emoji);
   const text = shortcode === undefined ? `${line.emoji} ${line.text}` : line.text;
   return {
     status_text: text.slice(0, MAX_STATUS_LENGTH).replace(HALF_CHARACTER, ""),

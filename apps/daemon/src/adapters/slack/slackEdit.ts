@@ -4,9 +4,9 @@ import type { WrittenText } from "@airdust/contracts";
 import type { ChatConversationRef, ChatMessageRef, OpenedChatMessage } from "../chatDriver.ts";
 import { listEditableTexts } from "../chatEditableText.ts";
 import { ChatEditRefusal, refuseLossyEdit } from "../chatEditRefusal.ts";
+import { shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { asExactString } from "../jsonValue.ts";
 import { nameOwnEmoji } from "../ownEmojiInText.ts";
-import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles } from "./slackFiles.ts";
 import {
   asRecord,
@@ -61,7 +61,7 @@ function hasBlocks(raw: Record<string, unknown>): boolean {
 function listOwnEmoji(raw: Record<string, unknown>): ReadonlyArray<string> {
   if (hasBlocks(raw)) return listOwnSlackEmoji(raw["blocks"]);
   const typed = [...asString(raw["text"]).matchAll(TYPED_EMOJI_RE)];
-  return typed.flatMap(([text, name = ""]) => (slackShortcodeToEmoji(name) === text ? [text] : []));
+  return typed.flatMap(([text, name = ""]) => (shortcodeToEmoji(name) === text ? [text] : []));
 }
 
 function isSameMessage(raw: Record<string, unknown>, { text, blocks }: SlackContent): boolean {

@@ -1,7 +1,7 @@
 import type { ChatConversationRef, ChatDriver } from "../chatDriver.ts";
+import { emojiToShortcode } from "../emojiShortcodes.ts";
 import { isSlackApiError } from "./slackApiError.ts";
 import { openSlackMessage } from "./slackEdit.ts";
-import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import {
   type SlackApiDeps,
   slackPostForWorkspace,
@@ -36,7 +36,7 @@ export function createSlackMessageChanger(
   deps?: SlackApiDeps,
 ): Pick<ChatDriver, "reactionKeyOf" | "setReaction" | "openForEditing" | "deleteMessage"> {
   return {
-    reactionKeyOf: slackEmojiToShortcode,
+    reactionKeyOf: emojiToShortcode,
     setReaction: (channel, ts, reaction) =>
       setSlackReaction(session, { channel, ts }, reaction, deps),
     openForEditing: (channel, message, beforeAttempt) =>

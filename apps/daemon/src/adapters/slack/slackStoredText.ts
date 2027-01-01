@@ -11,7 +11,7 @@ import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { projectLateMention } from "../chatLateMention.ts";
 import { type ChatMessageTarget, storeChatMessages } from "../chatMessageStore.ts";
 import { readRetryAfterMs } from "../chatProblem.ts";
-import { replaceSlackShortcodes } from "./slackEmoji.ts";
+import { replaceShortcodes } from "../emojiShortcodes.ts";
 import {
   isWithoutSlackAnswer,
   type SlackApiDeps,
@@ -43,7 +43,7 @@ function toKnownEmoji(block: ChatBodyBlock): ChatBodyBlock {
   const spans = block.spans.map((span) =>
     span.code === true || span.href !== undefined
       ? span
-      : { ...span, text: replaceSlackShortcodes(span.text) },
+      : { ...span, text: replaceShortcodes(span.text) },
   );
   return { ...block, spans };
 }

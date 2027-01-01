@@ -1,7 +1,7 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { ChatBodyBuilder, type ChatBodyOptions } from "../chatBody.ts";
-import { replaceSlackShortcodes } from "./slackEmoji.ts";
+import { replaceShortcodes } from "../emojiShortcodes.ts";
 import { readSlackPictureUrl } from "./slackFiles.ts";
 import { asRecord, asRecords, asString } from "./slackHttp.ts";
 import { decodeEntities, parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
@@ -14,7 +14,7 @@ type Blocks = ReadonlyArray<ChatBodyBlock>;
 const FIELDS_PER_ROW = 2;
 
 function readPlainText(value: unknown): string {
-  return replaceSlackShortcodes(decodeEntities(asString(value)));
+  return replaceShortcodes(decodeEntities(asString(value)));
 }
 
 /** Reads a text an app wrote, which has markup in it unless the app said otherwise. */

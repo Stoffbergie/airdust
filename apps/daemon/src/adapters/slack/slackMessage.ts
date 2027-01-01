@@ -4,6 +4,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
 import { listReactors, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import { shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { readSlackSender } from "./slackAppSender.ts";
 import {
   isSlackForEveryone,
@@ -13,7 +14,6 @@ import {
   readSlackSource,
   type SlackBodySource,
 } from "./slackBody.ts";
-import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackCardFiles, readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {
   asRecord,
@@ -99,7 +99,7 @@ function readReactions(
   return asRecords(msg["reactions"]).map((reaction) => {
     const users = Array.isArray(reaction["users"]) ? reaction["users"] : [];
     return {
-      emoji: slackShortcodeToEmoji(asString(reaction["name"])),
+      emoji: shortcodeToEmoji(asString(reaction["name"])),
       key: asString(reaction["name"]),
       count: Number(reaction["count"] ?? users.length) || users.length,
       meReacted: users.includes(selfUserId),
