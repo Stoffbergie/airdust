@@ -1,6 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { KnownFailure } from "@airdust/shared/knownFailure";
+
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import type { StoreDb } from "./StoreDb.ts";
 
 /** Where a page stands: the page it is inside of, and its number among the pages there. */
 interface PagePlace {
@@ -46,4 +49,30 @@ export function listPagesInside(
     deletedAt,
     noteId,
   ).map(({ id }) => id);
+}
+
+function isPageThere(db: DatabaseSync, noteId: string): boolean {
+  const row = sqlGet(db, `SELECT 1 FROM own_notes WHERE id = ? AND deleted_at IS NULL`, noteId);
+  return row !== undefined;
+}
+
+/** Puts a page, with the pages inside it, inside another one, or at the top without a parent. */
+export function moveOwnNote(
+  store: StoreDb,
+  { id, parentId }: { readonly id: string; readonly parentId?: string | undefined },
+): void {
+  store.transaction(() => {
+    const ids = parentId === undefined ? [id] : [id, parentId];
+    if (!ids.every((pageId) => isPageThere(store.db, pageId))) {
+      throw new KnownFailure("This page is no longer there.");
+    }
+    const isInsideItself =
+      parentId !== undefined && [id, ...listPagesInside(store.db, id, null)].includes(parentId);
+    if (isInsideItself) throw new KnownFailure("A page cannot go inside itself.");
+    const place = findNewPlace(store.db, parentId);
+    store.db
+      .prepare(`UPDATE own_notes SET parent_id = ?, position = ? WHERE id = ?`)
+      .run(place.parentId, place.position, id);
+    store.bumpRevision();
+  });
 }

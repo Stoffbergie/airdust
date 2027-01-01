@@ -50,12 +50,14 @@ export interface PagePlace {
   readonly inside: ReadonlyArray<PageRow>;
   /** How many pages are inside it, also those further down. */
   readonly insideCount: number;
+  /** The pages it can be put inside of. */
+  readonly targets: ReadonlyArray<PageRow>;
 }
 
 /** Reads from the list what stands around the page at a place in it. */
 export function readPagePlace(rows: ReadonlyArray<PageRow>, index: number): PagePlace {
   const page = rows[index];
-  if (page === undefined) return { path: [], inside: [], insideCount: 0 };
+  if (page === undefined) return { path: [], inside: [], insideCount: 0, targets: [] };
   const path: Array<PageRow> = [];
   for (const row of rows.slice(0, index).toReversed()) {
     if (row.depth < (path[0]?.depth ?? page.depth)) path.unshift(row);
@@ -64,5 +66,10 @@ export function readPagePlace(rows: ReadonlyArray<PageRow>, index: number): Page
   const end = below.findIndex(({ depth }) => depth <= page.depth);
   const all = end === -1 ? below : below.slice(0, end);
   const inside = all.filter(({ depth }) => depth === page.depth + 1);
-  return { path, inside, insideCount: all.length };
+  const isMovable = page.group === "Pages";
+  const targets = rows.filter(
+    (row, place) =>
+      isMovable && row.group === "Pages" && (place < index || place > index + all.length),
+  );
+  return { path, inside, insideCount: all.length, targets };
 }

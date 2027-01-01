@@ -6,6 +6,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
 import { str } from "../../server/rpcHelpers.ts";
 import { queryMatchingDirectChats, queryRecentLinkTargets } from "../../store/noteLinkTargets.ts";
+import { moveOwnNote } from "../../store/notePages.ts";
 import {
   deleteOwnNote,
   type NoteEdit,
@@ -30,6 +31,10 @@ const decodeNoteEdit = Schema.decodeUnknownSync(
     blocks: Schema.Array(NoteBlock),
     parentId: Schema.optional(Schema.String),
   }),
+);
+
+const decodePageMove = Schema.decodeUnknownSync(
+  Schema.Struct({ id: Schema.String, parentId: Schema.optional(Schema.String) }),
 );
 
 function requireNote(ctx: DaemonRpcContext, noteId: string): void {
@@ -73,6 +78,11 @@ export const NOTE_RPC_HANDLERS: Record<string, AppRpcHandler> = {
   "notes.get": (ctx, p) => queryNoteDocument(ctx.store.db, str(p, "id")) ?? null,
   "notes.openInNotes": (ctx, p) => openInNotes(ctx, str(p, "id")),
   "notes.save": (ctx, p) => saveNote(ctx, decodeNoteEdit(p)),
+  "notes.move": (ctx, p) => {
+    moveOwnNote(ctx.store, decodePageMove(p));
+    ctx.onMutate();
+    return { ok: true };
+  },
   "notes.copy": (ctx, p) => {
     requireAppleNote(ctx, str(p, "id"));
     const copy = copyAppleNote(ctx.store, findNoteFilePlaces(ctx), {
