@@ -45,7 +45,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
   return (
     <header className="airdust-drag-region @container shrink-0 border-b border-hairline">
       <div className="flex h-[53px] items-center justify-between gap-2 px-[26px] @max-[520px]:px-3">
-        <div className="flex min-w-[140px] items-center gap-2.5">
+        <div className="flex min-w-[140px] items-center gap-2.5 @max-[520px]:min-w-0 @max-[520px]:shrink-0">
           {!props.list.isOpen && <CalendarListButton list={props.list} />}
           <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink @max-[520px]:hidden">
             {heading}
@@ -83,7 +83,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
         </div>
 
         <HeaderWords page="calendar" />
-        <div className="inline-flex shrink-0 items-center gap-2">
+        <div className="inline-flex shrink-0 items-center gap-2 @max-[520px]:gap-0.5">
           <SegmentedTabs
             value={props.viewMode}
             onChange={props.onChangeViewMode}
@@ -107,7 +107,7 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               type="button"
               onClick={props.onOpenSearch}
               aria-label="Search calendar"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink @max-[520px]:hidden"
             >
               <Icon name="search" />
             </button>
