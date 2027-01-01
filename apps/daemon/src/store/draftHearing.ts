@@ -25,12 +25,18 @@ export interface DraftHearing {
   readonly changedText: string | null;
   /** Whether it would go out by itself, and waits for the person instead since it was stopped. */
   readonly isReturned: boolean;
+  /** Whether it was sent and nothing says yet that it arrived. That can still be found out. */
+  readonly isUnconfirmed: boolean;
   /** What became of the other parts of a long message, once the first one went out. */
   readonly otherParts: "onTheirWay" | "notSent" | "sent";
 }
 
-interface DraftHearingRow extends Omit<DraftHearing, "isReturned" | "otherParts"> {
+interface DraftHearingRow extends Omit<
+  DraftHearing,
+  "isReturned" | "isUnconfirmed" | "otherParts"
+> {
   readonly isReturned: number;
+  readonly isUnconfirmed: number;
   readonly sentOutboxId: string | null;
 }
 
@@ -79,6 +85,9 @@ export function readDraftHearing(
             max(d.updated_at, coalesce(o.updated_at, 0), coalesce(t.updated_at, 0)) AS changedAtMs,
             o.provider_ref AS failure,
             iif(o.state = 'confirmed', o.id, NULL) AS sentOutboxId,
+            coalesce(o.state = 'uncertain'
+              OR (o.state = 'cancelled' AND o.payload_json ->> '$.heldAs' = 'uncertain'), 0)
+              AS isUnconfirmed,
             coalesce(d.state = 'pending_review' AND o.state = 'cancelled'
               AND o.payload_json ->> '$.sentByAgent' = 1
               AND d.updated_at < o.updated_at + ${String(SAME_MOMENT_MS)}, 0) AS isReturned,
@@ -92,9 +101,14 @@ export function readDraftHearing(
     connectionId,
   );
   if (row === undefined) return undefined;
-  const { isReturned, sentOutboxId, ...hearing } = row;
+  const { isReturned, isUnconfirmed, sentOutboxId, ...hearing } = row;
   const otherParts = sentOutboxId === null ? "sent" : readOtherParts(store, sentOutboxId);
-  return { ...hearing, isReturned: isReturned === 1, otherParts };
+  return {
+    ...hearing,
+    isReturned: isReturned === 1,
+    isUnconfirmed: isUnconfirmed === 1,
+    otherParts,
+  };
 }
 
 /** Keeps what a connection heard, so that it is told once, also after a restart. */

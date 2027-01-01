@@ -31,30 +31,43 @@ function quoteWhole(text: string): string {
   return JSON.stringify(text);
 }
 
-function describeEnd(message: OwnMessage, hearing: DraftHearing): string | undefined {
-  if (message.state === "sent") {
-    if (hearing.otherParts === "onTheirWay") return undefined;
-    if (hearing.otherParts === "notSent") {
-      return "Only the first part of it went out, and the rest did not. The person sees it in Airdust";
-    }
-    const who = message.isSentByAgent ? "It went out" : "The person approved it and it went out";
-    const changed = hearing.changedText;
-    return changed === null ? who : `${who}, in their own words: ${quoteWhole(changed)}`;
+function readSentNews(message: OwnMessage, hearing: DraftHearing) {
+  if (hearing.isUnconfirmed) {
+    return {
+      mark: "unconfirmed",
+      text: "It was sent, but Airdust could not check that it arrived. Do not send it again",
+    };
   }
+  if (hearing.otherParts === "onTheirWay") return undefined;
+  if (hearing.otherParts === "notSent") {
+    return {
+      mark: "sent in part",
+      text: "Only a part of it went out, and the rest did not. The person sees it in Airdust",
+    };
+  }
+  const who = message.isSentByAgent ? "It went out" : "The person approved it and it went out";
+  const changed = hearing.changedText;
+  const text = changed === null ? who : `${who}, in their own words: ${quoteWhole(changed)}`;
+  return { mark: message.state, text };
+}
+
+function readEnd(message: OwnMessage, hearing: DraftHearing) {
   if (message.state === "held") {
     const reason = describeProblem(message) ?? describeNotSent(hearing.failure);
-    return `It did not go out. ${reason}`;
+    return { mark: message.state, text: `It did not go out. ${reason}` };
   }
   if (message.state !== "discarded") return undefined;
-  return "The person discarded it, so it did not go out. Write it again only if they ask";
+  const text = "The person discarded it, so it did not go out. Write it again only if they ask";
+  return { mark: message.state, text };
 }
 
 function readNews(message: OwnMessage, hearing: DraftHearing) {
   if (message.state === "discarded" && hearing.heard === TAKEN_BACK) {
     return { mark: TAKEN_BACK, text: "You took it back, so it did not go out" };
   }
-  const end = describeEnd(message, hearing);
-  if (end !== undefined) return { mark: message.state, text: end };
+  if (message.state === "sent") return readSentNews(message, hearing);
+  const end = readEnd(message, hearing);
+  if (end !== undefined) return end;
   const { feedback, isReturned } = hearing;
   if (message.state !== "waiting") return undefined;
   if (feedback === null) {
