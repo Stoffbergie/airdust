@@ -1,11 +1,10 @@
 import { Activity, useState } from "react";
 
-import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { foldCopies } from "@airdust/shared/eventCopies";
 
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
-import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
+import { hasTimeOnDay, recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import {
   filterVisibleEvents,
   type useCalendarList,
@@ -50,11 +49,6 @@ interface CalendarAgendaViewProps {
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly allowSend: boolean;
   readonly revision: number;
-}
-
-function layoutDay(events: ReadonlyArray<CalendarEventItem>): Array<CalendarEventItem> {
-  const timedEvents = events.filter((ev) => !isAllDayLike(ev));
-  return [...events.filter(isAllDayLike), ...recomputeVisibleOverlapColumns(timedEvents)];
 }
 
 function NewEventForm(props: {
@@ -108,12 +102,15 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const writableCalendars = accountList.filter(isWritableCalendar);
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
 
-  const visibleEvents = filterVisibleEvents(events, accounts, props.visibility);
+  const timedEvents = events.filter(hasTimeOnDay);
+  const visibleEvents = filterVisibleEvents(timedEvents, accounts, props.visibility);
   const openEventId = useOpenEvent()?.event.id;
   const changedEvents = useChangedEvents(visibleEvents, props);
   const shownEvents = foldCopies(useEventsAsPicked(changedEvents, props), openEventId);
-  const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
-  const dayEvents = layoutDay(shownEvents.filter((ev) => ev.dateKey === selectedDateKey));
+  const datesWithEvents = new Set(timedEvents.map((ev) => ev.dateKey));
+  const dayEvents = recomputeVisibleOverlapColumns(
+    shownEvents.filter((ev) => ev.dateKey === selectedDateKey),
+  );
 
   return (
     <>
@@ -141,6 +138,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           viewMode={viewMode}
           selectedDateKey={selectedDateKey}
           todayDateKey={todayDateKey}
+          useUtc={useUtc}
           onSelectDate={onSelectDate}
           onChangeViewMode={onChangeViewMode}
           onOpenSearch={props.onOpenSearch}
