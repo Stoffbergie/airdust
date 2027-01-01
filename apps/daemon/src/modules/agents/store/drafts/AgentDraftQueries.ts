@@ -274,7 +274,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
      LEFT JOIN accounts a ON a.id = d.account_id
      LEFT JOIN containers c
        ON c.id = COALESCE(i.channel_id, d.channel_id) AND c.account_id = d.account_id
-     WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state != 'deleted')
+     WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state NOT IN ('deleted', 'held'))
      ORDER BY d.updated_at DESC`,
   );
 

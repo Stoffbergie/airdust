@@ -32,7 +32,7 @@ fn describe_act(can_send: bool) -> Value {
         "withdraw",
     ];
     let mut description =
-        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. Write as the person writes in that chat, and keep words they dictate as they are. edit changes a draft of yours that still waits. Nobody is invited before that"
+        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. The person tells you what to say, not how: write it the way they write in that chat, with the same length, capitals, greeting, closing and punctuation. Only words they dictate stay as they are. edit changes a draft of yours that still waits. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);

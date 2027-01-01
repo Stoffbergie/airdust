@@ -9,8 +9,12 @@ import { writeInTone } from "./tone/writeInTone.ts";
 import { findPlaceToWrite } from "./tone/writingPlaces.ts";
 import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
-/** What becomes of what a connection sends without asking. */
-export const GOES_OUT_SOON = "goes out now, or as soon as there is a connection";
+/** What becomes of what a connection leaves as a draft, and of what it sends without asking. */
+export const WAITING = "waiting for the person";
+export const GOES_OUT_SOON = "going out";
+/** Why nothing goes out by itself. The draft can be that of another chat on the connection. */
+export const WAITS_ALREADY =
+  "A draft there is still waiting for the person, so nothing was sent. Change it with edit when it is yours, or else leave a draft";
 
 const PROBLEMS = {
   notFound:
@@ -18,8 +22,7 @@ const PROBLEMS = {
   noWhatsApp: "Only WhatsApp takes a phone number. look accounts says whether you may use it",
   whichWhatsApp: "Say in account which WhatsApp account to write from",
   whichAccount: "Say in account which mail account to write from. look accounts gives their names",
-  alreadyWaiting:
-    "Your message there is still waiting for the person to look at it. Change that one with edit",
+  alreadyWaiting: "Your message there is still waiting for the person. Change that one with edit",
   alreadySent:
     "You sent exactly this there today, or the person stopped it. Nothing was sent again",
   answerGoingOut: "Your answer there is going out. Send this after it",
@@ -106,19 +109,18 @@ export const draftMessage: Operation = async (scoped, params) => {
   return writeInTone(
     findPlaceToWrite(message, scoped),
     { scoped, params, levels: MAY_DRAFT },
-    () => {
-      const outcome = scoped.messages.draftMessage(message);
+    (isHeld) => {
+      const outcome = scoped.messages.draftMessage({ ...message, isHeld });
       if (!outcome.ok) {
         const { problem } = outcome;
         if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
         return NOT_DRAFTED_THERE;
       }
       const { id, accountId, to, subject } = outcome;
-      const state = "waiting for the person to approve it";
       const words = scoped.messages.describeText(outcome);
       return {
         ok: true,
-        data: { id, accountId, to, subject, ...words, files: nameFiles(message), state },
+        data: { id, accountId, to, subject, ...words, files: nameFiles(message), state: WAITING },
         use: describeDraft(outcome),
       };
     },
@@ -139,6 +141,7 @@ export const sendMessage: Operation = async (scoped, params) => {
       if (!outcome.ok) {
         const { problem } = outcome;
         if (problem === "sendingOff") return SENDING_OFF;
+        if (problem === "alreadyWaiting") throw new ArgumentError(WAITS_ALREADY);
         if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
         return NOT_SENT_THERE;
       }

@@ -11,6 +11,7 @@ import {
 import { describeChangedDraft } from "./describeUse.ts";
 import { has, readEventEdit, readLine } from "./eventChange.ts";
 import { describeEvent } from "./newEvent.ts";
+import { WAITING } from "./newMessage.ts";
 import { NOT_YOURS, showOwnMessage, withdrawOwnMessage } from "./ownMessages.ts";
 import type { Operation } from "./ScopeGuard.ts";
 import { nameFiles } from "./writtenMessage.ts";
@@ -104,7 +105,7 @@ export const editDraft: Operation = (scoped, params) => {
   if (!outcome.ok) return describeProblem(outcome);
   const { draft, isChanged } = outcome;
   const { id, accountId, subject } = draft;
-  const state = `${isChanged ? "changed" : "as it was"}, and waiting for the person to approve it`;
+  const state = `${isChanged ? "changed" : "as it was"}, ${WAITING}`;
   return {
     ok: true,
     data: { id, accountId, subject, ...describeDraftNow(scoped, draft), state },

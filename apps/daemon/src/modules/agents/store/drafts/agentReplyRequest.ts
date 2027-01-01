@@ -8,6 +8,8 @@ import type { AgentText } from "./agentDraftRow.ts";
 /** What a connection wants to answer, and with what. Everything else follows from the message. */
 export interface ReplyRequest extends AgentText {
   readonly connectionId: string;
+  /** Which of the chats that share the connection writes, when it says so. */
+  readonly session: string | undefined;
   /** The accounts the connection reads, and those of them it may do this in. */
   readonly accountIds: ReadonlyArray<string>;
   readonly allowedIds: ReadonlyArray<string>;
@@ -41,18 +43,23 @@ export type DraftReplyOutcome =
     }
   | { readonly ok: false; readonly problem: DraftProblem };
 
-/** Whether a draft of a connection for a conversation still waits for the person. */
+/**
+ * Whether a draft for a conversation waits for the person: one of the same chat of an assistant, or
+ * of its whole connection for what goes out without the person.
+ */
 function isAlreadyWaiting(
   store: StoreDb,
-  agentId: string,
+  { connectionId, session, isSentUnseen }: ReplyRequest,
   message: { readonly accountId: string; readonly threadId: string },
 ): boolean {
   const waiting = sqlGet(
     store.db,
     `SELECT 1 FROM drafts d JOIN inbox_items i ON i.id = d.inbox_id
-     WHERE d.agent_id = ? AND d.account_id = ? AND d.state = 'pending_review'
-       AND i.state IN ('open', 'snoozed') AND json_extract(d.reply_json, '$.threadId') = ?`,
-    agentId,
+     WHERE d.agent_id = ? AND (? OR d.agent_session IS ?) AND d.account_id = ? AND d.state = 'pending_review'
+       AND i.state IN ('open', 'snoozed', 'held') AND json_extract(d.reply_json, '$.threadId') = ?`,
+    connectionId,
+    Number(isSentUnseen === true),
+    session ?? null,
     message.accountId,
     message.threadId,
   );
@@ -65,7 +72,7 @@ function isAlreadyWaiting(
  */
 export function findObstacle(
   store: StoreDb,
-  { connectionId, isSentUnseen }: ReplyRequest,
+  request: ReplyRequest,
   message: AnsweredMessage & {
     readonly threadId: string;
     /** Whether Apple Mail has not loaded the text of a mail. */
@@ -73,8 +80,8 @@ export function findObstacle(
   },
 ): DraftProblem | undefined {
   if (getMailReader().messages.isFiledOutOfSight(message.answeredItemId)) return "unknownMessage";
-  if (isAlreadyWaiting(store, connectionId, message)) return "alreadyWaiting";
-  if (isSentUnseen !== true) return undefined;
+  if (isAlreadyWaiting(store, request, message)) return "alreadyWaiting";
+  if (request.isSentUnseen !== true) return undefined;
   if (isAnswered(store, message)) return "alreadyAnswered";
   if (message.channelId !== undefined) return undefined;
   const isComplete = !message.isPartial && canReadHeaders(store, message.answeredItemId);

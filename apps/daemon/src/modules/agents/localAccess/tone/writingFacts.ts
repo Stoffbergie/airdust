@@ -6,8 +6,8 @@ const EXAMPLE_END = 30;
 export function pickExamples(texts: ReadonlyArray<string>): ReadonlyArray<string> {
   const starts = new Set<string>();
   const differing = texts.filter((text) => {
-    const words = text.toLowerCase().split(/\s+/);
-    const start = words.slice(2, 5).join(" ") || text.toLowerCase();
+    const words = text.trim().toLowerCase().split(/\s+/);
+    const start = words.slice(2, 5).join(" ") || words.join(" ");
     if (starts.has(start)) return false;
     starts.add(start);
     return true;

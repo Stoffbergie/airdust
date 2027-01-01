@@ -18,6 +18,7 @@ import type { AgentText } from "./agentDraftRow.ts";
 import { isNew } from "./AgentEventChange.ts";
 import { nameMentions, refuseMentions, writeMentions } from "./agentMentions.ts";
 import { type DraftEvent, parseDraftEvent } from "./draftEvent.ts";
+import { showHeldDraft } from "./heldDraft.ts";
 
 /** A draft of a connection that waits, as it is now. */
 export interface WaitingDraft {
@@ -60,7 +61,7 @@ export type DraftEditOutcome =
   | ({ readonly ok: false; readonly problem: "changedByPerson" } & PersonText);
 
 /** What the person made of the text, so that the connection can go on from there. */
-interface PersonText {
+export interface PersonText {
   /** With the marks that a connection writes. */
   readonly text: string;
   /** Whether the marks say everything about how it looks. */
@@ -124,7 +125,7 @@ function finishMessage(store: StoreDb, draft: WaitingDraft, message: AgentText):
 }
 
 /** Gives the text of a draft the way its connection can write it again. */
-function describePersonText({ kind, text, written, source }: WaitingDraft): PersonText {
+export function describePersonText({ kind, text, written, source }: WaitingDraft): PersonText {
   const version = NodeCrypto.createHash("sha256")
     .update(JSON.stringify([text, written ?? null]))
     .digest("hex")
@@ -217,5 +218,6 @@ export function editWaitingDraft(
   if (problem !== undefined) return { ok: false, problem };
   const isChanged = !NodeUtil.isDeepStrictEqual(next, draft);
   if (isChanged) saveDraft(store, next);
+  showHeldDraft(store, draft.id);
   return { ok: true, draft: next, isChanged };
 }

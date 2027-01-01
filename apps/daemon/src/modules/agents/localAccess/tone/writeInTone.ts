@@ -24,26 +24,35 @@ interface WritingCall {
   readonly levels: ReadonlyArray<AgentLevel>;
 }
 
+/** Says that the person does not see a draft yet, and how to give it again. */
+function describeHeld({ name }: WritingPlace, id: string, words: string) {
+  const how = `You did not look up ${oneLine(name)} first. ${words}\nGive this draft again with edit, in the way the person writes. They see it then`;
+  return { id, state: "not shown to the person yet", how };
+}
+
 /**
- * Writes a message and, when it is a draft, gives a few examples of how the person writes there
- * with the answer, once in each chat of the assistant and not when it just read them. What the
- * person said about it is kept for the next time.
+ * Writes a message. A draft to somebody that this chat of the assistant did not look at is held
+ * back once, with a few of the person's own messages there. What the person said about it is kept
+ * for the next time.
  */
 export async function writeInTone(
   place: WritingPlace | undefined,
   { scoped, params, levels }: WritingCall,
-  write: () => ReturnType<Operation>,
+  write: (isHeld: boolean) => ReturnType<Operation>,
 ): Promise<Awaited<ReturnType<Operation>>> {
   const said = readSaidTone(params);
-  if (place === undefined || !levels.includes(scoped.levelIn(place.accountId))) return write();
+  if (place === undefined || !levels.includes(scoped.levelIn(place.accountId))) {
+    return write(false);
+  }
   if (said !== undefined) scoped.writing.keepTone(place, said);
-  const isDraft = levels.includes("draft");
-  const isHelpful = isDraft && !scoped.writing.isToneSeen(place);
-  const tone = isHelpful
+  const isUnprepared = levels.includes("draft") && !scoped.writing.isToneSeen(place);
+  const words = isUnprepared
     ? await describeTone(place, { scoped, now: formatLocalIso(Date.now()) })
     : undefined;
-  const outcome = await write();
-  if (!outcome.ok || tone === undefined) return outcome;
+  const outcome = await write(words !== undefined);
+  if (!outcome.ok || words === undefined) return outcome;
   scoped.writing.noteToneSeen(place);
-  return { ...outcome, data: { ...(outcome.data as object), tone } };
+  const { id } = outcome.data as { readonly id: string };
+  if (!scoped.messages.isHeld(id)) return outcome;
+  return { ...outcome, data: describeHeld(place, id, words) };
 }

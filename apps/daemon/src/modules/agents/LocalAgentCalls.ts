@@ -11,9 +11,12 @@ import { type AgentHost, resolveScopedDb } from "./connectionScope.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "./localAccess/ScopeGuard.ts";
 import type { ScopedDb } from "./scoped/ScopedDb.ts";
 import { saveShortIds } from "./scoped/shortIds.ts";
+import { showHeldDraftsFrom } from "./store/drafts/heldDraft.ts";
 import { ToneSeen } from "./ToneSeen.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
+/** How long an assistant has to give a draft again that the person does not see yet. */
+const HELD_MS = 45_000;
 
 /** What puts something in the outbox. */
 const SENDING_CALLS: ReadonlySet<string> = new Set([
@@ -33,6 +36,7 @@ export class LocalAgentCalls {
   private readonly outbox: { scheduleOutboxSweep(): void };
   private readonly onUsed: () => void;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private heldTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
@@ -42,6 +46,7 @@ export class LocalAgentCalls {
     this.outbox = outbox;
     this.onUsed = onUsed;
     takeBackAgentReplies(host.store, { dueBefore: Date.now() });
+    showHeldDraftsFrom(host.store, Date.now());
   }
 
   /** Whether a connection may read the chats that tell whether a meeting is on. */
@@ -92,17 +97,33 @@ export class LocalAgentCalls {
     if (outcome.ok && SENDING_CALLS.has(call.operation)) this.outbox.scheduleOutboxSweep();
     if (store.revision !== revisionBefore) {
       this.scheduleNotice();
+      this.showHeldLater();
     }
     return outcome;
   }
 
   dispose(): void {
     clearTimeout(this.noticeTimer);
+    clearTimeout(this.heldTimer);
   }
 
   private resolveScope(token: string, session?: string): ScopedDb | undefined {
     const { uploads, toneSeen } = this;
     return resolveScopedDb(this.host, { uploads, toneSeen }, { token, session });
+  }
+
+  /** Shows drafts after a while that no assistant gave again, so that none is lost. */
+  private showHeldLater(): void {
+    if (this.heldTimer !== undefined) return;
+    this.heldTimer = setTimeout(() => {
+      this.heldTimer = undefined;
+      const { store } = this.host;
+      const revisionBefore = store.revision;
+      const { isDone } = showHeldDraftsFrom(store, Date.now() - HELD_MS);
+      if (store.revision !== revisionBefore) this.onUsed();
+      if (!isDone) this.showHeldLater();
+    }, HELD_MS);
+    this.heldTimer.unref();
   }
 
   private scheduleNotice(): void {

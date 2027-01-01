@@ -37,6 +37,7 @@ export type SendEventOutcome =
 
 interface Sender {
   readonly connectionId: string;
+  readonly session: string | undefined;
   readonly accountIds: ReadonlyArray<string>;
   readonly rights: AgentRights;
   readonly sign: (accountId: string) => SignedMail;
