@@ -17,9 +17,9 @@ function describeRefusedMoves(moves: ReadonlyArray<RefusedMailMove>): string | u
   const [first] = moves;
   if (first === undefined) return undefined;
   if (moves.length > 1) {
-    return `Apple Mail refused ${String(moves.length)} changes. The messages are back in your Inbox`;
+    return `Apple Mail refused ${String(moves.length)} changes. The messages are back in New`;
   }
-  return `Apple Mail would not ${describeRefusedMove(first)}. It is back in your Inbox`;
+  return `Apple Mail would not ${describeRefusedMove(first)}. It is back in New`;
 }
 
 /** Says once when Apple Mail or macOS has refused a move, also when that was while away. */

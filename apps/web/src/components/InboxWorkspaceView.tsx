@@ -9,6 +9,7 @@ import type { InboxLines } from "../lib/look.ts";
 import type { ChosenFolder } from "../lib/moveFolders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
+import type { ChatFinderSource } from "../lib/useChatFinder.ts";
 import { useInboxChatFocus } from "../lib/useInboxChatFocus.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -92,6 +93,7 @@ interface InboxWorkspaceViewProps {
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly askActions: AskActions;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
+  readonly chatFinder?: ChatFinderSource | undefined;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
@@ -263,7 +265,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
       <InboxFeedPane
         calendars={props.calendars}
         revision={props.conversationActions.revision}
-        title={props.folderLabel ?? "Inbox"}
+        title={props.folderLabel ?? (props.accountFilter === null ? "Chats" : "Inbox")}
         lines={props.lines}
         items={props.items}
         listKey={props.listKey}
@@ -288,6 +290,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onToggleFlag={props.onToggleFlag}
         onSetUnread={props.onSetUnread}
         onOpenSnoozeFor={props.onOpenSnoozeFor}
+        chatFinder={props.chatFinder}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />

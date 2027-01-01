@@ -9,13 +9,13 @@ import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
 const REACHES = [
-  { reach: "everything", label: "Every message", words: "Every message reaches your inbox" },
+  { reach: "everything", label: "Every message", words: "Every message comes in as new" },
   {
     reach: "posts",
     label: "New posts",
-    words: "New posts, mentions and answers to you reach your inbox",
+    words: "New posts, mentions and answers to you come in as new",
   },
-  { reach: "mentions", label: "Only mentions", words: "Only mentions reach your inbox" },
+  { reach: "mentions", label: "Only mentions", words: "Only mentions come in as new" },
 ] as const;
 
 const QUIET_TIMES = [
@@ -38,7 +38,7 @@ function listChoices(
 ): ReadonlyArray<MenuEntry> {
   const isMuted = notify.reach === "nothing";
   return [
-    { type: "label", id: "reach", label: "What reaches your inbox" },
+    { type: "label", id: "reach", label: "What comes in as new" },
     ...REACHES.filter(({ reach }) => isChannel || reach !== "posts").map(({ reach, label }) => ({
       type: "item" as const,
       id: reach,
@@ -79,7 +79,7 @@ export function ChatNotifyChoice(props: {
   return (
     <div
       role="group"
-      aria-label="What comes into the inbox"
+      aria-label="What comes in as new"
       onPointerEnter={() => {
         isHoveredRef.current = true;
         syncLookedAt();
@@ -106,7 +106,7 @@ export function ChatNotifyChoice(props: {
       </span>
       <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{describeReach(notify)}</p>
       <PopMenu
-        label="What reaches your inbox"
+        label="What comes in as new"
         trigger={
           <button
             type="button"

@@ -34,13 +34,13 @@ function TriageButtons(props: MailActionHeaderProps) {
   return (
     <>
       {props.isSettledOrSnoozed && props.onRestoreToInbox !== undefined ? (
-        <IconTooltip label="Move to Inbox">
+        <IconTooltip label="Move to New">
           <ToolbarButton
             onClick={props.onRestoreToInbox}
-            aria-label="Move to Inbox"
+            aria-label="Move to New"
             className={TOOLBAR_BTN}
           >
-            <Icon name="inbox" />
+            <Icon name="move-up" />
           </ToolbarButton>
         </IconTooltip>
       ) : (

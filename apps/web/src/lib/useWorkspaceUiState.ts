@@ -159,6 +159,7 @@ function useOverlayState(options: {
 }) {
   const { section, shownInboxAccountId, countOpening } = options;
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
+  const [searchedText, setSearchedText] = useState("");
   const newEvent = useNewEventDraft();
   const { clearNewEvent } = newEvent;
   const leaveNewEvent = useCallback(() => {
@@ -178,6 +179,9 @@ function useOverlayState(options: {
       countOpening,
     }),
     ...newEvent,
+    /** What the big search starts with. */
+    searchedText,
+    setSearchedText,
     snoozeTargetId,
     setSnoozeTargetId,
     setupStep,

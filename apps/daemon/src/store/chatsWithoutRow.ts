@@ -50,7 +50,7 @@ const LISTED_MS_SQL = `IFNULL(c.meta_json ->> '$.latestMs', 0)`;
  * Chats that never had an inbox row, as settled rows of the inbox. One that shows what the person
  * wrote came in just before that, so that it shows as their answer.
  */
-export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.account_id,
+const ANY_CHAT_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.account_id,
     c.workspace_name AS account_label, c.source, 'channel' AS kind,
     IFNULL(m.id, c.id) AS target_id, IFNULL(m.parent_item_id, c.id) AS thread_id,
     c.id AS channel_id, NULL AS calendar_day, NULL AS calendar_day_num, NULL AS draft_ref,
@@ -73,11 +73,14 @@ export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.acco
   LEFT JOIN items m ON m.rowid = ${SHOWN_MESSAGE_SQL}
   WHERE c.kind IN ('dm', 'channel') AND c.is_included = 1
     AND NOT EXISTS (SELECT 1 FROM inbox_items n WHERE n.id = 'chat-inbox:' || c.id)
-    AND c.id NOT IN (${REPEATED_CHATS_SQL})
-    AND (c.kind = 'dm' OR ${IS_LISTED_CHANNEL_SQL})`;
+    AND c.id NOT IN (${REPEATED_CHATS_SQL})`;
 
-/** The one chat `c` of which the id of its inbox row is a parameter. */
-export const ONE_CHAT_WITHOUT_ROW_SQL = `${CHATS_WITHOUT_ROW_SQL}
+/** Those of them that the list shows. */
+export const CHATS_WITHOUT_ROW_SQL = `${ANY_CHAT_WITHOUT_ROW_SQL}
+  AND (c.kind = 'dm' OR ${IS_LISTED_CHANNEL_SQL})`;
+
+/** The one chat `c` of which the id of its inbox row is a parameter, also when it is not listed. */
+export const ONE_CHAT_WITHOUT_ROW_SQL = `${ANY_CHAT_WITHOUT_ROW_SQL}
   AND c.id = substr(?, ${String(CHAT_INBOX_PREFIX.length + 1)})`;
 
 const STORED_COLUMNS = `id, account_id, account_label, source, kind, target_id, thread_id, channel_id, sender, title,

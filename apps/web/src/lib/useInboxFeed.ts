@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { timeOnDay } from "@airdust/shared/inboxTime";
+
 import { joinDraftRows, placeDraftRow } from "./chatDrafts.ts";
+import { arrangeChats, isSettledChat } from "./chatList.ts";
 import { useDraftFailureEnd } from "./draftFailures.ts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
 import { noteLoadedItems } from "./inboxMarks.ts";
@@ -125,7 +128,13 @@ const isSamePlace = (a: OpenedPlace, b: OpenedPlace) =>
 /** Remembers the open item and its place in the list, so the list can change around it. */
 function useOpenedPlace(
   ui: ReturnType<typeof useWorkspaceUiState>,
-  items: ReadonlyArray<InboxItem>,
+  {
+    items,
+    nextItems,
+  }: {
+    readonly items: ReadonlyArray<InboxItem>;
+    readonly nextItems: ReadonlyArray<InboxItem>;
+  },
 ) {
   const [opened, setOpened] = useState<OpenedPlace | null>(null);
   const listKey = describeList(ui);
@@ -145,7 +154,7 @@ function useOpenedPlace(
     if (opened !== null && isSamePlace(opened, place)) return;
     setOpened(place);
   };
-  return { fallback: findOpenItem(items, opened, listKey), findOpenedAs, remember };
+  return { fallback: findOpenItem(nextItems, opened, listKey), findOpenedAs, remember };
 }
 
 function useOpenItem(
@@ -153,11 +162,12 @@ function useOpenItem(
   options: {
     readonly slices: ReturnType<typeof deriveSnapshotSlices>;
     readonly items: ReadonlyArray<InboxItem>;
+    readonly nextItems: ReadonlyArray<InboxItem>;
     readonly revision: number;
   },
 ) {
   const { slices, items, revision } = options;
-  const { fallback, findOpenedAs, remember } = useOpenedPlace(ui, items);
+  const { fallback, findOpenedAs, remember } = useOpenedPlace(ui, options);
   const opened = useOpenedItemLoader(ui.inspectedHistoryId, revision);
   const openId = opened?.item?.id ?? ui.selectedInboxId;
   const listed = items.find((item) => item.id === openId || item.draftId === openId);
@@ -173,6 +183,21 @@ function useOpenItem(
   const { selectedInboxItem: item } = selection;
   if (item !== null) remember(item);
   return { ...selection, openedAs: item === null ? "" : findOpenedAs(item.id) };
+}
+
+/** What the open list has: the chats with what is new, or a mail folder. */
+function useListedItems(
+  slices: ReturnType<typeof deriveSnapshotSlices>,
+  folderItems: ReadonlyArray<InboxItem> | undefined,
+): ReadonlyArray<InboxItem> {
+  const { visibleInboxItems, visibleSettledChats, daemonMode, nowMs } = slices;
+  const useUtc = daemonMode === "local-fixtures";
+  const todayMs = timeOnDay(nowMs, {}, useUtc);
+  const chats = useMemo(
+    () => arrangeChats(visibleInboxItems, visibleSettledChats, { nowMs: todayMs, useUtc }),
+    [visibleInboxItems, visibleSettledChats, todayMs, useUtc],
+  );
+  return folderItems ?? chats;
 }
 
 /** The rows of the open list, without what is on its way out. */
@@ -206,6 +231,14 @@ function useVisibleItems(
   return items;
 }
 
+/** The rows that open by themselves. A settled chat of the list has to be picked. */
+function useNextItems(items: ReadonlyArray<InboxItem>, isChats: boolean) {
+  return useMemo(
+    () => (isChats ? items.filter((item) => !isSettledChat(item)) : items),
+    [items, isChats],
+  );
+}
+
 /**
  * Works out which items the list shows and which one is open. The open item stays open while mail
  * arrives around it, and when it leaves the list the one that takes its place opens.
@@ -219,15 +252,17 @@ export function useInboxFeed(
   const mailFolder = useMailFolder(folder, revision);
   useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
-  const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
+  const listed = useListedItems(slices, folder === null ? undefined : mailFolder.items);
   const visibleInboxItems = useVisibleItems(listed, {
     slices,
     leavingIds,
     selectedId: ui.selectedInboxId,
   });
+  const nextItems = useNextItems(visibleInboxItems, folder === null);
   const { selectedInboxItem, selectedKnowledgeItem, openedAs } = useOpenItem(ui, {
     slices,
     items: visibleInboxItems,
+    nextItems,
     revision,
   });
   const placedItem = useMemo(
@@ -256,11 +291,12 @@ export function useInboxFeed(
     listActions: {
       findItem: (id: string) =>
         [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
-      isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
+      leavesWhenRestored: (id: string) =>
+        folder !== null && visibleInboxItems.some((item) => item.id === id),
       leaveList: (id: string) => {
         const isOpenedChat = ui.section === "chats" && findChatRow(ui.activeChannelId)?.id === id;
         const list = {
-          items: visibleInboxItems,
+          items: nextItems,
           openId: selectedInboxItem?.id,
           inspectedId: ui.inspectedHistoryId,
         };

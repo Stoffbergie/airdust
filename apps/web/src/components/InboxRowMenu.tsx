@@ -1,3 +1,4 @@
+import { isSettledChat } from "../lib/chatList.ts";
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
@@ -20,7 +21,7 @@ interface InboxRowMenuProps {
   readonly onClose: () => void;
 }
 
-function appendTriageEntries(
+function appendPlaceEntries(
   entries: Array<MenuEntry>,
   item: InboxItem,
   props: InboxRowMenuProps,
@@ -29,8 +30,8 @@ function appendTriageEntries(
     entries.push({
       type: "item",
       id: "restore",
-      label: "Move to Inbox",
-      icon: <Icon name="inbox" />,
+      label: "Move to New",
+      icon: <Icon name="move-up" />,
       onSelect: () => props.onRestoreToInbox?.(item.id),
     });
   } else if (props.onSettle !== undefined) {
@@ -51,6 +52,13 @@ function appendTriageEntries(
       onSelect: () => props.onOpenSnoozeFor?.(item.id),
     });
   }
+}
+
+function appendMarkEntries(
+  entries: Array<MenuEntry>,
+  item: InboxItem,
+  props: InboxRowMenuProps,
+): void {
   if (props.onToggleFlag !== undefined) {
     entries.push({
       type: "item",
@@ -60,7 +68,7 @@ function appendTriageEntries(
       onSelect: () => props.onToggleFlag?.(item.id),
     });
   }
-  if (item.kind !== "reminder") {
+  if (item.kind !== "reminder" && !isSettledChat(item)) {
     entries.push({
       type: "item",
       id: "unread",
@@ -69,7 +77,7 @@ function appendTriageEntries(
       onSelect: () => void props.onSetUnread(item.id, !item.unread),
     });
   }
-  if (props.onArchive !== undefined) {
+  if (props.onArchive !== undefined && !isSettledChat(item)) {
     entries.push({
       type: "item",
       id: "archive",
@@ -86,9 +94,12 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
   const item = useMarkedItem(props.item);
   const isFromFolder = isFolderRow(item);
   const entries: Array<MenuEntry> = [];
-  if (!isFromFolder) appendTriageEntries(entries, item, props);
+  if (!isFromFolder) {
+    appendPlaceEntries(entries, item, props);
+    appendMarkEntries(entries, item, props);
+  }
   entries.push(...listAgentCopyEntries(item.id));
-  if (!isFromFolder && props.onDelete !== undefined) {
+  if (!isFromFolder && !isSettledChat(item) && props.onDelete !== undefined) {
     entries.push({
       type: "item",
       id: "delete",

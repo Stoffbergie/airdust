@@ -27,12 +27,12 @@ export function SettingsRemindersRows({
         <SourcePartRows source="reminders" revision={ws.revision} canRead={canReadFiles} />
       </SettingGroup>
       {config !== undefined && (
-        <SettingGroup heading="Comes into your inbox">
-          <SettingRow name="Show them in the inbox when due">
+        <SettingGroup heading="Comes into Chats">
+          <SettingRow name="Show them in Chats when due">
             <ToggleSwitch
               checked={inboxToggle.checked}
               onChange={inboxToggle.toggle}
-              label="Show them in the inbox when due"
+              label="Show them in Chats when due"
             />
           </SettingRow>
         </SettingGroup>

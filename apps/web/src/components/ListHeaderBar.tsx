@@ -12,6 +12,10 @@ interface ListHeaderBarProps {
   readonly subtitle?: string | null | undefined;
   readonly showCompose?: boolean | undefined;
   readonly composeLabel?: string | undefined;
+  /** Given when the search looks in the list itself, which has no shortcut. */
+  readonly searchLabel?: string | undefined;
+  /** While something else is in place of what the bar says. */
+  readonly isCovered?: boolean | undefined;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose?: (() => void) | undefined;
 }
@@ -22,6 +26,8 @@ export function ListHeaderBar({
   subtitle = null,
   showCompose = true,
   composeLabel = "New message",
+  searchLabel,
+  isCovered = false,
   onOpenSearch,
   onOpenCompose,
 }: ListHeaderBarProps) {
@@ -29,7 +35,12 @@ export function ListHeaderBar({
   const composeShortcut = useShortcutHint("mod+n");
 
   return (
-    <header className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-[18px]">
+    <header
+      inert={isCovered}
+      className={`airdust-drag-region flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-[18px] *:transition-opacity motion-reduce:*:transition-none ${
+        isCovered ? "*:opacity-0 *:duration-[70ms]" : "*:delay-50 *:duration-[90ms]"
+      }`}
+    >
       <h1 className="flex min-w-0 flex-auto items-baseline gap-1.5 text-[18px] font-[650] tracking-[-0.02em] text-ink">
         <span title={title} className="min-w-0 truncate">
           {title}
@@ -48,10 +59,13 @@ export function ListHeaderBar({
         aria-label={`${title} actions`}
         className="inline-flex shrink-0 items-center gap-0.5"
       >
-        <IconTooltip label="Search" shortcut={searchShortcut.text}>
+        <IconTooltip
+          label={searchLabel ?? "Search"}
+          shortcut={searchLabel === undefined ? searchShortcut.text : undefined}
+        >
           <ToolbarButton
             onClick={onOpenSearch}
-            aria-label="Search"
+            aria-label={searchLabel ?? "Search"}
             className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <Icon name="search" />

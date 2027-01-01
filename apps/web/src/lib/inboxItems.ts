@@ -18,7 +18,7 @@ export function isSameItem(a: InboxItem, b: InboxItem): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
-const LEADING_GROUPS = ["Today", "Yesterday"];
+const LEADING_GROUPS = ["New", "Reminders", "Earlier today", "Today", "Yesterday"];
 
 /** Orders items the way the list shows them, group by group, so "next" always means the row below. */
 export function orderForDisplay<Row extends { readonly group?: string | undefined }>(

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { isSettledChat } from "./chatList.ts";
 import { isFolderRow, isPutAway } from "./inboxItems.ts";
 import { readMarkedItem } from "./inboxMarks.ts";
 import { type KeyActions, useSingleKeyShortcuts } from "./useSingleKeyShortcuts.ts";
@@ -21,11 +22,15 @@ interface InboxShortcutOptions {
 function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
   const remove = () => options.onDelete(item.id);
   const toggleUnread = () => void options.onSetUnread(item.id, !readMarkedItem(item).unread);
-  return {
-    e: isPutAway(item) ? undefined : () => options.onSettle(item.id),
-    a: () => options.onArchive(item.id),
+  const everywhere = {
     h: options.onOpenSnooze,
     s: () => options.onToggleFlag(item.id),
+  };
+  if (isSettledChat(item)) return everywhere;
+  return {
+    ...everywhere,
+    e: isPutAway(item) ? undefined : () => options.onSettle(item.id),
+    a: () => options.onArchive(item.id),
     u: item.kind === "reminder" ? undefined : toggleUnread,
     backspace: remove,
     delete: remove,

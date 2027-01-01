@@ -120,7 +120,7 @@ function SearchFrame(props: {
 export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: () => void }) {
   const { ws, onClose } = props;
   const [accountId] = useState(() => findOpenAccount(ws) ?? undefined);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(ws.searchedText);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();

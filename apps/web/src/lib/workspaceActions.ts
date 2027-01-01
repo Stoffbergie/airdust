@@ -62,7 +62,8 @@ export interface WorkspaceActionContext {
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
   readonly findItem: (id: string) => InboxItemView | null | undefined;
-  readonly isListed: (id: string) => boolean;
+  /** Whether the open list is one of what is put away, which an item leaves for the inbox. */
+  readonly leavesWhenRestored: (id: string) => boolean;
   readonly leaveList: (id: string) => LeavingItem;
   readonly countPick: () => void;
   readonly watchOpenings: () => () => boolean;
@@ -187,7 +188,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     moveToFolder: (id: string, folder: ChosenFolder) =>
       runMove(id, { method: "inbox.moveToFolder", params: folder }),
     restoreToInbox: (id: string) =>
-      void (ctx.isListed(id)
+      void (ctx.leavesWhenRestored(id)
         ? restoreInboxItem(ctx, id)
         : runRpcAndTell(ctx, {
             method: "inbox.undo",

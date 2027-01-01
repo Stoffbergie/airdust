@@ -164,7 +164,7 @@ async function openGoingConversation(
     const item = await callDaemonRpc<InboxItemView | null>("inbox.getItem", { id: going.inboxId });
     if (!isComposeStillOnStarted(state)) return;
     if (item === null) {
-      tell("That conversation is no longer in Inbox");
+      tell("That conversation is no longer in Chats");
       return;
     }
     const liveGoing = await resolveLiveGoing(going, item, draftRef.current, started.accountId);

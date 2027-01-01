@@ -34,8 +34,8 @@ const FIXTURE_SLACK_CHANNELS = [
 ];
 
 const START_OPTIONS = [
-  { id: "unread" as const, title: "Bring unread", desc: "Already-read chats stay out of Inbox" },
-  { id: "zero" as const, title: "Start from zero", desc: "Only new messages land in Inbox" },
+  { id: "unread" as const, title: "Bring unread", desc: "Chats you have read start as settled" },
+  { id: "zero" as const, title: "Start from zero", desc: "Only new messages come in as new" },
 ];
 
 function FixtureWorkspaceCard(props: {
@@ -129,7 +129,7 @@ export function SourceSlackPanel({
             onToggle={(key) => setChannels((prev) => ({ ...prev, [key]: !prev[key] }))}
           />
         )}
-        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox starting point</div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Where to start</div>
         <div className="mb-3.5 grid grid-cols-2 gap-2">
           {START_OPTIONS.map((opt) => (
             <button

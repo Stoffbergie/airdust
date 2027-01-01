@@ -2,13 +2,21 @@ import { HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { ListboxItem } from "@ui-sdk/react/listbox";
 import { memo } from "react";
 
+import { useAgentCopyNote } from "../lib/agentCopy.ts";
+import { isFolderRow } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import {
   type InboxRowProps,
   isSameRow,
+  resolveRowActionSpace,
   resolveRowCue,
+  resolveRowName,
   resolveRowSubtitle,
+  ROW_TIME_CLASS,
 } from "../lib/inboxRowText.ts";
+import { useReachedRow } from "../lib/useReachedRow.ts";
+import { FoundText } from "./FoundText.tsx";
+import { InboxRowActions } from "./InboxRowActions.tsx";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
 import { InboxRowTime } from "./InboxRowTime.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
@@ -19,23 +27,35 @@ export const InboxFeedRow = memo(function InboxFeedRow({
   index,
   rsvp,
   hoverController,
+  isPointed,
 }: InboxRowProps) {
   const item = useMarkedItem(loadedItem);
   const subtitle = resolveRowSubtitle(item, rsvp);
   const cue = resolveRowCue(item, rsvp);
+  const hasActions = !isFolderRow(item);
+  const reached = useReachedRow();
+  const hasCopyNote = useAgentCopyNote(item.id) !== undefined;
 
   return (
     <HoverCardTrigger
       controller={hoverController}
       payload={loadedItem}
-      render={<div className="w-full" />}
+      render={
+        <div
+          data-row={item.id}
+          onPointerEnter={reached.onReach}
+          onFocus={reached.onReach}
+          className={`relative w-full ${hasActions ? "airdust-line group" : ""}`}
+        />
+      }
     >
       <ListboxItem
         value={item.id}
         index={index}
-        label={item.sender}
+        label={resolveRowName(item)}
         data-inbox-id={item.id}
-        className="airdust-row flex h-[52px] w-full cursor-pointer scroll-my-2 items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected"
+        data-pointed={isPointed === true ? "" : undefined}
+        className={`airdust-row flex h-[52px] w-full cursor-pointer scroll-mt-8 scroll-mb-2 items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
       >
         <InboxRowPicture item={item} />
         <div className="min-w-0 flex-1">
@@ -45,9 +65,11 @@ export const InboxFeedRow = memo(function InboxFeedRow({
                 item.unread ? "font-semibold text-ink" : "font-normal text-ink-secondary"
               }`}
             >
-              {item.sender}
+              <FoundText text={resolveRowName(item)} />
             </span>
-            <InboxRowTime item={item} />
+            <span className={`inline-flex shrink-0 ${hasCopyNote ? "" : ROW_TIME_CLASS}`}>
+              <InboxRowTime item={item} />
+            </span>
           </div>
           <div className="mt-0.5 flex items-center justify-between gap-2">
             <span
@@ -61,6 +83,7 @@ export const InboxFeedRow = memo(function InboxFeedRow({
           </div>
         </div>
       </ListboxItem>
+      {hasActions && reached.isReached && <InboxRowActions item={item} />}
     </HoverCardTrigger>
   );
 }, isSameRow);

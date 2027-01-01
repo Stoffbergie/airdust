@@ -1,0 +1,70 @@
+import { type RefObject, useLayoutEffect, useRef } from "react";
+
+import { FoundWordsContext } from "../lib/foundWords.ts";
+import type { InboxLines } from "../lib/look.ts";
+import type { RowNotice } from "../lib/rowNotices.ts";
+import type { ChatFinder } from "../lib/useChatFinder.ts";
+import type { InboxItem } from "../lib/workspaceTypes.ts";
+import { InboxFeedList, type InboxRowListProps } from "./InboxFeedList.tsx";
+import { Icon } from "./ui/icon.tsx";
+
+const NO_NOTICES: ReadonlyMap<string, RowNotice> = new Map();
+
+/** Starts the rows at the top again when something else is looked for. */
+function useStartAtTop(areaRef: RefObject<HTMLElement | null>, { text, app }: ChatFinder): void {
+  const lastSearch = useRef("");
+  useLayoutEffect(() => {
+    const search = `${app ?? ""} ${text}`;
+    if (lastSearch.current === search) return;
+    lastSearch.current = search;
+    areaRef.current?.querySelector('[role="listbox"]')?.scrollTo({ top: 0 });
+  }, [areaRef, text, app]);
+}
+
+/** What the search found, over the list, which stays below as it was. */
+export function ChatFinderFound(props: {
+  readonly finder: ChatFinder;
+  readonly onSearchMessages: (text: string) => void;
+  readonly rows: ReadonlyArray<InboxItem>;
+  /** What it shares with the list below. */
+  readonly rowProps: InboxRowListProps;
+  readonly lines: InboxLines;
+  readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
+  readonly onClickSelected: (id: string) => void;
+}) {
+  const { finder } = props;
+  const areaRef = useRef<HTMLDivElement>(null);
+  useStartAtTop(areaRef, finder);
+  const text = finder.text.trim();
+  return (
+    <div ref={areaRef} className="absolute inset-0 z-[2] flex flex-col bg-[var(--sheet-list)]">
+      {props.rows.length === 0 ? (
+        <p role="status" className="flex-1 px-[18px] py-3 text-[12.5px] text-ink-muted">
+          {finder.isTyped ? `No chat or person called “${text}”` : "No chats here"}
+        </p>
+      ) : (
+        <FoundWordsContext value={finder.words}>
+          <InboxFeedList
+            {...props.rowProps}
+            lines={finder.isTyped ? "one" : props.lines}
+            isChats={!finder.isTyped}
+            items={props.rows}
+            noticeById={NO_NOTICES}
+            onSelectItem={props.onSelectItem}
+            onClickSelected={props.onClickSelected}
+          />
+        </FoundWordsContext>
+      )}
+      {finder.isTyped && (
+        <button
+          type="button"
+          onClick={() => props.onSearchMessages(text)}
+          className="m-2 mt-0 flex h-[42px] shrink-0 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] text-ink-secondary hover:bg-surface-hover"
+        >
+          <Icon name="search" className="text-ink-muted" />
+          <span className="truncate">Search in messages for “{text}”</span>
+        </button>
+      )}
+    </div>
+  );
+}

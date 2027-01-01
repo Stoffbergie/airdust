@@ -135,7 +135,13 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         }}
       />
       {ws.activeModal === "command-palette" && (
-        <SearchWindow ws={ws} onClose={() => ws.setActiveModal(null)} />
+        <SearchWindow
+          ws={ws}
+          onClose={() => {
+            ws.setActiveModal(null);
+            ws.setSearchedText("");
+          }}
+        />
       )}
       {ws.activeModal === "settings" && (
         <SettingsModal ws={ws} onClose={() => ws.setActiveModal(null)} />

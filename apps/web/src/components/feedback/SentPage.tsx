@@ -120,7 +120,7 @@ export function SentPage({ trace }: { readonly trace: FeedbackTrace }) {
       </SentPart>
       <SentPart title="This Mac">
         {describeMac(trace)} Also the size of the window, and how old and how long the newest things
-        in your inbox are.
+        in your chats are.
       </SentPart>
       <p className="text-[13px] text-ink-muted">
         Codes such as 4f2a are made up for this report. Names, addresses, messages, subjects and

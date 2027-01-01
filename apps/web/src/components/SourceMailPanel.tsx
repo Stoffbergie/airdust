@@ -46,12 +46,12 @@ const START_OPTIONS = [
   {
     id: "unread" as const,
     title: "Bring unread mail",
-    desc: "Already-read mail starts in Settled; unread messages open in Inbox.",
+    desc: "Already-read mail starts in Settled; unread mail comes in as new.",
   },
   {
     id: "zero" as const,
     title: "Start from zero",
-    desc: "Only new mail lands in Inbox; older indexed messages stay searchable locally.",
+    desc: "Only new mail comes in; older indexed messages stay searchable locally.",
   },
 ];
 
@@ -144,9 +144,9 @@ function MailStartModePicker(props: {
 }) {
   return (
     <>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox starting point</div>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Where to start</div>
       <RadioGroup
-        aria-label="Inbox starting point"
+        aria-label="Where to start"
         value={props.value}
         onValueChange={(next) => {
           if (next === "zero" || next === "unread") props.onChange(next);

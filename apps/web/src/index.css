@@ -617,11 +617,17 @@
     transition: --avatar-ground 80ms step-end allow-discrete;
   }
 
+  .airdust-row[data-pointed]:not([aria-selected="true"]) {
+    --avatar-ground: var(--surface-hover);
+    background: var(--surface-hover);
+  }
+
   .airdust-line-actions {
     visibility: hidden;
   }
 
-  .airdust-line:hover .airdust-line-actions {
+  .airdust-line:hover .airdust-line-actions,
+  .airdust-row[aria-selected="true"]:focus-visible ~ .airdust-line-actions {
     visibility: visible;
   }
 

@@ -59,7 +59,7 @@ export function InboxLinesPicker(props: {
 }) {
   return (
     <RadioGroup
-      aria-label="Inbox list"
+      aria-label="Chats list"
       value={props.value}
       onValueChange={(next) => {
         if (next !== null) props.onChange(next);

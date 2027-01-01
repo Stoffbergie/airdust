@@ -137,7 +137,7 @@ function BringingFooter(props: {
         style={{ "--delay": "0.24s" } as CSSProperties}
       >
         <FirstRunButton isMain onClick={props.onDone}>
-          Continue to inbox
+          Continue to Chats
         </FirstRunButton>
         <FirstRunButton isQuiet onClick={props.onRetryOffline}>
           Try again

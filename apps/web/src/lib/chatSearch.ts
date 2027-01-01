@@ -20,15 +20,27 @@ export function splitTypedWords(query: string): ReadonlyArray<string> {
   return words.length > 0 ? words : [query.trim()];
 }
 
+/** The words of a text without capitals and accents. */
+export function foldWords(text: string): ReadonlyArray<string> {
+  return splitWords(foldText(text));
+}
+
+/** Whether every typed word starts one of these words, when both are folded already. */
+export function matchesFoldedWords(
+  words: ReadonlyArray<string>,
+  typedWords: ReadonlyArray<string>,
+): boolean {
+  return typedWords.every((typed) => words.some((word) => word.startsWith(typed)));
+}
+
 /**
  * Whether every typed word starts a word of the text, in any order. Without any words, such as for
  * an emoji, the text has to have it somewhere.
  */
 export function matchesWordStarts(text: string, query: string): boolean {
-  const words = splitWords(foldText(text));
-  const typedWords = splitWords(foldText(query));
+  const typedWords = foldWords(query);
   if (typedWords.length === 0) return foldText(text).includes(foldText(query.trim()));
-  return typedWords.every((typed) => words.some((word) => word.startsWith(typed)));
+  return matchesFoldedWords(foldWords(text), typedWords);
 }
 
 /** Finds people by how any of their names start, in any order. */

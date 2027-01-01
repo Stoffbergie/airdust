@@ -35,6 +35,7 @@ const EMPTY_SNAPSHOT_SLICES = {
   permissions: DEFAULT_PERMISSIONS,
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
+  visibleSettledChats: [] as WorkspaceSnapshot["inboxItems"],
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
   directMessages: [] as WorkspaceSnapshot["directMessages"],
@@ -149,6 +150,16 @@ export function resolveOpenedSelection(
     : { selectedInboxItem: opened.item, selectedKnowledgeItem: null };
 }
 
+function filterByAccount(
+  items: WorkspaceSnapshot["inboxItems"],
+  accountFilter: string | null,
+): WorkspaceSnapshot["inboxItems"] {
+  if (accountFilter === null) return items;
+  return items.filter((item) => item.accountId === accountFilter || item.account === accountFilter);
+}
+
+const NO_ITEMS: WorkspaceSnapshot["inboxItems"] = [];
+
 /** Derives the filtered inbox and flat collection slices from a daemon `WorkspaceSnapshot`. */
 export function deriveSnapshotSlices(
   snapshot: WorkspaceSnapshot | null,
@@ -157,17 +168,12 @@ export function deriveSnapshotSlices(
   if (snapshot === null) {
     return EMPTY_SNAPSHOT_SLICES;
   }
-  const visibleInboxItems =
-    accountFilter === null
-      ? snapshot.inboxItems
-      : snapshot.inboxItems.filter(
-          (item) => item.accountId === accountFilter || item.account === accountFilter,
-        );
   return {
     daemonMode: snapshot.mode,
     permissions: snapshot.permissions,
     inboxItems: snapshot.inboxItems,
-    visibleInboxItems,
+    visibleInboxItems: filterByAccount(snapshot.inboxItems, accountFilter),
+    visibleSettledChats: filterByAccount(snapshot.settledChats ?? NO_ITEMS, accountFilter),
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
     directMessages: snapshot.directMessages,

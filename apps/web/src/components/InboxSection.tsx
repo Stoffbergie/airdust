@@ -1,12 +1,15 @@
 import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
+import { openChat } from "../lib/search/openSearchResult.ts";
 import { useFailedMailRows } from "../lib/sentMailRow.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import type { ChatFinderSource } from "../lib/useChatFinder.ts";
 import {
   readNoteReminders,
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "../lib/workspaceSlices.ts";
+import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatsSection } from "./ChatsSection.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
@@ -14,6 +17,8 @@ import { MeetingsNow } from "./MeetingsNow.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+const NO_ITEMS: ReadonlyArray<InboxItem> = [];
 
 function buildZeroFacts(ws: Workspace) {
   return {
@@ -27,6 +32,24 @@ function buildZeroFacts(ws: Workspace) {
       ws.setSetupStep("choose");
     },
     onRefreshSnapshot: () => void ws.refreshSnapshot(),
+  };
+}
+
+/** What the search in the list of all chats looks through. The mail of one account has none. */
+function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
+  if (ws.activeMailFolder !== null || ws.accountFilter !== null) return undefined;
+  return {
+    channels: ws.channels,
+    directMessages: ws.directMessages,
+    openItems: ws.snapshot?.inboxItems ?? NO_ITEMS,
+    settledChats: ws.snapshot?.settledChats ?? NO_ITEMS,
+    clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
+    openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
+    onOpenChat: (chatId) => openChat(ws, chatId),
+    onSearchMessages: (text) => {
+      ws.setSearchedText(text);
+      ws.setActiveModal("command-palette");
+    },
   };
 }
 
@@ -160,6 +183,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onChangeRsvp={ws.setInviteRsvp}
         askActions={buildAskActions(ws)}
         onSendMailReply={ws.stageMailReply}
+        chatFinder={describeChatFinder(ws)}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.openCompose()}
         onOpenSnooze={() => openInboxSnooze(ws, ws.selectedInboxItem?.id ?? null)}

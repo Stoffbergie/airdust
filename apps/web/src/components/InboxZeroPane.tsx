@@ -184,7 +184,7 @@ export function InboxZeroPane(props: InboxZeroPaneProps) {
           </ActionButton>
         }
       >
-        Add mail, chat or a calendar to fill your inbox
+        Add mail, chat or a calendar to fill this list
       </CalmPane>
     );
   }
