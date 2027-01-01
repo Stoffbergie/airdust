@@ -4,21 +4,12 @@ import { buildChatContainerId } from "../chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "../chatDriver.ts";
 import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
 import { inSteps, runSteps } from "../storeSteps.ts";
-import {
-  ensureTeamsSession,
-  fetchTeamsConversations,
-  fetchTeamsMessages,
-  type TeamsApiDeps,
-} from "./teamsApi.ts";
+import { ensureTeamsSession, fetchTeamsConversations, type TeamsApiDeps } from "./teamsApi.ts";
 import { fetchCompanyEmojiPicture, learnStoredCompanyEmoji } from "./teamsCompanyEmoji.ts";
 import { listUnnamedPeople, nameConversation } from "./teamsConversationNames.ts";
 import { type ParsedTeamsConversation, resolveTeamsTenantName } from "./teamsConversations.ts";
 import { fetchTeamsFile } from "./teamsFiles.ts";
-import {
-  fetchOlderTeamsMessages,
-  fetchTeamsThread,
-  markTeamsConversationRead,
-} from "./teamsHistory.ts";
+import { createTeamsPageReader, markTeamsConversationRead } from "./teamsHistory.ts";
 import { createTeamsMessageChanger } from "./teamsMessageChanges.ts";
 import { openTeamsConversation, readProtectedTeamsExternalIds } from "./teamsOpenChat.ts";
 import { lookUpTeamsPeople } from "./teamsPeople.ts";
@@ -160,24 +151,7 @@ function createTeamsDriver(
     selfId: `8:orgid:${account.oid}`,
     isSelf: (senderSubjectId) => senderSubjectId.toLowerCase().includes(account.oid.toLowerCase()),
     listConversations: () => listTeamsConversations(store, account, openSession, deps),
-    fetchMessages: async (conversation) => {
-      const page = await fetchTeamsMessages(await openSession(), conversation.externalId, deps);
-      return { ...page, findDeleted: () => page.deletedExternalIds };
-    },
-    fetchOlderMessages: async (conversation, before) => {
-      const page = await fetchOlderTeamsMessages(
-        await openSession(),
-        conversation.externalId,
-        before,
-        deps,
-      );
-      return { ...page, findDeleted: () => page.deletedExternalIds };
-    },
-    fetchOldThread: async ({ externalId: conversationId }, rootExternalId) => {
-      const thread = { conversationId, rootExternalId };
-      const page = await fetchTeamsThread(await openSession(), thread, deps);
-      return { ...page, findDeleted: () => page.deletedExternalIds };
-    },
+    ...createTeamsPageReader(account.accountId, openSession, deps),
     improveOlderMessages: () => linkOlderQuotes(store, account.accountId, openSession, deps),
     ...createTeamsPeopleReader(openSession, deps),
     fetchFile: (url, request) => fetchTeamsFile({ ...account, openSession }, url, request, deps),

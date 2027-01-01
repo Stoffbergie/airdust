@@ -33,6 +33,12 @@ function wasChatMessageDeleted(itemId: string): boolean {
   return atMs !== undefined && performance.now() - atMs <= REMEMBERED_MS;
 }
 
+/** Lets a message in again that a page asked for after its deletion has, as that was undone. */
+export function forgetEarlierDeletion(itemId: string, askedAtMs: number): void {
+  const atMs = deletedAtMs.get(itemId);
+  if (atMs !== undefined && askedAtMs > atMs) deletedAtMs.delete(itemId);
+}
+
 /** What stays in the place of a deleted message, so that its replies still belong somewhere. */
 function readDeletedPlace(store: StoreDb, itemId: string): ParsedChatMessage | undefined {
   const row = sqlGet<{
