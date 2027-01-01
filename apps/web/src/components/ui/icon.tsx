@@ -63,6 +63,7 @@ export function Icon({
   const shape: IconDrawing & { readonly filled?: IconDrawing } = iconShapes[name];
   const { lines, shapes } = (filled ? shape.filled : undefined) ?? shape;
   const line = measureLine(size);
+  const addedLine = filled ? 0 : Math.max(0, line - DRAWN_LINE_UNITS);
   const px = size === "fit" ? "100%" : SIZES_PX[size];
   return (
     <svg
@@ -81,12 +82,7 @@ export function Icon({
     >
       {lines !== undefined && <path d={lines} strokeWidth={line} />}
       {shapes !== undefined && (
-        <path
-          d={shapes}
-          fill="currentColor"
-          fillRule="evenodd"
-          strokeWidth={Math.max(0, line - DRAWN_LINE_UNITS)}
-        />
+        <path d={shapes} fill="currentColor" fillRule="evenodd" strokeWidth={addedLine} />
       )}
     </svg>
   );

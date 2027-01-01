@@ -37,7 +37,7 @@ function OfflineTriggerButton({
           : "h-[31px] w-full gap-2.5 px-2.5 text-[13.5px] font-medium"
       } ${open ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]" : ""}`}
     >
-      <Icon name="cloud-off" />
+      <Icon name="cloud-off" filled={open} />
       {!collapsed && <span className="airdust-fold-in">Offline</span>}
     </button>
   );
@@ -103,7 +103,7 @@ function OfflinePopoverContent(props: {
         }}
         className="flex h-[36px] w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover"
       >
-        <Icon name="sun" className="text-ink-secondary" />
+        <Icon name="download" className="text-ink-secondary" />
         <span className="flex-1 text-left">What to keep</span>
       </button>
       <div className="flex h-[36px] items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium text-ink">
