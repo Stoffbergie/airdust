@@ -7,7 +7,7 @@ import { useReturnedFocus } from "./useReturnedFocus.ts";
 
 /**
  * Pane beside a conversation. It lies over the conversation where both do not fit, and else leaves
- * it the 360px that the header of a muted chat with all its buttons needs.
+ * it the 360px that the header of a chat with all its buttons needs.
  */
 export function ChatSidePane(props: {
   readonly title: string;

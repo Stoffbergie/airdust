@@ -10,7 +10,6 @@ import { ChatSidePane } from "../conversation/ChatSidePane.tsx";
 import { ChatMemberFinder, SHORT_LIST_LENGTH } from "../finder/ChatMemberFinder.tsx";
 import type { LookedAtDetail } from "../finder/chatSpotlight.ts";
 import { useChatMembers } from "../people/useChatMembers.ts";
-import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
 import { ChatTopic } from "./ChatTopic.tsx";
 import { DetailsSection } from "./DetailsSection.tsx";
 import { SharedFiles } from "./SharedFiles.tsx";
@@ -22,7 +21,6 @@ interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
   /** With one other person or a few. */
   readonly isOneToOne: boolean;
-  readonly isChannel: boolean;
   /** Who a chat with one other person is with. */
   readonly overview?: ReactNode;
   readonly revision: number;
@@ -96,21 +94,10 @@ function People(
   );
 }
 
-/** Who or what a conversation is with, what was sent in it, and what comes into the inbox. */
+/** Who or what a conversation is with, and what was sent in it. */
 export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
   const { details, onLookAt } = props;
   const paneRef = useRef<HTMLDivElement>(null);
-  const notifyLookedAtRef = useRef(false);
-  const personLookedAtRef = useRef<string | undefined>(undefined);
-  const syncLookedAt = () => {
-    if (personLookedAtRef.current !== undefined) {
-      onLookAt({ personId: personLookedAtRef.current });
-    } else if (notifyLookedAtRef.current) {
-      onLookAt("notify");
-    } else {
-      onLookAt(null);
-    }
-  };
   useEffect(() => () => onLookAt(null), [onLookAt]);
   return (
     <ChatSidePane
@@ -126,10 +113,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
           <People
             {...props}
             paneRef={paneRef}
-            onPersonLookedAt={(personId) => {
-              personLookedAtRef.current = personId;
-              syncLookedAt();
-            }}
+            onPersonLookedAt={(personId) => onLookAt(personId === undefined ? null : { personId })}
           />
           <KeptTone receivers={[details.channelId]} revision={props.revision} />
           <SharedLinks channelId={details.channelId} messages={props.messages} />
@@ -140,16 +124,6 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
             onShowMessage={props.onShowMessage}
           />
           <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />
-          <ChatNotifyChoice
-            channelId={details.channelId}
-            notify={details.notify}
-            isOneToOne={props.isOneToOne}
-            isChannel={props.isChannel}
-            onLookedAt={(isLookedAt) => {
-              notifyLookedAtRef.current = isLookedAt;
-              syncLookedAt();
-            }}
-          />
         </div>
       </div>
     </ChatSidePane>
