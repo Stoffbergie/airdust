@@ -30,8 +30,8 @@ const MAX_LOOKS = 360;
 const MAX_QUITS = 10;
 /** Three minutes, as there is a look every 15 seconds while the Mac is awake. */
 const MAX_LOOKS_AT_OPEN_TEAMS = 12;
-/** How long somebody who asked for a sign-in waits before they are asked to help. */
-const RENEW_NOW_MS = 25_000;
+/** How long somebody who asked for a sign-in waits before they are asked to help. It took 36 s once. */
+const RENEW_NOW_MS = 45_000;
 const WAITS_AFTER_FAILURE_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
 const SIGN_IN_PAGE = "https://login.microsoftonline.com/";
 
@@ -41,6 +41,16 @@ interface FailedTries {
   readonly wasTakenOver: boolean;
   /** Never again when it failed too often, until Teams has a new sign-in. */
   readonly tryAgainAtMs: number;
+}
+
+/** What Teams is started for. */
+interface RenewalTry {
+  readonly accountIds: ReadonlyArray<string>;
+  readonly listMissing: () => ReadonlyArray<string>;
+  readonly isWanted: () => boolean;
+  readonly giveUpAtMs?: number | undefined;
+  /** For a Teams that was open before, which is not Airdust's to quit. */
+  readonly staysOpen?: boolean | undefined;
 }
 
 const failedTries = new Map<string, FailedTries>();
@@ -179,14 +189,17 @@ async function findStartedRun(
   return findTeamsRun().catch(() => ({ id: startedId, isShown: false }));
 }
 
+function isStillAwaited({ listMissing, isWanted, giveUpAtMs = Infinity }: RenewalTry): boolean {
+  return isWanted() && Date.now() < giveUpAtMs && listMissing().length > 0;
+}
+
 /**
- * Waits for Teams to renew the sign-ins and has it quit. From the moment somebody opens Teams it is
- * theirs, and stays open.
+ * Waits for Teams to renew the sign-ins and has it quit, unless it was open before. From the moment
+ * somebody opens Teams it is theirs, and stays open.
  */
 async function waitForSignIns(
   store: StoreDb,
-  accountIds: ReadonlyArray<string>,
-  isWanted: () => boolean,
+  renewal: RenewalTry,
 ): Promise<"renewed" | "failed" | "taken_over"> {
   let startedId = (await rememberTeamsRun(store))?.id;
   await keepTeamsHidden().catch((err: unknown) => {
@@ -199,14 +212,15 @@ async function waitForSignIns(
     startedId ??= run?.id;
     if (run !== undefined && (run.isShown || run.id !== startedId)) {
       forgetStartedTeams(store);
-      await noteOpenTeams(accountIds);
+      await noteOpenTeams(renewal.accountIds);
       return "taken_over";
     }
-    const isAwaited = isWanted() && listNotRenewed(store, accountIds).length > 0;
+    const isAwaited = isStillAwaited(renewal);
     isOver = startedId !== undefined && (run === undefined || !isAwaited);
   }
-  await quitStartedTeams(store).catch(() => undefined);
-  return listNotRenewed(store, accountIds).length === 0 ? "renewed" : "failed";
+  if (renewal.staysOpen === true) forgetStartedTeams(store);
+  else await quitStartedTeams(store).catch(() => undefined);
+  return renewal.listMissing().length === 0 ? "renewed" : "failed";
 }
 
 async function canStartTeams(): Promise<boolean> {
@@ -214,21 +228,16 @@ async function canStartTeams(): Promise<boolean> {
 }
 
 /** A try without a connection at its end says nothing about the sign-ins, so it does not count. */
-async function startTeamsFor(
-  store: StoreDb,
-  accountIds: ReadonlyArray<string>,
-  isWanted: () => boolean,
-): Promise<void> {
+async function startTeamsFor(store: StoreDb, renewal: RenewalTry): Promise<void> {
+  const { accountIds, listMissing, isWanted } = renewal;
   const startedAtMs = Date.now();
   renewingIds = accountIds;
   const result = await openTeamsHidden().then(
-    () => waitForSignIns(store, accountIds, isWanted),
+    () => waitForSignIns(store, renewal),
     () => "failed" as const,
   );
   if (isWanted() && (await isSignInPageUp())) {
-    listNotRenewed(store, accountIds).forEach((accountId) =>
-      noteFailedTry(accountId, result === "taken_over"),
-    );
+    listMissing().forEach((accountId) => noteFailedTry(accountId, result === "taken_over"));
   }
   renewingIds = accountIds.filter(hasNewSignIn);
   const seconds = Math.round((Date.now() - startedAtMs) / 1000);
@@ -243,14 +252,19 @@ async function renewEndingSignIns(store: StoreDb, isWanted: () => boolean): Prom
   if (openRun !== undefined) {
     await noteOpenTeams(endingIds);
     const leftIds = listLeftByOpenTeams(endingIds);
-    return leftIds.length > 0 && restartTeamsFor(store, openRun, leftIds, isWanted);
+    const listMissing = () => listNotRenewed(store, leftIds);
+    return (
+      leftIds.length > 0 &&
+      restartTeamsFor(store, openRun, { accountIds: leftIds, listMissing, isWanted })
+    );
   }
   noteClosedTeams();
   const accountIds = endingIds.filter(
     (accountId) => Date.now() >= (failedTries.get(accountId)?.tryAgainAtMs ?? 0),
   );
   if (accountIds.length === 0 || !(await canStartTeams()) || !isWanted()) return false;
-  await startTeamsFor(store, accountIds, isWanted);
+  const listMissing = () => listNotRenewed(store, accountIds);
+  await startTeamsFor(store, { accountIds, listMissing, isWanted });
   return true;
 }
 
@@ -261,8 +275,7 @@ async function renewEndingSignIns(store: StoreDb, isWanted: () => boolean): Prom
 async function restartTeamsFor(
   store: StoreDb,
   run: TeamsRun,
-  accountIds: ReadonlyArray<string>,
-  isWanted: () => boolean,
+  renewal: RenewalTry,
 ): Promise<boolean> {
   if (!(await canTeamsRenew()) || !(await canRestartTeams(run))) return false;
   await quitUnusedTeams();
@@ -270,8 +283,11 @@ async function restartTeamsFor(
     await NodeTimersPromises.setTimeout(LOOK_EVERY_MS);
   }
   if ((await findTeamsRun()) !== undefined) return false;
-  await startTeamsFor(store, accountIds, isWanted);
-  if ((await findTeamsRun()) === undefined) await openTeamsHidden();
+  await startTeamsFor(store, { ...renewal, staysOpen: true });
+  if ((await findTeamsRun()) === undefined) {
+    await openTeamsHidden();
+    await keepTeamsHidden();
+  }
   return true;
 }
 
@@ -281,13 +297,17 @@ async function restartTeamsFor(
  */
 export async function renewTeamsSignInNow(store: StoreDb, accountId: string): Promise<boolean> {
   if (process.platform !== "darwin" || isRenewing) return false;
-  const giveUpAtMs = Date.now() + RENEW_NOW_MS;
-  const isWanted = () => Date.now() < giveUpAtMs && isTeamsSessionUnlocked();
+  const renewal: RenewalTry = {
+    accountIds: [accountId],
+    listMissing: () => (hasNewSignIn(accountId) ? [] : [accountId]),
+    isWanted: isTeamsSessionUnlocked,
+    giveUpAtMs: Date.now() + RENEW_NOW_MS,
+  };
   isRenewing = true;
   try {
     const run = await findTeamsRun();
-    if (run !== undefined) await restartTeamsFor(store, run, [accountId], isWanted);
-    else if (await canStartTeams()) await startTeamsFor(store, [accountId], isWanted);
+    if (run !== undefined) await restartTeamsFor(store, run, renewal);
+    else if (await canStartTeams()) await startTeamsFor(store, renewal);
     return hasNewSignIn(accountId);
   } finally {
     renewingIds = [];
