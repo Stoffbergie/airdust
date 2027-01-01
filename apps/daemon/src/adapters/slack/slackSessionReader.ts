@@ -20,6 +20,7 @@ import { readSlackSafeStorageKeychain } from "./slackKeychain.ts";
 import { extractSlackLocalStorageData } from "./slackLocalStorage.ts";
 import {
   extractSlackDCookies,
+  hasSlackDCookie,
   readSlackProfileTag,
   resolveSlackInstall,
   type SlackInstallFlavor,
@@ -213,12 +214,31 @@ export function refreshSlackSessions(): void {
     if (Date.now() - profile.scannedAtMs < intervalMs) return;
     if (readSlackProfileTag(profile.root) === profile.scannedTag) return;
   }
+  void rescanSlackProfile(profile);
+}
+
+function rescanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
   profile.isScanning = true;
-  void scanSlackProfile(profile)
+  return scanSlackProfile(profile)
     .catch(() => undefined)
     .finally(() => {
       profile.isScanning = false;
     });
+}
+
+/** Whether the key that was read still opens what Slack stores. */
+export function doesSlackKeyFit(): boolean {
+  if (unlockedProfile === null) return false;
+  const { root, cookieKeys } = unlockedProfile;
+  return !hasSlackDCookie(root) || extractSlackDCookies(root, cookieKeys).length > 0;
+}
+
+/** Looks at once for sign-ins Slack wrote since the last look, for somebody who waits for one. */
+export async function lookForSlackSignIns(): Promise<void> {
+  const profile = unlockedProfile;
+  if (profile === null || profile.isScanning || Date.now() < profile.askedToWaitUntilMs) return;
+  const isKnown = readSlackProfileTag(profile.root) === profile.scannedTag;
+  if (!isKnown || profile.wasUnreachable) await rescanSlackProfile(profile);
 }
 
 function describeMissingSessions(profile: UnlockedSlackProfile): SlackUnlockResult {

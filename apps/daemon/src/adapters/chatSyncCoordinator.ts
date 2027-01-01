@@ -5,8 +5,13 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { AppUnlockResult, ChatAppModule } from "./appModule.ts";
 import { findChatAppOf, getChatApp, listChatApps } from "./appModules.ts";
-import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
+import {
+  listConnectedChatAccountIds,
+  recordMissingChatSessions,
+  recordSignInsFound,
+} from "./chatAccountHealth.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
@@ -15,6 +20,7 @@ import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
 import { areChatRequestsPaused, keepChatReach } from "./chatReach.ts";
 import { requireFullPass } from "./chatRequestPace.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
+import { isSignInAwaited, stopAllSignInWaits } from "./runningSignInWaits.ts";
 import { reportSyncError } from "./syncAllProviders.ts";
 
 const lastSyncs = new Map<ChatSourceId, Promise<void>>();
@@ -48,6 +54,8 @@ export interface ChatConnectResult {
   /** False when every signed-in account is switched off, so nothing is downloaded. */
   readonly isReading: boolean;
   readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
+  /** The app can be read, but the account asked for is not signed in there, or none is. */
+  readonly isSignInMissing: boolean;
   readonly error?: string | undefined;
 }
 
@@ -71,19 +79,50 @@ interface ChatConnectOptions {
   readonly wantedAccountId?: string | undefined;
 }
 
+/** Reads the sign-ins, and asks macOS for the Keychain only when there is no key that works. */
+async function readSignIns(
+  store: StoreDb,
+  { signIn, listJobs }: ChatAppModule,
+): Promise<AppUnlockResult> {
+  if (signIn.lookAgain !== undefined && signIn.isUnlocked()) {
+    await signIn.lookAgain();
+    const { jobs, missingProblem } = listJobs(store);
+    if (jobs.length > 0) return { ok: true };
+    if (missingProblem === "signed_out" && signIn.doesKeyFit?.() === true) return { ok: false };
+  }
+  return signIn.unlock();
+}
+
+/** Lists the accounts of an app that have a sign-in to read with. */
+export function listUsableAccountIds(
+  store: StoreDb,
+  { signIn, listJobs }: ChatAppModule,
+): ReadonlyArray<string> {
+  if (!signIn.isUnlocked()) return [];
+  const accountIds = listJobs(store).jobs.map((job) => job.account.id);
+  return accountIds.filter((accountId) => signIn.canUse?.(accountId) !== false);
+}
+
+/** Keeps the sign-ins of an app that no account is on for, while somebody waits for theirs. */
+export function keepSignInsFor(source: ChatSourceId, durationMs: number): void {
+  userUnlockedUntilMs.set(source, Date.now() + durationMs);
+}
+
 async function unlockAndStartSync(
   store: StoreDb,
   source: ChatSourceId,
   { onChanged, wantedAccountId }: ChatConnectOptions,
 ): Promise<ChatConnectResult> {
-  const { signIn, listJobs } = getChatApp(source);
-  const { ok, error, problem = "signed_out" } = await signIn.unlock();
+  const app = getChatApp(source);
+  const { signIn, listJobs } = app;
+  const { ok, error, problem = "signed_out" } = await readSignIns(store, app);
   let isReading = false;
   let signedInAccountIds: ReadonlyArray<string> | undefined;
   if (signIn.isUnlocked()) {
     const found = listJobs(store);
-    signedInAccountIds = found.jobs.map((job) => job.account.id);
+    signedInAccountIds = listUsableAccountIds(store, app);
     storeSignedInAccounts(store, found, wantedAccountId);
+    recordSignInsFound(store, signedInAccountIds);
     isReading = listEnabledJobs(store, found).length > 0;
     if (found.jobs.length > 0) readConnectedAtMs(store, source);
     if (isReading || !ok) userUnlockedUntilMs.delete(source);
@@ -97,7 +136,13 @@ async function unlockAndStartSync(
   store.bumpRevision();
   onChanged();
   if (isReading) void syncAfterRunning(store, source, onChanged);
-  return { ok, isReading, signedInAccountIds, error };
+  const isSignedIn =
+    wantedAccountId === undefined
+      ? signedInAccountIds?.length !== 0
+      : signedInAccountIds?.includes(wantedAccountId);
+  const canWait = signIn.listFolders !== undefined && problem === "signed_out";
+  const isSignInMissing = canWait && signIn.isUnlocked() && isSignedIn !== true;
+  return { ok, isReading, signedInAccountIds, isSignInMissing, error };
 }
 
 /**
@@ -150,6 +195,7 @@ function forgetUnusedSignIns(
     userUnlockedUntilMs.delete(source);
     return;
   }
+  if (isSignInAwaited(source)) return;
   if (isExplicitDisable) userUnlockedUntilMs.delete(source);
   if (runningConnects.has(source)) {
     if (isExplicitDisable) pendingForgetSources.add(source);
@@ -257,6 +303,7 @@ export async function refreshChatPeople(
 
 /** Zeroes and clears all memory-only Teams and Slack keys and session tokens on daemon shutdown. */
 export function lockAllChatSessions(): void {
+  stopAllSignInWaits();
   pendingForgetSources.clear();
   userUnlockedUntilMs.clear();
   triedSources.clear();

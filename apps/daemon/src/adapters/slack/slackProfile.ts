@@ -99,6 +99,13 @@ function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
   ].filter((p) => NodeFS.existsSync(p));
 }
 
+/** Whether Slack stores a session cookie, which it does not once nobody is signed in. */
+export function hasSlackDCookie(installRoot: string): boolean {
+  return resolveSlackCookiePaths(installRoot).some(
+    (path) => readSlackEncryptedDCookies(path).length > 0,
+  );
+}
+
 /** Decrypts the Slack session cookies of a desktop profile in memory. */
 export function extractSlackDCookies(
   installRoot: string,
@@ -117,6 +124,15 @@ export function extractSlackDCookies(
     }
   }
   return [...cookies];
+}
+
+/** Lists the folders Slack Desktop writes its sign-ins to. */
+export function listSlackSignInFolders(): ReadonlyArray<string> {
+  const root = resolveSlackInstall()?.root;
+  if (root === undefined) return [];
+  const cookieFolders = resolveSlackCookiePaths(root).map((path) => NodePath.dirname(path));
+  const leveldbPath = NodePath.join(root, "Local Storage", "leveldb");
+  return [...new Set([...cookieFolders, leveldbPath])].filter((path) => NodeFS.existsSync(path));
 }
 
 function readModifiedTag(filePath: string): string {

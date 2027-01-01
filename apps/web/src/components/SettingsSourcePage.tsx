@@ -76,6 +76,8 @@ export function SettingsSourcePage(props: {
     state !== "signed_out" &&
     !isOn &&
     (state === "on" || ws.sourceConfigs?.[source].isOff === true);
+  const isSaidInRow =
+    (source === "teams" || source === "slack") && summary?.freshness === "reconnect_required";
   return (
     <SettingsPageFrame
       title={name}
@@ -86,7 +88,7 @@ export function SettingsSourcePage(props: {
         )
       }
     >
-      {summary?.notice !== undefined && (
+      {summary?.notice !== undefined && !isSaidInRow && (
         <p className="pb-5 text-[13.5px] leading-5 text-ink-muted">{summary.notice}</p>
       )}
       <div inert={isLocked} className={isLocked ? "airdust-source-off" : ""}>

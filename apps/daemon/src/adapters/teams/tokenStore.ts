@@ -12,6 +12,7 @@ import {
   type SharePointSignIn,
 } from "./sharePointSignIn.ts";
 import { isTeamsAppRunningOnMac, readTeamsSafeStorageKeychain } from "./teamsApp.ts";
+import { DEFAULT_TEAMS_COOKIES } from "./teamsCookiesPath.ts";
 import {
   type ChromiumCookieKeys,
   type ChromiumCookieRow,
@@ -25,21 +26,6 @@ import {
 import { isSignInWithdrawn } from "./withdrawnSignIns.ts";
 
 export { type DiscoveredTeamsAccount, type ExtractedTeamsToken };
-
-const DEFAULT_TEAMS_COOKIES = NodePath.join(
-  NodeOS.homedir(),
-  "Library",
-  "Containers",
-  "com.microsoft.teams2",
-  "Data",
-  "Library",
-  "Application Support",
-  "Microsoft",
-  "MSTeams",
-  "EBWebView",
-  "WV2Profile_tfw",
-  "Cookies",
-);
 
 /** Chromium counts microseconds from 1601. A cookie of the running session has no end. */
 const SECONDS_FROM_1601_TO_1970 = 11_644_473_600;
@@ -59,9 +45,10 @@ let memoryCookieKeys: ChromiumCookieKeys | null = null;
 interface UnlockedCookies {
   readonly tokens: ReadonlyArray<ExtractedTeamsToken>;
   readonly signIns: ReadonlyArray<SharePointSignIn>;
+  readonly decryptFailures: number;
 }
 
-const NO_COOKIES: UnlockedCookies = { tokens: [], signIns: [] };
+const NO_COOKIES: UnlockedCookies = { tokens: [], signIns: [], decryptFailures: 0 };
 let memoryTokenCache:
   | (UnlockedCookies & {
       readonly dbPath: string;
@@ -88,6 +75,11 @@ export function hasTeamsLocalProfile(cookiesPath = DEFAULT_TEAMS_COOKIES): boole
 /** Reports whether the user has explicitly unlocked the Teams Keychain session in memory. */
 export function isTeamsSessionUnlocked(): boolean {
   return memoryCookieKeys !== null;
+}
+
+/** Whether the key that was read still opens what Teams stores. */
+export function doesTeamsKeyFit(): boolean {
+  return memoryCookieKeys !== null && readUnlockedCookies().decryptFailures === 0;
 }
 
 /** Zeroes and clears the in-memory Teams decryption key and cached tokens. */
@@ -176,7 +168,7 @@ function readCachedCookies(
   if (cache.tokens.length === 0) return ageMs < EMPTY_TOKEN_CACHE_TTL_MS ? cache : undefined;
   if (ageMs >= TOKEN_CACHE_TTL_MS) return;
   const tokens = cache.tokens.filter((t) => t.expiresAtMs > nowMs);
-  return tokens.length > 0 ? { tokens, signIns: cache.signIns } : undefined;
+  return tokens.length > 0 ? { ...cache, tokens } : undefined;
 }
 
 function readUnlockedCookies(deps?: TeamsTokenStoreDeps): UnlockedCookies {
@@ -188,9 +180,13 @@ function readUnlockedCookies(deps?: TeamsTokenStoreDeps): UnlockedCookies {
   const cached = readCachedCookies(dbPath, fingerprint, nowMs);
   if (cached !== undefined) return cached;
   const rows = readCookieRowsFromDisk(dbPath);
-  const { tokens } = extractTeamsTokensFromRows(rows, memoryCookieKeys, Math.floor(nowMs / 1000));
+  const { tokens, decryptFailures } = extractTeamsTokensFromRows(
+    rows,
+    memoryCookieKeys,
+    Math.floor(nowMs / 1000),
+  );
   const signIns = extractSharePointSignIns(rows, memoryCookieKeys);
-  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns };
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns, decryptFailures };
   return memoryTokenCache;
 }
 
@@ -268,11 +264,15 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
       error: "Could not read Microsoft Teams cookies. Grant Full Disk Access and try again.",
     };
   }
-  const { tokens } = extractTeamsTokensFromRows(rows, cookieKeys, Math.floor(nowMs / 1000));
+  const { tokens, decryptFailures } = extractTeamsTokensFromRows(
+    rows,
+    cookieKeys,
+    Math.floor(nowMs / 1000),
+  );
   lockTeamsSession();
   memoryCookieKeys = cookieKeys;
   const signIns = extractSharePointSignIns(rows, cookieKeys);
-  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns };
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens, signIns, decryptFailures };
   if (tokens.length === 0) {
     const error = await describeMissingSessionError(deps);
     const accounts = tryDiscoverAccounts(deps);

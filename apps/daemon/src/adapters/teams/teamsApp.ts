@@ -38,7 +38,7 @@ export function isTeamsAppRunningOnMac(): Promise<boolean> {
   });
 }
 
-const TEAMS_BUNDLE_ID = "com.microsoft.teams2";
+export const TEAMS_BUNDLE_ID = "com.microsoft.teams2";
 const ASK_MAC_TIMEOUT_MS = 10_000;
 const START_TIMEOUT_MS = 15_000;
 /** Reading `terminate` calls it. That is the Quit of the menu, which macOS lets every app ask for. */
