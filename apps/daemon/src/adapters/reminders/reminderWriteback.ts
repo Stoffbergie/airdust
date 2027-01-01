@@ -5,6 +5,7 @@ import type { ReminderChangeResult } from "@airdust/contracts";
 import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { findSentChatItemId } from "../../outbox/chatOutboxReconcile.ts";
+import { followReminder } from "../../store/noteTasks.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import { resolveDueTime } from "../../store/reminderDue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -307,7 +308,10 @@ export class ReminderWriteback {
     const failure = await this.deleteFromReminders(due);
     if (this.closed) return;
     if (failure === undefined) {
-      markReminderRemoved(this.store, due.reminderId);
+      const { reminderId } = due;
+      markReminderRemoved(this.store, reminderId);
+      followReminder(this.store, { reminderId, isDone: false, isDeleted: true }, Date.now());
+      this.onNotify();
       return;
     }
     failReminderRemoval(this.store, due.reminderId, failure);

@@ -3,6 +3,8 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { NoteDocument } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
+import { tickReminderOfLine } from "./noteLineTasks.ts";
+import type { NoteReminders } from "./noteReminders.ts";
 import type { SaveProblem } from "./noteSaver.ts";
 import type { NoteState } from "./noteState.ts";
 import { NoteWriting } from "./noteWriting.ts";
@@ -18,9 +20,11 @@ export function useNoteWriting(
     readonly onSelect: (state: NoteState | undefined) => void;
     readonly onOpenItem: (place: ItemPlace) => void;
   },
+  reminders: NoteReminders,
 ) {
   const { onSelect, onOpenItem } = listeners;
   const openItem = useRef(onOpenItem);
+  const latestReminders = useRef(reminders);
   const writingRef = useRef<NoteWriting | null>(null);
   const [title, setTitle] = useState(document.title);
   const [problem, setProblem] = useState<SaveProblem>();
@@ -32,7 +36,8 @@ export function useNoteWriting(
   }, [document]);
   useLayoutEffect(() => {
     openItem.current = onOpenItem;
-  }, [onOpenItem]);
+    latestReminders.current = reminders;
+  }, [onOpenItem, reminders]);
   useLayoutEffect(() => {
     if (rootRef.current === null) return undefined;
     const writing = new NoteWriting(rootRef.current, latestDocument.current, {
@@ -40,6 +45,7 @@ export function useNoteWriting(
       onProblem: setProblem,
       onSelect,
       onOpenItem: (place) => openItem.current(place),
+      onTick: (tick) => void tickReminderOfLine(document.id, tick, latestReminders.current),
       onFilesChange: () => setFilesRevision((count) => count + 1),
     });
     writingRef.current = writing;
@@ -47,7 +53,7 @@ export function useNoteWriting(
       writingRef.current = null;
       void writing.close();
     };
-  }, [rootRef, onSelect]);
+  }, [rootRef, document.id, onSelect]);
   return {
     title,
     problem,

@@ -2,6 +2,7 @@ import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useS
 
 import type { NoteBlock } from "@airdust/contracts";
 
+import { isLineWithoutTime } from "./lineTicks.ts";
 import { findMovingLines, moveLines, type MovingLines, resolveDropBefore } from "./noteMoving.ts";
 import { readSelectedLines } from "./noteState.ts";
 import type { NoteWriting } from "./noteWriting.ts";
@@ -19,9 +20,11 @@ interface LineDragging {
   readonly clientY: number;
 }
 
-interface GripPlace {
+export interface GripPlace {
   readonly blockId: string;
   readonly top: number;
+  /** Whether the line is something to do without a time. */
+  readonly canHaveTime?: boolean;
 }
 
 function measureTop(root: HTMLElement, clientY: number): number {
@@ -228,9 +231,9 @@ function findHoveredGrip(
   const state = writing?.editor.readState();
   if (root === null || !root.isContentEditable || state === undefined) return undefined;
   const next = findGripPlace(root, clientY);
-  return next !== undefined && findMovingLines(state, next.blockId) !== undefined
-    ? next
-    : undefined;
+  if (next === undefined || findMovingLines(state, next.blockId) === undefined) return undefined;
+  const block = state.blocks.find(({ id }) => id === next.blockId);
+  return { ...next, canHaveTime: isLineWithoutTime(block) };
 }
 
 function useDragSession(

@@ -48,6 +48,31 @@ function useNoteDeletion(deleteOpenNote: () => Promise<void>) {
   return { isDeleting, remove };
 }
 
+/** Puts the note inside another page, and gives it to someone. */
+function WriterActions({
+  noteId,
+  place,
+  writing,
+  sharing,
+}: Pick<NoteWriterProps, "place" | "sharing"> & {
+  readonly noteId: string;
+  readonly writing: ReturnType<typeof useNoteWriting>;
+}) {
+  const { writingRef, filesRevision } = writing;
+  const readOwnNote = useCallback(() => Promise.resolve(writingRef.current?.text), [writingRef]);
+  return (
+    <>
+      <NotePlaceMenu noteId={noteId} place={place} />
+      <NoteShare
+        noteId={noteId}
+        revision={filesRevision}
+        sharing={sharing}
+        readNote={readOwnNote}
+      />
+    </>
+  );
+}
+
 /** A note made in Airdust, open for writing. */
 export function NoteWriter(props: NoteWriterProps) {
   const {
@@ -63,7 +88,12 @@ export function NoteWriter(props: NoteWriterProps) {
   } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const { tools, follow, close, askForItem } = useNoteTools(rootRef);
-  const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
+  const writing = useNoteWriting(
+    rootRef,
+    document,
+    { onSelect: follow, onOpenItem },
+    sharing.reminders,
+  );
   const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
   const { isDeleting, remove } = useNoteDeletion(() =>
@@ -77,10 +107,6 @@ export function NoteWriter(props: NoteWriterProps) {
     }),
   );
   const isNew = document.title === "" && document.blocks.length === 0;
-  const readOwnNote = useCallback(
-    () => Promise.resolve(writing.writingRef.current?.text),
-    [writing.writingRef],
-  );
   return (
     <>
       <NoteHeader
@@ -98,15 +124,7 @@ export function NoteWriter(props: NoteWriterProps) {
           />
         }
         actions={
-          <>
-            <NotePlaceMenu noteId={note.id} place={place} />
-            <NoteShare
-              noteId={note.id}
-              revision={writing.filesRevision}
-              sharing={sharing}
-              readNote={readOwnNote}
-            />
-          </>
+          <WriterActions noteId={note.id} place={place} writing={writing} sharing={sharing} />
         }
         deletion={
           <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
@@ -134,7 +152,11 @@ export function NoteWriter(props: NoteWriterProps) {
         />
         <NotePagesInside pages={place.inside} onOpenNote={onOpenNote} />
         <NoteItemIcons />
-        <NoteGrip dragging={dragging} />
+        <NoteGrip
+          dragging={dragging}
+          writingRef={writing.writingRef}
+          reminders={sharing.reminders}
+        />
         {tools !== undefined && (
           <NoteTextTools
             tools={tools}

@@ -4,6 +4,7 @@ import { readItemLink } from "@airdust/shared/itemLink";
 
 import { readOwnNote, saveOwnNote } from "./OwnNotes.ts";
 import { sqlGet } from "./queryRows.ts";
+import { type ReminderDue, resolveDueTime } from "./reminderDue.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const DAYS_UNTIL_DATE_IS_NAMED = 3 * 86_400_000;
@@ -13,7 +14,7 @@ export interface ReminderState {
   readonly reminderId: string;
   readonly isDone: boolean;
   /** Left out for a reminder without a time. */
-  readonly dueAt?: number | undefined;
+  readonly due?: ReminderDue | undefined;
   /** Apple Reminders deleted it, so that it cannot be undone any more. */
   readonly isDeleted: boolean;
 }
@@ -24,9 +25,11 @@ function isLinkTo(span: NoteSpan, reminderId: string): boolean {
 }
 
 /** Says the day by its date, as a note is read on other days. */
-function describeDue(dueAt: number | undefined): string {
-  if (dueAt === undefined) return "Reminder";
-  return `${formatDayLabel(dueAt, dueAt - DAYS_UNTIL_DATE_IS_NAMED)} ${formatClock(dueAt)}`;
+function describeDue(due: ReminderDue | undefined): string {
+  if (due === undefined) return "Reminder";
+  const time = resolveDueTime(due);
+  const day = formatDayLabel(time, time - DAYS_UNTIL_DATE_IS_NAMED);
+  return due.isAllDay ? day : `${day} ${formatClock(time)}`;
 }
 
 /** Takes the link away with the space that was put in front of it. */
@@ -42,12 +45,12 @@ function dropLink(spans: ReadonlyArray<NoteSpan>, reminderId: string): ReadonlyA
 }
 
 function followInLine(block: NoteBlock, reminder: ReminderState): NoteBlock {
-  const { reminderId, isDone, dueAt, isDeleted } = reminder;
+  const { reminderId, isDone, due, isDeleted } = reminder;
   if (!block.spans.some((span) => isLinkTo(span, reminderId))) return block;
   if (isDeleted) {
     return { ...block, spans: dropLink(block.spans, reminderId) };
   }
-  const text = describeDue(dueAt);
+  const text = describeDue(due);
   const spans = block.spans.map((span) => (isLinkTo(span, reminderId) ? { ...span, text } : span));
   return block.kind === "check" ? { ...block, spans, isDone } : { ...block, spans };
 }
@@ -62,7 +65,8 @@ export function followReminder(store: StoreDb, reminder: ReminderState, nowMs: n
     `SELECT item_id FROM reminder_links WHERE reminder_id = ?`,
     reminder.reminderId,
   );
-  const note = link === undefined ? undefined : readOwnNote(store.db, link.item_id);
+  const note =
+    link === undefined ? undefined : readOwnNote(store.db, link.item_id.replace(/^item-/, ""));
   if (note === undefined) return;
   const blocks = note.blocks.map((block) => followInLine(block, reminder));
   saveOwnNote(

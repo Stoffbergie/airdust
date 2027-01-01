@@ -196,6 +196,8 @@ export function deriveSnapshotSlices(
 
 /** Reads the reminder state and permissions a note needs from the workspace. */
 export function readNoteReminders(ws: {
+  readonly nowMs: number;
+  readonly revision: number;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly snapshot: {
     readonly allowReminderChanges?: boolean;
@@ -203,10 +205,13 @@ export function readNoteReminders(ws: {
   } | null;
   readonly setSafetyMode: (patch: { readonly allowReminderChanges: boolean }) => Promise<boolean>;
 }) {
+  const isSampleMode = ws.snapshot?.mode === "local-fixtures";
   return {
     list: ws.reminders,
+    clock: { nowMs: ws.nowMs, useUtc: isSampleMode },
+    revision: ws.revision,
     isChangeAllowed: ws.snapshot?.allowReminderChanges === true,
-    isSampleMode: ws.snapshot?.mode === "local-fixtures",
+    isSampleMode,
     onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),
   };
 }
