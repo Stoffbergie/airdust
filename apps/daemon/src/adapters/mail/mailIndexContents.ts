@@ -2,11 +2,8 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import {
-  BACKGROUND_LOCK_WAIT_MS,
-  type MailEnvelopeRecord,
-  readMailStoreUuid,
-} from "./envelopeReader.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
+import { BACKGROUND_LOCK_WAIT_MS, readMailStoreUuid } from "./envelopeReader.ts";
 import { discoverMailFolders } from "./mailFolders.ts";
 import { discoverAppleMailAccounts, type ResolvedAppleMailAccount } from "./mailMetadata.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";

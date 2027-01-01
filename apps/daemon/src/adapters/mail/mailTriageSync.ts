@@ -2,7 +2,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";

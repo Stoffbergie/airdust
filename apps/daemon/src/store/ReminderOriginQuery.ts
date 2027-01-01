@@ -4,14 +4,13 @@ import type { AvatarTint, ReminderOriginView, SourceKind } from "@airdust/contra
 import { isChatSource } from "@airdust/shared/chatSources";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
-import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import {
   readMailByMessageId,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { queryItemAttachments, readLiveBody } from "../adapters/mail/MailThreadMessages.ts";
-import { readDeletedCheck } from "../adapters/mail/SearchMailQuery.ts";
+import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import {
   messageIdForms,
@@ -89,7 +88,7 @@ function readStoredOrigin(db: DatabaseSync, itemId: string): ReminderOriginView 
 }
 
 function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOriginView {
-  const { initials, tint } = personMeta(env.senderEmail, env.senderName, false);
+  const { initials, tint } = getMailReader().describeSender(env);
   const targetId = shownFolderMessageId(env);
   const body = readLiveBody(readShownFolderMessage(targetId) ?? env);
   return {
@@ -119,7 +118,7 @@ function readCopyOrigin(
   copies: ReadonlyArray<MailEnvelopeRecord>,
 ): ReminderOriginView | undefined {
   const newestFirst = copies.toSorted((a, b) => b.dateReceivedMs - a.dateReceivedMs);
-  const isDeleted = readDeletedCheck({ db });
+  const isDeleted = getMailReader().readDeletedCheck(db);
   const newest = newestFirst.find((mail) => !isDeleted(mail));
   return newest === undefined ? undefined : toFolderOrigin(db, newest);
 }

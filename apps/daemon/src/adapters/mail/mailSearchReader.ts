@@ -9,11 +9,11 @@ import {
   type SearchNarrowing,
 } from "../../store/searchConditions.ts";
 import { foldText, parseSearchTerms, type SearchTerm } from "../../store/searchText.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
   findEnvelopeIndex,
   isInMailboxes,
   isShownMail,
-  type MailEnvelopeRecord,
   readEnvelopesByRowId,
   readMailboxCatalog,
   subjectPrefixOf,

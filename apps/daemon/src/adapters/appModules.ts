@@ -7,9 +7,11 @@ import type {
   MacAppId,
   MacAppModule,
 } from "./appModule.ts";
+import type { MailReader } from "./mailReading.ts";
 
 const chatApps = new Map<string, ChatAppModule>();
 const macApps = new Map<MacAppId, MacAppModule>();
+let mailReader: MailReader | undefined;
 
 /** Makes a chat app known to the daemon. Only `registerApps` calls this. */
 export function registerChatApp(app: ChatAppModule): void {
@@ -46,6 +48,16 @@ export function getMacApp(id: MacAppId): MacAppModule {
   const app = macApps.get(id);
   if (app === undefined) throw new Error(`No app is registered for ${id}`);
   return app;
+}
+
+/** Makes known how mail is read. Only `registerReaders` calls this. */
+export function registerMailReader(reader: MailReader): void {
+  mailReader = reader;
+}
+
+export function getMailReader(): MailReader {
+  if (mailReader === undefined) throw new Error("No reader is registered for mail");
+  return mailReader;
 }
 
 /** Finds which app answers a request of the window. */

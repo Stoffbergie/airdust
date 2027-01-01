@@ -25,7 +25,7 @@ export function findFolderMail(
   const messageId = id.replace(/^mail-row-/, "folder-row-");
   const env = readShownFolderMessage(messageId);
   if (env === undefined || !accountIds.includes(env.accountId)) return undefined;
-  if (readDeletedCheck({ db })(env)) return undefined;
+  if (readDeletedCheck(db)(env)) return undefined;
   const numbered = inGeneration(env, readCurrentGeneration({ db }));
   return {
     messageId,

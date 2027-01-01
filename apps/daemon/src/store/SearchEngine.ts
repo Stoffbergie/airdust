@@ -10,7 +10,8 @@ import type {
 import { readTeamName } from "@airdust/shared/chatPlace";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { searchUnstoredMail, type UnstoredMail } from "../adapters/mail/SearchMailQuery.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import type { UnstoredMail } from "../adapters/mailReading.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import type { FindPictureUrl } from "./personPictures.ts";
 import { mergeFoundCopies, type RepeatedChats } from "./repeatedChats.ts";
@@ -232,7 +233,9 @@ function readEntityExtras(
   const hasFiles = kind === "attachment" || isPlain || (kind === undefined && ctx.terms.length > 0);
   const filesShown = kind === "attachment" ? NAMES_SHOWN.onlyFiles : NAMES_SHOWN.files;
   const unstored =
-    includesUnstoredMail === true ? searchUnstoredMail(ctx, accountIds, isSuperseded) : NO_MAIL;
+    includesUnstoredMail === true
+      ? getMailReader().search.searchUnstored(ctx, accountIds, isSuperseded)
+      : NO_MAIL;
   return {
     unstored,
     channels: isPlain ? searchChannels(ctx, accountIds) : [],

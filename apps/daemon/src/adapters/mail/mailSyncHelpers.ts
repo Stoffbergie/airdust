@@ -3,8 +3,8 @@ import { nameMailbox } from "@airdust/shared/automaticMail";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
-import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import type { ResolvedAppleMailAccount } from "./mailMetadata.ts";
 
 const FIXTURE_AVATARS: Record<

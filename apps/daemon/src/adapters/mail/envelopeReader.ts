@@ -8,6 +8,7 @@ import {
   type StoredMailIdentity,
 } from "../../store/mailIdentity.ts";
 import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 import { columnOrElse } from "./messageColumns.ts";
@@ -16,27 +17,6 @@ import { readInParts } from "./readInParts.ts";
 
 export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export { withEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
-
-/** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */
-export interface MailEnvelopeRecord {
-  readonly rowId: number;
-  readonly rfcMessageId: string;
-  /** Apple Mail's number of the conversation, or `0` and the row id for a message in none. */
-  readonly conversationId: string;
-  readonly accountId: string;
-  readonly mailboxUrl: string;
-  readonly senderName: string;
-  readonly senderEmail: string;
-  readonly subject: string;
-  readonly summary: string;
-  readonly dateReceivedMs: number;
-  /** When its sender says it was sent, in the numbers of Apple Mail. Zero when that is unknown. */
-  readonly dateSent: number;
-  readonly read: boolean;
-  readonly flagged: boolean;
-  readonly inInbox: boolean;
-  readonly inSent: boolean;
-}
 
 interface RawEnvelopeRow {
   readonly rowId: number;

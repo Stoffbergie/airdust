@@ -3,10 +3,10 @@ import {
   isSameMessage,
   type StoredMailIdentity,
 } from "../../store/mailIdentity.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import {
   findEnvelopeIndex,
-  type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
   readMailStoreUuid,

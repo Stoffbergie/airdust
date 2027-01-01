@@ -6,8 +6,8 @@ import { CalendarAttachedItem, type CalendarEventView } from "@airdust/contracts
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
+import { getMailReader } from "../adapters/appModules.ts";
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { readDeletedCheck } from "../adapters/mail/SearchMailQuery.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { moveMailMeeting } from "./MailMeetings.ts";
@@ -86,7 +86,7 @@ function listDeletedMail(db: DatabaseSync): Array<string> {
 /** Finds out which kept mail was deleted in Airdust, also when only Apple Mail still has it. */
 function readDeletedMailCheck(db: DatabaseSync): (mailId: string) => boolean {
   const deletedIds = listDeletedMail(db);
-  const isDeleted = readDeletedCheck({ db });
+  const isDeleted = getMailReader().readDeletedCheck(db);
   return (mailId) => {
     if (deletedIds.some((deletedId) => isSameShownMessage(deletedId, mailId))) return true;
     const env = readShownFolderMessage(mailId.replace(/^mail-row-/, "folder-row-"));

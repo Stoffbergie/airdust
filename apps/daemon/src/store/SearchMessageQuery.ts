@@ -1,9 +1,7 @@
 import type { AvatarTint, SearchResultView, SourceKind } from "@airdust/contracts";
 
-import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
-import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
-import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { findUnstoredMail } from "../adapters/mail/SearchMailQuery.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { readFirstName } from "./ChatListQuery.ts";
 import { shownFolderMessageId } from "./mailIdentity.ts";
@@ -111,11 +109,10 @@ function toItemResult(
 function toUnstoredResult(
   ctx: AnswerContext,
   env: MailEnvelopeRecord,
-  generation: number,
-  rankIndex: number,
+  place: { readonly rankIndex: number; readonly threadId: string },
 ): RankedResult {
   const id = shownFolderMessageId(env);
-  const { initials, tint } = personMeta(env.senderEmail, env.senderName, false);
+  const { initials, tint } = getMailReader().describeSender(env);
   const result: SearchResultView = {
     id,
     kind: "mail",
@@ -129,19 +126,22 @@ function toUnstoredResult(
     ...readMailFace(ctx, env.senderEmail),
     targetId: id,
   };
-  const key = makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
-  return rankResult(ctx, result, { key, sender: env.senderName, rankIndex });
+  const { rankIndex, threadId } = place;
+  return rankResult(ctx, result, { key: threadId, sender: env.senderName, rankIndex });
 }
 
 function findUnstoredResults(
   ctx: AnswerContext,
   mailIds: ReadonlyArray<string>,
 ): Array<RankedResult> {
-  const unstored = findUnstoredMail(ctx, mailIds, ctx.isSuperseded);
+  const reader = getMailReader();
+  const unstored = reader.search.findUnstored(ctx, mailIds, ctx.isSuperseded);
   if (unstored.length === 0) return [];
   try {
-    const generation = readCurrentGeneration(ctx);
-    return unstored.map((env, index) => toUnstoredResult(ctx, env, generation, index));
+    const threadIdOf = reader.nameThreads(ctx.db);
+    return unstored.map((env, rankIndex) =>
+      toUnstoredResult(ctx, env, { rankIndex, threadId: threadIdOf(env) }),
+    );
   } catch {
     return [];
   }

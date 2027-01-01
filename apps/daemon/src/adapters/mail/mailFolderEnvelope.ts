@@ -9,10 +9,10 @@ import {
 } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
   findEnvelopeIndex,
   isShownMail,
-  type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
   readMailboxCatalog,

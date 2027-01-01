@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
-import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
+import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
 
 /** What the store remembers of a message, enough to recognise it in Apple Mail's index. */
 export interface StoredMailIdentity {

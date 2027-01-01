@@ -1,8 +1,8 @@
 import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { inSteps } from "../storeSteps.ts";
-import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import {
   listPreviousIds,
   readMovedConversations,

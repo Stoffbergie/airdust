@@ -8,9 +8,8 @@ import { requireMailAddresses, withoutAddresses } from "@airdust/shared/mailAddr
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
+import { getMailReader } from "../adapters/appModules.ts";
 import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
-import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
-import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import type { DraftReplyLink } from "./AgentReplyDraft.ts";
 import {
@@ -168,7 +167,7 @@ function resolveCurrentThreadId(
   }
   const env = findAnsweredEnvelope(accountId, reply);
   if (env !== undefined) {
-    return makeThreadAndInboxIds(inGeneration(env, readCurrentGeneration(store)), false).threadId;
+    return getMailReader().nameThreads(store.db)(env);
   }
   return reply.threadId;
 }

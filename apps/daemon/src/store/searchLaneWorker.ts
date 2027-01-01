@@ -2,13 +2,8 @@
 import * as NodePath from "node:path";
 import * as NodeWorkerThreads from "node:worker_threads";
 
-import { keepMailWordIndexIn } from "../adapters/mail/mailWordIndex.ts";
-import {
-  describeNewestMail,
-  describeReadableMail,
-  indexMailTexts,
-  prepareMailSearch,
-} from "../adapters/mail/SearchMailQuery.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import { registerReaders } from "../adapters/registerReaders.ts";
 import { provideTableCounts, type TableCounts } from "./keptReads.ts";
 import { ensureLaterIndexes } from "./laterIndexes.ts";
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
@@ -32,6 +27,8 @@ const COMPARE_ANYWAY_MS = 30 * 60_000;
 const INDEX_DELAY_MS = 60_000;
 
 const { dbPath, genSab, preparesMail } = NodeWorkerThreads.workerData as SearchLaneWorkerData;
+registerReaders();
+const mailUpkeep = getMailReader().upkeep;
 const latestSeqBySlot = new Int32Array(genSab);
 const db = new StoreConnection(dbPath, { readOnly: true, timeout: 100 });
 db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
@@ -78,17 +75,17 @@ function hasNoNewMail(newest: string | undefined): boolean {
  */
 async function keepMailSearchReady(): Promise<void> {
   if (isPreparingMail) return;
-  const readableMail = describeReadableMail(db);
+  const readableMail = mailUpkeep.describeReadable(db);
   const isSameMail = readableMail === preparedFor;
   if (isSameMail && performance.now() < restsUntilMs) return;
-  const newest = describeNewestMail(db);
+  const newest = mailUpkeep.describeNewest(db);
   if (isSameMail && hasNoNewMail(newest)) return;
   isPreparingMail = true;
   preparedFor = readableMail;
   preparedAtMs = performance.now();
   const before = process.threadCpuUsage();
-  const hasWords = prepareMailSearch(db);
-  const hasTexts = await indexMailTexts(db);
+  const hasWords = mailUpkeep.prepare(db);
+  const hasTexts = await mailUpkeep.indexTexts(db);
   preparedNewest = hasWords && hasTexts ? newest : undefined;
   const { user, system } = process.threadCpuUsage(before);
   const restMs = ((user + system) / 1000) * MAIL_REST_PER_WORK;
@@ -98,7 +95,7 @@ async function keepMailSearchReady(): Promise<void> {
 
 setTimeout(() => void ensureLaterIndexes(dbPath), INDEX_DELAY_MS);
 if (preparesMail) {
-  keepMailWordIndexIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
-  prepareMailSearch(db);
+  mailUpkeep.keepWordsIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
+  mailUpkeep.prepare(db);
   setInterval(() => void keepMailSearchReady(), MAIL_REFRESH_INTERVAL_MS);
 }

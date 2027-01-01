@@ -7,8 +7,8 @@ import {
   type StoredMailIdentity,
 } from "../../store/mailIdentity.ts";
 import { hasTable, sqlGet } from "../../store/queryRows.ts";
+import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
-  type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
   readMailboxCatalog,
