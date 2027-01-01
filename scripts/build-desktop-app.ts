@@ -130,6 +130,7 @@ function buildElectronBuilderConfig(options: {
       icon: NodePath.join(stageResources, "icon.icns"),
       hardenedRuntime: options.developerIdentity !== null,
       gatekeeperAssess: false,
+      notarize: false,
       signIgnore: [SEALED_FILES_WITHOUT_CODE],
       entitlements: entitlementsMac,
       entitlementsInherit: entitlementsMac,
