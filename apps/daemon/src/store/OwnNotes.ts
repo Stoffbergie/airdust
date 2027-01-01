@@ -166,6 +166,15 @@ export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): Note
   });
 }
 
+/** Gives every deletion a time of its own, which tells the pages that were deleted together. */
+function findOwnDeletionTime(db: DatabaseSync, nowMs: number): number {
+  const last = sqlGet<{ readonly at: number | null }>(
+    db,
+    `SELECT max(deleted_at) AS at FROM own_notes`,
+  );
+  return Math.max(nowMs, (last?.at ?? 0) + 1);
+}
+
 /**
  * Deletes a note made in Airdust with the pages inside it. They can be brought back for 30 days.
  * With `onlyIfEmpty` a note that another window wrote in meanwhile, or put a page in, stays.
@@ -177,6 +186,7 @@ export function deleteOwnNote(
 ): void {
   store.transaction(() => {
     const pageIds = listPagesInside(store.db, noteId, null);
+    const deletedAt = findOwnDeletionTime(store.db, nowMs);
     if (onlyIfEmpty && pageIds.length > 0) return;
     const { changes } = store.db
       .prepare(
@@ -184,10 +194,10 @@ export function deleteOwnNote(
          AND (? = 0 OR (title = '' AND blocks_json = '[]'
            AND NOT EXISTS (SELECT 1 FROM flagged_notes WHERE note_id = own_notes.id)))`,
       )
-      .run(nowMs, noteId, onlyIfEmpty ? 1 : 0);
+      .run(deletedAt, noteId, onlyIfEmpty ? 1 : 0);
     if (changes === 0) return;
     const deletePage = store.db.prepare(`UPDATE own_notes SET deleted_at = ? WHERE id = ?`);
-    for (const pageId of pageIds) deletePage.run(nowMs, pageId);
+    for (const pageId of pageIds) deletePage.run(deletedAt, pageId);
     for (const id of [noteId, ...pageIds]) removeNoteIndex(store, id);
     store.bumpRevision();
   });

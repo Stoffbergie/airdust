@@ -45,7 +45,9 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     `SELECT n.id, n.folder_name, n.title, n.snippet, n.updated_at, n.locked, n.checklist_done,
             n.checklist_total, n.account_id, f.flagged_at, page.parent_id,
             CASE WHEN page.id IS NOT NULL
-              THEN row_number() OVER (ORDER BY page.position, page.created_at DESC) END AS page_order
+              THEN row_number() OVER (
+                PARTITION BY page.id IS NULL
+                ORDER BY page.position, page.created_at DESC, page.rowid DESC) END AS page_order
      FROM notes_index n LEFT JOIN flagged_notes f ON f.note_id = n.id
        LEFT JOIN own_notes page ON page.id = n.id
      WHERE n.${IS_SWITCHED_ON_SQL} ORDER BY n.updated_at DESC`,
