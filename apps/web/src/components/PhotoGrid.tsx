@@ -23,6 +23,12 @@ function measureAlone({ width = 0, height = 0 }: PhotoSize) {
   return { width: width * scale, height: Math.max(ALONE.leastHeight, height * scale) };
 }
 
+/** Names a photo the same once its message was stored, which changes its id and maybe its size. */
+function toPhotoKey(photo: AttachmentView, files: ReadonlyArray<AttachmentView>): string {
+  const alike = files.filter(({ name }) => name === photo.name);
+  return `${photo.name} ${String(alike.indexOf(photo))}`;
+}
+
 /** Rows of three, or four in a square. */
 function countColumns(photoCount: number): number {
   return photoCount === 4 ? 2 : Math.min(3, photoCount);
@@ -51,11 +57,12 @@ function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => vo
 export function PhotoGrid(props: {
   readonly itemId: string;
   readonly photos: ReadonlyArray<AttachmentView>;
+  /** All files of the message, also a photo that could not be shown. */
+  readonly files: ReadonlyArray<AttachmentView>;
   readonly onNotShown: (fileId: string) => void;
 }) {
-  const { itemId, photos } = props;
-  /** By position, as the name of a photo changes once its message was stored. */
-  const [loadedSizes, setLoadedSizes] = useState<ReadonlyArray<PhotoSize>>([]);
+  const { itemId, photos, files } = props;
+  const [loadedSizes, setLoadedSizes] = useState<Readonly<Record<string, PhotoSize>>>({});
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
   const opened = photos.find((photo) => photo.id === openedId);
@@ -63,7 +70,9 @@ export function PhotoGrid(props: {
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;
-  const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[0] ?? {})) : TILE;
+  const tile = isAlone
+    ? measureAlone(isSizeKnown ? first : (loadedSizes[toPhotoKey(first, files)] ?? {}))
+    : TILE;
   const columns = countColumns(photos.length);
   const canSave = opened?.isDownloaded === true && !isOnlyInWindow(itemId);
 
@@ -89,9 +98,9 @@ export function PhotoGrid(props: {
         gridTemplateColumns: `repeat(${String(columns)}, minmax(0, ${String(tile.width)}px))`,
       }}
     >
-      {photos.map((photo, index) => (
+      {photos.map((photo) => (
         <button
-          key={`photo-${String(index)}`}
+          key={toPhotoKey(photo, files)}
           type="button"
           aria-label={`Open photo ${photo.name}`}
           onClick={() => setOpenedId(photo.id)}
@@ -106,11 +115,10 @@ export function PhotoGrid(props: {
             onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
               if (naturalWidth <= 0 || naturalHeight <= 0) return;
               setLoadedSizes((prev) => {
-                const cur = prev[index];
+                const key = toPhotoKey(photo, files);
+                const cur = prev[key];
                 if (cur?.width === naturalWidth && cur.height === naturalHeight) return prev;
-                const next = [...prev];
-                next[index] = { width: naturalWidth, height: naturalHeight };
-                return next;
+                return { ...prev, [key]: { width: naturalWidth, height: naturalHeight } };
               });
             }}
             onError={() => handleTileError(photo)}

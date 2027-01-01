@@ -89,7 +89,7 @@ export function MessageFiles(props: {
   return (
     <>
       {groups.photo.length > 0 && (
-        <PhotoGrid itemId={itemId} photos={groups.photo} onNotShown={onNotShown} />
+        <PhotoGrid itemId={itemId} photos={groups.photo} files={files} onNotShown={onNotShown} />
       )}
       {groups.video.map((video) => (
         <VideoTile key={video.id} itemId={itemId} video={video} onNotShown={onNotShown} />
