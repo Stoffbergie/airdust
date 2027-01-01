@@ -8,7 +8,7 @@ import { toRepoRelative } from "./ratchetStore.ts";
 const ADAPTERS = "apps/daemon/src/adapters";
 const REGISTRATION = `${ADAPTERS}/registerApps.ts`;
 /** The apps nothing outside their folder reaches into anymore. An app is added once that is so. */
-const CLOSED_APPS = ["notes"];
+const CLOSED_APPS = ["notes", "reminders"];
 
 interface ImportingNode extends Ranged {
   readonly source?: unknown;

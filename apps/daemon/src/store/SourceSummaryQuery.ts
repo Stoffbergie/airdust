@@ -8,9 +8,9 @@ import type {
   SourceStatusSummary,
 } from "@airdust/contracts";
 
-import { isNoteFolderIncluded, isReminderListIncluded } from "../adapters/noteReminderSettings.ts";
+import { isFolderIncluded } from "../adapters/folderSettings.ts";
 import { buildChatSourceSummary } from "./chatSourceSummary.ts";
-import { countEnabledFolderParts } from "./FolderPartInventory.ts";
+import { countEnabledFolderParts, type FolderSource } from "./FolderPartInventory.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { findSourceState, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
 
@@ -31,16 +31,17 @@ export function summarizeFolderCounts(
     }>;
   },
 ): { readonly noteFolderCount: number; readonly reminderListCount: number } {
-  const { configs, isFixture, notes, reminders } = options;
+  const { notes, reminders } = options;
+  const countEnabled = (source: FolderSource) =>
+    countEnabledFolderParts(db, source, (_src, name, key) =>
+      isFolderIncluded(source, { name, key }, options),
+    );
   return {
     noteFolderCount:
-      countEnabledFolderParts(db, "notes", (_src, name, key) =>
-        isNoteFolderIncluded(name, configs.notes, isFixture, key),
-      ) ?? new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderKey ?? n.folderName)).size,
+      countEnabled("notes") ??
+      new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderKey ?? n.folderName)).size,
     reminderListCount:
-      countEnabledFolderParts(db, "reminders", (_src, name, key) =>
-        isReminderListIncluded(name, configs.reminders, isFixture, key),
-      ) ?? new Set(reminders.map((r) => r.listKey ?? r.listName)).size,
+      countEnabled("reminders") ?? new Set(reminders.map((r) => r.listKey ?? r.listName)).size,
   };
 }
 

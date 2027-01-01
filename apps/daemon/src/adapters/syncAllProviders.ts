@@ -7,12 +7,11 @@ import { recordStep } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { reindexQueuedItems } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { getMacApp } from "./appModules.ts";
+import { listMacApps } from "./appModules.ts";
 import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
+import { applyFolderSettings } from "./folderSettings.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
-import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
-import { syncChangedReminders, syncRemindersFromDisk } from "./reminders/syncReminders.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
@@ -52,9 +51,9 @@ async function runSafelyInSteps(label: string, task: () => void | Promise<void>)
   }
 }
 
-function applyChangedNoteAndReminderSettings(store: StoreDb): void {
+function applyChangedFolderSettings(store: StoreDb): void {
   const source = { name: "note-reminder-settings", databases: [] };
-  syncWhenChanged(store, source, () => applyNoteAndReminderSettings(store));
+  syncWhenChanged(store, source, () => applyFolderSettings(store));
 }
 
 /** Loads the seeded demo sources used by the local fixture mode. */
@@ -67,8 +66,9 @@ export function syncFixtureProviders(
   runSafely("fixture-mail", () =>
     syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
   );
-  runSafely("fixture-notes", () => getMacApp("notes").syncSamples(store, fixtures));
-  runSafely("fixture-reminders", () => syncRemindersFromDisk(store, fixtures.remindersDir, true));
+  for (const { id, syncSamples } of listMacApps()) {
+    runSafely(`fixture-${id}`, () => syncSamples(store, fixtures));
+  }
   runSafely("fixture-chat", () => syncChatData(store, nowMs));
   runSafely("fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
   runSafely("snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
@@ -94,8 +94,7 @@ export async function runLiveSyncPass(
   const protectedSources: ReadonlyArray<
     readonly [ConfiguredSourceId, () => void | Promise<void | boolean>]
   > = [
-    ["notes", () => getMacApp("notes").syncChanged(store)],
-    ["reminders", () => syncChangedReminders(store)],
+    ...listMacApps().map(({ id, syncChanged }) => [id, () => syncChanged(store)] as const),
     [
       "mail",
       async () => {
@@ -117,7 +116,7 @@ export async function runLiveSyncPass(
   const providers: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
-    ["note-reminder-settings", () => applyChangedNoteAndReminderSettings(store)],
+    ["note-reminder-settings", () => applyChangedFolderSettings(store)],
     [
       "search-reindex",
       () => reindexQueuedItems(store, { canReadMailFiles: options.canReadProtectedSources }),

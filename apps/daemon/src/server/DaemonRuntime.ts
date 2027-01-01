@@ -270,7 +270,6 @@ export class DaemonRuntime {
         calls: this.liveSync?.notifiers.calls,
         voice: this.writers?.voice,
         calendarWriteback: this.writers?.calendar,
-        reminderWriteback: this.writers?.reminders,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onSendNow: () => void this.writeback.runOutboxTick(),
         onKeptDataChanged: () => this.liveSync?.restartTrimming(),
@@ -317,7 +316,7 @@ export class DaemonRuntime {
     this.forgetWaitingChatNews();
     this.agentCalls.dispose();
     this.writeback.dispose();
-    this.writers?.reminders.dispose();
+    this.writers?.stopMacApps();
     this.searchLane.close();
     this.store.close();
   }
