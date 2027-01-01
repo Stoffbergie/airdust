@@ -2,10 +2,10 @@
 import { findOwnEmoji, saveOwnEmoji, saveOwnEmojiPicture } from "../store/ownEmoji.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChatAppOf } from "./appModules.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
-import { fetchSlackEmojiPicture } from "./slack/slackEmoji.ts";
 
 const READ_AGAIN_AFTER_MS = 15_000;
 const SYNC_EMOJI_TTL_MS = 30 * 60_000;
@@ -67,7 +67,9 @@ export async function readOwnEmojiPicture(
   const { pictureUrl, contentType, bytes } = emoji;
   if (contentType !== null && bytes !== null) return { contentType, bytes };
   if (isChatAccountPaused(accountId)) return undefined;
-  const fetchPicture = driver?.fetchOwnEmojiPicture ?? fetchSlackEmojiPicture;
+  const fetchPicture =
+    driver?.fetchOwnEmojiPicture ?? findChatAppOf(accountId)?.fetchPublicEmojiPicture;
+  if (fetchPicture === undefined) return undefined;
   const picture = await fetchPicture(pictureUrl, signal).catch(() => undefined);
   if (picture !== undefined) saveOwnEmojiPicture(store.db, { accountId, pictureUrl }, picture);
   return picture;

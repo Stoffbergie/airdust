@@ -6,13 +6,13 @@ import {
 } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readTimeAway } from "../store/timeAway.ts";
+import { findChatAppOf } from "./appModules.ts";
 import {
   chatReadUpToMs,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 import type { ChatMessagePage } from "./chatDriver.ts";
-import { saveThreadsRead } from "./slack/slackDeepReads.ts";
 
 const REMOVED_AT_ONCE = 500;
 const VACUUM_FREELIST_MIN = 64;
@@ -199,7 +199,7 @@ export function removeVerifiedTrimBatch(store: StoreDb, current: TrimWalk): bool
             cleanedFromMs: Math.min(completeFromMs, cleanedFromMs ?? Infinity),
           });
         }
-        saveThreadsRead(store, containerId);
+        findChatAppOf(containerId)?.noteTrimmed?.(store, containerId);
       }
     });
     if (deletedAny) {
