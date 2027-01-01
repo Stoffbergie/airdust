@@ -45,6 +45,15 @@ function windowAroundToday(days: { readonly back: number; readonly ahead: number
   };
 }
 
+/** The whole days that stretches of time are on, each of them once. */
+function listDaysOf(spans: ReadonlyArray<CalendarWindow>): ReadonlyArray<CalendarWindow> {
+  const days = spans.map((span) => ({
+    fromMs: startOfDay(span.fromMs, false),
+    toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
+  }));
+  return days.filter((day, index) => !days.slice(0, index).some((other) => covers(other, day)));
+}
+
 function covers(outer: CalendarWindow, inner: CalendarWindow): boolean {
   return outer.fromMs <= inner.fromMs && outer.toMs >= inner.toMs;
 }
@@ -118,7 +127,10 @@ export class CalendarSync {
     return this.refresh();
   }
 
-  /** Reads the days an event was on and is on now, so a change shows before the next pass. */
+  /**
+   * Reads the days an event is on now and was on, in that order, so a change shows before the next
+   * pass and a moved event is found before it is missed.
+   */
   async readAfterWrite(
     eventId: string | undefined,
     spans: ReadonlyArray<CalendarWindow>,
@@ -130,13 +142,7 @@ export class CalendarSync {
     if (eventId !== undefined && known !== undefined) {
       this.applied.set(eventId, { ...known, print: undefined });
     }
-    for (const span of spans) {
-      const days = {
-        fromMs: startOfDay(span.fromMs, false),
-        toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
-      };
-      await this.readWindow(days, { isOwnChange: true });
-    }
+    for (const days of listDaysOf(spans)) await this.readWindow(days, { isOwnChange: true });
     this.refreshInvites();
     if (this.nextWideReadAtMs === 0) void this.refresh();
   }

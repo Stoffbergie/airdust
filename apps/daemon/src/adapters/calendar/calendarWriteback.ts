@@ -3,6 +3,7 @@ import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { dropAttachedItems, moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import { mergeEventFields, resolveCalendarAccount } from "../../store/CalendarMutations.ts";
+import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { noteOwnCalendarMove } from "../../store/timeAway.ts";
@@ -155,6 +156,15 @@ function describeSaved(store: StoreDb, accountId: string, result: EventKitWriteR
   return { eventId: findSavedEvent(store, accountId, result), icalUid: result.icalUid };
 }
 
+/** Takes out an event that Apple Calendar deleted, so that reading back does not look for it. */
+function dropDeletedEvent(store: StoreDb, eventId: string): void {
+  store.transaction(() => {
+    rememberArrivedMeetings(store.db);
+    dropAttachedItems(store.db, eventId);
+    store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventId);
+  });
+}
+
 function forgetLocalCopy(store: StoreDb, eventId: string): void {
   store.transaction(() => {
     store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(eventId);
@@ -266,7 +276,7 @@ export class CalendarWriteback {
     const saved = await this.write(
       "update",
       { ...toPayload(change), ...locateOccurrence(event) },
-      { eventId: input.id, spans: [{ fromMs: event.start_at, toMs: event.end_at }, spanNow] },
+      { eventId: input.id, spans: [spanNow, { fromMs: event.start_at, toMs: event.end_at }] },
     );
     const savedEvent = describeSaved(this.store, event.account_id, saved);
     if (fields.startAt !== event.provider_start_at) {
@@ -326,7 +336,7 @@ export class CalendarWriteback {
     const result = await this.execute(op, payload);
     if (result.ok && target.eventId !== undefined) {
       if (op === "create") moveLocalItems(this.store, target.eventId, result.icalUid);
-      if (op === "delete") dropAttachedItems(this.store.db, target.eventId);
+      if (op === "delete") dropDeletedEvent(this.store, target.eventId);
       forgetLocalCopy(this.store, target.eventId);
     }
     await this.readBack(target.eventId, target.spans);
