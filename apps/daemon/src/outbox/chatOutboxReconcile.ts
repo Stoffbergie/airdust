@@ -96,7 +96,8 @@ export function reconcileChatOutboxItem(
   if (row.kind !== "chat_message" && row.kind !== "chat_thread_reply") return;
   const itemId = typeof row.payload["itemId"] === "string" ? row.payload["itemId"] : "";
   if (!itemId.startsWith("msg-local-")) return;
-  if (outcome.status !== "confirmed") {
+  if (outcome.status === "uncertain") return;
+  if (outcome.status === "failed") {
     store.db.prepare(`UPDATE items SET flags_mask = flags_mask | 64 WHERE id = ?`).run(itemId);
     return;
   }

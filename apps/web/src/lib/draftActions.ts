@@ -1,18 +1,10 @@
-// @effect-diagnostics globalDate:off
 import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
-import type { WrittenText } from "@airdust/contracts";
+import type { InboxItemView, WrittenText } from "@airdust/contracts";
 
 import { tell } from "./headerNotices.ts";
-import type { QueuedMail } from "./heldMailActions.ts";
+import { type QueuedMail, tellSent, WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
-import {
-  describeFailure,
-  type FailureNotice,
-  goesAtOnce,
-  showFailure,
-  undoTime,
-} from "./notices.ts";
-import { keepReplyUndo } from "./replyUndo.ts";
+import { describeFailure, type FailureNotice, showFailure } from "./notices.ts";
 import { readRowName, readShownList, type ShownList, showRowNotice } from "./rowNotices.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
@@ -47,7 +39,7 @@ export interface ApproveDraftInput {
 interface ApproveDraftResult {
   readonly outboxId?: string;
   readonly state: string;
-  readonly sendsAt?: number;
+  readonly isWaiting?: boolean;
   readonly mailInboxId?: string;
 }
 
@@ -56,7 +48,7 @@ export type DraftApproval =
   | { readonly state: "approved" | "changed" }
   | { readonly state: "failed"; readonly failure: FailureNotice };
 
-const NOT_SENT = "This may not have been sent and we don’t know why. Trying again is safe.";
+const NOT_SENT = "Airdust did not answer when you approved this. Trying again is safe.";
 const NOT_SENT_REPORT = "I approved a draft and could not see whether it was sent.";
 
 interface ApprovedDraft extends Pick<ApproveDraftInput, "inboxId" | "list" | "showsAsMessage"> {
@@ -68,14 +60,6 @@ interface DraftApprovalHelpers {
   readonly cancelQueued: (mail: QueuedMail) => Promise<void>;
 }
 
-/** Says that a draft was approved, and when it goes out. */
-function describeApproval(state: string, sendsAt: number | undefined): string {
-  if (state !== "pending_undo") return "Draft approved, not sent";
-  if (sendsAt === undefined) return "Draft approved, goes out when you’re online";
-  const seconds = Math.max(1, Math.round((sendsAt - Date.now()) / 1000));
-  return `Draft approved, sending in ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}`;
-}
-
 async function showApprovedInConversation(
   ctx: WorkspaceActionContext,
   res: ApproveDraftResult & { readonly outboxId: string; readonly mailInboxId: string },
@@ -83,27 +67,30 @@ async function showApprovedInConversation(
   shouldOpen: boolean,
 ): Promise<void> {
   const mail = { outboxId: res.outboxId, inboxId: res.mailInboxId, isInView: false };
-  const text = describeApproval(res.state, res.sendsAt);
+  const takeBack = () => helpers.cancelQueued(mail);
   if (shouldOpen) ctx.openMail(res.mailInboxId);
-  if (res.state === "pending_undo") {
-    keepReplyUndo(res.outboxId, {
-      text,
-      sendsAt: res.sendsAt,
-      undo: () => void helpers.cancelQueued(mail),
-    });
-  } else {
-    tell(text, {
-      ...undoTime(res.sendsAt),
-      action: { label: "Undo", onAction: () => void helpers.cancelQueued(mail) },
-    });
-  }
+  if (res.state !== "pending_undo") {
+    tell("Draft approved, not sent", { action: { label: "Undo", onAction: takeBack } });
+  } else if (!shouldOpen) tellSent("Draft approved and sent", res.isWaiting, takeBack);
   await ctx.refreshSnapshot();
   if (shouldOpen) await helpers.reloadMail(res.mailInboxId);
 }
 
-function describeRowApproval({ state, sendsAt }: ApproveDraftResult): string {
-  if (state !== "pending_undo") return "Approved, not sent";
-  return sendsAt === undefined ? "Goes out when you’re online" : "Sending in a few seconds";
+/** Says in the place of a draft that it was approved, or in the header when it went out. */
+function tellApproved(
+  ctx: WorkspaceActionContext,
+  { state, isWaiting, outboxId }: ApproveDraftResult,
+  { item, list }: { readonly item: InboxItemView; readonly list: ShownList | undefined },
+): void {
+  const name = readRowName(item);
+  const isQueued = state === "pending_undo";
+  if (isQueued && isWaiting !== true) {
+    tell(`${name}: Sent`);
+    return;
+  }
+  const text = isQueued ? WAITING_FOR_NETWORK : "Approved, not sent";
+  const undo = () => undoInboxMove(ctx, { id: item.id, outboxId });
+  showRowNotice({ item, name, text, list, undo });
 }
 
 async function finishStandaloneApproval(
@@ -113,21 +100,9 @@ async function finishStandaloneApproval(
 ): Promise<void> {
   const item = ctx.findItem(inboxId);
   const leaving = ctx.leaveList(inboxId);
-  const isUndoneInChat =
+  const isShownInChat =
     list === undefined && shouldOpen && showsAsMessage === true && res.state === "pending_undo";
-  if (item !== undefined && item !== null && !isUndoneInChat && goesAtOnce(res.sendsAt)) {
-    tell(`${readRowName(item)}: Sending`);
-  } else if (item !== undefined && item !== null && !isUndoneInChat) {
-    showRowNotice({
-      item,
-      name: readRowName(item),
-      text: describeRowApproval(res),
-      sendsAt: res.sendsAt,
-      outboxId: res.outboxId,
-      list,
-      undo: () => undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId }),
-    });
-  }
+  if (item !== undefined && item !== null && !isShownInChat) tellApproved(ctx, res, { item, list });
   await ctx.refreshSnapshot();
   leaving.finish();
 }

@@ -187,7 +187,7 @@ function OutboxHeader({ subtitle }: { readonly subtitle: string }) {
   );
 }
 
-/** Full-page Outbox listing every waiting, held, failed, uncertain, and drafted message. */
+/** Full-page Outbox listing every waiting, held, failed, and drafted message. */
 export function OutboxView(props: OutboxViewProps) {
   const {
     items,

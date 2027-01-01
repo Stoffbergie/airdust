@@ -15,17 +15,10 @@ export const MeetingPerson = Schema.Struct({
 export type MeetingPerson = typeof MeetingPerson.Type;
 
 /**
- * How far something sent to a meeting got. `uncertain` means that Teams did not say whether it took
- * it, `held` that it was kept back because sending was off.
+ * How far something sent to a meeting got. `held` means that it was kept back because sending was
+ * off.
  */
-export const MeetingSendState = Schema.Literals([
-  "waiting",
-  "sending",
-  "sent",
-  "held",
-  "failed",
-  "uncertain",
-]);
+export const MeetingSendState = Schema.Literals(["waiting", "sending", "sent", "held", "failed"]);
 export type MeetingSendState = typeof MeetingSendState.Type;
 
 /**

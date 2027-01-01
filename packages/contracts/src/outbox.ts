@@ -16,7 +16,7 @@ export const OutboxItemView = Schema.Struct({
   source: Schema.Literals(["mail", "teams", "slack", "whatsapp", "calendar"]),
   accountId: Schema.String,
   accountAddress: Schema.String,
-  state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain", "sent"]),
+  state: Schema.Literals(["waiting", "sending", "held", "failed", "sent"]),
   /** A code for what it waits for or what went wrong, or a sentence when a chat message failed. */
   reason: Schema.optional(Schema.String),
   /** Who gets it, or the name of the conversation it is for. */
@@ -29,8 +29,6 @@ export const OutboxItemView = Schema.Struct({
   written: Schema.optional(WrittenText),
   people: Schema.Array(OutboxPersonView),
   fileNames: Schema.Array(Schema.String),
-  /** True when only the person can tell whether it arrived, so it cannot be sent again. */
-  canOnlyLook: Schema.optional(Schema.Boolean),
   /** Whether an event is in the calendar already, whatever became of its invites. */
   isInCalendar: Schema.optional(Schema.Boolean),
   /** Whether it changes an event that exists, and adds none. */

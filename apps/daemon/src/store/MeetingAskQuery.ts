@@ -3,7 +3,6 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, MeetingAskRoute, MeetingAskView } from "@airdust/contracts";
 import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 
-import { isSentAtOnce } from "../outbox/sendGrace.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -23,7 +22,7 @@ const ASK_STATES: Readonly<Record<string, MeetingAskView["state"]>> = {
   confirmed: "sent",
   staged_no_send: "held",
   failed: "failed",
-  uncertain: "uncertain",
+  uncertain: "sent",
 };
 
 /** Whether an address belongs to the reader, also when it is another name for one of theirs. */
@@ -118,9 +117,10 @@ export function readMeetingAsk(
     readonly outboxId: string;
     readonly startAt: number;
     readonly state: string;
+    readonly reason: string | null;
   }>(
     db,
-    `SELECT id AS outboxId, state, json_extract(payload_json, '$.meetingAsk.startAt') AS startAt
+    `SELECT id AS outboxId, state, provider_ref AS reason, json_extract(payload_json, '$.meetingAsk.startAt') AS startAt
      FROM outbox
      WHERE kind IN ('mail_new', 'chat_message') AND state != 'cancelled'
        AND json_extract(payload_json, '$.meetingAskSuperseded') IS NOT 1
@@ -133,7 +133,7 @@ export function readMeetingAsk(
     meeting.startAt,
   );
   if (row === undefined) return undefined;
-  const isLeaving = row.state === "pending_undo" && isSentAtOnce(db, row.outboxId);
+  const isLeaving = row.state === "pending_undo" && row.reason === null;
   const state = isLeaving ? "sending" : ASK_STATES[row.state];
   return state && { outboxId: row.outboxId, startAt: row.startAt, state };
 }

@@ -167,7 +167,7 @@ export const draftEvent: Operation = (scoped, params) => {
   };
 };
 
-/** Adds an event and invites its people without asking, after the time to stop it. */
+/** Adds an event and invites its people without asking. */
 export const sendEvent: Operation = (scoped, params) => {
   const request = readAsked(scoped, params);
   if (!request.ok) return request;

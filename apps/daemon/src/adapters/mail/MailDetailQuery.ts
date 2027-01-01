@@ -5,7 +5,6 @@ import type { MailThreadDetail } from "@airdust/contracts";
 import { formatMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { listFileNames } from "../../outbox/outgoingFiles.ts";
-import { KNOWN_SENDS_AT_SQL } from "../../outbox/sendGrace.ts";
 import {
   LOOKING_FOR_ANSWERS,
   readUnsentReason,
@@ -32,12 +31,8 @@ const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR
 
 function formatOutboxStatusLabel(state: string, reason: string | null): string {
   if (state === "pending_undo" && WAITING_REASONS.has(reason)) return "Waiting to send";
-  if (state === "pending_undo") return "Queued to send";
-  if (state === "dispatching") return "Sending…";
-  if (state === "confirmed") return "Sent";
-  if (state === "failed") return "Send failed";
-  if (state === "uncertain") return "Delivery unconfirmed";
-  return "Not sent";
+  if (["failed", "staged_no_send"].includes(state)) return "Not sent";
+  return "Sent";
 }
 
 interface StagedReplyRow {
@@ -48,7 +43,6 @@ interface StagedReplyRow {
   readonly state: string;
   readonly provider_ref: string | null;
   readonly payload_json: string;
-  readonly sends_at: number | null;
 }
 
 interface ParsedStagedReplyPayload {
@@ -111,7 +105,7 @@ function readStagedReplyRecipients(kind: string, parsed: ParsedStagedReplyPayloa
 
 /** Whether Mail's copy takes the place of a reply, which has to keep its buttons until it is out. */
 function isShownAsSent(row: StagedReplyRow, hasCopyOf: ShownThread["hasCopyOf"]): boolean {
-  if (row.state !== "confirmed" && row.state !== "dispatching") return false;
+  if (!["confirmed", "dispatching", "uncertain"].includes(row.state)) return false;
   const { messageId } = parseJsonSafe<{ readonly messageId?: string }>(row.payload_json, {});
   return hasCopyOf(messageId ?? row.provider_ref ?? "");
 }
@@ -150,9 +144,8 @@ function mapStagedReplyRow(db: DatabaseSync, r: StagedReplyRow) {
     bcc,
     subject: parsed.subject || undefined,
     stagedNoSend: r.state === "staged_no_send",
-    outboxState: r.state,
+    outboxState: r.state === "uncertain" ? "confirmed" : r.state,
     reason: readUnsentReason(r),
-    sendsAt: r.sends_at ?? undefined,
     mayHaveBeenSent:
       parsed.mayHaveBeenSent === 1 || parsed.mayHaveBeenSent === true ? true : undefined,
     sentBy: readSendingAgent(db, parsed),
@@ -171,8 +164,7 @@ function queryStagedMailReplies(
 ) {
   const stagedRows = sqlAll<StagedReplyRow>(
     db,
-    `SELECT id, kind, account_id, account_address, state, provider_ref, payload_json,
-       ${KNOWN_SENDS_AT_SQL} AS sends_at FROM outbox
+    `SELECT id, kind, account_id, account_address, state, provider_ref, payload_json FROM outbox
      WHERE state != 'cancelled' AND (
        (kind = 'mail_reply' AND payload_json LIKE ?)
        OR (kind = 'agent_draft_approve'

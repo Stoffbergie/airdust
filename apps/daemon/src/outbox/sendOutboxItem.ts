@@ -23,9 +23,7 @@ export async function sendOutboxItem(
   if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
   if (readQueuedReaction(payload) !== undefined) return sendHeldReaction(store, outboxId);
   if (state === "uncertain" && kind === "agent_draft_approve" && !isMail(kind, payload)) {
-    throw new KnownFailure(
-      "Airdust cannot tell whether this was sent. Look in the conversation first",
-    );
+    throw new KnownFailure("This was sent a moment ago. Try again in a minute");
   }
   if (DRAFT_EVENT_KINDS.includes(kind)) {
     return (await checkUncertainEvent(store, outboxId)) ?? sendMeetingAgain(store, outboxId);

@@ -270,7 +270,7 @@ export class DaemonRuntime {
         calls: this.liveSync?.notifiers.calls,
         voice: this.writers?.voice,
         calendarWriteback: this.writers?.calendar,
-        onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
+        onOutboxStaged: () => this.writeback.sendQueued(),
         onSendNow: () => void this.writeback.runOutboxTick(),
         onKeptDataChanged: () => this.liveSync?.restartTrimming(),
         onMutate: () => {

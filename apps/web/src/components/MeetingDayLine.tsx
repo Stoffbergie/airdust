@@ -47,7 +47,7 @@ function AskedLine(props: {
     <ClashLine
       color={isAskUnderWay(ask) ? undefined : "var(--overlap)"}
       label={describeAsk(ask.state, { name: nameOrganizer(props.horizon), time, allowSend })}
-      wayOut={canTakeBack ? { label: "Undo", onClick: onTakeBack } : undefined}
+      wayOut={canTakeBack ? { label: "Cancel", onClick: onTakeBack } : undefined}
     />
   );
 }

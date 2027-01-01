@@ -6,7 +6,6 @@ import { tell } from "./headerNotices.ts";
 import { WAITS_AS_DRAFT } from "./heldMailActions.ts";
 import { showFailure } from "./notices.ts";
 import { nameOutboxItem } from "./outboxLabels.ts";
-import { endReplyUndo } from "./replyUndo.ts";
 import { readShownList, showRowNotice } from "./rowNotices.ts";
 
 /** Formats a sync timestamp as `HH:MM` in 24-hour local time. */
@@ -38,7 +37,6 @@ export async function discardOutboxWithUndo(
     const { reopenedDraftInboxId } = await callDaemonRpc<{
       readonly reopenedDraftInboxId?: string;
     }>("outbox.discard", { outboxId });
-    endReplyUndo(outboxId);
     if (reopenedDraftInboxId !== undefined) {
       tell(WAITS_AS_DRAFT);
       return true;

@@ -243,9 +243,9 @@ function cancelOutboxChatRow(store: StoreDb, outboxId: string, itemId: string): 
       `UPDATE outbox SET state = 'cancelled', updated_at = ?,
          payload_json = CASE
            WHEN payload_json ->> '$.draftId' IS NOT NULL
-             AND (state = 'uncertain' OR payload_json ->> '$.mayHaveBeenSent' = 1)
+             AND payload_json ->> '$.mayHaveBeenSent' = 1
            THEN json_set(payload_json, '$.heldAs', 'uncertain') ELSE payload_json END
-       WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
+       WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')`,
     )
     .run(Date.now(), outboxId);
   if (Number(cancelled.changes) === 0) return false;
@@ -260,7 +260,7 @@ function cancelOutboxChatRow(store: StoreDb, outboxId: string, itemId: string): 
  */
 export function cancelStagedChatMessage(
   store: StoreDb,
-  options: { readonly outboxId: string; readonly onlyPendingUndo?: boolean | undefined },
+  options: { readonly outboxId: string },
 ): {
   readonly cancelled: boolean;
   readonly mayHaveBeenSent?: boolean | undefined;
@@ -284,11 +284,6 @@ export function cancelStagedChatMessage(
     const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
     if (hasUncertainUploadedFiles(outbox.state, payload)) {
       return { cancelled: false, mayHaveBeenSent: true };
-    }
-    if (options.onlyPendingUndo === true && outbox.state !== "pending_undo") {
-      return outbox.state === "uncertain"
-        ? readCancelledPayload(store, payload, true).result
-        : { cancelled: false };
     }
     const isUncertainRetry = outbox.state === "pending_undo" && payload["mayHaveBeenSent"] === 1;
     const { itemId, result } = readCancelledPayload(store, payload, isUncertainRetry);

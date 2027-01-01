@@ -77,7 +77,7 @@ function listSent(db: DatabaseSync): Array<SentRow> {
     db,
     `SELECT id, kind, state, payload_json, updated_at FROM outbox
      WHERE (kind LIKE 'teams_meeting_%' OR kind = '${MAIL_MEETING_KINDS.cancel}' OR ${IS_NEW_SQL}) AND (
-       state = 'confirmed' AND updated_at > ? AND NOT (${IS_NEW_SQL} AND ${HAS_ARRIVED_SQL})
+       state IN ('confirmed', 'uncertain') AND updated_at > ? AND NOT (${IS_NEW_SQL} AND ${HAS_ARRIVED_SQL})
        OR ${IS_NEW_SQL} AND state NOT IN ('confirmed', 'cancelled')
          AND NOT (payload_json ->> '$.made.icalUid' IS NOT NULL AND ${HAS_ARRIVED_SQL})
      ) ORDER BY created_at, rowid`,
@@ -233,7 +233,7 @@ function describeNewMeeting(
     is_cancelled: 0,
     can_edit: 0,
     only_in_airdust: 0,
-    is_unsent: sent.state === "confirmed" ? 0 : 1,
+    is_unsent: sent.state === "confirmed" || sent.state === "uncertain" ? 0 : 1,
     organizer_name: "You",
     organizer_email: teams?.address ?? "",
     rsvp_status: "accepted",

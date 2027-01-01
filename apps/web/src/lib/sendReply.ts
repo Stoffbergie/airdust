@@ -37,8 +37,6 @@ export interface SendReplyOptions {
   readonly answersId?: string | undefined;
   /** Called with why it was not sent, by a chat that says so on the message itself. */
   readonly onFailed?: ((reason: string) => void) | undefined;
-  /** Called with its place in the outbox, when it can be taken back from there. */
-  readonly onStaged?: ((outboxId: string) => void) | undefined;
 }
 
 export type SendReply = (text: DraftText, options?: SendReplyOptions) => Promise<boolean> | void;
@@ -59,8 +57,6 @@ export interface WaitingText extends DraftText {
 /** A text the daemon has, until the conversation was loaded with it. */
 export interface AcceptedText extends WaitingText {
   readonly acceptedAtMs: number;
-  /** Its place in the outbox, while it can be taken back from there. */
-  readonly outboxId?: string | undefined;
 }
 
 const NONE_ACCEPTED: ReadonlyArray<AcceptedText> = [];
@@ -159,9 +155,9 @@ function removeWaiting(draftKey: string, text: WaitingText): void {
 }
 
 /** Keeps showing a text the daemon has, until the conversation was loaded with it. */
-export function acceptText(draftKey: string, text: WaitingText, outboxId?: string): void {
+export function acceptText(draftKey: string, text: WaitingText): void {
   if (!isWaiting(draftKey, text)) return;
-  const acceptedText = { ...text, outboxId, acceptedAtMs: performance.now() };
+  const acceptedText = { ...text, acceptedAtMs: performance.now() };
   accepted.set(draftKey, [...readAccepted(draftKey), acceptedText]);
   removeWaiting(draftKey, text);
 }
@@ -174,7 +170,7 @@ async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boo
   let next = readNextToSend(draftKey);
   while (next !== undefined) {
     const { id, attachments, keepSeparate, answered } = next;
-    const answer: { reason?: string; outboxId?: string } = {};
+    const answer: { reason?: string } = {};
     const ok = await onSend(next, {
       attachments,
       sendId: id,
@@ -183,12 +179,9 @@ async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<boo
       onFailed: (reason) => {
         answer.reason = reason;
       },
-      onStaged: (outboxId) => {
-        answer.outboxId = outboxId;
-      },
     });
     if (ok !== false) {
-      acceptText(draftKey, next, answer.outboxId);
+      acceptText(draftKey, next);
     } else if (isWaiting(draftKey, next)) {
       const { reason } = answer;
       if (reason !== undefined) resends.set(draftKey, onSend);

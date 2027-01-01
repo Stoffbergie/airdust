@@ -14,7 +14,7 @@ import { readAgentIcon } from "@airdust/shared/agentIcon";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
-import { readSendsAt } from "../outbox/sendGrace.ts";
+import { waitsForNetwork } from "../outbox/sendTimes.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
 import { CHAT_INBOX_PREFIX } from "../store/chatsWithoutRow.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
@@ -282,12 +282,12 @@ export function applyInboxUndo(
   });
 }
 
-/** Has a message that was just queued go out, and answers when that is, if it is known. */
+/** Has a message that was just queued go out, and says whether it waits for a connection. */
 export function reportStaged(
   ctx: DaemonRpcContext,
   staged: { readonly outboxId: string; readonly state: string },
 ): unknown {
   ctx.onOutboxStaged?.();
   ctx.onMutate();
-  return { ...staged, sendsAt: readSendsAt(ctx.store, staged.outboxId) };
+  return { ...staged, isWaiting: waitsForNetwork(ctx.store, staged.outboxId) };
 }

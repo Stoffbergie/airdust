@@ -259,8 +259,6 @@ export const MailThreadDetail = Schema.Struct({
       stagedNoSend: Schema.Boolean,
       outboxState: Schema.optional(Schema.String),
       reason: Schema.optional(Schema.String),
-      /** When it goes out by itself, unless it waits for a connection. */
-      sendsAt: Schema.optional(Schema.Number),
       /** True when retrying an uncertain send that may already have been delivered. */
       mayHaveBeenSent: Schema.optional(Schema.Boolean),
       /** The name of the agent that sends it by itself. */

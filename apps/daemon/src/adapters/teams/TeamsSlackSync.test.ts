@@ -271,7 +271,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         chatSender: (row) =>
           sendTeamsOutboxRow(store, row, () => undefined, {
             fetchImpl: mockFetch,
@@ -471,7 +470,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         chatSender: (row) =>
           sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });
@@ -513,7 +511,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         chatSender: () => Promise.resolve({ status: "uncertain", reason: "network_timeout" }),
       });
       const uncertainItem = sqlGet<{ readonly flags_mask: number }>(
@@ -521,7 +518,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         `SELECT flags_mask FROM items WHERE id = ?`,
         uncertainStaged.itemId,
       );
-      expect((uncertainItem?.flags_mask ?? 0) & 64).toBe(64);
+      expect((uncertainItem?.flags_mask ?? 0) & 64).toBe(0);
 
       const definiteFail = await sendSlackOutboxRow(
         store,

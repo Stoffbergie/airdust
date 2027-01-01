@@ -66,15 +66,12 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
   };
 }
 
-/**
- * Lists mail that waits for a connection or for Apple Mail, was held back, failed, or may not have
- * arrived, newest first.
- */
+/** Lists mail that waits for a connection or for Apple Mail, was held back or failed, newest first. */
 export function queryUnsentMail(db: DatabaseSync): Array<UnsentMailView> {
   return sqlAll<UnsentRow>(
     db,
     `SELECT id, kind, account_address, state, provider_ref, payload_json FROM outbox
-     WHERE (state IN ('staged_no_send', 'failed', 'uncertain')
+     WHERE (state IN ('staged_no_send', 'failed')
          OR state = 'pending_undo' AND provider_ref IN ('${WAITING_FOR_MAIL}', '${WAITING_FOR_NETWORK}')
          OR ${IS_LOOKING_SQL})
        AND (kind IN ('mail_new', 'mail_reply')

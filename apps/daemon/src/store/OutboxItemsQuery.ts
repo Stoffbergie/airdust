@@ -6,12 +6,12 @@ import { isChatSource } from "@airdust/shared/chatSources";
 import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { readQueuedReaction } from "../outbox/agentReaction.ts";
-import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
+import { isBehindUnsentPartSql } from "../outbox/outboxLanes.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
-import { describeChatDelivery, OUTBOX_REF_SQL } from "./chatDelivery.ts";
+import { describeChatDelivery } from "./chatDelivery.ts";
 import { DRAFT_EVENT_KINDS, DRAFT_EVENT_KINDS_SQL } from "./meetingPayload.ts";
 import { describeOutboxEvent } from "./outboxEvent.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
@@ -28,7 +28,7 @@ const STATES: Readonly<Record<string, OutboxItemView["state"]>> = {
   dispatching: "sending",
   staged_no_send: "held",
   failed: "failed",
-  uncertain: "uncertain",
+  uncertain: "sent",
   confirmed: "sent",
 };
 
@@ -55,10 +55,9 @@ interface OutboxItemRow {
 
 type ReadText = (key: string) => string;
 
-/** A reply that a connection sends by itself waits a minute first, and can be stopped until then. */
 function readState(row: OutboxItemRow): OutboxItemView["state"] {
-  const { state, provider_ref, sending_agent, waits_for_part } = row;
-  const isWaiting = provider_ref !== null || sending_agent !== null || waits_for_part === 1;
+  const { state, provider_ref, waits_for_part } = row;
+  const isWaiting = provider_ref !== null || waits_for_part === 1;
   if (state === "pending_undo") return isWaiting ? "waiting" : "sending";
   return STATES[state] ?? "held";
 }
@@ -160,7 +159,6 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     kind: isDraft ? "agent-draft" : "chat",
     source: readChatSource(row),
     reason: waitsFor ?? delivery?.reason,
-    canOnlyLook: delivery?.canOnlyLook,
     title: row.chat_name ?? text("channelName"),
     people: [],
     fileNames,
@@ -186,7 +184,7 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
   const state = readState(row);
-  const mayBeSent = payload["mayHaveBeenSent"] === 1 || state === "uncertain";
+  const mayBeSent = payload["mayHaveBeenSent"] === 1;
   const writtenAt =
     typeof payload["writtenAt"] === "number" ? payload["writtenAt"] : row.created_at;
   return {
@@ -220,9 +218,9 @@ export function queryOutboxItemsWhere(
   return sqlAll<OutboxItemRow>(
     db,
     `SELECT o.id, o.account_id, o.account_address, o.kind, o.state,
-       ${OUTBOX_REF_SQL} AS provider_ref,
+       o.provider_ref,
        o.payload_json, o.created_at, c.source, c.name AS chat_name, ii.title AS inbox_subject,
-       d.agent_name AS sending_agent, ${isBehindStuckPartSql("o")} AS waits_for_part,
+       d.agent_name AS sending_agent, ${isBehindUnsentPartSql("o")} AS waits_for_part,
        (SELECT m.id FROM inbox_items m WHERE d.kind = 'mail' AND m.kind = 'mail'
          AND m.account_id = o.account_id AND m.thread_id = o.payload_json ->> '$.threadId'
          AND m.state <> 'deleted' LIMIT 1) AS answered_inbox_id,
@@ -243,9 +241,10 @@ export function queryOutboxItemsWhere(
   ).map(mapItem);
 }
 
-/** Lists every mail and chat message that is not known to have gone out. */
+/** Lists every mail and chat message that waits or was not sent. One on its way counts as sent. */
 function queryOutboxItems(db: DatabaseSync): Array<OutboxItemView> {
-  return queryOutboxItemsWhere(db, `o.state NOT IN ('confirmed', 'cancelled')`);
+  const isOpen = `o.state IN ('pending_undo', 'failed', 'staged_no_send')`;
+  return queryOutboxItemsWhere(db, isOpen).filter(({ state }) => state !== "sending");
 }
 
 /** What the snapshot shows of the outbox: the mail that did not go out, and everything in it. */

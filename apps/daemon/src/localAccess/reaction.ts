@@ -9,8 +9,7 @@ const PROBLEMS = {
     "There is no such emoji there. Use one sign, or a name as open shows it, such as :tada:. One the workspace just made can take half an hour to be known, and in Teams one your company made has to be used in a chat first",
   alreadyThere: "That reaction is there already",
   notThere: "The person has no such reaction there, so there is nothing to take back",
-  alreadyWaiting:
-    "You asked for that already. It waits for the person, or goes out within a minute",
+  alreadyWaiting: "You asked for that already. It waits for the person, or is going out",
   wasStopped: "This was stopped before it went out, so it is not sent again. Leave it for approval",
 } as const;
 
@@ -46,7 +45,7 @@ export const draftReaction: Operation = (scoped, params) => {
   return { ok: true, data, use: describeDraft(outcome) };
 };
 
-/** Reacts, or takes a reaction back, without asking, after the time to stop it. */
+/** Reacts, or takes a reaction back, without asking. */
 export const sendReaction: Operation = (scoped, params) => {
   const reaction = readReaction(params);
   const outcome = scoped.messages.sendReaction(reaction);

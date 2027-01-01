@@ -10,7 +10,7 @@ import {
 
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { sendMeetingAgain, takeBackMeetingSend } from "../outbox/heldMeeting.ts";
-import { readSendsAt } from "../outbox/sendGrace.ts";
+import { waitsForNetwork } from "../outbox/sendTimes.ts";
 import { stageMailMeetingCancel, stageMailMeetingChange } from "../outbox/stageMailMeeting.ts";
 import { stageInvite } from "../outbox/stageNewEvent.ts";
 import { queryAnyMeeting, queryMailCalendars } from "../store/MailMeetingQueries.ts";
@@ -33,11 +33,11 @@ const decodeNew = Schema.decodeUnknownSync(NewMeetingInput);
 const decodeChange = Schema.decodeUnknownSync(MeetingChangeInput);
 const decodeCancel = Schema.decodeUnknownSync(MeetingCancelInput);
 
-/** Also says when it goes out, so the window offers to undo it for exactly as long. */
+/** Also says whether it waits for a connection, as the window offers to cancel it then. */
 function afterQueue(ctx: DaemonRpcContext, queued: QueuedMeeting) {
   if (queued.state === "pending_undo") ctx.onOutboxStaged?.();
   ctx.onMutate();
-  return { ...queued, sendsAt: readSendsAt(ctx.store, queued.outboxId) };
+  return { ...queued, isWaiting: waitsForNetwork(ctx.store, queued.outboxId) };
 }
 
 /** Asking twice gives the same answer, also when the first time already took the event away. */

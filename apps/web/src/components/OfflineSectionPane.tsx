@@ -86,7 +86,7 @@ export function OfflineSectionPane({ ws }: { readonly ws: Workspace }) {
             void discardOutboxWithUndo(item);
             return;
           }
-          if (item.kind === "chat" && item.state !== "uncertain" && item.channelId !== undefined) {
+          if (item.kind === "chat" && item.channelId !== undefined) {
             void takeBackChatMessage(item.id, chatDraftKey(item.channelId, item.parentId));
             return;
           }

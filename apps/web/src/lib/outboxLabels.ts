@@ -6,11 +6,10 @@ import { tell } from "./headerNotices.ts";
 import {
   describeHeldMail,
   LOOKING_FOR_ANSWERS,
+  tellSent,
   WAITING_FOR_MAIL,
-  WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
-import { showFailure, tellQueued } from "./notices.ts";
-import { endReplyUndo } from "./replyUndo.ts";
+import { showFailure } from "./notices.ts";
 
 const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
 
@@ -21,7 +20,7 @@ export function nameOutboxItem(item: Partial<Pick<OutboxItemView, "title" | "sub
 
 /** Whether an outbox item needs the person's attention instead of sending on its own. */
 export function isOutboxProblem(item: OutboxItemView): boolean {
-  return item.state === "failed" || item.state === "held" || item.state === "uncertain";
+  return item.state === "failed" || item.state === "held";
 }
 
 function formatNeedingCount(needing: ReadonlyArray<OutboxItemView>): string {
@@ -69,23 +68,10 @@ const STATE_LABELS: Readonly<Record<string, string>> = {
   sending: "Sending…",
   sent: "Sent",
   held: "Waits for you",
-  uncertain: "May have been sent",
 };
 
 function describeSpecialReason(item: OutboxItemView, detailed: boolean): string | undefined {
-  if (isUncertainChatDraft(item)) {
-    return detailed
-      ? "Airdust cannot tell whether this was sent. Check the conversation first."
-      : "Check conversation first";
-  }
-  if (detailed && item.reason === "waiting_for_mail") return WAITING_FOR_MAIL;
-  if (item.source === "mail" && item.state === "uncertain") {
-    return detailed
-      ? (describeHeldMail(item.state, item.reason) ?? "May have been sent")
-      : "May have been sent";
-  }
-  const isExplained = item.state === "uncertain" && item.reason !== undefined;
-  return detailed && isExplained ? `May have been sent. ${item.reason}` : undefined;
+  return detailed && item.reason === "waiting_for_mail" ? WAITING_FOR_MAIL : undefined;
 }
 
 /** Short status or problem label for a row, or full warning/guidance for the detail footer. */
@@ -102,11 +88,6 @@ export function describeOutboxReason(
 function describeUnsentInvites(item: OutboxItemView, detailed: boolean): string {
   if (item.isEventChange === true) return "Changed in your calendar";
   if (item.people.length === 0) return "Added to your calendar";
-  if (item.state === "uncertain") {
-    return detailed
-      ? "Added to your calendar. The invites may have been sent"
-      : "Invites may have been sent";
-  }
   if (!detailed) return "Invites not sent";
   const cause = item.reason === "mail" ? "" : `, because ${nameEventProblem(item.reason)}`;
   return `Added to your calendar, but the invites were not sent${cause}`;
@@ -118,9 +99,6 @@ function describeEventStatus(item: OutboxItemView, detailed: boolean): string {
   }
   if (item.isInCalendar === true) return describeUnsentInvites(item, detailed);
   const done = item.isEventChange === true ? "changed" : "added";
-  if (item.state === "uncertain") {
-    return `May have been ${done}${detailed ? ". Look in your calendar first" : ""}`;
-  }
   return `Not ${done}${detailed ? `, because ${nameEventProblem(item.reason)}` : ""}`;
 }
 
@@ -152,27 +130,6 @@ function describeStatus(item: OutboxItemView, isOffline: boolean, detailed: bool
   return item.reason ?? "Could not send";
 }
 
-function isUncertainChatDraft(item: OutboxItemView): boolean {
-  return item.state === "uncertain" && item.kind === "agent-draft" && item.source !== "mail";
-}
-
-/** Whether the person has to look for it in the conversation, because it is not sent again. */
-function canOnlyBeLookedFor(item: OutboxItemView): boolean {
-  return item.canOnlyLook === true || isUncertainChatDraft(item);
-}
-
-/** Whether the calendar is looked at first, because it may have saved the event already. */
-function isLookedForInCalendar(item: OutboxItemView): boolean {
-  if (item.kind !== "event" || item.state !== "uncertain") return false;
-  return item.isInCalendar !== true || item.people.length === 0;
-}
-
-/** What the button says when it only looks whether something went out. */
-function findLookLabel(item: OutboxItemView): string | undefined {
-  if (isLookedForInCalendar(item)) return "Check again";
-  return canOnlyBeLookedFor(item) ? "Check chat" : undefined;
-}
-
 /** The event has ended, is gone, or was changed by the person meanwhile. */
 const FINAL_EVENT_REASONS = new Set(["over", "gone", "changed_since"]);
 
@@ -183,13 +140,7 @@ function isOver(item: OutboxItemView): boolean {
 
 /** Whether an item requires sending to be enabled before manual send while online. */
 export function needsAllowSend(item: OutboxItemView): boolean {
-  if (isLookedForInCalendar(item)) return false;
-  return (
-    item.state === "held" ||
-    item.state === "failed" ||
-    item.state === "uncertain" ||
-    item.reason === LOOKING_FOR_ANSWERS
-  );
+  return isOutboxProblem(item) || item.reason === LOOKING_FOR_ANSWERS;
 }
 
 /** Whether the primary Outbox action button can actually act on this item now. */
@@ -202,7 +153,6 @@ export function canRunPrimaryOutboxAction(
   },
 ): boolean {
   if (item.state === "sending" || item.state === "sent" || isOver(item)) return false;
-  if (canOnlyBeLookedFor(item)) return options.isOffline;
   if (!options.isOffline && item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) {
     return false;
   }
@@ -224,7 +174,6 @@ const TERMINAL_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], s
 
 const RETRY_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], string>>> = {
   failed: "Try again",
-  uncertain: "Send again",
 };
 
 /** Label for the primary black button in the Outbox detail footer. */
@@ -239,8 +188,6 @@ export function primaryOutboxActionLabel(
   const terminal = TERMINAL_ACTION_LABELS[item.state];
   if (terminal !== undefined) return terminal;
   if (options.isOffline) return "Try now";
-  const lookLabel = findLookLabel(item);
-  if (lookLabel !== undefined) return lookLabel;
   if (item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) return "Waiting";
   if (!options.allowSend && needsAllowSend(item) && options.canEnableSend !== false) {
     return "Turn on sending";
@@ -274,15 +221,13 @@ export async function sendFromOutbox(
   try {
     const res = await callDaemonRpc<{
       readonly state: string;
-      readonly sendsAt?: number;
+      readonly isWaiting?: boolean;
     }>("outbox.send", { outboxId });
-    endReplyUndo(outboxId);
     if (res.state === "confirmed") {
       const isOnlyAdded = kind === "event" && people.length === 0;
       tell(isOnlyAdded ? "This is in your calendar" : "This was already sent");
     } else if (res.state === "pending_undo" && onCancel !== undefined) {
-      const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
-      tellQueued(text, res.sendsAt, { label: "Cancel", onAction: onCancel });
+      tellSent("Sent", res.isWaiting, onCancel);
     }
     return true;
   } catch (err) {

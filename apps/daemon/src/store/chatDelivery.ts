@@ -3,8 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
 import { WHATSAPP_REASONS } from "../adapters/whatsapp/whatsappReasons.ts";
-import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
-import { isSentAtOnce, KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
+import { isBehindUnsentPartSql } from "../outbox/outboxLanes.ts";
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
@@ -15,7 +14,7 @@ import {
 import { sqlGet } from "./queryRows.ts";
 
 /** Outbox states of a message that was not delivered, as an SQL list. */
-const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
+const UNSENT_STATES_SQL = `'staged_no_send', 'failed'`;
 
 /**
  * Start of an SQL query on `unsent`, the messages that were written here and were not delivered or
@@ -24,8 +23,7 @@ const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
  */
 export const WITH_UNSENT_SQL = `WITH unsent AS MATERIALIZED (
   SELECT i.rowid AS row, i.container_id, i.parent_item_id, i.created_at, u.is_waiting
-  FROM (SELECT op_id, state, (${WAITS_FOR_NETWORK_SQL}
-    OR (state = 'pending_undo' AND payload_json ->> '$.sentByAgent' IS 1)) AS is_waiting FROM outbox) u
+  FROM (SELECT op_id, state, ${WAITS_FOR_NETWORK_SQL} AS is_waiting FROM outbox) u
   CROSS JOIN items i ON i.id = u.op_id
   WHERE u.is_waiting OR u.state IN (${UNSENT_STATES_SQL}))`;
 
@@ -78,19 +76,6 @@ export const LOOK_IN_WHATSAPP = "look_in_whatsapp";
 /** For a message WhatsApp may have, while nothing in it can be read. */
 export const CANNOT_LOOK = "cannot_look";
 
-const UNCERTAIN_REASONS: Record<string, string> = {
-  [LOOK_IN_WHATSAPP]: "Look in WhatsApp first. This number may not be on it.",
-  [CANNOT_LOOK]: "WhatsApp cannot be read right now.",
-};
-
-/**
- * SQL for what is known about a message in the outbox `o`. That it went where Airdust cannot look
- * is kept with the message, as it also holds after a restart.
- */
-export const OUTBOX_REF_SQL = `iif(
-  o.state = 'uncertain' AND o.payload_json ->> '$.handedOver.isOutOfSight' = 1,
-  '${LOOK_IN_WHATSAPP}', o.provider_ref)`;
-
 const HELD_REASONS: Record<string, string> = {
   "": "Sending is off.",
   [ANSWERED_MEANWHILE]: "Someone wrote here before this went out.",
@@ -110,11 +95,6 @@ function describeFailure(
   return { reason: "Airdust did not expect this", refusalCode };
 }
 
-function describeDoubt(providerRef: string | null): string | undefined {
-  const code = (providerRef ?? "").replace(/^error:/, "");
-  return UNCERTAIN_REASONS[code] ?? FAILURE_REASONS[code];
-}
-
 function readDeliveryFlags(row: {
   readonly outbox_send_id?: string | null | undefined;
   readonly outbox_has_uploads?: number | null | undefined;
@@ -127,21 +107,6 @@ function readDeliveryFlags(row: {
   };
 }
 
-function describeQueued(row: {
-  readonly outbox_ref: string | null;
-  readonly outbox_has_uploads?: number | null | undefined;
-  readonly outbox_may_be_sent?: number | null | undefined;
-  readonly outbox_is_meeting_ask?: number | null | undefined;
-}) {
-  const isWaiting = WAITING_REASONS.has(row.outbox_ref);
-  const canTakeBack = !isWaiting && row.outbox_has_uploads !== 1 && row.outbox_is_meeting_ask !== 1;
-  return {
-    state: isWaiting ? ("waiting" as const) : ("sending" as const),
-    ...(row.outbox_may_be_sent === 1 && { isUncertainRetry: true as const }),
-    ...(canTakeBack && { canTakeBack: true as const }),
-  };
-}
-
 /** What the outbox has about a stored message. */
 export interface ChatOutboxRow {
   readonly outbox_id: string | null;
@@ -150,93 +115,49 @@ export interface ChatOutboxRow {
   readonly outbox_ref: string | null;
   readonly outbox_has_uploads?: number | null | undefined;
   readonly outbox_is_shared?: number | null | undefined;
-  readonly outbox_may_be_sent?: number | null | undefined;
-  readonly outbox_is_meeting_ask?: number | null | undefined;
 }
 
-/** Tells how far a message written here has come, or nothing once it was delivered. */
+/**
+ * Tells how far a message written here has come, or nothing once it was delivered. One that nobody
+ * knows of whether it arrived counts as on its way, as Airdust finds out by itself.
+ */
 export function describeChatDelivery(row: ChatOutboxRow): ChatDeliveryView | undefined {
   const outboxId = row.outbox_id;
   if (outboxId === null) return undefined;
   const extra = readDeliveryFlags(row);
   switch (row.outbox_state) {
-    case "pending_undo":
-      return { outboxId, ...describeQueued(row), ...extra };
+    case "pending_undo": {
+      const state = WAITING_REASONS.has(row.outbox_ref) ? "waiting" : "sending";
+      return { outboxId, state, ...extra };
+    }
     case "dispatching":
+    case "uncertain":
       return { outboxId, state: "sending", ...extra };
     case "staged_no_send":
       return { outboxId, state: "held", reason: HELD_REASONS[row.outbox_ref ?? ""], ...extra };
     case "failed":
       return { outboxId, state: "failed", ...describeFailure(row.outbox_ref), ...extra };
-    case "uncertain":
-      return {
-        outboxId,
-        state: "uncertain",
-        reason: describeDoubt(row.outbox_ref),
-        ...(row.outbox_ref === LOOK_IN_WHATSAPP && { canOnlyLook: true as const }),
-        ...extra,
-      };
     case null:
     default:
       return undefined;
   }
 }
 
-/** Tells a message that is on its way from one that waits for a part before it that got stuck. */
-function describePartDelivery(
-  db: DatabaseSync,
-  delivery: ChatDeliveryView | undefined,
-): ChatDeliveryView | undefined {
-  if (delivery?.state !== "sending") return delivery;
-  const stuck = sqlGet(
-    db,
-    `SELECT 1 FROM outbox WHERE id = ? AND state = 'pending_undo'
-       AND ${isBehindStuckPartSql("outbox")}`,
-    delivery.outboxId,
-  );
-  return stuck === undefined ? delivery : { ...delivery, state: "waiting", canTakeBack: undefined };
-}
-
 /**
- * Names the agent that sends a message without having asked, while it can still be stopped. Its
- * text goes back to the draft then, and not to the box of the person.
+ * Tells how far a message has come, where one that is on its way can also wait for a part before it
+ * that was not sent.
  */
-function describeAgentSend(
-  db: DatabaseSync,
-  delivery: ChatDeliveryView | undefined,
-): ChatDeliveryView | undefined {
-  if (delivery?.state !== "sending" && delivery?.state !== "waiting") return delivery;
-  const written = sqlGet<{ readonly name: string | null; readonly sendsAt: number | null }>(
-    db,
-    `SELECT (SELECT agent_name FROM drafts WHERE id = payload_json ->> '$.draftId') AS name,
-       ${KNOWN_SENDS_AT_SQL} AS sendsAt
-     FROM outbox
-     WHERE id = ? AND state = 'pending_undo' AND payload_json ->> '$.sentByAgent' = 1`,
-    delivery.outboxId,
-  );
-  if (written === undefined) return delivery;
-  const { name, sendsAt } = written;
-  return {
-    ...delivery,
-    canTakeBack: false,
-    sentBy: { name: name ?? "an agent", sendsAt: sendsAt ?? undefined },
-  };
-}
-
-/** Offers no way back for a message that has no time to undo. */
-function describeUndo(
-  db: DatabaseSync,
-  delivery: ChatDeliveryView | undefined,
-): ChatDeliveryView | undefined {
-  if (delivery?.canTakeBack !== true || !isSentAtOnce(db, delivery.outboxId)) return delivery;
-  return { ...delivery, canTakeBack: undefined };
-}
-
-/** Tells how far a message has come, with what only shows from the rest of the outbox. */
 export function describeShownDelivery(
   db: DatabaseSync,
   row: ChatOutboxRow,
 ): ChatDeliveryView | undefined {
-  const delivery = describePartDelivery(db, describeChatDelivery(row));
-  return describeAgentSend(db, describeUndo(db, delivery));
+  const delivery = describeChatDelivery(row);
+  if (delivery?.state !== "sending") return delivery;
+  const stuck = sqlGet(
+    db,
+    `SELECT 1 FROM outbox WHERE id = ? AND state = 'pending_undo'
+       AND ${isBehindUnsentPartSql("outbox")}`,
+    delivery.outboxId,
+  );
+  return stuck === undefined ? delivery : { ...delivery, state: "waiting" };
 }

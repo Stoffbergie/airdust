@@ -2,9 +2,10 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
-import { describeHeldMail, WAITING_FOR_NETWORK } from "./heldMailActions.ts";
-import { goesAtOnce, showFailure, tellQueued } from "./notices.ts";
-import { showSendingMail } from "./sendingMailRow.ts";
+import { tell } from "./headerNotices.ts";
+import { describeHeldMail, tellSent } from "./heldMailActions.ts";
+import { showFailure } from "./notices.ts";
+import { showSentMail } from "./sentMailRow.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
@@ -27,18 +28,13 @@ export interface StageNewMailInput {
 export interface StagedMail {
   readonly outboxId: string;
   readonly state: string;
-  readonly sendsAt?: number;
+  readonly isWaiting?: boolean;
 }
 
 /** Says why a mail does not go out by itself now. */
 export function describeNotQueued(state: string): string {
   if (state === "staged_no_send") return NOT_SENT_LABEL;
-  return describeHeldMail(state) ?? "This is already being sent or has been sent";
-}
-
-function describeStagedMail({ state, sendsAt }: StagedMail): string {
-  if (state !== "pending_undo") return describeNotQueued(state);
-  return sendsAt === undefined ? WAITING_FOR_NETWORK : "Email queued to send";
+  return describeHeldMail(state) ?? "This has been sent already";
 }
 
 /** Sends a new mail, and says so on top of the inbox it belongs in or else in the header. */
@@ -55,18 +51,11 @@ export async function stageNewMail(
   try {
     const staged = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
     void refresh();
-    const { outboxId, state, sendsAt } = staged;
-    const undo = () => takeBack(outboxId);
-    const isInList =
-      state === "pending_undo" &&
-      sendsAt !== undefined &&
-      !goesAtOnce(sendsAt) &&
-      showSendingMail({ ...input, outboxId, sendsAt }, undo);
-    if (isInList) return true;
-    tellQueued(describeStagedMail(staged), sendsAt, {
-      label: "Cancel",
-      onAction: () => void undo(),
-    });
+    const { outboxId, state, isWaiting } = staged;
+    if (state !== "pending_undo") tell(describeNotQueued(state));
+    else if (isWaiting === true || !showSentMail({ ...input, outboxId })) {
+      tellSent("Email sent", isWaiting, () => takeBack(outboxId));
+    }
     return true;
   } catch (err) {
     showFailure(err, "The mail was not sent");

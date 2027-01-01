@@ -25,8 +25,7 @@ import { findLookalikes, finishSavedLocal } from "./makeCalendarEvent.ts";
 
 const isCreate = Schema.is(CreatePayload);
 
-const LOOK_IN_CALENDAR =
-  "Airdust cannot tell yet whether your calendar has this. Look in Calendar, and add it there if it is missing.";
+const JUST_SENT = "This was sent a moment ago. Try again in a minute";
 
 const MEETING_FILTER = `id = ? AND ${IS_MEETING_SQL}`;
 
@@ -51,20 +50,14 @@ function readHeld(store: StoreDb, outboxId: string): HeldMeeting | undefined {
   );
 }
 
-/**
- * Takes something back that did not go out, or that nobody knows about any more. What may have gone
- * out is remembered as such, so that its draft can never make it a second time.
- */
+/** Takes something back that did not go out. */
 export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTakenBack: boolean } {
   const isTakenBack = store.transaction(() => {
     const held = readHeld(store, outboxId);
     const result = store.db
       .prepare(
-        `UPDATE outbox SET state = 'cancelled', updated_at = ?, payload_json = CASE
-           WHEN state = 'uncertain' THEN json_set(payload_json, '$.heldAs', 'uncertain')
-           ELSE payload_json END
-         WHERE ${MEETING_FILTER}
-           AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
+        `UPDATE outbox SET state = 'cancelled', updated_at = ?
+         WHERE ${MEETING_FILTER} AND state IN ('pending_undo', 'staged_no_send', 'failed')`,
       )
       .run(Date.now(), outboxId);
     if (held === undefined || result.changes === 0) return false;
@@ -92,16 +85,14 @@ function settleUncertainEvent(store: StoreDb, outboxId: string, held: HeldMeetin
     return;
   }
   if (!isCreate(payload)) {
-    throw new KnownFailure(
-      "Airdust cannot tell whether your calendar saved this. Look in Calendar first.",
-    );
+    throw new KnownFailure(JUST_SENT);
   }
   if (payload.made === undefined) {
     const { meeting, lookalikeIds = [] } = payload;
     const [copy, ...others] = findLookalikes(store, meeting).filter(
       ({ eventId, changedAt }) => changedAt >= held.created_at && !lookalikeIds.includes(eventId),
     );
-    if (copy === undefined || others.length > 0) throw new KnownFailure(LOOK_IN_CALENDAR);
+    if (copy === undefined || others.length > 0) throw new KnownFailure(JUST_SENT);
     finishSavedLocal(store, { id: outboxId, payload }, copy, meeting.replacesEventId);
   }
   const state = isOnlyForCalendar(held.kind) ? "confirmed" : "failed";
@@ -132,7 +123,7 @@ export function settleDoubtfulEvent(store: StoreDb, outboxId: string): void {
 function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting): void {
   const isFound = hasSentCopy(held.message_id ?? "", held.account_id);
   if (isFound === undefined) {
-    throw new KnownFailure("Airdust cannot tell whether this was sent. Look in Sent first.");
+    throw new KnownFailure(JUST_SENT);
   }
   const outcome = isFound
     ? `state = 'confirmed', provider_ref = payload_json ->> '$.messageId'`
@@ -160,7 +151,7 @@ async function settleOrRefuse(
   await settleUncertain(store, outboxId, held);
   const state = readHeld(store, outboxId)?.state ?? "cancelled";
   if (state === "uncertain") {
-    throw new KnownFailure("Airdust cannot tell yet whether Teams took this. Look in Teams first.");
+    throw new KnownFailure(JUST_SENT);
   }
   return state;
 }

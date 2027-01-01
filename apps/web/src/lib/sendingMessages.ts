@@ -62,7 +62,6 @@ export function toSendingEntry(
   const { body, written } = toSentText(sending, "plain");
   const blocks: ReadonlyArray<ChatBodyBlock> =
     written === undefined ? [{ kind: "text", spans: [{ text: body }] }] : toChatBlocks(written);
-  const outboxId = "outboxId" in sending ? sending.outboxId : undefined;
   const dayLabel = formatDayLabel(sentAtMs, Date.now());
   return {
     id: toSendingId(sendId),
@@ -92,12 +91,7 @@ export function toSendingEntry(
       isDownloaded: isPicture(file) || file.mimeType.startsWith("video/"),
     })),
     links: [],
-    delivery: {
-      outboxId: outboxId ?? "",
-      sendId,
-      state: "sending",
-      ...(outboxId !== undefined && { canTakeBack: true }),
-    },
+    delivery: { outboxId: "", sendId, state: "sending" },
   };
 }
 

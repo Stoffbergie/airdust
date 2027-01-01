@@ -47,7 +47,7 @@ function findSameAnswer(
   if (last === undefined || !isAnswer(payload) || payload.answer !== answer) return undefined;
   const stillCounts =
     last.state === "dispatching" ||
-    (last.state === "confirmed" &&
+    ((last.state === "confirmed" || last.state === "uncertain") &&
       event.rsvpStatus === answer &&
       !queryMeeting(store.db, event).isAnswerUnknown);
   return stillCounts ? { outboxId: last.id, state: last.state } : undefined;
@@ -158,9 +158,7 @@ function requireOwnMeeting(
   const isBusy = (!isOwnRetry && last?.state === "pending_undo") || last?.state === "dispatching";
   if (isBusy) throw new KnownFailure("The last change is still being sent");
   if (last?.state === "uncertain" && isMove(parseJsonSafe(last.payload_json, undefined))) {
-    throw new KnownFailure(
-      "Airdust cannot tell yet whether Teams moved this. Look in Teams first.",
-    );
+    throw new KnownFailure("The last change was sent a moment ago. Try again in a minute");
   }
   return teamsAccountId;
 }

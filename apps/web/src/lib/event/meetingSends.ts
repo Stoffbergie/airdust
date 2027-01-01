@@ -4,14 +4,14 @@ import type { MeetingAnswer, MeetingAnswerInput } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { tell } from "../headerNotices.ts";
-import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
-import { goesAtOnce, showFailure, tellQueued } from "../notices.ts";
+import { tellSent } from "../heldMailActions.ts";
+import { showFailure } from "../notices.ts";
 
-/** Something that is on its way to others, and when it goes. */
+/** Something that is on its way to others, unless it waits for a connection. */
 export interface QueuedSend {
   readonly outboxId: string;
   readonly state: string;
-  readonly sendsAt?: number;
+  readonly isWaiting?: boolean;
   readonly eventId?: string | undefined;
 }
 
@@ -40,33 +40,23 @@ export async function takeBackSend(outboxId: string): Promise<boolean> {
   }
 }
 
-/** Says that something goes to others, with an undo for as long as it did not leave. */
-export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: string): void {
+/** Says that something went to others, or that it waits for a connection. */
+export function announceSend({ outboxId, state, isWaiting }: QueuedSend, label: string): void {
   if (state === "staged_no_send") {
     tell("Kept here. Sending is off, so nobody hears about it");
     return;
   }
-  if (state === "confirmed" || state === "dispatching") {
+  if (state === "confirmed" || state === "dispatching" || state === "uncertain") {
     tell("Already sent");
     return;
   }
   if (state === "failed") {
     throw new KnownFailure("Sending failed. Check the outbox before trying again");
   }
-  if (state === "uncertain") {
-    throw new KnownFailure("Airdust cannot tell whether this was sent. Look in Teams first.");
-  }
   if (state !== "pending_undo") {
     throw new KnownFailure("A newer change already took the place of this one");
   }
-  if (goesAtOnce(sendsAt)) {
-    tell(label);
-    return;
-  }
-  tellQueued(sendsAt === undefined ? WAITING_FOR_NETWORK : label, sendsAt, {
-    label: "Undo",
-    onAction: () => void takeBackSend(outboxId),
-  });
+  tellSent(label, isWaiting, () => takeBackSend(outboxId));
 }
 
 /** Records an RSVP locally for sample fixture events. */
@@ -98,14 +88,20 @@ export function answerMeeting(
   };
   return attempt(async () => {
     const queued = await callDaemonRpc<QueuedSend>("meetings.answer", { ...input });
-    announceSend(queued, proposed === undefined ? "Sending your answer…" : "Asking…");
+    announceSend(
+      queued,
+      proposed === undefined ? "Your answer was sent" : "Your question was sent",
+    );
   }, "Your answer could not be sent");
 }
 
 export function cancelMeeting(eventId: string): Promise<boolean> {
   return attempt(async () => {
     const input = { sendId: crypto.randomUUID(), eventId };
-    announceSend(await callDaemonRpc<QueuedSend>("meetings.cancel", input), "Telling everyone…");
+    announceSend(
+      await callDaemonRpc<QueuedSend>("meetings.cancel", input),
+      "Everyone hears that it is cancelled",
+    );
   }, "The meeting could not be cancelled");
 }
 
@@ -115,6 +111,6 @@ export function sendAgain(outboxId: string): Promise<boolean> {
     const queued = await callDaemonRpc<QueuedSend>("meetings.sendAgain", { outboxId });
     if (queued.state === "confirmed") tell("It did go out");
     else if (queued.state === "failed") tell("It did not go out");
-    else announceSend(queued, "Sending again…");
+    else announceSend(queued, "Sent again");
   }, "It could not be sent");
 }

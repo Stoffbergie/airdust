@@ -2,7 +2,7 @@
 import { hasUnreachableChatAccount } from "../adapters/chatAccountHealth.ts";
 import { isReadMarkDueSoon } from "../adapters/chatOwedReads.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
-import { hasMessageUnderway } from "../outbox/sendGrace.ts";
+import { hasMessageUnderway } from "../outbox/sendTimes.ts";
 import { hasItemsToReindex } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { BetweenPasses } from "./BetweenPasses.ts";

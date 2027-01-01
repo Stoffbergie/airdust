@@ -31,10 +31,9 @@ export interface RequestAnswer {
 const MAX_NAMED_ACCOUNTS = 2;
 
 const SENDS_BY_ITSELF: Record<SendingKind, string> = {
-  messages: "It sends messages by itself, to anyone. Settings says how long you can stop each one.",
-  events:
-    "It adds events and invites anyone by itself. Settings says how long you can stop each one.",
-  both: "It sends messages and invites by itself, to anyone. Settings says how long you can stop each one.",
+  messages: "It sends messages by itself, to anyone. They leave at once.",
+  events: "It adds events and invites anyone by itself. Invites leave at once.",
+  both: "It sends messages and invites by itself, to anyone. They leave at once.",
 };
 
 const SENDING_ABILITIES: Record<SendingKind, string> = {

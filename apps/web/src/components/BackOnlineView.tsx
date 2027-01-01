@@ -223,10 +223,8 @@ export function BackOnlineView(props: BackOnlineViewProps) {
   const hasContent =
     summary !== null &&
     (summary.held.length > 0 || summary.sent.length > 0 || summary.news.length > 0);
-  const notSent =
-    summary?.sent.filter((item) => item.state === "failed" || item.state === "uncertain") ?? [];
-  const delivered =
-    summary?.sent.filter((item) => item.state !== "failed" && item.state !== "uncertain") ?? [];
+  const notSent = summary?.sent.filter((item) => item.state === "failed") ?? [];
+  const delivered = summary?.sent.filter((item) => item.state !== "failed") ?? [];
   const clockLabel = formatSyncedTime(summary?.backAt ?? backSince);
 
   return (

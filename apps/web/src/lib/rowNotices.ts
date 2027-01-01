@@ -31,15 +31,16 @@ interface NewRowNotice {
   /** The row as it was when it left the list. */
   readonly item: ListedRow;
   readonly name: string;
-  /** What happened to it, unless it goes out at `sendsAt`. */
+  /** What happened to it. */
   readonly text: string;
-  readonly sendsAt?: number | undefined;
-  /** The queued message it is about, if any. */
-  readonly outboxId?: string | undefined;
+  /** How long it stays, when that is not as long as something can be undone. */
+  readonly lastsMs?: number | undefined;
   /** The list it left. Without one the header of the page on screen says it. */
   readonly list: ShownList | undefined;
-  /** Returns whether it went through. */
-  readonly undo: () => Promise<boolean>;
+  /** Returns whether it went through. Without one the header never says it. */
+  readonly undo?: (() => Promise<boolean>) | undefined;
+  /** Tries again what did not work. */
+  readonly tryAgain?: (() => Promise<void>) | undefined;
   /** Runs once it cannot be undone any more. */
   readonly onEnd?: (() => void) | undefined;
 }
@@ -83,15 +84,15 @@ function endNotice(notice: RowNotice): void {
   for (const listener of listeners) listener();
 }
 
-/** Ends the notice about a queued message that was taken back or sent in another place. */
-export function endQueuedNotice(outboxId: string): void {
-  const notice = notices.find((entry) => entry.outboxId === outboxId);
+/** Ends the notice in the place of a row, as what it says is no longer so. */
+export function endRowNotice(itemId: string): void {
+  const notice = notices.find(({ item }) => item.id === itemId);
   if (notice !== undefined) endNotice(notice);
 }
 
 /** Takes back what happened to a row. The notice stays until the row is there again. */
 export async function undoRowNotice(notice: RowNotice): Promise<void> {
-  if (undoing.has(notice)) return;
+  if (notice.undo === undefined || undoing.has(notice)) return;
   undoing.add(notice);
   const isUndone = await notice.undo();
   if (!notices.includes(notice)) return;
@@ -114,28 +115,18 @@ function hasOwnRow(notice: RowNotice): boolean {
   return isListed(notice) && (isNew || hasLeft.has(notice));
 }
 
-/**
- * Ends a notice whose row came back by itself. A list that is behind only shows it for a moment.
- * The header says one about a message still to go out, as that can still be undone.
- */
+/** Ends a notice whose row came back by itself. A list that is behind only shows it for a moment. */
 function settleIfBack(notice: RowNotice): void {
   if (!hasLeft.has(notice) || !isListed(notice)) return;
   setTimeout(() => {
-    if (!isListed(notice)) return;
-    if (notice.sendsAt === undefined) {
-      endNotice(notice);
-      return;
-    }
-    hasLeft.delete(notice);
-    placeNotice(notice);
+    if (isListed(notice)) endNotice(notice);
   }, ROW_RETURNS_WITHIN_MS);
 }
 
 /** Has the header say a notice that has no place in the list it is about. */
 function placeNotice(notice: RowNotice): void {
-  if (!notices.includes(notice) || undoing.has(notice)) return;
-  const canWaitForList = notice.sendsAt === undefined || notice.list?.name === shownListName;
-  const hasPlaceInList = notice.list !== undefined && !isListed(notice) && canWaitForList;
+  if (notice.undo === undefined || !notices.includes(notice) || undoing.has(notice)) return;
+  const hasPlaceInList = notice.list !== undefined && !isListed(notice);
   if (hasPlaceInList || hasOwnRow(notice)) {
     endTold(wordsId(notice));
     return;
@@ -143,15 +134,8 @@ function placeNotice(notice: RowNotice): void {
   tell(`${notice.name}: ${notice.text}`, {
     id: wordsId(notice),
     duration: Math.max(1, notice.endsAt - Date.now()),
-    isUntilSent: notice.sendsAt !== undefined,
     action: { label: "Undo", onAction: () => undoRowNotice(notice) },
   });
-}
-
-/** Changes the list on screen. The header says what still goes out from another one. */
-function showListNamed(name: string | undefined): void {
-  shownListName = name;
-  for (const notice of notices.filter(({ sendsAt }) => sendsAt !== undefined)) placeNotice(notice);
 }
 
 /** Who or what a row is about, without the word that it was a draft. */
@@ -181,16 +165,16 @@ export function readListFromTop(name: string): ShownList | undefined {
   return isTopInSight ? { name, rows: shownItems } : undefined;
 }
 
-/** Says in the place of a row what just happened to it, with a way to undo that. */
+/** Says in the place of a row what just happened to it, with a way to undo that if there is one. */
 export function showRowNotice(notice: NewRowNotice): void {
   const startedAt = Date.now();
-  const endsAt = notice.sendsAt ?? startedAt + UNDO_MS;
+  const endsAt = startedAt + (notice.lastsMs ?? UNDO_MS);
   const shown = { ...notice, startedAt, endsAt };
   notices = [...notices.filter(({ item }) => item.id !== notice.item.id), shown];
   for (const listener of listeners) listener();
   placeNotice(shown);
   if (shown.list !== undefined) setTimeout(() => placeNotice(shown), ROW_LEAVES_WITHIN_MS);
-  setTimeout(() => endNotice(shown), Math.max(0, endsAt - startedAt));
+  if (endsAt !== Infinity) setTimeout(() => endNotice(shown), endsAt - startedAt);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -223,10 +207,12 @@ function findPlaceInGroup(
   return place;
 }
 
+/** A row that was never in the list is new, so it stands on top. */
 function findPlace(rows: ReadonlyArray<ListedRow>, { item, list }: RowNotice): number {
   const left = list?.rows ?? [];
   const leftIndex = left.findIndex(({ id }) => id === item.id);
-  const rowsAbove = left.slice(0, Math.max(0, leftIndex));
+  if (leftIndex < 0) return 0;
+  const rowsAbove = left.slice(0, leftIndex);
   const rowsBelow = left.slice(leftIndex + 1);
   const firstInGroup = rows.findIndex(({ group }) => group === item.group);
   if (firstInGroup >= 0)
@@ -255,8 +241,10 @@ export function useHasLeftRows(listName: string): boolean {
 export function useRowNotices<Row extends ListedRow>(listName: string, items: ReadonlyArray<Row>) {
   const all = useSyncExternalStore(subscribe, () => notices);
   useEffect(() => {
-    showListNamed(listName);
-    return () => showListNamed(undefined);
+    shownListName = listName;
+    return () => {
+      shownListName = undefined;
+    };
   }, [listName]);
   const shown = useMemo(() => {
     const listed = new Set(items.map(({ id }) => id));

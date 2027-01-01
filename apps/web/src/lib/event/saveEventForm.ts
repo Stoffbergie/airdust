@@ -182,13 +182,13 @@ async function saveMeeting(form: EventForm, options: SaveOptions): Promise<strin
   if (options.isNew || event === undefined) {
     const meeting = buildMeeting(form, options);
     const queued = await callDaemonRpc<QueuedSend>("meetings.create", { ...meeting });
-    announceSend(queued, meeting.people.length > 0 ? "Sending invite…" : "Adding to calendar…");
+    announceSend(queued, meeting.people.length > 0 ? "Invite sent" : "Added to your calendar");
     return queued.eventId ?? `teams-new-${sendId}`;
   }
   const change = buildMeetingChange(form, event, options);
   if (Object.keys(change).length > 2) {
     const queued = await callDaemonRpc<QueuedSend>("meetings.change", { ...change });
-    announceSend(queued, "Sending changes…");
+    announceSend(queued, "Changes sent");
   } else if (options.waitingChangeId !== undefined) {
     const { isTakenBack } = await callDaemonRpc<{ readonly isTakenBack: boolean }>(
       "meetings.takeBack",
