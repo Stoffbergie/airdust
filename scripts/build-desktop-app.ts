@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { buildIcns } from "./lib/icon.ts";
+import { buildNativeArtifacts } from "./lib/nativeBuilds.ts";
 import { assembleNotifierApp, buildDockTilePlugin } from "./lib/notifierApp.ts";
 import {
   configuredDeveloperIdentity,
@@ -18,7 +19,6 @@ const APP_ID = "dev.stoff.airdust";
 
 const repoRoot = NodePath.join(import.meta.dirname, "..");
 const desktopDir = NodePath.join(repoRoot, "apps/desktop");
-const daemonDir = NodePath.join(repoRoot, "apps/daemon");
 const notifierDir = NodePath.join(repoRoot, "apps/notifier");
 const releaseDir = NodePath.join(repoRoot, "release");
 const stageDir = NodePath.join(releaseDir, "stage");
@@ -53,74 +53,6 @@ function readJson(filePath: string): Record<string, unknown> {
 
 function writeJson(filePath: string, value: unknown): void {
   NodeFS.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-function buildDaemonSeaBinary(): string {
-  const entry = NodePath.join(daemonDir, "dist/bin.mjs");
-  const outBin = NodePath.join(daemonDir, "dist/airdustd");
-  const strippedNode = NodePath.join(daemonDir, "dist/node");
-  const seaConfig = NodePath.join(daemonDir, "dist/sea-config.json");
-  NodeFS.rmSync(outBin, { force: true });
-  writeJson(seaConfig, {
-    main: entry,
-    mainFormat: "module",
-    output: outBin,
-    executable: strippedNode,
-    disableExperimentalSEAWarning: true,
-    useCodeCache: true,
-    execArgv: ["--v8-pool-size=1"],
-    assets: { "searchLaneWorker.mjs": NodePath.join(daemonDir, "dist/searchLaneWorker.mjs") },
-  });
-  try {
-    run("leave the names of internal functions out of Node", "strip", [
-      "-x",
-      "-o",
-      strippedNode,
-      process.execPath,
-    ]);
-    run("build standalone Node 26 SEA daemon (airdustd)", process.execPath, [
-      "--build-sea",
-      seaConfig,
-    ]);
-  } finally {
-    NodeFS.rmSync(strippedNode, { force: true });
-  }
-  NodeFS.chmodSync(outBin, 0o755);
-  return outBin;
-}
-
-function buildNativeArtifacts(): {
-  readonly daemonBin: string;
-  readonly cliBin: string;
-  readonly helperBin: string;
-} {
-  run("build daemon, web, and desktop bundles", "pnpm", ["run", "build"]);
-  const daemonBin = buildDaemonSeaBinary();
-  run("build Rust CLI binary", "cargo", [
-    "build",
-    "--release",
-    "--locked",
-    "--manifest-path",
-    NodePath.join(repoRoot, "apps/cli/Cargo.toml"),
-  ]);
-  run("build Swift EventKit calendar helper", "swift", [
-    "build",
-    "-c",
-    "release",
-    "--package-path",
-    NodePath.join(repoRoot, "apps/calendar-helper"),
-  ]);
-  const voiceDir = NodePath.join(repoRoot, "apps/voice-helper");
-  run("build Swift voice helper", "swift", ["build", "-c", "release", "--package-path", voiceDir]);
-  run("build Swift notifier", "swift", ["build", "-c", "release", "--package-path", notifierDir]);
-  return {
-    daemonBin,
-    cliBin: NodePath.join(repoRoot, "apps/cli/target/release/airdust"),
-    helperBin: NodePath.join(
-      repoRoot,
-      "apps/calendar-helper/.build/release/airdust-calendar-helper",
-    ),
-  };
 }
 
 function buildExtraResources(artifacts: {
@@ -268,7 +200,7 @@ function stageElectronApp(
   return { packDir, configPath };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const developerIdentity = configuredDeveloperIdentity();
   const notaryCredentials = configuredNotaryCredentials();
   if (notaryCredentials !== null && developerIdentity === null) {
@@ -276,7 +208,7 @@ function main(): void {
       "APPLE_SIGNING_IDENTITY must be set when Apple notarization credentials are set.",
     );
   }
-  const artifacts = buildNativeArtifacts();
+  const artifacts = await buildNativeArtifacts();
   if (!NodeFS.existsSync(NodePath.join(electronDir, "dist"))) {
     run("fetch Electron runtime", "pnpm", ["run", "ensure:electron"], desktopDir);
   }
@@ -304,4 +236,7 @@ function main(): void {
   }
 }
 
-main();
+await main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});
