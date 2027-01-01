@@ -36,9 +36,13 @@ export class AgentNews {
   private readonly requests: AccessRequests;
   private readonly resolveScope: ScopeResolver;
 
-  constructor(requests: AccessRequests, resolveScope: ScopeResolver) {
+  /** Tells the window that an assistant heard something. */
+  private readonly onHeard: () => void;
+
+  constructor(requests: AccessRequests, resolveScope: ScopeResolver, onHeard: () => void) {
     this.requests = requests;
     this.resolveScope = resolveScope;
+    this.onHeard = onHeard;
   }
 
   /** Gives the news an assistant waits for, a refusal, or nothing while there is none. */
@@ -50,7 +54,11 @@ export class AgentNews {
     if (scoped.messages.read(draftId) === undefined) return NOT_YOURS;
     const news = findDraftNews(scoped, draftId);
     if (news === undefined || (news.isHeard && !news.isLast)) return undefined;
-    return { text: news.text, noteHeard: () => scoped.messages.noteHeard(draftId, news.mark) };
+    const noteHeard = () => {
+      scoped.messages.noteHeard(draftId, news.mark);
+      this.onHeard();
+    };
+    return { text: news.text, noteHeard };
   }
 
   /**
@@ -68,6 +76,7 @@ export class AgentNews {
     const noteHeard = () => {
       access?.noteHeard();
       for (const { id, mark } of drafts) scoped.messages.noteHeard(id, mark);
+      if (drafts.length > 0) this.onHeard();
     };
     return { waitFor, news: texts.length === 0 ? undefined : writeUnheardNews(texts), noteHeard };
   }

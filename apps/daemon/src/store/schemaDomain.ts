@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS drafts (
   state TEXT NOT NULL DEFAULT 'pending_review',
   heard TEXT,
   feedback TEXT,
+  done_feedback TEXT,
   agent_session TEXT,
   updated_at INTEGER NOT NULL
 );

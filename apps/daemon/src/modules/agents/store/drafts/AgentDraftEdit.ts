@@ -18,7 +18,7 @@ import type { AgentText } from "./agentDraftRow.ts";
 import { isNew } from "./AgentEventChange.ts";
 import { nameMentions, refuseMentions, writeMentions } from "./agentMentions.ts";
 import { type DraftEvent, parseDraftEvent } from "./draftEvent.ts";
-import { showHeldDraft } from "./heldDraft.ts";
+import { IS_FEEDBACK_HEARD_SQL } from "./draftHearing.ts";
 
 /** A draft of a connection that waits, as it is now. */
 export interface WaitingDraft {
@@ -160,7 +160,8 @@ function saveDraft(store: StoreDb, next: WaitingDraft): void {
         `UPDATE drafts
          SET subject = ?, closing_text = ?, closing_written_json = ?, attachments_json = ?,
              event_json = ?, is_text_changed_here = ?, agent_edits = agent_edits + 1,
-             feedback = NULL, heard = '', updated_at = ?
+             done_feedback = iif(${IS_FEEDBACK_HEARD_SQL}, feedback, NULL),
+             feedback = iif(${IS_FEEDBACK_HEARD_SQL}, NULL, feedback), heard = '', updated_at = ?
          WHERE inbox_id = ?`,
       )
       .run(
@@ -218,6 +219,5 @@ export function editWaitingDraft(
   if (problem !== undefined) return { ok: false, problem };
   const isChanged = !NodeUtil.isDeepStrictEqual(next, draft);
   if (isChanged) saveDraft(store, next);
-  showHeldDraft(store, draft.id);
   return { ok: true, draft: next, isChanged };
 }

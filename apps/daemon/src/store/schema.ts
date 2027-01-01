@@ -89,6 +89,7 @@ const ADDED_COLUMNS = [
   { table: "drafts", column: "agent_edits", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "drafts", column: "agent_session", type: "TEXT" },
   { table: "drafts", column: "closing_written_json", type: "TEXT" },
+  { table: "drafts", column: "done_feedback", type: "TEXT" },
   { table: "drafts", column: "event_json", type: "TEXT" },
   { table: "drafts", column: "feedback", type: "TEXT" },
   { table: "drafts", column: "heard", type: "TEXT" },

@@ -52,6 +52,26 @@ function readOtherParts(store: StoreDb, outboxId: string): DraftHearing["otherPa
   return isHeld ? "notSent" : "onTheirWay";
 }
 
+/** What the mark of a draft starts with once its connection heard what the person wants changed. */
+export const FEEDBACK_HEARD = "feedback: ";
+export const IS_FEEDBACK_HEARD_SQL = `coalesce(heard, '') LIKE '${FEEDBACK_HEARD}%'`;
+
+/** What the person asked for about a draft, as it is stored. */
+export interface FeedbackRow {
+  readonly feedback: string | null;
+  readonly done_feedback: string | null;
+  readonly heard: string | null;
+}
+
+/** Says what the person asked for, whether its connection heard it, and what it changed last. */
+export function describeFeedback({ feedback, done_feedback, heard }: FeedbackRow) {
+  return {
+    feedback: feedback ?? undefined,
+    isFeedbackHeard: heard?.startsWith(FEEDBACK_HEARD) === true,
+    doneFeedback: done_feedback ?? undefined,
+  };
+}
+
 /** The mark of a draft that its own connection took back. */
 export const TAKEN_BACK = "taken back";
 
@@ -116,6 +136,7 @@ export function noteDraftHeard(store: StoreDb, { connectionId, id }: OwnDraft, m
   store.db
     .prepare(`UPDATE drafts SET heard = ? WHERE inbox_id = ? AND agent_id = ?`)
     .run(mark, id, connectionId);
+  store.bumpRevision();
 }
 
 /** Keeps which chat of a connection wrote a draft, so that the news goes there first. */
@@ -143,7 +164,7 @@ export function giveDraftFeedback(
   if (words.length > LONGEST_FEEDBACK) throw new KnownFailure("This is too long for feedback");
   const { changes } = store.db
     .prepare(
-      `UPDATE drafts SET feedback = ?, heard = '', updated_at = ?
+      `UPDATE drafts SET feedback = ?, done_feedback = NULL, heard = '', updated_at = ?
        WHERE inbox_id = ? AND state = 'pending_review' AND agent_id IN (SELECT id FROM connections)`,
     )
     .run(words === "" ? null : words, Date.now(), inboxId);
