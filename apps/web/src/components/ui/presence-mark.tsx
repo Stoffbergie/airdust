@@ -1,3 +1,5 @@
+import type { ChatPersonView } from "@airdust/contracts";
+
 interface PresenceLook {
   readonly tone: string;
   readonly textTone: string;
@@ -8,9 +10,10 @@ interface PresenceLook {
 
 const BUSY = { tone: "bg-danger", textTone: "text-danger" };
 const AWAY = { tone: "bg-overlap", textTone: "text-overlap" };
+const RING = "border-[1.5px] bg-[var(--avatar-ground,var(--sheet-canvas))]";
 
 const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
-  ["online", { tone: "bg-[var(--ok)]", textTone: "text-[var(--ok-fg)]", label: "Active" }],
+  ["online", { tone: "bg-[var(--ok)]", textTone: "text-[var(--ok-fg)]", label: "Online" }],
   ["busy", { ...BUSY, label: "Busy" }],
   ["meeting", { ...BUSY, label: "In a meeting" }],
   ["call", { ...BUSY, label: "In a call" }],
@@ -20,12 +23,24 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
   ["idle", { ...AWAY, label: "Away" }],
   [
     "outOfOffice",
-    { tone: "bg-out-of-office", textTone: "text-out-of-office", label: "Out of office" },
+    {
+      tone: `border-out-of-office ${RING}`,
+      textTone: "text-out-of-office-fg",
+      label: "Out of office",
+    },
+  ],
+  [
+    "outOfOfficeOnline",
+    {
+      tone: "bg-out-of-office",
+      textTone: "text-out-of-office-fg",
+      label: "Online, out of office",
+    },
   ],
   [
     "offline",
     {
-      tone: "border-[1.5px] border-ink-faint bg-[var(--avatar-ground,var(--sheet-canvas))]",
+      tone: `border-ink-faint ${RING}`,
       textTone: "text-ink-muted",
       label: "Offline",
     },
@@ -34,21 +49,16 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
 
 const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-0.5 -right-0.5" };
 
-/** Plain words for a known presence state, or nothing when unknown. */
-export function presenceLabel(presence: string): string | undefined {
-  return PRESENCE.get(presence)?.label;
-}
-
 /** What is known about whether someone is there. */
 interface ShownPresence {
   readonly presence: string;
   readonly awaySince?: string | undefined;
   readonly until?: string | undefined;
+  readonly outOfOffice?: ChatPersonView["outOfOffice"];
 }
 
-/** What to call a presence, with since or until when if that is known: `Away since 14:20`. */
-export function describePresence(shown: ShownPresence): string | undefined {
-  const { presence, awaySince, until } = shown;
+function describeWithoutOffice(presence: string, shown: ShownPresence): string | undefined {
+  const { awaySince, until } = shown;
   const label = PRESENCE.get(presence)?.label;
   if (label === undefined) return undefined;
   if (until !== undefined) return `${label} until ${until}`;
@@ -56,9 +66,42 @@ export function describePresence(shown: ShownPresence): string | undefined {
   return `${label} since ${awaySince}`;
 }
 
+function describeOutOfOffice({ until }: { readonly until?: string | undefined }): string {
+  return until === undefined ? "Out of office" : `Out of office until ${until}`;
+}
+
+function joinStates(first: string, second: string | undefined): string {
+  if (second === undefined) return first;
+  return `${first}, ${second.charAt(0).toLowerCase()}${second.slice(1)}`;
+}
+
+/**
+ * What to call a presence, with since or until when if that is known: `Away since 14:20`. Names
+ * both for someone out of office: `Online, out of office until tomorrow`.
+ */
+export function describePresence(shown: ShownPresence): string | undefined {
+  const { presence, outOfOffice } = shown;
+  if (outOfOffice === undefined) return describeWithoutOffice(presence, shown);
+  const office = describeOutOfOffice(outOfOffice);
+  const state = describeWithoutOffice(outOfOffice.meanwhile, shown);
+  if (presence === "outOfOffice" || state === undefined) return joinStates(office, state);
+  return joinStates(state, office);
+}
+
 /** What someone is doing. Nothing for who is simply there, which the dot on their face says. */
 export function describeActivity(shown: ShownPresence): string | undefined {
   return shown.presence === "online" ? undefined : describePresence(shown);
+}
+
+const SAID_BY_DOT = new Set(["online", "idle", "offline"]);
+
+/** Whether and until when someone can be reached. Nothing for what their dot is enough for. */
+export function describeReach(shown: ShownPresence): string | undefined {
+  const { presence, outOfOffice } = shown;
+  if (presence === "outOfOffice" || presence === "outOfOfficeOnline") {
+    return describeOutOfOffice(outOfOffice ?? {});
+  }
+  return SAID_BY_DOT.has(presence) ? undefined : describePresence(shown);
 }
 
 /** Text and icon color class matching a known presence dot. */

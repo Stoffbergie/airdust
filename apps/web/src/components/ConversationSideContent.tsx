@@ -1,5 +1,5 @@
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import type { OwnLook } from "../lib/chatPersonContext.ts";
+import type { OwnLook, PickedPerson } from "../lib/chatPersonContext.ts";
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { isOneToOneChat, useDmPartner } from "../lib/useDmPartner.ts";
@@ -8,6 +8,7 @@ import { PersonOverview } from "./chatDetails/PersonOverview.tsx";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatGroupPane } from "./ChatGroupPane.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
+import { ChatPersonPane } from "./ChatPersonPane.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import type { ConversationPaneProps } from "./ConversationPane.tsx";
 
@@ -16,6 +17,7 @@ interface SidePane {
     | Pick<Parameters<typeof ChatThreadDrawer>[0], "parentId" | "parentMessage" | "replies">
     | undefined;
   readonly group: MentionedGroup | null;
+  readonly person: PickedPerson | null;
   readonly details: ChannelDetailsView | null;
   readonly isCovered: boolean;
   readonly close: () => void;
@@ -29,7 +31,14 @@ function DmPartnerOverview(props: {
 }) {
   const { conversation, heading, revision } = props;
   const person = useDmPartner(conversation, heading, revision);
-  return <PersonOverview heading={heading} person={person} />;
+  const { name, face } = heading;
+  const fallback = {
+    name,
+    initials: face?.initials,
+    tint: face?.tint,
+    avatarUrl: face?.avatarUrl,
+  };
+  return <PersonOverview fallback={fallback} person={person} />;
 }
 
 /** What stands beside a conversation: its thread, its details or a group it mentions. */
@@ -51,6 +60,16 @@ export function ConversationSideContent(props: {
         messageBoxRef={messageBoxRef}
         onOpenChat={view.onOpenChat}
         onLookAt={props.onLookAt}
+        onClose={pane.close}
+      />
+    );
+  }
+  if (pane.person !== null) {
+    return (
+      <ChatPersonPane
+        key={pane.person.personId}
+        picked={pane.person}
+        messageBoxRef={messageBoxRef}
         onClose={pane.close}
       />
     );

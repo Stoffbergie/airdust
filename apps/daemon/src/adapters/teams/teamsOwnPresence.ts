@@ -149,8 +149,8 @@ async function setTeamsOutOfOffice(
 async function readTeamsOwnPresence(accountId: string): Promise<PersonPresence | undefined> {
   const session = await openSession(accountId);
   let seen: PersonPresence | undefined;
-  await fetchTeamsPresence(session, [session.selfMri], (_person, { presence }) => {
-    seen = presence;
+  await fetchTeamsPresence(session, [session.selfMri], (_person, { presence, outOfOffice }) => {
+    seen = outOfOffice === undefined ? presence : "outOfOffice";
   });
   return seen;
 }

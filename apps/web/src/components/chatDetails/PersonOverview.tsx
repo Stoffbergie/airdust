@@ -5,9 +5,8 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { isWritableCalendar } from "../../lib/calendarEventDraft.ts";
 import { startPersonCall } from "../../lib/calls/startPersonCall.ts";
-import type { ChatHeading } from "../../lib/chatHeading.ts";
 import { ChatPersonContext } from "../../lib/chatPersonContext.ts";
-import { resolvePersonIdentity } from "../../lib/chatPersonIdentity.ts";
+import { type ChatPersonFallback, resolvePersonIdentity } from "../../lib/chatPersonIdentity.ts";
 import { EventFormAppContext } from "../../lib/event/eventFormApp.ts";
 import { startMeetingWith } from "../../lib/event/newEvent.ts";
 import type { Clock } from "../../lib/useClock.ts";
@@ -57,7 +56,7 @@ function WideButton(props: {
 function PersonState(props: { readonly person: ChatPersonView; readonly clock: Clock }) {
   const { person, clock } = props;
   const state = describePresence(person);
-  const day = person.presence === "outOfOffice" ? undefined : person.busyToday;
+  const day = person.outOfOffice !== undefined ? undefined : person.busyToday;
   if (state === undefined && person.statusText === undefined && day === undefined) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -101,19 +100,14 @@ function NextTogether(props: {
   );
 }
 
-/** Who a chat is with: how to reach them, whether they are free, and when you meet. */
+/** Who someone is: how to reach them, whether they are free, and when you meet. */
 export function PersonOverview(props: {
-  readonly heading: ChatHeading;
+  readonly fallback: ChatPersonFallback;
   readonly person: ChatPersonView | null;
 }) {
-  const { heading, person } = props;
+  const { person } = props;
   const app = useContext(EventFormAppContext);
-  const { role, ...look } = resolvePersonIdentity(person, {
-    name: heading.name,
-    initials: heading.face?.initials,
-    tint: heading.face?.tint,
-    avatarUrl: heading.face?.avatarUrl,
-  });
+  const { role, ...look } = resolvePersonIdentity(person, props.fallback);
   const other = person?.isSelf === false ? person : undefined;
   const email = other?.email;
   const canPlan = app?.context.accounts.some(isWritableCalendar) === true && email !== undefined;

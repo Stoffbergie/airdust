@@ -56,8 +56,8 @@ function readConversationTopic(ch: Record<string, unknown>): string {
 
 function readConversationMemberCount(ch: Record<string, unknown>, isIm: boolean): number {
   const raw = ch["num_members"];
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  return isIm ? 2 : 0;
+  const count = typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+  return isIm && count === 0 ? 2 : count;
 }
 
 function parseSlackConversationRow(

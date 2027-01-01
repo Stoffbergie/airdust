@@ -6,7 +6,7 @@ import { startPersonCall } from "../lib/calls/startPersonCall.ts";
 import { ChatPersonContext, type ChatPersonContextValue } from "../lib/chatPersonContext.ts";
 import { type ChatPersonFallback, resolvePersonIdentity } from "../lib/chatPersonIdentity.ts";
 import { prefetchChatPerson, readChatPerson, useChatPerson } from "../lib/useChatPerson.ts";
-import { useSoleCard } from "../lib/useSoleCard.ts";
+import { holdCardsUntilMoved, useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { CopyAddress } from "./ui/copy-address.tsx";
 import { Icon } from "./ui/icon.tsx";
@@ -68,9 +68,9 @@ function PersonFacts(props: {
   return (
     <div className="mt-3 flex flex-col gap-[5px]">
       {activity !== undefined && (
-        <div className={`flex items-center gap-[9px] text-[13px] leading-[18px] ${statusClass}`}>
-          <Icon name="clock" size="small" className={`shrink-0 ${clockClass}`} />
-          <span className="min-w-0 truncate">{activity}</span>
+        <div className={`flex gap-[9px] text-[13px] leading-[18px] ${statusClass}`}>
+          <Icon name="clock" size="small" className={`mt-px shrink-0 ${clockClass}`} />
+          <span className="min-w-0">{activity}</span>
         </div>
       )}
       {statusText !== undefined && (
@@ -158,6 +158,8 @@ export function ChatPersonCard(props: {
   readonly trigger: ReactElement;
   /** Has a click go to the chat with them. Where that leads nowhere the card stays open. */
   readonly opensChatOnClick?: boolean | undefined;
+  /** Has a click show them beside the conversation, where there is room for that. */
+  readonly opensDetailsOnClick?: boolean | undefined;
 }) {
   const { personId, fallback } = props;
   const ctx = useContext(ChatPersonContext);
@@ -181,6 +183,13 @@ export function ChatPersonCard(props: {
     }
   };
   const handleClick = (event: MouseEvent<HTMLElement>) => {
+    if (props.opensDetailsOnClick === true && ctx.onShowPerson !== undefined) {
+      event.preventDefault();
+      holdCardsUntilMoved(event);
+      setIsOpen(false);
+      ctx.onShowPerson({ personId, fallback });
+      return;
+    }
     if (props.opensChatOnClick !== true || card.isSelf) return;
     event.preventDefault();
     void openChat(event.currentTarget);

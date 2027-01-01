@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { isBotPersonKey } from "../store/chatAuthorId.ts";
+import { learnActivity } from "../store/peopleActivity.ts";
 import {
   describePersonPresence,
   forgetOldPresence,
@@ -142,8 +143,9 @@ export async function askPeoplePresence(
 
 /**
  * Reads whether the people in an account's latest one-to-one chats are there. Only asks, so the
- * person never looks active because of it. A state nobody confirms runs out by itself. Returns
- * whether anything changed.
+ * person never looks active because of it. A state nobody confirms runs out by itself. Looks up
+ * what people did here at the same time, so that opening a chat need not. Returns whether anything
+ * changed.
  */
 export async function refreshPeoplePresence(
   store: StoreDb,
@@ -164,6 +166,7 @@ export async function refreshPeoplePresence(
   const onSeen: PresenceQuestion["onSeen"] = (person, seen) =>
     rememberPersonPresence(accountId, person, seen);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
+  if (isStillWanted()) learnActivity(store.db, accountId);
   const isChanged = people.some(
     (person, index) => describePersonPresence(accountId, person) !== before[index],
   );

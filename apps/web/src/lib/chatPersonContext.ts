@@ -3,8 +3,15 @@ import { createContext, type RefObject, useEffect } from "react";
 import type { ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
+import type { ChatPersonFallback } from "./chatPersonIdentity.ts";
 import type { MentionedGroup } from "./useChatGroup.ts";
 import type { ChatEntry, NewChatPersonRef } from "./workspaceTypes.ts";
+
+/** Someone in a conversation, with what the message they were picked at says about them. */
+export interface PickedPerson {
+  readonly personId: string;
+  readonly fallback: ChatPersonFallback;
+}
 
 export interface ChatPersonContextValue {
   readonly channelId: string;
@@ -18,6 +25,8 @@ export interface ChatPersonContextValue {
   readonly ownNames?: ReadonlyArray<string> | undefined;
   /** Shows who is in a group beside the conversation, or in the conversation itself. */
   readonly onShowPeople?: ((group: MentionedGroup | "everyone here") => void) | undefined;
+  /** Shows who someone is beside the conversation. */
+  readonly onShowPerson?: ((person: PickedPerson) => void) | undefined;
   readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 

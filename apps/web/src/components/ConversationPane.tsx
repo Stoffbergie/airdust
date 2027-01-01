@@ -4,13 +4,14 @@ import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
 import {
   ChatPersonContext,
   type ChatPersonContextValue,
+  type PickedPerson,
   resolveSelfPersonId,
   useOwnLook,
 } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { useOpenedConversation, useOpenThread } from "../lib/useConversationReading.ts";
-import { useDmPartner } from "../lib/useDmPartner.ts";
+import { findDmPartnerId, useDmPartner } from "../lib/useDmPartner.ts";
 import { useCoverWatch } from "../lib/useIsCovered.ts";
 import { useMessageActions } from "../lib/useMessageActions.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -53,7 +54,7 @@ export interface ConversationPaneProps extends ConversationActions {
   readonly onOpenChat: (chatId: string) => void;
 }
 
-type WantedPane = "details" | MentionedGroup | null;
+type WantedPane = "details" | MentionedGroup | PickedPerson | null;
 
 /** What is beside a conversation. A thread goes before what was asked for. */
 function resolveSidePane(
@@ -63,14 +64,16 @@ function resolveSidePane(
 ) {
   const shown = openThread === undefined && heading !== undefined ? wanted : null;
   if (shown === null || shown === "details") {
-    return { group: null, details: shown === null ? null : conversation.details };
+    return { group: null, person: null, details: shown === null ? null : conversation.details };
   }
-  return { group: shown, details: null };
+  if ("personId" in shown) return { group: null, person: shown, details: null };
+  return { group: shown, person: null, details: null };
 }
 
 /**
- * The pane beside a conversation: a thread, or the details or a group once asked for. Where it lies
- * over the conversation, going somewhere else closes it, or it would hide what was picked.
+ * The pane beside a conversation: a thread, or the details, a person or a group once asked for.
+ * Where it lies over the conversation, going somewhere else closes it, or it would hide what was
+ * picked.
  */
 function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HTMLElement | null>) {
   const { conversation, clickCount } = props;
@@ -78,21 +81,31 @@ function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HT
   const [wanted, setWanted] = useState<WantedPane>(null);
   const [place, setPlace] = useState({ channelId, focusedMessage, clickCount });
   const openThread = useOpenThread(conversation);
-  const { group, details } = resolveSidePane(props, openThread, wanted);
-  const hasSidePane = group !== null || details !== null || openThread !== undefined;
+  const { group, person, details } = resolveSidePane(props, openThread, wanted);
+  const hasSidePane =
+    [group, person, details].some((shown) => shown !== null) || openThread !== undefined;
   useCoverWatch(conversationRef, hasSidePane, conversation.setIsTimelineHidden);
   const isAtOtherMessage = focusedMessage !== null && place.focusedMessage !== focusedMessage;
   const hasMoved = place.channelId !== channelId || isAtOtherMessage;
   if (hasMoved || place.clickCount !== clickCount) {
     setPlace({ channelId, focusedMessage, clickCount });
-    const hasLeftGroup = wanted !== "details" && place.channelId !== channelId;
-    if (isCovered || hasLeftGroup) setWanted(null);
+    const hasLeftPicked = wanted !== "details" && place.channelId !== channelId;
+    if (isCovered || hasLeftPicked) setWanted(null);
   }
   const show = (next: WantedPane) => {
     conversation.selectThread(null);
     setWanted(next);
   };
-  return { openThread, group, details, show, close: () => setWanted(null), hasSidePane, isCovered };
+  return {
+    openThread,
+    group,
+    person,
+    details,
+    show,
+    close: () => setWanted(null),
+    hasSidePane,
+    isCovered,
+  };
 }
 
 function ConversationHeader(props: {
@@ -109,6 +122,7 @@ function ConversationHeader(props: {
       page={conversation.channelId}
       partner={partner}
       isMuted={isMuted}
+      onShowPerson={() => props.pane.show("details")}
     >
       {heading !== undefined && (
         <>
@@ -155,6 +169,10 @@ export function ConversationPane(props: ConversationPaneProps) {
     onOpenChat: props.onOpenChat,
     ownNames: heading && listOwnNames(heading),
     onShowPeople: (who) => pane.show(who === "everyone here" ? "details" : who),
+    onShowPerson: (person) => {
+      const isPartner = person.personId === findDmPartnerId(conversation, heading);
+      pane.show(isPartner ? "details" : person);
+    },
     onStartChat: props.onStartChat,
     onOpenCalendarEvent: props.onOpenCalendarEvent,
   });

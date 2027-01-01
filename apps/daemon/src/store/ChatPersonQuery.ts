@@ -231,14 +231,16 @@ function describeOther(
     dmId ?? "",
   );
   const isBot = isBotPerson(row, personKey);
-  const seen = isBot ? undefined : readShownPresence(accountId, personKey, clock);
+  const seen = isBot ? undefined : readShownPresence(db, accountId, personKey, clock);
   return {
     avatarUrl: readPersonPictureUrl(db, accountId, personKey) ?? row.avatar_url ?? undefined,
     presence: isBot
       ? "unknown"
       : (seen?.presence ?? ((row.presence ?? "unknown") as ChatPersonView["presence"])),
+    presenceSinceMs: seen?.presenceSinceMs,
     awaySince: seen?.awaySince,
     until: seen?.until,
+    outOfOffice: seen?.outOfOffice,
     statusText: seen?.statusText,
     nextEvent: findNextEventTogether(db, email, clock),
     busyToday: isBot ? undefined : describeBusyDay(db, { accountId, personKey, email }, clock),

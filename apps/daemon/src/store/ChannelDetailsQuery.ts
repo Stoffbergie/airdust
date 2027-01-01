@@ -58,7 +58,7 @@ function queryRecentWriters(
     if (seen.has(id)) continue;
     seen.add(id);
     const isSelf = writer.is_self === 1;
-    const shown = isSelf ? undefined : readShownPresence(writer.account_id, id, clock);
+    const shown = isSelf ? undefined : readShownPresence(db, writer.account_id, id, clock);
     writers.push({
       id,
       name: writer.sender_name,
@@ -70,6 +70,7 @@ function queryRecentWriters(
         shown?.presence ?? ((writer.presence ?? "unknown") as ChannelMemberView["presence"]),
       awaySince: shown?.awaySince,
       until: shown?.until,
+      outOfOffice: shown?.outOfOffice,
       dmId: writer.dm_id ?? undefined,
     });
     if (writers.length === RECENT_WRITERS_LIMIT) break;

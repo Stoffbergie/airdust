@@ -34,6 +34,7 @@ export function readDirectMessageIds(
 }
 
 function toMemberView(
+  db: DatabaseSync,
   accountId: string,
   row: MemberRow,
   known: {
@@ -45,7 +46,7 @@ function toMemberView(
   const { directMessages, findPicture, clock } = known;
   const isSelf = row.is_self === 1;
   const dmId = directMessages.get(row.person_key);
-  const seen = isSelf ? undefined : readShownPresence(accountId, row.person_key, clock);
+  const seen = isSelf ? undefined : readShownPresence(db, accountId, row.person_key, clock);
   const presence =
     seen?.presence ??
     ((row.presence ?? "unknown") as ChatMembersView["members"][number]["presence"]);
@@ -59,6 +60,7 @@ function toMemberView(
     presence: isSelf ? ("unknown" as const) : presence,
     awaySince: seen?.awaySince,
     until: seen?.until,
+    outOfOffice: seen?.outOfOffice,
     dmId: isSelf ? undefined : dmId,
   };
 }
@@ -88,7 +90,7 @@ export function queryKnownPeople(
   const directMessages = readDirectMessageIds(db, accountId);
   const findPicture = readPictureUrls(db);
   return rows
-    .map((row) => toMemberView(accountId, row, { directMessages, findPicture, clock }))
+    .map((row) => toMemberView(db, accountId, row, { directMessages, findPicture, clock }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
