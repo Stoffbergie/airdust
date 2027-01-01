@@ -48,7 +48,8 @@ export const NOTHING_NEW_HEIGHT = 36;
 
 /** Whether the list starts with the line that there is nothing new. */
 export function hasNothingNew(items: ReadonlyArray<InboxItem>, { isChats }: InboxLayout): boolean {
-  return isChats && items[0] !== undefined && isSettledChat(items[0]);
+  if (!isChats || items[0] === undefined || !isSettledChat(items[0])) return false;
+  return items.every((item) => item.unreadInSettled !== "wanted");
 }
 
 /** Where the first group starts. */

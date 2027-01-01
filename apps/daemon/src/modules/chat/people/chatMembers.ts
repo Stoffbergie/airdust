@@ -13,7 +13,7 @@ import { saveChatMembers } from "../store/people/storedChatPeople.ts";
 import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "../sync/chatDriver.ts";
 import { noteChatProblem } from "../sync/chatReach.ts";
 
-/** Up to this many others in a group, all they write comes in, as from one person. */
+/** Up to this many others in a group, all they write makes a notification, as from one person. */
 const MOST_OTHERS_IN_SMALL_GROUP = 4;
 const ASK_AGAIN_AFTER_MS = 2 * 60_000;
 const MOST_TRIES = 5;
@@ -38,8 +38,8 @@ function readNewestStoredMs(store: StoreDb, containerId: string): number {
 }
 
 /**
- * The moment from which everything comes in from a group of a few people. What was stored before
- * its size was first asked for is not news.
+ * The moment from which everything makes a notification in a group of a few people. What was stored
+ * before its size was first asked for is not news.
  */
 function readSmallGroupFromMs(
   store: StoreDb,

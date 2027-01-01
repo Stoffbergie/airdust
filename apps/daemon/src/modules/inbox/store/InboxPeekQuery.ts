@@ -9,6 +9,8 @@ import { findChatAppOf } from "../../appModules.ts";
 import { queryInvitePeek } from "../../calendar/store/InvitePeekQuery.ts";
 import { queryChatMessages } from "../../chat/store/ChatQueries.ts";
 import { ONE_CHAT_WITHOUT_ROW_SQL } from "../../chat/store/list/chatsWithoutRow.ts";
+import { buildNewestMessageRows } from "../../chat/store/list/settledChatRows.ts";
+import { IS_SETTLED_CHAT_SQL } from "../../chat/store/list/SettledChatsQuery.ts";
 import { shownMessageId } from "../../mail/store/mailIdentity.ts";
 import { describeDue } from "../../reminders/store/reminderDue.ts";
 import { JOIN_OWN_ANSWER_SQL, SHOWN_THREAD_SQL } from "./inboxSelect.ts";
@@ -256,8 +258,11 @@ export function queryHoverPeek(
        FROM ${rowsFrom} i ${JOIN_OWN_ANSWER_SQL}`,
       inboxId,
     );
+  const settled = `SELECT i.* FROM inbox_items i WHERE ${IS_SETTLED_CHAT_SQL} AND i.id = ?`;
   const row =
-    readRow("(SELECT * FROM inbox_items WHERE id = ?)") ?? readRow(`(${ONE_CHAT_WITHOUT_ROW_SQL})`);
+    readRow(`(${buildNewestMessageRows(settled)})`) ??
+    readRow("(SELECT * FROM inbox_items WHERE id = ?)") ??
+    readRow(`(${buildNewestMessageRows(ONE_CHAT_WITHOUT_ROW_SQL)})`);
   if (row === undefined) return undefined;
   if (row.kind === "calendar") return queryInvitePeek(db, row.id, clock);
   if (row.kind === "agent") return readDraftPeek(db, row.id);
