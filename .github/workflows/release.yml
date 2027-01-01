@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  checks: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -31,6 +32,16 @@ jobs:
           cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' apps/cli/Cargo.toml | head -1)"
           test "$tag_version" = "$desktop_version"
           test "$tag_version" = "$cargo_version"
+
+      - name: Check that the tests passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --method GET \
+            -f check_name='Checks, tests & build' \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion != "cancelled") | (.conclusion // .status)] | unique | join(", ")')"
+          echo "Checks, tests & build: ${result:-no result}"
+          test "$result" = success
 
       - uses: pnpm/action-setup@v6
 
@@ -88,9 +99,6 @@ jobs:
       - name: Build desktop app bundle
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: pnpm run build:desktop
 
       - name: Pack disk image and notarize DMG
@@ -99,25 +107,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          mkdir dmg
-          ditto release/mac-arm64/Airdust.app dmg/Airdust.app
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname Airdust -srcfolder dmg -fs APFS -format ULMO Airdust-arm64.dmg
-          hdiutil verify Airdust-arm64.dmg
-          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
-            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" Airdust-arm64.dmg
-            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-              xcrun notarytool submit Airdust-arm64.dmg \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-              xcrun stapler staple Airdust-arm64.dmg
-              xcrun stapler validate Airdust-arm64.dmg
-            fi
-          fi
+        run: scripts/mac-release/pack-image.sh release/mac-arm64/Airdust.app Airdust-arm64.dmg
+
+      - name: Check that the finished app opens
+        run: scripts/mac-release/check-image.sh Airdust-arm64.dmg "$(node -p "require('./apps/desktop/package.json').version")"
 
       - name: Collect release artifacts
         run: |
