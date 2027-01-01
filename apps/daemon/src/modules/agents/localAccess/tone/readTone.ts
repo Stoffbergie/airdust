@@ -10,6 +10,8 @@ import { pickExamples, quoteExample } from "./writingFacts.ts";
 /** As many of their messages show how the person writes to somebody. */
 const ENOUGH = 3;
 const MAILS_READ = 8;
+/** As many are looked through for some to the same kind of receiver. */
+const MAILS_COMPARED = 40;
 const TEXTS_TO_OTHERS = 2;
 const SENT_FROM_PHONE = /^sent from my .*$|^gestuur vanaf my .*$/i;
 
@@ -44,65 +46,125 @@ interface OwnMail {
   readonly subject: string;
 }
 
+const readAddress = (person: string) =>
+  (parseMailAddresses(person).addresses[0]?.address ?? "").toLowerCase();
+
 /** Finds all mails of the person in some conversations, as a search gives only one of each. */
 function listOwnMailsIn(
   conversations: ReadonlyArray<OwnMail>,
   receiver: string,
   { scoped }: Reader,
 ): ReadonlyArray<OwnMail> {
-  const readAddress = (person: string) => parseMailAddresses(person).addresses[0]?.address ?? "";
   return conversations.flatMap(({ id, subject }) => {
     const mail = scoped.read({ id, offset: undefined, limit: undefined, isFull: false });
     return readEntryList(mail ?? {}, "messages")
       .filter(
         (one) =>
           scoped.writing.isOwnAddress(readAddress(readEntryText(one, "from"))) &&
-          readEntryTexts(one, "to").some((to) => readAddress(to).toLowerCase() === receiver),
+          readEntryTexts(one, "to").some((to) => readAddress(to) === receiver),
       )
       .map((one) => ({ id: readEntryText(one, "id"), subject }))
       .toReversed();
   });
 }
 
-/** Reads what the person wrote to an address last, newest first and only their own words. */
-async function readMailTo(
-  { accountId, receiver }: Pick<WritingPlace, "accountId" | "receiver">,
-  reader: Reader,
-): Promise<ReadonlyArray<OwnMessageText>> {
-  const { scoped } = reader;
+/** Finds the mails the person wrote last from an account, or only those to one address. */
+async function findOwnMails(
+  { accountId, receiver }: { readonly accountId: string; readonly receiver?: string },
+  { scoped }: Reader,
+): Promise<ReadonlyArray<OwnMail>> {
+  const people = { name: "", names: [], addresses: [receiver ?? ""], chatIds: [], authors: [] };
   const { results } = await scoped.search({
     query: "",
     from: "me",
-    people: { name: "", names: [], addresses: [receiver], chatIds: [], authors: [] },
+    people: receiver === undefined ? undefined : people,
     kind: "mail",
     accountIds: [accountId],
-    page: { offset: 0, limit: MAILS_READ },
+    page: { offset: 0, limit: receiver === undefined ? MAILS_COMPARED : MAILS_READ },
   });
-  const { signature } = scoped.messages.describeText({ accountId, text: "" });
-  const found = results
+  return results
     .map((mail) => ({ id: readEntryText(mail, "id"), subject: readEntryText(mail, "title") }))
     .filter(({ subject }) => !isForwardSubject(subject));
-  const mails = found.length >= ENOUGH ? found : listOwnMailsIn(found, receiver, reader);
-  const written = mails
-    .slice(0, MAILS_READ)
-    .map(({ id, subject }) => ({ id, text: withoutHistory(readWholeMail(id, reader), subject) }));
-  return scoped.writing
-    .leaveOutAssistants(accountId, written)
-    .map(({ id, text }) => ({ id, text: withoutSignature(text, signature) }))
+}
+
+/** Reads only the person's own words of some mails. */
+function readMails(
+  accountId: string,
+  mails: ReadonlyArray<OwnMail>,
+  reader: Reader,
+): ReadonlyArray<OwnMessageText> {
+  const { signature } = reader.scoped.messages.describeText({ accountId, text: "" });
+  return mails
+    .map(({ id, subject }) => {
+      const text = withoutHistory(readWholeMail(id, reader), subject);
+      return { id, text: withoutSignature(text, signature) };
+    })
     .filter(({ text }) => text !== "");
 }
 
-/** Reads what the person wrote to somebody, without what an assistant wrote for them. */
+/** Leaves out what an assistant wrote, unless the person saw it and too few are their own. */
+function pickOwn(
+  accountId: string,
+  sent: ReadonlyArray<OwnMessageText>,
+  { scoped }: Reader,
+): ReadonlyArray<OwnMessageText> {
+  const own = scoped.writing.leaveOutAssistants(accountId, sent);
+  if (own.length >= ENOUGH) return own;
+  const seen = scoped.writing.leaveOutAssistants(accountId, sent, { isSeenKept: true });
+  return [...own, ...seen.filter((message) => !own.includes(message))].slice(0, ENOUGH);
+}
+
+/** Reads mails, the newest first, until enough of them are in the person's own words. */
+function readOwnMails(
+  accountId: string,
+  mails: ReadonlyArray<OwnMail>,
+  reader: Reader,
+): ReadonlyArray<OwnMessageText> {
+  const sent: Array<OwnMessageText> = [];
+  for (let start = 0; start < mails.length; start += MAILS_READ) {
+    sent.push(...readMails(accountId, mails.slice(start, start + MAILS_READ), reader));
+    const own = reader.scoped.writing.leaveOutAssistants(accountId, sent);
+    if (own.length >= ENOUGH) return own;
+  }
+  return pickOwn(accountId, sent, reader);
+}
+
+/** Reads what the person sent to somebody, newest first and their own words before others. */
 async function readOwn(
-  place: WritingPlace,
+  { accountId, receiver, kind }: WritingPlace,
   reader: Reader,
 ): Promise<ReadonlyArray<OwnMessageText>> {
-  const { writing } = reader.scoped;
-  const sent =
-    place.kind === "mail"
-      ? await readMailTo(place, reader)
-      : writing.listOwnMessages(place.receiver);
-  return writing.leaveOutAssistants(place.accountId, sent);
+  if (kind !== "mail") {
+    return pickOwn(accountId, reader.scoped.writing.listOwnMessages(receiver), reader);
+  }
+  const found = await findOwnMails({ accountId, receiver }, reader);
+  const mails = found.length >= ENOUGH ? found : listOwnMailsIn(found, receiver, reader);
+  return readOwnMails(accountId, mails, reader);
+}
+
+/** Reads a little of the newest mails to the same kind of receiver, or else to anyone. */
+async function readRecentMails(
+  { accountId, receiver }: WritingPlace,
+  reader: Reader,
+): Promise<ReadonlyArray<TextsToOther>> {
+  const { scoped } = reader;
+  const wanted = scoped.writing.readMailKind(accountId, receiver);
+  const isSameKind = ({ id }: OwnMail) => {
+    const mail = scoped.read({ id, offset: undefined, limit: undefined, isFull: false });
+    const messages = readEntryList(mail ?? {}, "messages");
+    const sent = messages.find((message) => readEntryText(message, "id") === id);
+    const [to = ""] = readEntryTexts(sent ?? {}, "to");
+    return scoped.writing.readMailKind(accountId, readAddress(to)) === wanted;
+  };
+  const recent = await findOwnMails({ accountId }, reader);
+  const readExamples = (mails: ReadonlyArray<OwnMail>) => {
+    const texts = readOwnMails(accountId, mails, reader).map(({ text }) => text);
+    return pickExamples(texts).slice(0, TEXTS_TO_OTHERS);
+  };
+  const same = readExamples(recent.filter(isSameKind));
+  if (same.length === TEXTS_TO_OTHERS) return [{ name: `others, each ${wanted}`, texts: same }];
+  const any = readExamples(recent);
+  return any.length === 0 ? [] : [{ name: "others", texts: any }];
 }
 
 /** Reads a little of what the person wrote to those who are close to somebody. */
@@ -118,7 +180,7 @@ async function readTextsToOthers(
     const texts = pickExamples(own.map(({ text }) => text));
     if (texts.length >= TEXTS_TO_OTHERS) return [{ name, texts: texts.slice(0, TEXTS_TO_OTHERS) }];
   }
-  return [];
+  return place.kind === "mail" ? readRecentMails(place, reader) : [];
 }
 
 /** Finds how the person writes to somebody: from what they said, wrote, or write to others. */
@@ -145,7 +207,7 @@ function writeTone(
   return joinParts(
     [
       said === undefined ? "" : `The person said about them: ${JSON.stringify(oneLine(said))}`,
-      missing.length === 0 ? "" : `The person wrote there before: ${quoteAll(missing)}`,
+      missing.length === 0 ? "" : `The person sent there before: ${quoteAll(missing)}`,
       ...near.map(
         ({ name, texts }) => `The person wrote ${to} ${oneLine(name)}: ${quoteAll(texts)}`,
       ),
