@@ -15,7 +15,8 @@ import {
 import type { ChatMessagePage } from "./chatDriver.ts";
 
 const REMOVED_AT_ONCE = 500;
-const VACUUM_FREELIST_MIN = 64;
+const FREE_PAGES_WORTH_RETURNING = 64;
+const PAGES_RETURNED_AT_ONCE = 250;
 
 export interface TrimWalk {
   readonly containerId: string;
@@ -144,11 +145,15 @@ export function findNextUnverifiedThreadRoot(
   }
 }
 
-function reclaimSpaceIfNeeded(store: StoreDb): void {
+/**
+ * Makes the file of the store smaller by a small part of what was removed from it. To do all of it
+ * at once would hold up everything else for seconds. A store made before this could be done in
+ * parts keeps its size, and uses the space again for what comes in.
+ */
+export function returnFreeSpace(store: StoreDb): void {
   const row = sqlGet<{ readonly freelist_count: number }>(store.db, `PRAGMA freelist_count`);
-  if ((row?.freelist_count ?? 0) >= VACUUM_FREELIST_MIN) {
-    store.db.exec(`VACUUM`);
-  }
+  if ((row?.freelist_count ?? 0) < FREE_PAGES_WORTH_RETURNING) return;
+  store.db.exec(`PRAGMA incremental_vacuum(${String(PAGES_RETURNED_AT_ONCE)})`);
 }
 
 /** Removes whole verified threads, excluding any root whose replies were not verified. */
@@ -202,10 +207,7 @@ export function removeVerifiedTrimBatch(store: StoreDb, current: TrimWalk): bool
         findChatAppOf(containerId)?.noteTrimmed?.(store, containerId);
       }
     });
-    if (deletedAny) {
-      store.bumpRevision();
-      if (roots.length < REMOVED_AT_ONCE) reclaimSpaceIfNeeded(store);
-    }
+    if (deletedAny) store.bumpRevision();
   }
   return roots.length < REMOVED_AT_ONCE;
 }

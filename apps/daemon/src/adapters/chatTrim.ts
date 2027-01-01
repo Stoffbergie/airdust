@@ -17,6 +17,7 @@ import {
   isTrimAccountEnabled,
   readTrimEdge,
   removeVerifiedTrimBatch,
+  returnFreeSpace,
   type TrimWalk,
 } from "./chatTrimStore.ts";
 
@@ -52,6 +53,7 @@ export class ChatTrimmer {
   /** Performs one bounded verification or removal step if retention allows trimming. */
   async step(store: StoreDb, isOffline: () => boolean = () => false): Promise<void> {
     if (this.isRunning) return;
+    returnFreeSpace(store);
     const target = this.prepareStep(store, isOffline);
     if (target === undefined) return;
     const { current, conversation } = target;
