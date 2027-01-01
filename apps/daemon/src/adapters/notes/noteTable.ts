@@ -1,13 +1,13 @@
 import type { NoteSpan } from "@airdust/contracts";
 
-import { gunzipIfNeeded } from "./noteContent.ts";
-import { joinSpans, readStyledLines } from "./noteRuns.ts";
 import {
   decodeProtobufText,
   type ProtobufField,
   readNestedMessage,
   readProtobufFields,
-} from "./protobufReader.ts";
+} from "../formats/protobufReader.ts";
+import { gunzipIfNeeded } from "./noteContent.ts";
+import { joinSpans, readStyledLines } from "./noteRuns.ts";
 
 const TABLE_TYPE = "com.apple.notes.ICTable";
 const OBJECT_KINDS = { dictionary: 6, text: 10, record: 13, orderedSet: 16 };

@@ -3,6 +3,7 @@ import * as NodeZlib from "node:zlib";
 import type { NoteBlock, NoteBlockKind, NoteSpan } from "@airdust/contracts";
 import { blocksToText, boundIndent, spansToText, summarizeBlocks } from "@airdust/shared/noteText";
 
+import { readNestedMessage } from "../formats/protobufReader.ts";
 import {
   joinSpans,
   type NoteAttachmentRef,
@@ -10,7 +11,6 @@ import {
   type NoteParagraphStyle,
   readStyledLines,
 } from "./noteRuns.ts";
-import { readNestedMessage } from "./protobufReader.ts";
 
 const LINE_KINDS: ReadonlyMap<number, NoteBlockKind> = new Map([
   [0, "heading"],

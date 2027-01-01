@@ -1,6 +1,10 @@
 import type { NoteSpan } from "@airdust/contracts";
 
-import { decodeProtobufText, readNestedMessage, readProtobufFields } from "./protobufReader.ts";
+import {
+  decodeProtobufText,
+  readNestedMessage,
+  readProtobufFields,
+} from "../formats/protobufReader.ts";
 
 const ATTACHMENT_CHARACTER = "\ufffc";
 const FONT_WEIGHTS = { bold: 1, italic: 2, boldItalic: 3 };

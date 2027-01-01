@@ -7,7 +7,7 @@ import {
   type ProtobufField,
   readNestedMessage,
   readProtobufFields,
-} from "../notes/protobufReader.ts";
+} from "../formats/protobufReader.ts";
 import type { WhatsAppPeople } from "./whatsappPeople.ts";
 
 /** Field numbers of the details WhatsApp keeps with a message. It publishes no names for them. */

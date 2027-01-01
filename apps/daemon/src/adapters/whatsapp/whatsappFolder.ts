@@ -5,8 +5,8 @@ import * as NodePath from "node:path";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { parsePlist } from "../formats/plistFile.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { parsePlist } from "../mail/plistFile.ts";
 import { probeFullDiskAccess } from "../permissionsProbe.ts";
 import { readDatabaseStamp, readWhatsAppDatabase, type WhatsAppDb } from "./whatsappDatabase.ts";
 import { describePhone, toWhatsAppId } from "./whatsappIds.ts";
