@@ -26,16 +26,26 @@ interface AppContents {
   readonly frame: string;
 }
 
+/**
+ * Every path in a folder. It does not go through links, as those lead to files that are listed
+ * already.
+ */
+function listPaths(folder: string): ReadonlyArray<string> {
+  return NodeFS.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = NodePath.join(folder, entry.name);
+    return entry.isDirectory() ? [path, ...listPaths(path)] : [path];
+  });
+}
+
 function readApp(app: string): AppContents {
   const files = new Map<string, AppFile>();
   const frame: Array<string> = [];
-  const entries = NodeFS.readdirSync(app, { recursive: true, withFileTypes: true });
-  for (const entry of entries) {
-    const full = NodePath.join(entry.parentPath, entry.name);
+  for (const full of listPaths(app)) {
     const path = NodePath.relative(app, full);
-    const mode = NodeFS.lstatSync(full).mode & 0o777;
-    if (entry.isFile()) files.set(path, { mode, sha256: hashBytes(NodeFS.readFileSync(full)) });
-    else frame.push(`${path} ${entry.isSymbolicLink() ? NodeFS.readlinkSync(full) : String(mode)}`);
+    const stats = NodeFS.lstatSync(full);
+    const mode = stats.mode & 0o777;
+    if (stats.isFile()) files.set(path, { mode, sha256: hashBytes(NodeFS.readFileSync(full)) });
+    else frame.push(`${path} ${stats.isSymbolicLink() ? NodeFS.readlinkSync(full) : String(mode)}`);
   }
   return { files, frame: frame.sort().join("\n") };
 }
