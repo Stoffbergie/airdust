@@ -8,7 +8,19 @@ Airdust combines zero-sign-in, zero-consent local macOS piggybacking, sub-millis
 2. **Single-file FULL WAL store with 3-lane concurrency.** One owner-only `store.sqlite` (`journal_mode = WAL`, `synchronous = FULL`, `mmap_size = 0`, `temp_store = MEMORY`) holds both durable intent (`outbox`, `drafts`, `connections`, `snoozes`, `local_triage_intent`, `sync_cursors`) and rebuildable projections in one ACID file. The main thread serves bounded sub-millisecond interactive reads, a Writer Worker serializes batched `BEGIN IMMEDIATE` writes, and a Search Worker runs isolated FTS5 queries with `SharedArrayBuffer` `Atomics` latest-wins cancellation.
 3. **Hard per-account scoping with zero cross-account leakage.** Real principals (`mail:<addr>`, `teams:<tenant_id>:<subject_oid>`, `slack:<org_id>:<workspace_id>:<user_id>`, `whatsapp:<number>@s.whatsapp.net`, `calendar:<account>`, `notes:<account>`, `reminders:<account>`) are the atomic scope unit. Search indexes are strictly partitioned per account (`fts_body_<seq>`, `fts_head_<seq>`, `fts_ent_<seq>`) so hidden accounts can never leak visibility or BM25 document-frequency rankings.
 4. **3-layer lossless data format.** Layer 1 stores external lazy references (`.emlx`, Notes `Media/`) or Zstd level-1 compressed raw provider bytes (`>= 512 B` with `< 0.95x` guard). Layer 2 stores versioned semantic Rich IR blocks with explicit unsupported-block placeholders. Layer 3 projects narrow hot rows (`items`, M:N `item_containers`, `inbox_items`, `attachments`, `calendar_events`) for instant UI reads.
-5. **Opinionated first-party archetypes.** Four hardcoded layout archetypes (Unified Inbox / Triage, Chat Stream, Calendar Agenda, Global Search & Agent Activity) sit over a typed `SourceAdapter` contract with dynamic capabilities, coverage, freshness, revisions, and retention semantics.
+5. **Opinionated first-party archetypes.** Four hardcoded layout archetypes (Unified Inbox / Triage, Chat Stream, Calendar Agenda, Global Search & Agent Activity) sit over one store that every app writes to in the same shape. Each app is a module of the daemon (see "App modules" below).
+
+### App modules
+
+Everything about one app is in its own folder, `apps/daemon/src/adapters/<app>/`. The rest of the daemon reaches it through one object, in `<app>Module.ts`:
+
+- `adapters/appModule.ts` says what a module holds. `ChatAppModule` is for Slack, Teams and WhatsApp, and `MacAppModule` is for apps whose data is on this Mac. An optional part that is missing is something the app cannot do.
+- `adapters/registerApps.ts` is the only file that lists the modules. It runs first when the daemon starts.
+- `adapters/appModules.ts` finds the module of an account, chat or request. Code outside the folders asks it, and does not check the name of an app.
+
+An app is closed once nothing outside its folder imports from it, other than `registerApps.ts`. The lint rule `airdust/no-app-internals` then keeps it that way, for the apps in `CLOSED_APPS` in `scripts/lint/appModuleRules.ts`. The other apps are being closed one by one.
+
+Modules are part of Airdust itself. They are not plugins: nothing is loaded at run time, and there is no public API.
 
 ## 2. Process & Lifecycle Model
 

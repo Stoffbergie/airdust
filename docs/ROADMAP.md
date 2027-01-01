@@ -8,7 +8,7 @@ Airdust builds from the local daemon and security boundary upward, delivering fu
 - Build `apps/daemon` (`airdustd`) as a signed standalone Node 26 SEA binary managed via `SMAppService` on a `0700` Unix domain socket.
 - Implement `ScopeGuard`, Keychain-MAC'd per-account tokens (daemon-only minting with human confirmation), fail-closed defaults, `ScopedDb`, opaque handles, `LocalActivity` and `LocalUndos`.
 - Build `apps/cli` (`airdust` Rust binary) as the CLI and stdio MCP server over `/local/call`. A connection reads, and when it is allowed to leaves draft replies for the person to approve or sends mail and chat messages by itself. Undo for connections is not built yet.
-- Port Maildust's Mail adapter (read-only `Envelope Index` + lazy `.emlx` + persistent `osascript` redirect) and Teamdust's Teams adapter (read-only token store + Trouter push + adaptive idle backoff) behind `SourceAdapter`.
+- Port Maildust's Mail adapter (read-only `Envelope Index` + lazy `.emlx` + persistent `osascript` redirect) and Teamdust's Teams adapter (read-only token store + Trouter push + adaptive idle backoff), each in its own folder.
 - Optional Phase 1.5: add SSH/Tailscale tunnel helper (`airdust connect <host>`) for remote devbox agents.
 
 ## Phase 2 — Single WAL Store, `account_key` FTS5 & Unified Inbox
@@ -28,4 +28,4 @@ Airdust builds from the local daemon and security boundary upward, delivering fu
 
 - Build `packages/client-runtime` WS/socket transport and `@effect/atom-react` state stores.
 - Implement the four hardcoded UI archetypes in `apps/web` (Unified Inbox with polymorphic right pane, Chat Stream, Calendar Agenda, Global Search & Agent Activity) and wire `apps/desktop` (Electron with `RunAsNode` disabled, full exit on window close).
-- Add Slack, WhatsApp Desktop, and headless-only adapters (Safari, Notes, Reminders) against the proven `SourceAdapter` contract.
+- Add Slack, WhatsApp Desktop, and headless-only adapters (Safari, Notes, Reminders) as modules (`docs/ARCHITECTURE.md`, "App modules").
