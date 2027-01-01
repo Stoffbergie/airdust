@@ -19,11 +19,8 @@ const BASE_NAV_ITEMS = [
   { id: "notes", label: "Notes", icon: "note" },
 ] as const;
 
-const REMINDERS_NAV_ITEM = { id: "reminders", label: "Reminders", icon: "reminders" } as const;
-
-function navBadgeCount(id: string, inboxCount: number, reminderCount: number): string {
+function navBadgeCount(id: string, inboxCount: number): string {
   if (id === "inbox" && inboxCount > 0) return String(inboxCount);
-  if (id === "reminders" && reminderCount > 0) return String(reminderCount);
   return "";
 }
 
@@ -36,8 +33,6 @@ function PreviewSidebar({ ws }: { readonly ws: Workspace }) {
     (account) => account.source === "mail" && account.enabled,
   );
   const inboxCount = ws.snapshot?.openInboxCount ?? ws.inboxItems.length;
-  const reminderCount = ws.reminders.filter((reminder) => !reminder.completed).length;
-  const navItems = [...BASE_NAV_ITEMS, ...(ws.reminders.length > 0 ? [REMINDERS_NAV_ITEM] : [])];
   return (
     <aside className="airdust-sidebar first-run-preview-sidebar">
       <div className="first-run-preview-bar">
@@ -52,9 +47,9 @@ function PreviewSidebar({ ws }: { readonly ws: Workspace }) {
         </span>
       </div>
       <nav className="first-run-preview-nav">
-        {navItems.map(({ id, label, icon }) => {
+        {BASE_NAV_ITEMS.map(({ id, label, icon }) => {
           const isInbox = id === "inbox";
-          const count = navBadgeCount(id, inboxCount, reminderCount);
+          const count = navBadgeCount(id, inboxCount);
           return (
             <div key={id} className={`first-run-preview-nav-item ${isInbox ? "is-active" : ""}`}>
               <span>

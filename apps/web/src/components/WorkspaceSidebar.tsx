@@ -35,7 +35,6 @@ function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>
       listWaitingRequests(ws.snapshot).length,
     calendarPending: countPendingInvites(ws),
     notes: ws.libraryNotes.length,
-    remindersOpen: ws.reminders.filter((r) => !r.completed).length,
     snoozed: ws.snoozedCount,
     settled: ws.settledCount,
     mailByAccount,
@@ -112,14 +111,19 @@ function useMailActions(ws: Workspace) {
   return { selectAccount, selectAccountInbox, selectMailFolder, openMailSettings, selectSection };
 }
 
+/** The row that stands for a section. Reminders has none and opens from the calendar. */
+function findSidebarSection(section: Workspace["section"]) {
+  if (section === "reminders") return "calendar";
+  return isInboxListShown(section) ? "inbox" : section;
+}
+
 /** Renders either the expanded `SidebarRail` or the `CollapsedSidebarRail` bound to workspace state. */
 export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const problem = findSourceProblem(ws);
   const { openAccountIds, toggleAccount, renamingId, setRenamingId } = useAccountRows();
   const actions = useMailActions(ws);
-  const showRemindersSection = ws.reminders.length > 0;
   const mailByAccount = countMailByAccount(ws.inboxItems);
-  const activeSection = isInboxListShown(ws.section) ? "inbox" : ws.section;
+  const activeSection = findSidebarSection(ws.section);
   const networkSign = renderNetworkSign(ws);
   const status = renderStatus(ws);
   useLayoutEffect(glideSidebar, [ws.sidebarOpen]);
@@ -139,7 +143,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         snoozedCount={ws.snoozedCount}
         settledCount={ws.settledCount}
         hasAccessRequests={listWaitingRequests(ws.snapshot).length > 0}
-        showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={actions.selectSection}
         onSelectAccount={actions.selectAccount}
@@ -163,7 +166,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       activeSection={activeSection}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}
-      showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
       counts={buildSidebarCounts(ws, mailByAccount)}
