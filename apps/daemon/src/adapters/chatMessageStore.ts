@@ -7,8 +7,9 @@ import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReaction
 import { addOwnEmoji } from "../store/ownEmoji.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
-import { SELF_FLAG } from "../store/shownInChannel.ts";
+import { DELETED_FLAG, SELF_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { queueQuotesForSearch } from "../store/storedReplies.ts";
 import { dropMessageFiles, readChatSearchText } from "../store/voiceWords.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 import { buildMessageFlags } from "./chatMessageFlags.ts";
@@ -167,7 +168,7 @@ function storeChatMessage(
     createdAt: message.createdAtMs,
     subject: target.containerName,
     snippet: message.bodyText,
-    bodyText: readChatSearchText(store.db, itemId, message),
+    bodyText: readChatSearchText(store.db, { itemId, containerId: target.containerId }, message),
     flagsMask: buildMessageFlags(message, isSelf) | readKeptMention(message, stored),
     bodyState: 1,
     richIr: {
@@ -182,6 +183,10 @@ function storeChatMessage(
   applyProviderFields(store, message, { itemId, revision, answeredId });
   replaceMessageFiles(store, target, message, { itemId, threadId });
   addOwnEmoji(store.db, target.accountId, message.ownEmoji ?? []);
+  const wasDeleted = stored !== undefined && (stored.flagsMask & DELETED_FLAG) !== 0;
+  if (wasDeleted !== (message.isDeleted === true)) {
+    queueQuotesForSearch(store.db, target.containerId, itemId);
+  }
   return true;
 }
 

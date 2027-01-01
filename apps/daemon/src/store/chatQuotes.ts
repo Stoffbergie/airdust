@@ -116,6 +116,33 @@ function splitAuthor([first, ...rest]: ReadonlyArray<ChatTextSpan>): {
   return { name, words: words.filter((span) => span.text.length > 0) };
 }
 
+/** What stands in the place of a deleted message, and of its words in a quote. */
+export const DELETED_TEXT = "This message was deleted.";
+
+/** Has the quotes of messages that were deleted say so, in place of their words. */
+export function hideDeletedWords(
+  db: DatabaseSync,
+  containerId: string,
+  blocks: ReadonlyArray<StoredChatBlock>,
+): ReadonlyArray<StoredChatBlock> {
+  const isOfDeleted = ({ quotedExternalId, passedOnFrom }: StoredChatBlock) =>
+    quotedExternalId !== undefined &&
+    passedOnFrom === undefined &&
+    sqlGet(
+      db,
+      `SELECT 1 FROM containers c JOIN items i ON i.id = c.source || '-msg:' || c.id || ':' || ?
+       WHERE c.id = ? AND (i.flags_mask & ${String(DELETED_FLAG)}) != 0`,
+      quotedExternalId,
+      containerId,
+    ) !== undefined;
+  return blocks.map((block) => {
+    if (!isOfDeleted(block)) return block;
+    const author = splitAuthor(block.spans)?.name;
+    const named = author === undefined ? [] : [{ text: `${author}\n`, bold: true }];
+    return { ...block, spans: [...named, { text: DELETED_TEXT }] };
+  });
+}
+
 function findConversation(db: DatabaseSync, containerId: string): ConversationRow | undefined {
   return sqlGet<ConversationRow>(
     db,
@@ -236,8 +263,8 @@ export function createAnswerDescriber(): (
 }
 
 /**
- * Tells of the quotes in a conversation which message they repeat. A quote of one that is neither
- * stored nor older than what is stored stays as it is: that message was deleted.
+ * Tells of the quotes in a conversation which message they repeat. A quote stays as it is when that
+ * message was deleted, or is neither stored nor older than what is stored.
  */
 export function createQuoteLinker(
   db: DatabaseSync,
@@ -264,5 +291,5 @@ export function createQuoteLinker(
       quoted: { ...author, ...location, time },
     };
   };
-  return (blocks) => blocks.map(linkQuote);
+  return (blocks) => hideDeletedWords(db, channelId, blocks).map(linkQuote);
 }

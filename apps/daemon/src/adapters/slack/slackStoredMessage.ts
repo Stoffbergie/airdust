@@ -86,7 +86,11 @@ export function saveStoredSlackBody(
   store.upsertItem({
     ...row,
     snippet: text,
-    bodyText: readChatSearchText(store.db, row.id, { blocks }),
+    bodyText: readChatSearchText(
+      store.db,
+      { itemId: row.id, containerId: row.containerId },
+      { blocks },
+    ),
     richIr: { ...readStoredSlackBody(row), text, blocks },
   });
   refreshChatInboxRow(store, row.containerId);

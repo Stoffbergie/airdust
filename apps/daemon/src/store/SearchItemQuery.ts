@@ -7,6 +7,7 @@ import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitItems } from "./searchCond
 import type { SearchContext } from "./SearchEngine.ts";
 import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
 import { buildFtsExpression, type SearchTerm } from "./searchText.ts";
+import { DELETED_FLAG } from "./shownInChannel.ts";
 
 const MAX_RANKED_MATCHES = 500;
 const MAX_FOR_CONNECTION = 200;
@@ -58,7 +59,8 @@ const ITEM_COLS = `i.rowid, i.id, i.thread_id, i.account_id, i.source, i.kind, i
   (SELECT r.is_all_day FROM reminders_index r WHERE i.source = 'reminders' AND r.id = i.thread_id) AS reminder_is_all_day`;
 
 function buildVisibleCondition(ctx: SearchContext): string {
-  const visibleItem = buildVisibleItemCondition("i");
+  const isDeleted = `(i.flags_mask & ${String(DELETED_FLAG)}) != 0`;
+  const visibleItem = `${buildVisibleItemCondition("i")} AND NOT ${isDeleted}`;
   const notLocked = `NOT EXISTS (
     SELECT 1 FROM notes_index locked_note
     WHERE locked_note.id = substr(i.id, 6) AND i.id = 'item-' || locked_note.id
