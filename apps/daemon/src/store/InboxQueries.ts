@@ -23,7 +23,8 @@ import { filterByIds, sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { QUIET_CHAT_SOURCES_SQL, SWITCHED_OFF_CHATS_SQL } from "./SourceSwitches.ts";
 
-interface ListedRowSql extends InboxRowSql {
+/** A listed row with the time it came. */
+export interface ListedRowSql extends InboxRowSql {
   readonly came_at: number;
 }
 
@@ -75,14 +76,18 @@ function trueOrAbsent(flag: number): true | undefined {
   return flag === 1 ? true : undefined;
 }
 
-/** A draft for a chat with one person shows who it goes to. */
+/** A draft for a chat with one person shows who it goes to, and so does a chat they never wrote in. */
 function findRowPicture(row: InboxRowSql, findPicture: FindPictureUrl): string | undefined {
-  const isDraftForPerson = row.kind === "agent" && row.peer_value !== null;
-  const picture = isDraftForPerson ? findPicture(row.account_id, row.peer_value) : undefined;
+  const isFromNobody = row.kind === "agent" || row.sender_subject_id === "";
+  const picture =
+    isFromNobody && row.peer_value !== null
+      ? findPicture(row.account_id, row.peer_value)
+      : undefined;
   return picture ?? findSenderAvatarUrl(findPicture, row);
 }
 
-function mapInboxRow(
+/** Shows a stored row of the inbox as the window gets it. */
+export function mapInboxRow(
   row: InboxRowSql,
   liveNowMs: number | undefined,
   findPicture: FindPictureUrl,

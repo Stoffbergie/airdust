@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
+import { CHAT_INBOX_PREFIX } from "./chatsWithoutRow.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
 import { describeAllPresence, listPresenceChanges } from "./peoplePresence.ts";
 import { toPersonKey } from "./personPictures.ts";
@@ -11,8 +12,6 @@ import type { ChangesByTable, TrackedList } from "./trackedList.ts";
 
 /** The tables that the chat lists can follow row by row. */
 export const CHAT_LIST_TABLES = ["items", "containers", "inbox_items"] as const;
-
-const CHAT_INBOX_PREFIX = "chat-inbox:";
 
 /**
  * Finds the chats that changes can have touched, with their copies under other accounts because one

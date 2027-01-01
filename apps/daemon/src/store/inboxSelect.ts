@@ -91,7 +91,11 @@ const SENDER_SUBJECT_SQL = `IIF(${IS_REACTION_SQL},
   (SELECT c.meta_json ->> '$.reaction.by' FROM containers c WHERE c.id = i.channel_id),
   it.sender_subject_id)`;
 
-function buildInboxSelect(followsOwnAnswers: boolean): string {
+/** Selects rows from the inbox, or from another query `i` that has the same columns. */
+export function buildInboxSelect(
+  followsOwnAnswers: boolean,
+  rowsFrom: string = "inbox_items",
+): string {
   return `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id,
          ${followsOwnAnswers ? ANSWERED_COLUMNS_SQL : STORED_COLUMNS_SQL},
@@ -106,7 +110,7 @@ function buildInboxSelect(followsOwnAnswers: boolean): string {
          i.title, i.time_label, i.group_label, i.event_start_at,
          i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
          t.snoozed_until, t.woke_at
-  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
+  FROM ${rowsFrom} i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
   LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id
   ${followsOwnAnswers ? JOIN_OWN_ANSWER_SQL : ""}`;
 }

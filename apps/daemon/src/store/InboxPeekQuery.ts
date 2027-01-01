@@ -6,6 +6,7 @@ import { isChatSource } from "@airdust/shared/chatSources";
 import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
+import { ONE_CHAT_WITHOUT_ROW_SQL } from "./chatsWithoutRow.ts";
 import { JOIN_OWN_ANSWER_SQL, SHOWN_THREAD_SQL } from "./inboxSelect.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import { shownMessageId } from "./mailIdentity.ts";
@@ -247,13 +248,16 @@ export function queryHoverPeek(
   inboxId: string,
   clock: PeekClock,
 ): HoverPeekView | undefined {
-  const row = sqlGet<PeekInboxRow>(
-    db,
-    `SELECT i.id, i.account_id, i.kind, IFNULL(m.id, i.target_id) AS target_id,
-            ${SHOWN_THREAD_SQL} AS thread_id, i.channel_id, i.sender, i.title, i.snippet
-     FROM inbox_items i ${JOIN_OWN_ANSWER_SQL} WHERE i.id = ?`,
-    inboxId,
-  );
+  const readRow = (rowsFrom: string) =>
+    sqlGet<PeekInboxRow>(
+      db,
+      `SELECT i.id, i.account_id, i.kind, IFNULL(m.id, i.target_id) AS target_id,
+              ${SHOWN_THREAD_SQL} AS thread_id, i.channel_id, i.sender, i.title, i.snippet
+       FROM ${rowsFrom} i ${JOIN_OWN_ANSWER_SQL}`,
+      inboxId,
+    );
+  const row =
+    readRow("(SELECT * FROM inbox_items WHERE id = ?)") ?? readRow(`(${ONE_CHAT_WITHOUT_ROW_SQL})`);
   if (row === undefined) return undefined;
   if (row.kind === "calendar") return queryInvitePeek(db, row.id, clock);
   if (row.kind === "agent") return readDraftPeek(db, row.id);
