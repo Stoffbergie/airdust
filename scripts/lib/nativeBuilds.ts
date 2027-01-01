@@ -80,7 +80,7 @@ export async function buildNativeArtifacts(): Promise<{
 }> {
   const buildSwift = (name: string, packageDir: string) =>
     runAlongside(name, "swift", ["build", "-c", "release", "--package-path", packageDir]);
-  const [daemonBin] = await Promise.all([
+  const builds = [
     runAlongside("build daemon, web, and desktop bundles", "pnpm", ["run", "build"]).then(
       buildDaemonSeaBinary,
     ),
@@ -94,7 +94,9 @@ export async function buildNativeArtifacts(): Promise<{
     buildSwift("build Swift EventKit calendar helper", calendarHelperDir),
     buildSwift("build Swift voice helper", NodePath.join(repoRoot, "apps/voice-helper")),
     buildSwift("build Swift notifier", NodePath.join(repoRoot, "apps/notifier")),
-  ]);
+  ] as const;
+  await Promise.allSettled(builds);
+  const [daemonBin] = await Promise.all(builds);
   return {
     daemonBin,
     cliBin: NodePath.join(repoRoot, "apps/cli/target/release/airdust"),
