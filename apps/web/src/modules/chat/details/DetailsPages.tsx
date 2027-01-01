@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useContext, useRef, useState } from "react";
 
-import type { ChannelMemberView, SharedFileView } from "@airdust/contracts";
+import type { ChannelMemberView, SharedFilesView, SharedFileView } from "@airdust/contracts";
 
 import { useRowsInView } from "../../../ui/behaviour/useRowsInView.ts";
 import { SearchField } from "../../../ui/search-field.tsx";
@@ -44,13 +44,16 @@ export interface ListedPeople {
 interface DetailsPagesOptions {
   readonly listed?: ListedPeople | undefined;
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** What stands there until all files are read. */
+  readonly latestFiles?: SharedFilesView;
   readonly onShowMessage: (message: FocusedChatMessage) => void;
   readonly onLookAt: (detail: LookedAtDetail) => void;
 }
 
 /** What the parts and the pages are called. */
 export const SHARED_TITLES = { links: "Links", photos: "Photos", files: "Files" } as const;
-const PHOTO_LINE_PX = 84;
+/** Of the narrowest pane, as too many in sight is better than too few. */
+const PHOTO_LINE_PX = 60;
 
 /** A search field with everything of one kind under it, as far as it has the typed words. */
 function FoundPage<Entry>(props: {
@@ -175,9 +178,9 @@ function PeoplePage(props: {
  * was sent in the conversation for them.
  */
 export function useDetailsPages(options: DetailsPagesOptions) {
-  const { listed, messages, onShowMessage, onLookAt } = options;
+  const { listed, messages, latestFiles, onShowMessage, onLookAt } = options;
   const { channelId } = useContext(ChatPersonContext);
-  const shared = useSharedInChat(channelId, messages);
+  const { shared, ofEveryone } = useSharedInChat(channelId, messages, latestFiles);
   const { opened, open, ...leaving } = usePanePages<DetailsPage>();
   const openPage = (page: DetailsPage) => {
     onLookAt(null);
@@ -210,7 +213,7 @@ export function useDetailsPages(options: DetailsPagesOptions) {
       };
     }
     const { kind, sentBy } = page;
-    const shown = sentBy === undefined ? shared : pickSentBy(shared, sentBy.personId);
+    const shown = sentBy === undefined ? ofEveryone : pickSentBy(shared, sentBy.personId);
     return {
       title: SHARED_TITLES[kind],
       content: (
@@ -225,6 +228,7 @@ export function useDetailsPages(options: DetailsPagesOptions) {
   };
   return {
     shared,
+    ofEveryone,
     openPage,
     openPerson,
     pages: {

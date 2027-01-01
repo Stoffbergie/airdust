@@ -99,17 +99,17 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
   const { channelId } = details;
   const paneRef = useRef<HTMLDivElement>(null);
   const listed = useListedPeople(props);
-  const { shared, openPage, openPerson, pages } = useDetailsPages({
+  const { ofEveryone, openPage, openPerson, pages } = useDetailsPages({
     listed,
     messages,
+    latestFiles: { photos: details.sharedPhotos, files: details.sharedFiles },
     onShowMessage,
     onLookAt,
   });
-  const files = shared.files ?? { photos: details.sharedPhotos, files: details.sharedFiles };
-  usePhotoPlaces(channelId, files.photos, {
+  usePhotoPlaces(channelId, ofEveryone.files?.photos ?? details.sharedPhotos, {
     revision,
     count: FIRST_SHOWN.photos,
-    onFound: shared.onPlaceFound,
+    onFound: ofEveryone.onPlaceFound,
   });
   useEffect(() => () => onLookAt(null), [onLookAt]);
   return (
@@ -135,7 +135,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
         <KeptTone receivers={[channelId]} revision={revision} />
         <SharedSections
           titles={SHARED_TITLES}
-          shared={{ ...shared, files }}
+          shared={ofEveryone}
           onShowAll={(kind) => openPage({ kind })}
           onShowMessage={onShowMessage}
         />

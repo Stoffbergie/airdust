@@ -1,4 +1,12 @@
-import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { ChannelMemberView } from "@airdust/contracts";
 
@@ -102,11 +110,13 @@ export function ChatMemberFinder(props: {
   readonly total: number;
   /** Shows the first few, without a field to find the others with. */
   readonly isShort?: boolean;
+  /** Escape takes the typed name away first, where it would close the pane. */
+  readonly clearsOnEscape?: boolean;
   readonly paneRef: RefObject<HTMLElement | null>;
   readonly onOpenPerson: (picked: PickedPerson) => void;
   readonly onLookedAt: (personId: string | undefined) => void;
 }) {
-  const { people, isEveryone, total, isShort = false, onLookedAt } = props;
+  const { people, isEveryone, total, isShort = false, clearsOnEscape = false, onLookedAt } = props;
   const [query, setQuery] = useState("");
   const [focusedId, setFocusedId] = useState("");
   const lookedAtRef = useRef<string | undefined>(undefined);
@@ -120,6 +130,11 @@ export function ChatMemberFinder(props: {
     lookedAtRef.current = personId;
     onLookedAt(personId);
   };
+  const clearOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.nativeEvent.isComposing || query === "") return;
+    event.preventDefault();
+    setQuery("");
+  };
   useEffect(() => {
     const hovered = lookedAtRef.current;
     if (hovered !== undefined && !found.some((person) => person.id === hovered)) {
@@ -131,7 +146,12 @@ export function ChatMemberFinder(props: {
     <div className="flex min-w-0 flex-1 flex-col">
       {!isShort && (
         <div className="sticky top-0 z-[1] bg-[var(--sheet-canvas)] pt-[18px] pb-2.5">
-          <SearchField label={placeholder} value={query} onSearch={setQuery} />
+          <SearchField
+            label={placeholder}
+            value={query}
+            onSearch={setQuery}
+            onKeyDown={clearsOnEscape ? clearOnEscape : undefined}
+          />
         </div>
       )}
       <div ref={attachList} className="relative isolate -mx-2.5">

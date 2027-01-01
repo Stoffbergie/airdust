@@ -55,6 +55,7 @@ export function ChatGroupPane(props: {
           <ChatMemberFinder
             people={group.people}
             isEveryone
+            clearsOnEscape
             total={group.total}
             paneRef={paneRef}
             onOpenPerson={openPerson}

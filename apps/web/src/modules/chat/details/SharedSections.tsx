@@ -4,7 +4,7 @@ import { DetailsSection } from "./DetailsSection.tsx";
 import { FileRows } from "./FileRows.tsx";
 import { LinkRows } from "./LinkRows.tsx";
 import { PhotoGrid } from "./PhotoGrid.tsx";
-import { ShowAllButton } from "./ShowAllButton.tsx";
+import { MOST_SHARED_READ, ShowAllButton } from "./ShowAllButton.tsx";
 import type { SharedInChat } from "./useSharedInChat.ts";
 
 /** How many of each stand in the details, before the page with all of them. */
@@ -23,7 +23,12 @@ export function SharedSections(props: {
   const otherFiles = files?.files ?? [];
   const showAll = (kind: SharedKind, count: number) =>
     count > FIRST_SHOWN[kind] && (
-      <ShowAllButton count={count} what={kind} onClick={() => onShowAll(kind)} />
+      <ShowAllButton
+        count={count}
+        isOnlyLatest={count >= MOST_SHARED_READ}
+        what={kind}
+        onClick={() => onShowAll(kind)}
+      />
     );
   return (
     <>

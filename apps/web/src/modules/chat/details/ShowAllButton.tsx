@@ -1,15 +1,17 @@
-/** Airdust reads no further back than this many. */
-const MOST_READ = 200;
+/** How many links, photos or files are read at most. */
+export const MOST_SHARED_READ = 200;
 
 /** Opens the page with the whole list of a part of the details. */
 export function ShowAllButton(props: {
   readonly count: number;
+  /** Whether there can be older ones that are not in the list. */
+  readonly isOnlyLatest?: boolean;
   /** What there are more of, for a screen reader. */
   readonly what: string;
   readonly onClick: () => void;
 }) {
-  const { count, what } = props;
-  const label = `${count < MOST_READ ? "All" : "Latest"} ${String(count)}`;
+  const { count, isOnlyLatest = false, what } = props;
+  const label = `${isOnlyLatest ? "Latest" : "All"} ${String(count)}`;
   return (
     <button
       type="button"

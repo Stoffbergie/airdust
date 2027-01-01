@@ -128,6 +128,8 @@ export function queryRecentFiles(
        i.sender_subject_id, i.flags_mask,
        (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self
      FROM attachments a JOIN items i ON i.id = a.item_id
+     JOIN containers c ON c.id = a.container_id AND c.is_included = 1
+     JOIN accounts owner ON owner.id = c.account_id AND owner.enabled = 1
      WHERE a.container_id = ? AND ${KIND_SQL[kind]}
      ORDER BY a.created_at DESC LIMIT ?`,
     channelId,

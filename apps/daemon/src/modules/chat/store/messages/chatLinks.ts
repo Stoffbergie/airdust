@@ -13,7 +13,10 @@ import type { ChatClock } from "./chatTimeLabels.ts";
 const MOST_MESSAGES_READ = 5_000;
 const MOST_LINKS = 200;
 
-/** Lists the web addresses that were sent in a conversation, each once, the latest first and at most 200. */
+/**
+ * Lists the web addresses that were sent in a conversation, each once for everyone who sent it, the
+ * latest first and at most 200.
+ */
 export function queryChatLinks(
   db: DatabaseSync,
   channelId: string,
@@ -49,7 +52,7 @@ export function queryChatLinks(
     const sent = formatChatSent({ name, isSelf: isSelf === 1, atMs }, clock);
     const authorId = readAuthorId(message);
     for (const { url, title } of readMessageLinks(message)) {
-      const key = toAddressKey(url);
+      const key = `${authorId ?? ""} ${toAddressKey(url)}`;
       const known = links.get(key);
       links.set(
         key,
