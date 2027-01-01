@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import { useRef } from "react";
 
 import type { WhatsAppSetupView } from "@airdust/contracts";
@@ -13,6 +12,7 @@ import {
   type WhatsAppSetupStep,
 } from "../lib/whatsappSetup.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface StepWords {
   readonly name: string;
@@ -58,7 +58,7 @@ function StepMark({ place, isDone }: { readonly place: number; readonly isDone: 
       aria-hidden="true"
       className={`mt-px grid size-5 shrink-0 place-items-center rounded-full text-[11.5px] font-bold ${tone}`}
     >
-      {isDone ? <Check size={12} strokeWidth={3} /> : place}
+      {isDone ? <Icon name="check" size="tiny" /> : place}
     </span>
   );
 }
