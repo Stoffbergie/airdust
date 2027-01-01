@@ -32,8 +32,11 @@ function describeRead({ lastRead, lastReadAt }: AccountReadState): string {
   return lastRead.isWhole ? read : `${read}, as far as it tells`;
 }
 
-/** Says what may be read and written in which accounts, and when each was last read. */
-export function writeAccounts(scoped: ScopedDb): string {
+/** Says what may be read and written in which accounts, and when each was last read if asked. */
+export function writeAccounts(
+  scoped: ScopedDb,
+  { withReadTimes }: { readonly withReadTimes: boolean },
+): string {
   const names = scoped.accounts.map(({ name }) => oneLine(name));
   const lines = scoped.accounts.map((account) => {
     const level = scoped.levelIn(account.id);
@@ -43,7 +46,7 @@ export function writeAccounts(scoped: ScopedDb): string {
       isRepeated ? account.id : "",
       level === scoped.level ? "" : LEVELS[level],
       describeCalendar(scoped, account),
-      describeRead(scoped.readState(account)),
+      withReadTimes ? describeRead(scoped.readState(account)) : "",
     ]);
     return note === "" ? name : `${name} (${note})`;
   });

@@ -13,7 +13,9 @@ import { asksForNews, readQuestion } from "./question.ts";
 const MOST_QUESTIONS = 5;
 
 async function answerOne(text: string, nowMs: number, reader: Reader): Promise<string> {
-  if (/^accounts$/i.test(text)) return writeAccounts(reader.scoped);
+  if (/^accounts$/i.test(text)) {
+    return writeAccounts(reader.scoped, { withReadTimes: true });
+  }
   if (asksForNews(text)) return (await writeNeedsMeNow(reader.scoped, undefined)).text;
   return answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
 }
@@ -45,3 +47,9 @@ export const look: Operation = async (scoped, params) => {
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
 };
+
+/** Says what a connection may do as it starts, when nothing was read yet. */
+export const showRights: Operation = (scoped) => ({
+  ok: true,
+  data: writeAccounts(scoped, { withReadTimes: false }),
+});

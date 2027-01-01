@@ -13,7 +13,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { editDraft, OWN_OPERATIONS } from "./draftEdit.ts";
 import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
-import { look } from "./look/look.ts";
+import { look, showRights } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
@@ -65,6 +65,7 @@ function invalid(message: string): LocalAccessFailure {
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   ...OVERVIEW_OPERATIONS,
   look,
+  rights: showRights,
   open: openItems,
   "inbox.list": (scoped, params) => {
     const { items, nextOffset } = scoped.listInbox(readPage(params));
