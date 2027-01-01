@@ -20,13 +20,13 @@ function isNewerVersion(version: string, than: string): boolean {
   return version.localeCompare(than, "en", { numeric: true }) > 0;
 }
 
-/** The build writes this down. A version from before it did has no number. */
-function countOwnChanges(): number {
+/** The build writes this down. Without it, nobody knows whether a release is newer than this copy. */
+function countOwnChanges(): number | undefined {
   const packaged = NodePath.join(Electron.app.getAppPath(), "package.json");
   const { changes } = JSON.parse(NodeFS.readFileSync(packaged, "utf8")) as {
     readonly changes?: unknown;
   };
-  return typeof changes === "number" ? changes : 0;
+  return typeof changes === "number" ? changes : undefined;
 }
 
 export function readRelease(feed: unknown): Release {
@@ -44,10 +44,9 @@ export function readRelease(feed: unknown): Release {
  * number of changes counts as well.
  */
 export function isNewerThanThisApp(release: Release): boolean {
-  return (
-    isNewerVersion(release.version, Electron.app.getVersion()) &&
-    release.changes > countOwnChanges()
-  );
+  const ownChanges = countOwnChanges();
+  if (ownChanges === undefined || release.changes <= ownChanges) return false;
+  return isNewerVersion(release.version, Electron.app.getVersion());
 }
 
 /** The newest public version. Asks for the same file whoever asks, and sends nothing along. */

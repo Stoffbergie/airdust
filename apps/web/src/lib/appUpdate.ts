@@ -1,20 +1,25 @@
 import { useSyncExternalStore } from "react";
 
 import {
+  checkDesktopUpdate,
   type DesktopRestartAnswer,
   type DesktopUpdate,
   followDesktopUpdate,
   restartDesktopToUpdate,
 } from "./desktopHost.ts";
 import { isAnyDraftBusy } from "./draftActivity.ts";
+import { isAnyStorageRefused } from "./draftStorage.ts";
+
+type RestartAnswer = DesktopRestartAnswer | "unsaved";
 
 interface AppUpdate {
   readonly update: DesktopUpdate | undefined;
   /** What came of the last press, until there is another one. */
-  readonly answer: DesktopRestartAnswer | undefined;
+  readonly answer: RestartAnswer | undefined;
+  readonly isRestarting: boolean;
 }
 
-let state: AppUpdate = { update: undefined, answer: undefined };
+let state: AppUpdate = { update: undefined, answer: undefined, isRestarting: false };
 const listeners = new Set<() => void>();
 let stopFollowing: (() => void) | undefined;
 
@@ -25,7 +30,10 @@ function setState(next: AppUpdate): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  stopFollowing ??= followDesktopUpdate((update) => setState({ ...state, update }));
+  stopFollowing ??= followDesktopUpdate((update) => {
+    const answer = update?.isReady === true ? undefined : state.answer;
+    setState({ ...state, update, answer });
+  });
   return () => {
     listeners.delete(listener);
     if (listeners.size > 0) return;
@@ -43,9 +51,24 @@ export function useAppUpdate(): AppUpdate {
   );
 }
 
-/** Restarts into the newer version, unless a message or a file is still on its way. */
+function findReasonToWait(): RestartAnswer | undefined {
+  if (isAnyDraftBusy()) return "unsent";
+  if (isAnyStorageRefused()) return "unsaved";
+  return undefined;
+}
+
+/** Looks for drafts again after the slow check, as people can go on writing during it. */
+async function tryRestart(): Promise<RestartAnswer> {
+  const reason = findReasonToWait();
+  if (reason !== undefined) return reason;
+  if (!(await checkDesktopUpdate())) return "failed";
+  return findReasonToWait() ?? (await restartDesktopToUpdate());
+}
+
+/** Restarts into the newer version, unless a message, a file or a draft would be lost. */
 export async function restartToUpdate(): Promise<void> {
-  setState({ ...state, answer: undefined });
-  const answer = isAnyDraftBusy() ? "unsent" : await restartDesktopToUpdate();
-  setState({ ...state, answer });
+  if (state.isRestarting) return;
+  setState({ ...state, isRestarting: true, answer: undefined });
+  const answer = await tryRestart().catch((): RestartAnswer => "failed");
+  setState({ ...state, isRestarting: false, answer });
 }

@@ -6,11 +6,14 @@ import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SettingRow } from "./ui/setting-row.tsx";
 
+const RELEASES_URL = "https://github.com/Stoffbergie/airdust/releases/tag";
+
 function describeUpdate({ update, answer }: ReturnType<typeof useAppUpdate>): string | undefined {
+  if (answer === "failed") return "The update could not be put in place";
   if (update === undefined) return undefined;
   if (!update.isReady) return `Downloading ${update.version}`;
   if (answer === "unsent") return "Something is still being sent. Try again when it is out";
-  if (answer === "failed") return `${update.version} could not be put in place`;
+  if (answer === "unsaved") return "A draft is not saved on this Mac. Send or copy it first";
   return `${update.version} is ready`;
 }
 
@@ -21,13 +24,19 @@ function describeCheck(result: DesktopUpdateCheckResult | undefined): string | u
 }
 
 function UpdateButton({ version }: { readonly version: string | undefined }) {
-  const { update } = useAppUpdate();
+  const { update, isRestarting } = useAppUpdate();
   const { isChecking, result } = useUpdateCheck();
-  const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking);
+  const isDownloading = update?.isReady === false;
+  const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking || isDownloading);
   if (update?.isReady === true) {
     return (
-      <ActionButton tone="soft" onClick={() => void restartToUpdate()}>
-        Restart to update
+      <ActionButton
+        ref={buttonRef}
+        tone="soft"
+        disabled={isRestarting}
+        onClick={() => void restartToUpdate()}
+      >
+        {isRestarting ? "Restarting" : "Restart to update"}
       </ActionButton>
     );
   }
@@ -61,7 +70,8 @@ export function UpdatesRow({
   const { isChecking, result } = useUpdateCheck();
   const detail = describeUpdate(appUpdate) ?? (isChecking ? undefined : describeCheck(result));
   const settled = result?.status === "up_to_date" ? "Up to date" : "";
-  const releaseUrl = result?.status === "update_available" ? result.releaseUrl : undefined;
+  const newer = appUpdate.update?.version ?? result?.latestVersion;
+  const releaseUrl = newer === undefined ? undefined : `${RELEASES_URL}/v${newer}`;
   return (
     <SettingRow
       name={version === undefined ? "Airdust" : nameVersion(version, build)}

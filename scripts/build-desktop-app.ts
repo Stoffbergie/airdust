@@ -160,13 +160,14 @@ function stageElectronApp(
   );
   const desktopPkg = readJson(NodePath.join(desktopDir, "package.json"));
   const electronPkg = readJson(NodePath.join(electronDir, "package.json"));
+  const changes = process.env["AIRDUST_CHANGES"];
   writeJson(NodePath.join(stageDir, "package.json"), {
     name: "airdust",
     productName: PRODUCT_NAME,
     version: String(desktopPkg["version"] ?? "0.1.0"),
     description: "Fast, local-first macOS mail, chat, and calendar client.",
     main: "dist-electron/main.cjs",
-    changes: Number(process.env["AIRDUST_CHANGES"] ?? 0),
+    ...(changes === undefined ? {} : { changes: Number(changes) }),
   });
   buildIcns(
     NodePath.join(desktopDir, "resources/icon.png"),

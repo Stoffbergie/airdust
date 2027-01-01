@@ -24,7 +24,6 @@ export interface DesktopUpdateCheckResult {
   readonly status: "up_to_date" | "update_available" | "error";
   readonly currentVersion: string;
   readonly latestVersion?: string | undefined;
-  readonly releaseUrl?: string | undefined;
   /** This copy cannot put the new version in its own place. */
   readonly isByHand?: boolean | undefined;
 }
@@ -140,6 +139,7 @@ interface DesktopBridgeApi extends DesktopFilesApi {
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly getUpdate?: (() => Promise<DesktopUpdate | undefined>) | undefined;
   readonly onUpdateChanged?: ((listener: () => void) => () => void) | undefined;
+  readonly checkReadyUpdate?: (() => Promise<boolean>) | undefined;
   readonly restartToUpdate?: (() => Promise<DesktopRestartAnswer>) | undefined;
   readonly listPrinters: () => Promise<ReadonlyArray<DesktopPrinter>>;
   readonly print: (job: DesktopPrintJob) => Promise<{
@@ -276,6 +276,11 @@ export function followDesktopUpdate(
   const read = () => void getUpdate().then(onChange, () => undefined);
   read();
   return onUpdateChanged(read);
+}
+
+/** Whether the update that waits is still whole. Takes a few seconds. */
+export async function checkDesktopUpdate(): Promise<boolean> {
+  return (await desktopBridge()?.checkReadyUpdate?.()) ?? false;
 }
 
 /** Opens Airdust again as the newer version, unless something still has to go out. */

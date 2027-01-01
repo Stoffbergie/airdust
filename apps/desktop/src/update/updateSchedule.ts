@@ -4,7 +4,13 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
-import { isPartlyDownloaded, stageRelease } from "./stagedUpdate.ts";
+import {
+  checkOurApp,
+  isPartlyDownloaded,
+  removeStagedUpdate,
+  stagedAppPath,
+  stageRelease,
+} from "./stagedUpdate.ts";
 import { findNewestRelease, isNewerThanThisApp, readRelease, type Release } from "./updateFeed.ts";
 import { canReplaceApp } from "./updateRestart.ts";
 
@@ -20,9 +26,11 @@ export interface UpdateState {
 }
 
 let state: UpdateState | undefined;
-let staging: Promise<void> | undefined;
+/** The newest release that is being made ready. A newer one can take its place meanwhile. */
+let wanted: Release | undefined;
+let isStaging = false;
 
-function setState(next: UpdateState): void {
+function setState(next: UpdateState | undefined): void {
   state = next;
   for (const window of Electron.BrowserWindow.getAllWindows()) {
     window.webContents.send("airdust:update-changed", next);
@@ -36,6 +44,11 @@ export function currentUpdate(): UpdateState | undefined {
 /** The app ends with its window, so when it last looked and what it found have to outlive it. */
 function lastCheckPath(): string {
   return NodePath.join(Electron.app.getPath("userData"), "update-check.json");
+}
+
+/** Counts from the moment it asks, so a server that does not answer is not asked more often. */
+function startLastCheck(): void {
+  NodeFS.writeFileSync(lastCheckPath(), JSON.stringify(readLastFound() ?? null), { mode: 0o600 });
 }
 
 function keepLastCheck(found: Release | null): void {
@@ -60,24 +73,52 @@ function readLastFound(): Release | undefined {
 }
 
 /** An update that turned out not to be ours is not downloaded again before the next check. */
-async function getReady(release: Release): Promise<void> {
-  try {
-    await stageRelease(release);
+async function getWantedReady(): Promise<void> {
+  while (wanted !== undefined) {
+    const release = wanted;
+    try {
+      await stageRelease(release);
+    } catch (error) {
+      process.stderr.write(`the update could not be made ready: ${String(error)}\n`);
+      if (wanted !== release) continue;
+      if (!isPartlyDownloaded(release.version)) keepLastCheck(null);
+      wanted = undefined;
+      setState(undefined);
+      return;
+    }
+    if (wanted !== release) continue;
+    wanted = undefined;
     setState({ version: release.version, isReady: true });
-  } catch (error) {
-    if (!isPartlyDownloaded(release.version)) keepLastCheck(null);
-    process.stderr.write(`the update could not be made ready: ${String(error)}\n`);
   }
 }
 
 function startGettingReady(release: Release): void {
-  if (state?.isReady === true || !canReplaceApp()) return;
+  if (state?.version === release.version || !canReplaceApp()) return;
+  wanted = release;
   setState({ version: release.version, isReady: false });
-  staging ??= getReady(release).finally(() => (staging = undefined));
+  if (isStaging) return;
+  isStaging = true;
+  void getWantedReady().finally(() => (isStaging = false));
+}
+
+/** Checks the update that waits once more. One that is no longer whole is prepared again later. */
+export async function checkReadyUpdate(): Promise<boolean> {
+  const update = state;
+  if (update?.isReady !== true) return false;
+  try {
+    await checkOurApp(stagedAppPath(update.version), update.version);
+    return true;
+  } catch (error) {
+    process.stderr.write(`the update is no longer whole: ${String(error)}\n`);
+    await removeStagedUpdate(update.version);
+    setState(undefined);
+    return false;
+  }
 }
 
 /** Looks for a newer version, and downloads it when this copy can be replaced. */
 export async function checkForUpdate(): Promise<UpdateState | undefined> {
+  startLastCheck();
   const release = await findNewestRelease();
   const isNewer = isNewerThanThisApp(release);
   keepLastCheck(isNewer ? release : null);
@@ -86,17 +127,15 @@ export async function checkForUpdate(): Promise<UpdateState | undefined> {
   return state ?? { version: release.version, isReady: false };
 }
 
-/** Looks a few times a day, and only while the app is open anyway. */
+async function look(): Promise<void> {
+  if (isCheckDue()) await checkForUpdate().catch(() => undefined);
+  const found = readLastFound();
+  if (found !== undefined) startGettingReady(found);
+}
+
+/** Looks a few times a day for as long as the app runs, also while its window is closed. */
 export function followUpdates(): void {
   if (!canReplaceApp()) return;
-  const look = () => {
-    if (isCheckDue()) checkForUpdate().catch(() => undefined);
-  };
-  const lookFirst = () => {
-    const found = readLastFound();
-    if (found === undefined) look();
-    else startGettingReady(found);
-  };
-  setTimeout(lookFirst, FIRST_CHECK_AFTER_MS);
-  setInterval(look, LOOK_EVERY_MS);
+  setTimeout(() => void look(), FIRST_CHECK_AFTER_MS);
+  setInterval(() => void look(), LOOK_EVERY_MS);
 }

@@ -50,8 +50,17 @@ export async function checkOurApp(app: string, version: string): Promise<void> {
 /** Goes on where an earlier download stopped, as closing the window ends this app. */
 async function downloadImage(release: Release, image: string): Promise<void> {
   const args = ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3"];
+  const giveUpWhenStalled = [
+    "--connect-timeout",
+    "30",
+    "--speed-limit",
+    "1000",
+    "--speed-time",
+    "60",
+  ];
   const download = runFile("/usr/bin/curl", [
     ...args,
+    ...giveUpWhenStalled,
     "--user-agent",
     "Airdust",
     "-C",
@@ -76,11 +85,14 @@ async function downloadImage(release: Release, image: string): Promise<void> {
 async function copyAppFromImage(image: string, app: string): Promise<void> {
   const mount = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "airdust-update-"));
   const attach = ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount, image];
-  await runFile("/usr/bin/hdiutil", attach);
   try {
-    await runFile("/usr/bin/ditto", [NodePath.join(mount, "Airdust.app"), app]);
+    await runFile("/usr/bin/hdiutil", attach);
+    try {
+      await runFile("/usr/bin/ditto", [NodePath.join(mount, "Airdust.app"), app]);
+    } finally {
+      await runFile("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]);
+    }
   } finally {
-    await runFile("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]);
     await NodeFSP.rmdir(mount);
   }
 }
@@ -95,10 +107,21 @@ async function removeOtherUpdates(version: string): Promise<void> {
   );
 }
 
+/** Forgets a prepared update that is no longer whole, so the next check prepares it again. */
+export async function removeStagedUpdate(version: string): Promise<void> {
+  await NodeFSP.rm(NodePath.dirname(stagedAppPath(version)), { recursive: true, force: true });
+}
+
 /** Has the release ready for a restart: downloaded, checked and out of its disk image. */
 export async function stageRelease(release: Release): Promise<void> {
   const app = stagedAppPath(release.version);
-  if (NodeFS.existsSync(app)) return checkOurApp(app, release.version);
+  if (NodeFS.existsSync(app)) {
+    try {
+      return await checkOurApp(app, release.version);
+    } catch {
+      await removeStagedUpdate(release.version);
+    }
+  }
   await NodeFSP.mkdir(updatesDir(), { recursive: true, mode: 0o700 });
   await removeOtherUpdates(release.version);
   const image = imagePath(release.version);

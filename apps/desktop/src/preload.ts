@@ -79,7 +79,6 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly status: "up_to_date" | "update_available" | "error";
     readonly currentVersion: string;
     readonly latestVersion?: string | undefined;
-    readonly releaseUrl?: string | undefined;
     readonly isByHand?: boolean | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:check-updates"),
   getUpdate: (): Promise<{ readonly version: string; readonly isReady: boolean } | undefined> =>
@@ -89,6 +88,8 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.on("airdust:update-changed", tell);
     return () => Electron.ipcRenderer.off("airdust:update-changed", tell);
   },
+  checkReadyUpdate: (): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:check-ready-update"),
   restartToUpdate: (): Promise<"restarting" | "unsent" | "failed"> =>
     Electron.ipcRenderer.invoke("airdust:restart-to-update"),
   openAttachment: (input: {

@@ -3,10 +3,14 @@ import * as Electron from "electron";
 
 import type { DaemonEndpoint } from "../daemonProcess.ts";
 import { canReplaceApp, restartInto } from "./updateRestart.ts";
-import { checkForUpdate, currentUpdate, followUpdates } from "./updateSchedule.ts";
+import {
+  checkForUpdate,
+  checkReadyUpdate,
+  currentUpdate,
+  followUpdates,
+} from "./updateSchedule.ts";
 
 const REQUEST_TIMEOUT_MS = 5000;
-const RELEASES_URL = "https://github.com/Stoffbergie/airdust/releases/tag";
 
 /** Without an answer something may be on its way, so then it counts as unsent. */
 async function hasUnsent(daemon: DaemonEndpoint | null): Promise<boolean> {
@@ -32,7 +36,6 @@ async function describeCheck() {
       status: "update_available" as const,
       currentVersion,
       latestVersion: update.version,
-      releaseUrl: `${RELEASES_URL}/v${update.version}`,
       isByHand: !canReplaceApp(),
     };
   } catch {
@@ -45,16 +48,12 @@ export function registerUpdateIpc(getDaemon: () => DaemonEndpoint | null): void 
   void Electron.app.whenReady().then(followUpdates);
   Electron.ipcMain.handle("airdust:check-updates", describeCheck);
   Electron.ipcMain.handle("airdust:get-update", currentUpdate);
+  Electron.ipcMain.handle("airdust:check-ready-update", checkReadyUpdate);
   Electron.ipcMain.handle("airdust:restart-to-update", async () => {
+    if (await hasUnsent(getDaemon()).catch(() => true)) return "unsent";
     const update = currentUpdate();
     if (update?.isReady !== true) return "failed";
-    try {
-      if (await hasUnsent(getDaemon())) return "unsent";
-      await restartInto(update.version);
-      return "restarting";
-    } catch (error) {
-      process.stderr.write(`the update was not put in place: ${String(error)}\n`);
-      return "failed";
-    }
+    restartInto(update.version);
+    return "restarting";
   });
 }

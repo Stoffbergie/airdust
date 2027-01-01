@@ -43,6 +43,11 @@ export function isStorageRefused(key: string): boolean {
   return refused.has(key);
 }
 
+/** Whether a draft is only in this window and would be lost with it. */
+export function isAnyStorageRefused(): boolean {
+  return refused.size > 0;
+}
+
 /** Whether a draft currently has a persisted copy in localStorage. */
 export function hasStoredRaw(key: string): boolean {
   try {

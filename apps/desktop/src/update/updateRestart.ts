@@ -5,12 +5,11 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
-import { checkOurApp, stagedAppPath } from "./stagedUpdate.ts";
+import { stagedAppPath } from "./stagedUpdate.ts";
 
 /**
- * Waits for the app to end, puts the new one in its place and opens it. A call that is still going
- * can keep the app open, and then nothing changes. When the new app cannot be put there, the old
- * one comes back.
+ * Waits for the app to end, puts the new one in its place and opens it. When the new app cannot be
+ * put there, the old one comes back.
  */
 const SWAP_SCRIPT = `
 pid=$1 current=$2 staged=$3 replaced=$4
@@ -44,15 +43,26 @@ export function canReplaceApp(): boolean {
   }
 }
 
-/** Ends the app and opens it again as the version that waits. */
-export async function restartInto(version: string): Promise<void> {
+let swapAtQuit: (() => void) | undefined;
+
+/** Ends the app and opens it again as the version that waits, which has been checked before. */
+export function restartInto(version: string): void {
+  forgetRestart();
   const staged = stagedAppPath(version);
-  await checkOurApp(staged, version);
   const replaced = NodePath.join(NodePath.dirname(staged), "Replaced.app");
   const args = [String(process.pid), installedAppPath(), staged, replaced];
-  NodeChildProcess.spawn("/bin/sh", ["-c", SWAP_SCRIPT, "airdust-update", ...args], {
-    detached: true,
-    stdio: "ignore",
-  }).unref();
+  swapAtQuit = () => {
+    NodeChildProcess.spawn("/bin/sh", ["-c", SWAP_SCRIPT, "airdust-update", ...args], {
+      detached: true,
+      stdio: "ignore",
+    }).unref();
+  };
+  Electron.app.once("will-quit", swapAtQuit);
   Electron.app.quit();
+}
+
+/** Someone chose to stay in a call, so a later quit is only a quit. */
+export function forgetRestart(): void {
+  if (swapAtQuit !== undefined) Electron.app.off("will-quit", swapAtQuit);
+  swapAtQuit = undefined;
 }
