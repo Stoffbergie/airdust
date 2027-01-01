@@ -71,6 +71,13 @@ export async function editCopy(noteId: string, onOpenNote: (noteId: string) => v
   }
 }
 
+/** Puts a page inside another one, or at the top when no parent is given. */
+export function movePage(noteId: string, parentId: string | undefined): void {
+  callDaemonRpc("notes.move", { id: noteId, parentId }).catch((error: unknown) => {
+    showFailure(error, "The page could not be moved.");
+  });
+}
+
 export function flagNote(noteId: string, isFlagged: boolean): void {
   callDaemonRpc("notes.setFlag", { id: noteId, isFlagged }).catch((error: unknown) => {
     showFailure(error, "The flag could not be changed.");

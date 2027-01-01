@@ -2,6 +2,7 @@ import { Listbox } from "@ui-sdk/react/listbox";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { PageRow } from "../lib/notes/pageTree.ts";
+import { TAKE_OUT_ID, usePageDragging } from "../lib/notes/usePageDragging.ts";
 import { useSteadyNoteRows } from "../lib/notes/useSteadyNoteRows.ts";
 import type { RowNotice } from "../lib/rowNotices.ts";
 import { useKeptScroll } from "../lib/useKeptScroll.ts";
@@ -58,6 +59,7 @@ export function NoteList(props: NoteListProps) {
   );
   useSteadyNoteRows(listRef, lines, NOTE_ROW_HEIGHT + ROW_GAP);
   const inView = useRowsInView(listRef);
+  const { dragged, overId, handlers } = usePageDragging(notes);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const items = useMemo(
     () => notes.map(({ id, title }) => ({ value: id, label: title || "New note" })),
@@ -76,47 +78,67 @@ export function NoteList(props: NoteListProps) {
     arrowup: openPrevious,
   });
   return (
-    <Listbox
-      ref={attachList}
-      aria-label="Notes"
-      activation="automatic"
-      items={items}
-      value={openNoteId ?? null}
-      onValueChange={(id) => {
-        if (id !== null) onOpenNote(id);
-      }}
-      onHighlight={setFocusedId}
-      className="relative isolate flex-1 overflow-y-auto px-2 py-1 outline-none select-none [overflow-anchor:none]"
-    >
-      <HoverGlide rows=".airdust-row" className="rounded-[7px] bg-surface-hover" />
-      <WindowedRows
-        count={lines.length}
-        rowHeight={NOTE_ROW_HEIGHT}
-        rowGap={ROW_GAP}
-        top={LIST_PADDING}
-        inView={inView}
-        kept={[
-          lines.findIndex(({ id }) => id === openNoteId),
-          lines.findIndex(({ id }) => id === focusedId),
-        ]}
-      >
-        {(index) => {
-          const note = lines[index]!;
-          if ("label" in note) {
-            return (
-              <div
-                key={note.id}
-                className="flex h-[30px] shrink-0 items-end px-2 pb-[5px] text-[11.5px] leading-4 font-medium text-ink-muted"
-              >
-                {note.label}
-              </div>
-            );
-          }
-          const notice = noticeById.get(note.id);
-          if (notice !== undefined) return <NoteNoticeRow key={note.id} notice={notice} />;
-          return <NoteListRow key={note.id} note={note} index={indexById.get(note.id) ?? index} />;
+    <div {...handlers} className="flex min-h-0 flex-1 flex-col">
+      <Listbox
+        ref={attachList}
+        aria-label="Notes"
+        activation="automatic"
+        items={items}
+        value={openNoteId ?? null}
+        onValueChange={(id) => {
+          if (id !== null) onOpenNote(id);
         }}
-      </WindowedRows>
-    </Listbox>
+        onHighlight={setFocusedId}
+        className="relative isolate flex-1 overflow-y-auto px-2 py-1 outline-none select-none [overflow-anchor:none]"
+      >
+        <HoverGlide rows=".airdust-row" className="rounded-[7px] bg-surface-hover" />
+        <WindowedRows
+          count={lines.length}
+          rowHeight={NOTE_ROW_HEIGHT}
+          rowGap={ROW_GAP}
+          top={LIST_PADDING}
+          inView={inView}
+          kept={[
+            lines.findIndex(({ id }) => id === openNoteId),
+            lines.findIndex(({ id }) => id === focusedId),
+            lines.findIndex(({ id }) => id === dragged?.id),
+          ]}
+        >
+          {(index) => {
+            const note = lines[index]!;
+            if ("label" in note) {
+              return (
+                <div
+                  key={note.id}
+                  className="flex h-[30px] shrink-0 items-end px-2 pb-[5px] text-[11.5px] leading-4 font-medium text-ink-muted"
+                >
+                  {note.label}
+                </div>
+              );
+            }
+            const notice = noticeById.get(note.id);
+            if (notice !== undefined) return <NoteNoticeRow key={note.id} notice={notice} />;
+            return (
+              <NoteListRow
+                key={note.id}
+                note={note}
+                index={indexById.get(note.id) ?? index}
+                isDropTarget={overId === note.id}
+              />
+            );
+          }}
+        </WindowedRows>
+      </Listbox>
+      {dragged?.parent !== undefined && (
+        <div
+          data-row-id={TAKE_OUT_ID}
+          className={`m-2 shrink-0 truncate rounded-[9px] px-3 py-2.5 text-[13px] text-ink ${
+            overId === TAKE_OUT_ID ? "bg-soft-strong" : "bg-soft"
+          }`}
+        >
+          Take out of {dragged.parent.title || "New note"}
+        </div>
+      )}
+    </div>
   );
 }

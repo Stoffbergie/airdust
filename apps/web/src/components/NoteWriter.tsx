@@ -14,6 +14,7 @@ import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteItemIcons } from "./NoteItemIcons.tsx";
 import { NotePagesInside } from "./NotePagesInside.tsx";
+import { NotePlaceMenu } from "./NotePlaceMenu.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { NoteTitle } from "./NoteTitle.tsx";
@@ -75,7 +76,6 @@ export function NoteWriter(props: NoteWriterProps) {
       if (isDeleted) onDeleted();
     }),
   );
-  const hasPagesInside = place.inside.length > 0;
   const isNew = document.title === "" && document.blocks.length === 0;
   const readOwnNote = useCallback(
     () => Promise.resolve(writing.writingRef.current?.text),
@@ -98,12 +98,15 @@ export function NoteWriter(props: NoteWriterProps) {
           />
         }
         actions={
-          <NoteShare
-            noteId={note.id}
-            revision={writing.filesRevision}
-            sharing={sharing}
-            readNote={readOwnNote}
-          />
+          <>
+            <NotePlaceMenu noteId={note.id} place={place} />
+            <NoteShare
+              noteId={note.id}
+              revision={writing.filesRevision}
+              sharing={sharing}
+              readNote={readOwnNote}
+            />
+          </>
         }
         deletion={
           <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
@@ -127,7 +130,7 @@ export function NoteWriter(props: NoteWriterProps) {
           aria-multiline="true"
           aria-label="Note"
           spellCheck={false}
-          className={`note-body cursor-text outline-none ${hasPagesInside ? "pb-8!" : "flex-1"}`}
+          className={`note-body cursor-text outline-none ${place.inside.length > 0 ? "pb-8!" : "flex-1"}`}
         />
         <NotePagesInside pages={place.inside} onOpenNote={onOpenNote} />
         <NoteItemIcons />

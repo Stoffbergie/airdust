@@ -15,7 +15,7 @@ import { NoteWriter } from "./NoteWriter.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { Icon } from "./ui/icon.tsx";
 
-const NO_PLACE: PagePlace = { path: [], inside: [], insideCount: 0 };
+const NO_PLACE: PagePlace = { path: [], inside: [], insideCount: 0, targets: [] };
 
 interface NoteDetailPaneProps {
   readonly note: NoteSummaryView | undefined;
