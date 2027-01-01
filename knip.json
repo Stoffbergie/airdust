@@ -19,8 +19,7 @@
     },
     "apps/web": {
       "entry": ["src/main.tsx"],
-      "project": ["src/**/*.{ts,tsx,css}"],
-      "ignoreDependencies": ["lucide-react"]
+      "project": ["src/**/*.{ts,tsx,css}"]
     },
     "packages/client-runtime": {
       "ignoreDependencies": ["effect", "vite-plus"]
