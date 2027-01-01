@@ -40,6 +40,14 @@ import {
   type SendReplyOutcome,
 } from "./AgentReplySend.ts";
 import { withdrawApprovedDraft } from "./draftApprovals.ts";
+import {
+  type DraftHearing,
+  listDraftsToHearOf,
+  noteDraftHeard,
+  noteDraftSession,
+  readDraftHearing,
+  TAKEN_BACK,
+} from "./draftHearing.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { readNewEventProblem } from "./MeetingQueries.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -126,6 +134,13 @@ export interface ScopedMessages {
   /** A draft of this connection to change, while it waits. */
   findWaiting(id: string): WaitingDraft | "notWaiting" | undefined;
   edit(draft: WaitingDraft, edit: DraftEdit): DraftEditOutcome;
+  /** What it wrote and can still get news about. */
+  listToHearOf(): ReadonlyArray<string>;
+  readHearing(id: string): DraftHearing | undefined;
+  /** Keeps what it heard about a draft, so that it is told once. */
+  noteHeard(id: string, mark: string): void;
+  /** Keeps which of the chats that share the connection wrote a draft. */
+  noteSession(id: string, session: string): void;
 }
 
 interface OwnMessageRow {
@@ -230,6 +245,7 @@ function withdrawOwnMessage(
     if (message.state !== "waiting" && !isStoppable) return { message, isWithdrawn: false };
     if (isStoppable) withdrawApprovedDraft(store, message.id);
     setInboxItemState(store, { id: message.id, state: "deleted" });
+    noteDraftHeard(store, request, TAKEN_BACK);
     return { message, isWithdrawn: true };
   });
 }
@@ -270,5 +286,9 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
       return readWaitingDraft(store, id) ?? "notWaiting";
     },
     edit: (draft, edit) => editWaitingDraft(store, draft, { edit, allowedIds: rights.draft }),
+    listToHearOf: () => listDraftsToHearOf(store, connectionId),
+    readHearing: (id) => readDraftHearing(store, { connectionId, id }),
+    noteHeard: (id, mark) => noteDraftHeard(store, { connectionId, id }, mark),
+    noteSession: (id, session) => noteDraftSession(store, { connectionId, id }, session),
   };
 }

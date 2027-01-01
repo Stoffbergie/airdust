@@ -36,7 +36,7 @@ const EVENT_PROBLEMS: Readonly<Partial<Record<string, string>>> = {
     "Its account or calendar was switched off in Airdust, or your access was taken away, so nobody was invited",
 };
 
-function describeProblem({ state, problem }: OwnMessage): string | undefined {
+export function describeProblem({ state, problem }: OwnMessage): string | undefined {
   if (problem === undefined) return undefined;
   if (problem === "offline" && state === "held") {
     return "There was no connection in time. The person can still send it in Airdust";

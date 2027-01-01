@@ -22,6 +22,7 @@ import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 import { answerAccessCall, explainRefusedToken, isAccessCall } from "./accessCalls.ts";
 import { AccessRequests } from "./AccessRequests.ts";
 import { readAgentFile } from "./agentFiles.ts";
+import { AgentNews } from "./AgentNews.ts";
 import { AgentUploads, type HandedFile } from "./agentUploads.ts";
 
 const USE_NOTICE_DELAY_MS = 1_000;
@@ -83,6 +84,7 @@ const SENDING_CALLS: ReadonlySet<string> = new Set([
 /** Answers token-holding assistants and tells the app, at most once a second, that they were active. */
 export class LocalAgentCalls {
   readonly accessRequests: AccessRequests;
+  readonly news: AgentNews;
   private readonly host: AgentHost;
   private readonly uploads: AgentUploads;
   private readonly outbox: { scheduleOutboxSweep(): void };
@@ -92,6 +94,7 @@ export class LocalAgentCalls {
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
     this.accessRequests = new AccessRequests(host.store);
+    this.news = new AgentNews(this.accessRequests, (token) => this.resolveScope(token));
     this.uploads = new AgentUploads(host);
     this.outbox = outbox;
     this.onUsed = onUsed;

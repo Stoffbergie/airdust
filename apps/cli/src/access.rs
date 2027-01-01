@@ -8,12 +8,11 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{self, Path, PathBuf};
 use std::process;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::{Connection, post_call};
+use crate::{Connection, news, post_call};
 
 const MISSING_TOKEN: &str = "Not connected to Airdust yet. Run connect with this same program to ask the person for access, or pass --profile, --token or AIRDUST_TOKEN if you are connected.";
 const CONNECT_USAGE: &str = "Usage: airdust connect --name <your name> --reason <why> [--level read|draft|write] [--account <which>]... [--icon <name or path>] [--icon-color <color>]\nFor several connections, such as one for each project, give --name again with what that one needs after it.";
@@ -21,7 +20,6 @@ const ASK_USAGE: &str = "Usage: airdust --profile <profile> ask --reason <why> [
 
 /// Shorter than the two minutes that many assistants allow one command.
 const LONGEST_WAIT: Duration = Duration::from_secs(90);
-const TIME_BETWEEN_LOOKS: Duration = Duration::from_secs(2);
 
 /// Turns a name into one that is safe as a file name.
 pub fn name_profile(name: &str) -> String {
@@ -111,7 +109,7 @@ fn read_wish(operands: &[String], can_name: bool) -> Option<Wish> {
     })
 }
 
-fn quote_for_shell(value: &str) -> String {
+pub fn quote_for_shell(value: &str) -> String {
     let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "_./=:-".contains(letter);
     if value.chars().all(is_plain) {
         return value.to_string();
@@ -136,6 +134,19 @@ fn describe_command(connection: &Connection, profile: &str) -> Vec<String> {
 fn join_for_shell(command: &[String]) -> String {
     let parts: Vec<_> = command.iter().map(|part| quote_for_shell(part)).collect();
     parts.join(" ")
+}
+
+/// Writes how to run Airdust as this connection in a shell. Without a profile, that shell needs the
+/// same AIRDUST_TOKEN, which is never shown.
+pub fn describe_shell_command(connection: &Connection) -> String {
+    if let Some(profile) = &connection.profile {
+        return join_for_shell(&describe_command(connection, profile));
+    }
+    let command = describe_command(connection, "");
+    format!(
+        "AIRDUST_TOKEN='<your token>' {}",
+        join_for_shell(&command[..3])
+    )
 }
 
 /// Says how an assistant adds Airdust as one profile.
@@ -170,7 +181,7 @@ fn describe_next_steps(connection: &Connection, profiles: &[String]) -> String {
         })
         .collect();
     let once_answered = match profiles.len() {
-        1 => "Once it says connected".to_string(),
+        1 => "Once the person agreed".to_string(),
         _ => {
             let looks: Vec<_> = profiles
                 .iter()
@@ -178,7 +189,7 @@ fn describe_next_steps(connection: &Connection, profiles: &[String]) -> String {
                 .map(|shell| format!("{shell} access"))
                 .collect();
             format!(
-                "Once it no longer says waiting, look at each, because the person can leave some out:\n   {}\n   \
+                "Once there is an answer, look at each, because the person can leave some out:\n   {}\n   \
                  For each that says connected",
                 looks.join("\n   ")
             )
@@ -187,12 +198,13 @@ fn describe_next_steps(connection: &Connection, profiles: &[String]) -> String {
     format!(
         "Asked. Nothing is open to you yet.\n\n\
          1. Tell the person to open Airdust and answer your request at the top of the inbox.\n\
-         2. Wait for the answer. Run this again while it says waiting:\n   {wait} access --wait\n\
+         2. Hear the answer. This ends once there is one, so run it in the background and do not ask again:\n   {wait} wait {}\n\
          3. {once_answered}, add Airdust to your own MCP servers under the name airdust.\n   \
          {}\n   \
          Keep it to the project it is for, so only add it for all of them if the person wants that.\n   \
          You may have to start again before you see its tools.\n\n\
          Your token is kept in a private file, so there is nothing to copy. Never look it up or show it.",
+        news::ACCESS,
         setups.join("\n\n   ")
     )
 }
@@ -265,6 +277,7 @@ fn prepare_profile(connection: &Connection, profile: &str) -> Result<NewProfile,
         token: None,
         profile: Some(profile.to_string()),
         listed_level: RefCell::new(None),
+        session: None,
     };
     refuse_taken_profile(&own, profile)?;
     let path = profile_path(&own.socket_path, profile);
@@ -336,7 +349,11 @@ pub fn ask_for_more(connection: &Connection, operands: &[String]) -> Result<Stri
     request["reason"] = json!(wish.reason);
     let token = find_token(connection)?;
     let reply = post_call(connection, Some(&token), "access.request", &request)?;
-    Ok(read_data(&reply).to_string())
+    let parsed: Value = serde_json::from_str(&reply).unwrap_or_default();
+    let mut lines = vec![parsed["data"].to_string()];
+    lines.extend(parsed["news"].as_str().map(str::to_string));
+    lines.extend(news::describe_next_step(connection, &parsed));
+    Ok(lines.join("\n\n"))
 }
 
 fn is_waiting(access: &Value) -> bool {
@@ -346,12 +363,10 @@ fn is_waiting(access: &Value) -> bool {
 /// Says what became of the last request, if asked to not before the owner answered it.
 pub fn show_access(connection: &Connection, operands: &[String]) -> Result<String, String> {
     let should_wait = operands.iter().any(|operand| operand == "--wait");
-    let started = Instant::now();
-    loop {
-        let access = look_up_access(connection)?;
-        if !should_wait || !is_waiting(&access) || started.elapsed() >= LONGEST_WAIT {
-            return Ok(access.to_string());
-        }
-        thread::sleep(TIME_BETWEEN_LOOKS);
+    let access = look_up_access(connection)?;
+    if !should_wait || !is_waiting(&access) {
+        return Ok(access.to_string());
     }
+    let _ = news::ask(connection, "wait", news::ACCESS, Some(LONGEST_WAIT));
+    look_up_access(connection).map(|access| access.to_string())
 }
