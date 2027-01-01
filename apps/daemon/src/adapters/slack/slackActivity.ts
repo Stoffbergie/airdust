@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { classifyChatProblem } from "../chatProblem.ts";
+import { slackTsToMs } from "../formats/slackTime.ts";
 import { isSlackApiError } from "./slackApiError.ts";
 import { postBootOrCounts } from "./slackClientFallback.ts";
 import {
@@ -10,7 +11,6 @@ import {
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { slackTsToMs } from "./slackMessage.ts";
 
 /** Newest message and read position of one Slack conversation. */
 export interface SlackConversationActivity {

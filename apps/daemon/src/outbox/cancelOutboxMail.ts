@@ -2,7 +2,7 @@ import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
-import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -20,7 +20,7 @@ function readSigned(payload: Record<string, unknown>) {
 }
 
 function findCurrentTargets(store: StoreDb, payload: Record<string, unknown>) {
-  const detail = queryMailThreadDetail(store.db, readText(payload, "inboxId"));
+  const detail = getMailReader().threads.readDetail(store.db, readText(payload, "inboxId"));
   if (detail === undefined) return undefined;
   const wantedId = readText(payload, "answeredItemId") || detail.messageToAnswerId || "";
   const answered = findShownMessage(detail.messages, wantedId);

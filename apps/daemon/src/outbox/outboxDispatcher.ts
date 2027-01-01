@@ -1,15 +1,11 @@
 // @effect-diagnostics globalDate:off
+import { findChatAppOf, findMeetings } from "../adapters/appModules.ts";
 import { sendQueuedReaction } from "../adapters/chatReactions.ts";
-import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
-import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
-import { sendTeamsMeeting } from "../adapters/teams/teamsSendMeeting.ts";
-import { sendWhatsAppOutboxRow } from "../adapters/whatsapp/whatsappSend.ts";
+import type { MailWriter } from "../adapters/mailApp.ts";
 import { recordStep } from "../feedback/traceRecorder.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { HeldChats } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
-import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
   isCalendarEvent,
   type MeetingCalendar,
@@ -20,6 +16,7 @@ import {
 import type { OutboxLane } from "./outboxLanes.ts";
 import {
   type ClaimedOutboxRow,
+  type NormalizedMailPayload,
   type OutboxDeliveryOutcome,
   readChatMessage,
 } from "./outboxPolicy.ts";
@@ -42,9 +39,12 @@ export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDelivery
 export interface OutboxDispatchOptions {
   readonly mode: "live" | "local-fixtures";
   readonly dataDir: string;
-  readonly runner: MailScriptRunner;
+  /** Apple Mail. Without it no mail goes out. */
+  readonly mail?: Pick<MailWriter, "deliver"> | undefined;
   readonly nowMs?: number | undefined;
-  readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
+  readonly mailSender?:
+    | ((req: NormalizedMailPayload) => Promise<OutboxDeliveryOutcome>)
+    | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
@@ -59,6 +59,12 @@ export interface OutboxDispatchOptions {
   readonly onSettled?: (() => void) | undefined;
 }
 
+/** For what no app here can send. */
+const UNAVAILABLE: OutboxDeliveryOutcome = {
+  status: "failed",
+  reason: "error:transport_unavailable",
+};
+
 async function deliverChatRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -72,12 +78,8 @@ async function deliverChatRow(
   const read = readChatMessage(row, options.dataDir);
   if (read === undefined) return { status: "failed", reason: "error:file_missing" };
   const message = { ...read, takeTurn };
-  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, message, findRefusal);
-  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, message, findRefusal);
-  if (row.accountId.startsWith("whatsapp:")) {
-    return sendWhatsAppOutboxRow(store, message, findRefusal);
-  }
-  return { status: "failed", reason: "error:transport_unavailable" };
+  const app = findChatAppOf(row.accountId);
+  return app === undefined ? UNAVAILABLE : app.outbox.deliver(store, message, findRefusal);
 }
 
 async function deliverSingleClaimedRow(
@@ -93,27 +95,20 @@ async function deliverSingleClaimedRow(
     if ("status" in next) return next;
     const stopped = findRefusal();
     if (stopped !== undefined) return { status: "failed", reason: stopped };
-    const sender =
-      options.mailSender ??
-      ((mailReq: MailSendRequest) =>
-        sendMailViaAppleMail(mailReq, {
-          dataDir: options.dataDir,
-          runner: options.runner,
-          findRefusal,
-        }));
-    return sender(next.request);
+    if (options.mailSender !== undefined) return options.mailSender(next.request);
+    const { mail, dataDir } = options;
+    return mail === undefined ? UNAVAILABLE : mail.deliver(next.request, { dataDir, findRefusal });
   }
   if (row.kind.startsWith("teams_meeting_")) {
     const takeTurn = async () => options.pace?.takeTurn(row.accountId);
     const findRefusal = watchPermission(store, row, options.isOffline);
-    const sent = await sendTeamsMeeting(store, { ...row, takeTurn }, findRefusal);
+    const sent =
+      (await findMeetings()?.deliver(store, { ...row, takeTurn }, findRefusal)) ?? UNAVAILABLE;
     return isLeftToCalendar(row, sent) ? saveAnswer(store, row, options.calendar) : sent;
   }
   if (isCalendarEvent(row)) return saveInCalendar(store, row, options.calendar);
   const isChat = CHAT_KINDS.has(row.kind);
-  return isChat
-    ? deliverChatRow(store, row, options)
-    : { status: "failed", reason: "error:transport_unavailable" };
+  return isChat ? deliverChatRow(store, row, options) : UNAVAILABLE;
 }
 
 /** Waits until the account of a lane may send again. Returns false when Airdust stopped meanwhile. */

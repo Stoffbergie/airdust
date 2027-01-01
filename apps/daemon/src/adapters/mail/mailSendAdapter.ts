@@ -5,17 +5,17 @@ import * as NodePath from "node:path";
 
 import type { WrittenText } from "@airdust/contracts";
 
-import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
-import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
-import { runWithFastMail } from "../adapters/mail/mailPace.ts";
-import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
-import { keepMailOutOfSight } from "../adapters/mail/mailViewers.ts";
-import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
-import type { CalendarPart } from "./mailCalendarPart.ts";
-import { readMailBelow } from "./originalMail.ts";
-import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
-import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
-import type { SendCheck } from "./sendPermission.ts";
+import type { CalendarPart } from "../../outbox/mailCalendarPart.ts";
+import { readMailBelow } from "../../outbox/originalMail.ts";
+import { type OutgoingFile, readOutgoingFiles } from "../../outbox/outgoingFiles.ts";
+import { buildRfc822PlainTextMessage, toMbox } from "../../outbox/rfc822Mbox.ts";
+import type { SendCheck } from "../../outbox/sendPermission.ts";
+import { indent, lines, mailboxPathText, quoteText } from "./appleScriptText.ts";
+import { findImportedMailboxPath } from "./mailEnvelopeLookup.ts";
+import { runWithFastMail } from "./mailPace.ts";
+import type { MailScriptRunner, MailScriptRunResult } from "./mailScripting.ts";
+import { keepMailOutOfSight } from "./mailViewers.ts";
+import { runScriptWithMailOpen } from "./openMail.ts";
 
 /** Custom AppleScript error raised when Mail refuses the requested sender identity. */
 export const SENDER_REJECTED_ERROR = 1001;
@@ -207,7 +207,8 @@ async function importTempMbox(
 
 /**
  * Delivers one verified email through Apple Mail's import -> redirect -> verified-sender -> send
- * pipeline. Must ONLY be imported by `outboxDispatcher.ts` (enforced by Oxlint).
+ * pipeline. Only `outboxDispatcher.ts` may ask for it, through `deliver` of `MailWriter` (enforced
+ * by Oxlint).
  */
 export async function sendMailViaAppleMail(
   input: MailSendRequest,

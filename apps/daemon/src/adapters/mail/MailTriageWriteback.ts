@@ -3,6 +3,7 @@ import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
 import { recordStep } from "../../feedback/traceRecorder.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailChange } from "../mailApp.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
 import { type MailWritebackResult, planMailWriteback, runMailWriteback } from "./mailWriteback.ts";
 import {
@@ -14,7 +15,6 @@ import {
   enqueueMailWriteback,
   giveUpMailWriteback,
   isAwaitingThread,
-  type MailChange,
   nextMailWritebackAt,
   type QueuedMailWriteback,
   resumeInterruptedMailWriteback,

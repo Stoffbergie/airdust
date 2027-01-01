@@ -86,26 +86,16 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
                 "Keep SQLite access inside apps/daemon/src/store/ (what reads an app, or what is stored of it, belongs inside that app's folder).",
             },
           ],
-          patterns: [
-            {
-              group: [
-                "**/outbox/mailSendAdapter*",
-                "./mailSendAdapter*",
-                "**/adapters/teams/teamsSend*",
-                "**/adapters/slack/slackSend*",
-                "**/adapters/whatsapp/whatsappSend*",
-              ],
-              message:
-                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
-            },
-          ],
         },
       ],
     },
   },
   {
     files: ["apps/**/*.ts", "apps/**/*.tsx"],
-    rules: { "airdust/no-app-internals": "error" },
+    rules: {
+      "airdust/no-app-internals": "error",
+      "airdust/sends-only-from-outbox": "error",
+    },
   },
   {
     files: ["apps/daemon/src/localAccess/**/*.ts"],
@@ -119,39 +109,12 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
               message:
                 "LocalAccess handlers must use ScopedDb via ScopeGuard and never import an unscoped database handle.",
             },
-            {
-              group: [
-                "**/outbox/mailSendAdapter*",
-                "./mailSendAdapter*",
-                "**/adapters/teams/teamsSend*",
-                "**/adapters/slack/slackSend*",
-                "**/adapters/whatsapp/whatsappSend*",
-              ],
-              message:
-                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
-            },
           ],
           paths: [
             {
               name: "node:sqlite",
               message:
                 "LocalAccess handlers must query through ScopedDb, never node:sqlite directly.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["apps/daemon/src/outbox/outboxDispatcher.ts"],
-    rules: {
-      "eslint/no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "node:sqlite",
-              message: "Outbox dispatcher must use StoreDb, never node:sqlite directly.",
             },
           ],
         },
@@ -172,27 +135,15 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
       "apps/daemon/src/adapters/devFixtures/**/*.ts",
     ],
     rules: {
-      "eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "**/outbox/mailSendAdapter*",
-                "**/adapters/teams/teamsSend*",
-                "**/adapters/slack/slackSend*",
-                "**/adapters/whatsapp/whatsappSend*",
-              ],
-              message:
-                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
-            },
-          ],
-        },
-      ],
+      "eslint/no-restricted-imports": "off",
     },
   },
   {
     files: ["**/*.test.ts", "**/*.test.tsx"],
-    rules: { "airdust/no-app-internals": "off", "eslint/no-restricted-imports": "off" },
+    rules: {
+      "airdust/no-app-internals": "off",
+      "airdust/sends-only-from-outbox": "off",
+      "eslint/no-restricted-imports": "off",
+    },
   },
 ];

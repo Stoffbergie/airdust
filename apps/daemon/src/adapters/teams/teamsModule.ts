@@ -5,7 +5,7 @@ import { CALL_RPC_HANDLERS } from "./calls/callRpcHandlers.ts";
 import { canCallPerson } from "./calls/OutgoingCall.ts";
 import { listTeamsJobs, syncLiveTeamsAsync } from "./syncTeams.ts";
 import { isKeptByTeams } from "./teamsMedia.ts";
-import { lookAtMeetingCall } from "./teamsMeetingCalls.ts";
+import { TEAMS_MEETINGS } from "./teamsMeetings.ts";
 import { hearTeamsNews } from "./teamsNewsLines.ts";
 import { TEAMS_OWN_PRESENCE } from "./teamsOwnPresence.ts";
 import {
@@ -13,7 +13,7 @@ import {
   teamsEmojiToReactionKey,
   teamsReactionKeyToEmoji,
 } from "./teamsReactions.ts";
-import { CAN_SEND_SERIES } from "./teamsSeries.ts";
+import { sendTeamsOutboxRow } from "./teamsSend.ts";
 import { TEAMS_SIGN_IN } from "./teamsSignIn.ts";
 
 const TEAMS_RPC_HANDLERS: Readonly<Record<string, AppRpcHandler>> = {
@@ -34,6 +34,10 @@ export const teamsModule: ChatAppModule = {
   signIn: TEAMS_SIGN_IN,
   listJobs: (store) => listTeamsJobs(store),
   sync: (store, onChanged) => syncLiveTeamsAsync(store, onChanged),
+  outbox: {
+    gapMs: 300,
+    deliver: (store, message, findRefusal) => sendTeamsOutboxRow(store, message, findRefusal),
+  },
   ownPresence: TEAMS_OWN_PRESENCE,
   reactions: {
     canUse: (emoji) => COMPANY_EMOJI_RE.test(emoji) || teamsEmojiToReactionKey(emoji) !== undefined,
@@ -42,7 +46,7 @@ export const teamsModule: ChatAppModule = {
     readKey: teamsReactionKeyToEmoji,
   },
   hearNews: hearTeamsNews,
-  meetings: { lookAtCall: lookAtMeetingCall, canRepeat: CAN_SEND_SERIES },
+  meetings: TEAMS_MEETINGS,
   calls: {
     canCall: canCallPerson,
     open: (req, res, callId) => callHost.open(req, res, callId),

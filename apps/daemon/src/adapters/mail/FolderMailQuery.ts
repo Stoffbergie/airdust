@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { FolderMail } from "../mailThreads.ts";
+import { toStoredMailFile } from "../mailThreads.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { inGeneration, readCurrentGeneration } from "./mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
 import { readDeletedCheck } from "./SearchMailQuery.ts";
-import { toStoredMailFile } from "./storedMailFiles.ts";
 
 /**
  * Finds a mail that only Apple Mail has, in the allowed accounts. Its conversation leaves out trash

@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { getMailApp } from "../adapters/appModules.ts";
 import { isMailMeeting } from "../store/meetingPayload.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -44,7 +44,7 @@ export function isMailGoingOut(store: StoreDb, restMs: number): boolean {
   );
   return rows.some(
     ({ state, messageId }) =>
-      state === "dispatching" || messageId === null || hasSentCopyByMessageId(messageId) !== true,
+      state === "dispatching" || messageId === null || getMailApp().hasSentCopy(messageId) !== true,
   );
 }
 

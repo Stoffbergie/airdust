@@ -2,7 +2,7 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
-import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
+import type { CalendarWriter } from "../adapters/calendarApp.ts";
 import {
   findCurrentEventId,
   findStoredEvent,
@@ -18,7 +18,7 @@ import { findRefusal } from "./sendPermission.ts";
 export async function answerInCalendar(
   store: StoreDb,
   row: ClaimedOutboxRow,
-  calendar: Pick<CalendarWriteback, "answer">,
+  calendar: Pick<CalendarWriter, "answer">,
 ): Promise<OutboxDeliveryOutcome> {
   const { payload } = row;
   if (!isAnswer(payload)) return refuse("refused");

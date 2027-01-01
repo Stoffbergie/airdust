@@ -11,6 +11,18 @@ export interface StoredMailFile extends StoredMailIdentity {
   readonly body_ref: string | null;
 }
 
+/** Describes a message of Apple Mail's index as if it were stored. */
+export function toStoredMailFile(env: MailEnvelopeRecord): StoredMailFile {
+  return {
+    external_id: String(env.rowId),
+    account_id: env.accountId,
+    global_key: env.rfcMessageId,
+    sender_email: env.senderEmail,
+    created_at: env.dateReceivedMs,
+    body_ref: null,
+  };
+}
+
 /** Which conversation to show, within its account. */
 export interface MailThreadKey {
   readonly threadId: string;
@@ -86,8 +98,15 @@ export interface MailThreads {
   readonly readDetail: (
     db: StoreDb["db"],
     inboxId: string,
-    nowMs: number,
+    nowMs?: number,
   ) => AuthoredMailThread | undefined;
+  /** Reads messages that the window left out of the conversation behind an inbox row. */
+  readonly readDetailMessages: (
+    db: StoreDb["db"],
+    inboxId: string,
+    messageIds: ReadonlySet<string>,
+    nowMs: number,
+  ) => Array<AuthoredMailMessage>;
   /** Reads a conversation with the text of its newest message and of the one to answer. */
   readonly readShown: (context: MailDetailContext, thread: MailThreadKey) => ShownThread;
   /** Reads some messages of a conversation with their text. */
@@ -116,6 +135,16 @@ export interface MailThreads {
     db: StoreDb["db"],
     threads: ReadonlyArray<Pick<MailThreadKey, "accountId" | "threadId">>,
   ) => MailCopies;
+  /**
+   * Reads the conversation of some stored messages in every account, as a mail can reach more than
+   * one. There is nothing when Apple Mail has none of them or cannot be read.
+   */
+  readonly readInAllAccounts: (
+    known: ReadonlyArray<StoredMailFile>,
+    copies?: MailCopies,
+  ) => ReadonlyArray<MailEnvelopeRecord>;
+  /** Whether a conversation id was given out before Apple Mail last rebuilt its index. */
+  readonly isOfEarlierIndex: (store: Pick<StoreDb, "db">, threadId: string) => boolean;
   /** Keeps what Apple Mail knows open while this runs, for reading many conversations. */
   readonly shareReads: <T>(read: () => T) => T;
   /** Lists who the person wrote a mail to lately, with when they last did. */

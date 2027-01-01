@@ -14,11 +14,12 @@ Airdust combines zero-sign-in, zero-consent local macOS piggybacking, sub-millis
 
 Everything about one app is in its own folder, `apps/daemon/src/adapters/<app>/`. The rest of the daemon reaches it through one object, in `<app>Module.ts`:
 
-- `adapters/appModule.ts` says what a module holds. `ChatAppModule` is for Slack, Teams and WhatsApp, and `MacAppModule` is for apps whose data is on this Mac. An optional part that is missing is something the app cannot do.
-- `adapters/registerApps.ts` is the only file that lists the modules. It runs first when the daemon starts.
-- `adapters/appModules.ts` finds the module of an account, chat or request. Code outside the folders asks it, and does not check the name of an app.
+- `adapters/appModule.ts` says what a module holds. `ChatAppModule` is for Slack, Teams and WhatsApp, and `MacAppModule` is for apps whose data is on this Mac. `adapters/mailApp.ts` and `adapters/calendarApp.ts` say what Mail and Calendar can do besides. An optional part that is missing is something the app cannot do.
+- `adapters/registerApps.ts` is the only file that lists the modules. It runs first when the daemon starts. The search thread runs only `adapters/registerReaders.ts`, which makes known how mail is read.
+- `adapters/appModules.ts` finds the module of an account, chat or request. Code outside the folders asks it.
+- The module of a chat app also says how fast it may be sent to, and sends one message of the outbox (`outbox` in `ChatAppModule`). Mail sends through its `makeWriter`, and meetings through `meetings`.
 
-An app is closed once nothing outside its folder imports from it, other than `registerApps.ts`. The lint rule `airdust/no-app-internals` then keeps it that way, for the apps in `CLOSED_APPS` in `scripts/lint/appModuleRules.ts`. The other apps are being closed one by one.
+Nothing outside the folder of an app imports from it, other than those two register files, tests and the scripts in `scripts/speed/`. The lint rule `airdust/no-app-internals` keeps it that way. The rule `airdust/sends-only-from-outbox` lets only `outbox/outboxDispatcher.ts` ask an app to send.
 
 Modules are part of Airdust itself. They are not plugins: nothing is loaded at run time, and there is no public API.
 
@@ -105,7 +106,7 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
   - **No time to undo.** What is sent leaves at once and shows as sent. Only what waits for a connection can still be taken back.
   - **Doubt is never shown.** A row is `uncertain` when nobody knows whether it arrived. To people and connections that is sent, while `DoubtSettler` looks for it quietly: by client message id in the chat, by Message-ID in Mail's Outbox and in Sent, and in the calendar.
   - **Three tries.** What certainly did not arrive goes out again by itself, three times in total (`quietTries.ts`), and then says "Not sent" with Try again. A clear refusal says so at once. Waiting for a connection uses up no try. WhatsApp and a mail in doubt are never sent again by themselves, and neither is what nobody can tell.
-  - **A queue for every app** (`OutboxQueues.ts`). Within one, each account goes on by itself, with its files next to its other messages, so a slow app, account or upload holds up nothing else. `appQueues.ts` says how fast an account of each app may send. When an app asks to wait, only that account does, and no try is used up. A send takes its turn right before the request that others see (`SendPace.ts`), after files are up, so two never start together. Reading messages never waits for the queue. A message that a later one in the same chat has passed is not sent by itself any more, so a chat keeps its order.
+  - **A queue for every app** (`OutboxQueues.ts`). Within one, each account goes on by itself, with its files next to its other messages, so a slow app, account or upload holds up nothing else. The module of the app says how fast an account of each app may send. When an app asks to wait, only that account does, and no try is used up. A send takes its turn right before the request that others see (`SendPace.ts`), after files are up, so two never start together. Reading messages never waits for the queue. A message that a later one in the same chat has passed is not sent by itself any more, so a chat keeps its order.
   - **Order.** Messages of one conversation go out as they were written. The next one waits behind one that is in doubt, up to 30 seconds for each try.
 
 ## 4. Security & Account-Scoped Access Boundary

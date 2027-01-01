@@ -1,16 +1,14 @@
 // @effect-diagnostics globalTimers:off globalDate:off
+import { findMeetings, getMailApp } from "../adapters/appModules.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { readChatAgain } from "../adapters/chatReading.ts";
 import { asRecord } from "../adapters/jsonValue.ts";
-import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
-import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
+import type { MailWriter } from "../adapters/mailApp.ts";
 import { messageIdForms } from "../store/mailIdentity.ts";
 import { rememberInRow } from "../store/meetingQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { settleDoubtfulEvent } from "./heldMeeting.ts";
-import { readMailOutbox } from "./mailInOutbox.ts";
 import { CHAT_KINDS } from "./outboxItemActions.ts";
 import {
   type DoubtfulRow,
@@ -40,7 +38,7 @@ type Look = "settled" | "missing" | "unclear";
 
 interface DoubtSettlerOptions {
   readonly store: StoreDb;
-  readonly runner: MailScriptRunner;
+  readonly mail: Pick<MailWriter, "readOutbox">;
   readonly isOffline: () => boolean;
   readonly onChanged: () => void;
 }
@@ -77,7 +75,7 @@ function isStillDoubtful(store: StoreDb, { id, updated_at: updatedAt }: Doubtful
  */
 export class DoubtSettler {
   private readonly options: DoubtSettlerOptions;
-  private readonly meetings = new UncertainMeetingCheck();
+  private readonly meetings = findMeetings()?.makeUncertainCheck();
   private readonly busyAccounts = new Set<string>();
   private readonly searches = new Map<string, Search>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -90,7 +88,7 @@ export class DoubtSettler {
   start(): void {
     const { store, onChanged } = this.options;
     if (this.isStopped) return;
-    if (reconcileUncertainMailOutbox(store, hasSentCopyByMessageId) > 0) onChanged();
+    if (reconcileUncertainMailOutbox(store, getMailApp().hasSentCopy) > 0) onChanged();
     if (!this.canGoOn()) return;
     const rows = listDoubtful(store);
     const tries = new Set(rows.map(nameTry));
@@ -220,20 +218,20 @@ export class DoubtSettler {
    * was taken by the mail server.
    */
   private async lookInMail(row: DoubtfulRow, messageId: string): Promise<Look> {
-    const { store, runner } = this.options;
+    const { store, mail } = this.options;
     const ageMs = Date.now() - row.updated_at;
     if (ageMs > ASK_MAIL_WITHIN_MS) return "unclear";
     const isCurrent = () => this.canGoOn() && isStillDoubtful(store, row);
-    const waiting = await readMailOutbox(runner, isCurrent);
+    const waiting = await mail.readOutbox(isCurrent);
     if (waiting === undefined) return "unclear";
     if (waiting.has(messageIdForms(messageId)[0])) {
       rememberInRow(store, row.id, "wasInOutbox", true);
       return "unclear";
     }
-    reconcileUncertainMailOutbox(store, hasSentCopyByMessageId);
+    reconcileUncertainMailOutbox(store, getMailApp().hasSentCopy);
     if (!isStillDoubtful(store, row)) return "settled";
     if (row.payload["wasInOutbox"] === true || ageMs < MAIL_SHOWS_WITHIN_MS) return "unclear";
-    return hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
+    return getMailApp().hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
   }
 
   /**
@@ -245,7 +243,7 @@ export class DoubtSettler {
     const asked = readDoubtful(store, `state = 'uncertain' AND kind LIKE 'teams_meeting_%'`);
     if (asked.length === 0) return;
     try {
-      await this.meetings.run(store);
+      await this.meetings?.run(store);
       if (!this.canGoOn()) return;
       tryMissingMeetingsAgain(store, new Set(asked.map(({ id }) => id)));
       if (asked.some((row) => !isStillDoubtful(store, row))) onChanged();

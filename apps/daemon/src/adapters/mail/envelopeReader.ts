@@ -8,9 +8,10 @@ import {
   type StoredMailIdentity,
 } from "../../store/mailIdentity.ts";
 import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
-import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
+import { nameSender } from "./mailSyncHelpers.ts";
 import { columnOrElse } from "./messageColumns.ts";
 import { readNewestRowIds } from "./newestMailReader.ts";
 import { readInParts } from "./readInParts.ts";

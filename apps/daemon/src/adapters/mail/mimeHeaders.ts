@@ -1,5 +1,5 @@
 import { decodeText, percentDecode } from "../formats/mimeDecoding.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 
 /** Header fields of one MIME part by lower-case name; the first of a repeated field wins. */
 export type MimeHeaders = ReadonlyMap<string, string>;

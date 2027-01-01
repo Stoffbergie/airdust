@@ -8,6 +8,12 @@ import type {
   SourceConfigMap,
 } from "@airdust/contracts";
 
+import type {
+  ChatOutboxMessage,
+  OutboxDeliveryOutcome,
+  PacedOutboxRow,
+} from "../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../outbox/sendPermission.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import type { MeetingCall } from "../store/meetingCalls.ts";
@@ -121,6 +127,24 @@ export interface AppNewsOptions {
   readonly onChatChanged: () => void;
 }
 
+/**
+ * Sends one message of the outbox, which only `outboxDispatcher.ts` may ask for. It calls
+ * `takeTurn` of the message right before the request that others see, and asks `findRefusal`
+ * whether it may still go out.
+ */
+export type Deliver<Row> = (
+  store: StoreDb,
+  row: Row,
+  findRefusal: SendCheck,
+) => Promise<OutboxDeliveryOutcome>;
+
+/** How one app wants to be sent to. */
+export interface AppOutbox {
+  /** The least time between two messages of one account. */
+  readonly gapMs: number;
+  readonly deliver: Deliver<ChatOutboxMessage>;
+}
+
 /** What a look told: the call, that the chat went on too long since, or nothing at all. */
 export type MeetingCallLook = MeetingCall | "further-back" | undefined;
 
@@ -130,6 +154,12 @@ export interface AppMeetings {
   readonly lookAtCall: (store: StoreDb, chatLink: string) => Promise<MeetingCallLook>;
   /** Whether a meeting with other people can repeat. */
   readonly canRepeat: boolean;
+  /** Sends a meeting, a change of one or an answer to one. */
+  readonly deliver: Deliver<PacedOutboxRow>;
+  /** Looks up once what became of every meeting that was sent without a clear answer. */
+  readonly settleUncertain: (store: StoreDb) => Promise<void>;
+  /** Makes what does the same time after time, and looks less often the longer one takes. */
+  readonly makeUncertainCheck: () => { readonly run: (store: StoreDb) => Promise<void> };
 }
 
 /** The calls of an app that Airdust can be in itself, one at a time. */
@@ -164,6 +194,7 @@ export interface ChatAppModule {
   /** Lists the signed-in accounts and how to read each. */
   readonly listJobs: (store: StoreDb) => ChatSourceJobs;
   readonly sync: (store: StoreDb, onChanged?: () => void) => Promise<void>;
+  readonly outbox: AppOutbox;
   /** Asks in one small request what is new, so it can be asked more often than each pass. */
   readonly lookForNews?: ((store: StoreDb, onChanged: () => void) => Promise<void>) | undefined;
   /** Hears at once when a conversation has news, and returns what ends that. */

@@ -5,7 +5,7 @@ import { isUnreadAddress, nameMailbox } from "@airdust/shared/automaticMail";
 
 import { queryOwnMailAddresses } from "../../store/ownMail.ts";
 import { sqlAll } from "../../store/queryRows.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 import { listPeopleWrittenTo } from "./peopleWrittenTo.ts";
 
 /** Whether a mail to this address is only read by a program. */

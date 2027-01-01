@@ -2,7 +2,7 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { buildChatMessageId } from "../adapters/chatMessageStore.ts";
-import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
+import { slackTsToMs } from "../adapters/formats/slackTime.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { moveReminderLinks } from "../store/storedReminderLinks.ts";

@@ -10,6 +10,7 @@ import {
   findStoredSenderName,
 } from "../chatMessageStore.ts";
 import { findStoredSenderPictureUrl } from "../chatStoredMessage.ts";
+import { slackTsToMs } from "../formats/slackTime.ts";
 import {
   clearSlackDirectory,
   fetchSlackHistory,
@@ -23,7 +24,6 @@ import { listSlackConversations } from "./slackConversationList.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
 import { fetchSlackOwnEmoji } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
-import { slackTsToMs } from "./slackMessage.ts";
 import { createSlackMessageChanger } from "./slackMessageChanges.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
 import { markSlackRead, markSlackThreadRead } from "./slackReadMarks.ts";

@@ -9,6 +9,7 @@ import {
 } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 import type { MailEnvelopeRecord } from "../mailReading.ts";
 import {
   findEnvelopeIndex,
@@ -20,7 +21,6 @@ import {
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
 /** Who a message went to, each as `Name <address>` or the bare address. */
 export interface MailRecipients {

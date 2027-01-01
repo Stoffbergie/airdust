@@ -1,4 +1,5 @@
 import { sqlAll } from "../../store/queryRows.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 import type { LaterMail } from "../mailThreads.ts";
 import {
   findEnvelopeIndex,
@@ -6,7 +7,6 @@ import {
   readMailboxCatalog,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
 /** What mail programs put before the subject they answer or forward, like `Re:`. */
 const SUBJECT_PREFIXES = /^(?:\s*(?:re|fwd?|aw|wg|antw|sv|vs|tr|rv)\s*:)+\s*/i;

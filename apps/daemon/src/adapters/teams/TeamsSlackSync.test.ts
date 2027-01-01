@@ -12,7 +12,6 @@ import { cancelStagedChatMessage, stageChatMessage } from "../../store/ChatCalen
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
 import { deriveChromiumCookieKeys } from "../chromiumCookies.ts";
-import type { MailScriptRunner } from "../mail/mailScripting.ts";
 import { isTrustedSlackUrl } from "../slack/slackApi.ts";
 import { sendSlackOutboxRow } from "../slack/slackSend.ts";
 import {
@@ -28,10 +27,6 @@ import { isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked, lockTeamsSession, unlockTeamsSession } from "./tokenStore.ts";
 
 const TEMP_DIRS: Array<string> = [];
-const NOOP_RUNNER: MailScriptRunner = {
-  runAppleScript: () => Promise.resolve({ ok: true, text: "" }),
-  dispose: () => undefined,
-};
 
 function makeTempDir(prefix: string): string {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
@@ -271,7 +266,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       const dispatched = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         chatSender: (row) =>
           sendTeamsOutboxRow(store, row, () => undefined, {
             fetchImpl: mockFetch,
@@ -470,7 +464,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       const dispatched = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         chatSender: (row) =>
           sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });
@@ -511,7 +504,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         chatSender: () => Promise.resolve({ status: "uncertain", reason: "network_timeout" }),
       });
       const uncertainItem = sqlGet<{ readonly flags_mask: number }>(

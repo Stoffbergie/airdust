@@ -8,9 +8,14 @@ import type { AstNode } from "./metrics.ts";
 import { toRepoRelative } from "./ratchetStore.ts";
 
 const ADAPTERS = "apps/daemon/src/adapters";
-const REGISTRATION = `${ADAPTERS}/registerApps.ts`;
-/** The apps nothing outside their folder reaches into anymore. An app is added once that is so. */
-const CLOSED_APPS = ["notes", "reminders"];
+/** The folders of the apps, which nothing outside them reaches into. */
+const CLOSED_APPS = ["calendar", "mail", "notes", "reminders", "slack", "teams", "whatsapp"];
+/** What makes the apps known, with the one file of each that it may take. */
+const REGISTRATIONS: ReadonlyMap<string, (app: string) => string> = new Map([
+  [`${ADAPTERS}/registerApps.ts`, (app: string) => `${app}/${app}Module.ts`],
+  [`${ADAPTERS}/registerReaders.ts`, (app: string) => `${app}/${app}Reader.ts`],
+]);
+const DISPATCHER = "apps/daemon/src/outbox/outboxDispatcher.ts";
 
 interface ImportingNode extends Ranged {
   readonly source?: unknown;
@@ -35,7 +40,7 @@ const noAppInternals = defineRule({
       const imported = NodePath.posix.join(NodePath.posix.dirname(importer), specifier);
       const app = findClosedApp(imported);
       if (app === undefined || app === findClosedApp(importer)) return;
-      if (importer === REGISTRATION && imported === `${ADAPTERS}/${app}/${app}Module.ts`) return;
+      if (imported === `${ADAPTERS}/${REGISTRATIONS.get(importer)?.(app) ?? ""}`) return;
       context.report({
         node,
         message: `"${specifier}" is inside the ${app} app. Ask for it through adapters/appModules.ts, and add it to ${app}Module.ts when it is missing there.`,
@@ -51,4 +56,35 @@ const noAppInternals = defineRule({
   },
 });
 
-export const appModuleRules = { "no-app-internals": noAppInternals };
+const sendsOnlyFromOutbox = defineRule({
+  meta: {
+    type: "problem",
+    docs: { description: "Let only the outbox dispatcher ask an app to send" },
+    schema: [],
+  },
+  create(context) {
+    if (toRepoRelative(context.filename) === DISPATCHER) return {};
+    const check = (node: Ranged, key: unknown) => {
+      const { name, value } = key as { readonly name?: unknown; readonly value?: unknown };
+      if (name !== "deliver" && value !== "deliver") return;
+      context.report({
+        node,
+        message:
+          "Only outbox/outboxDispatcher.ts may ask an app to send. Queue a row in the outbox instead.",
+      });
+    };
+    return {
+      MemberExpression: (node) => check(node, node.property),
+      ObjectPattern: (node) => {
+        for (const property of node.properties) {
+          if (property.type === "Property") check(property, property.key);
+        }
+      },
+    };
+  },
+});
+
+export const appModuleRules = {
+  "no-app-internals": noAppInternals,
+  "sends-only-from-outbox": sendsOnlyFromOutbox,
+};

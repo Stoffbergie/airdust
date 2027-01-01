@@ -1,7 +1,7 @@
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { prepareForward } from "../../outbox/forwardMail.ts";
-import { readMailSignature, signMail } from "../../outbox/mailSignature.ts";
+import { signMail } from "../../outbox/mailSignature.ts";
 import {
   copyRecentFile,
   keepOutgoingFiles,
@@ -26,6 +26,7 @@ import {
 import { stageNewMail, validateMailRecipients } from "../../store/InboxMutations.ts";
 import type { AppRpcHandler } from "../appModule.ts";
 import { listMoveFolders } from "./mailFolderMove.ts";
+import { readMailSignature } from "./mailSignature.ts";
 
 /** RPC handlers that read, prepare and queue mail. */
 export const MAIL_RPC_HANDLERS: Record<string, AppRpcHandler> = {

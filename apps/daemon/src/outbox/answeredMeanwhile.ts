@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { isOfEarlierIndex } from "../adapters/mail/mailIndexGeneration.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -193,7 +193,8 @@ function findReasonToHold(store: StoreDb, row: WaitedRow, isRead: boolean): stri
   const newest = readNewestFromOthers(store, row) ?? 0;
   if (newest > newestSeenAt) return ANSWERED_MEANWHILE;
   const isMissing =
-    (newest === 0 && newestSeenAt > 0) || isOfEarlierIndex(store, conversationOf(store, payload));
+    (newest === 0 && newestSeenAt > 0) ||
+    getMailReader().threads.isOfEarlierIndex(store, conversationOf(store, payload));
   return isMissing || !isRead ? NOT_LOOKED_AT : undefined;
 }
 

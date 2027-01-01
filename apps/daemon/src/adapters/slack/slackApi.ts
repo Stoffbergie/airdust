@@ -3,6 +3,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
+import { slackTsToMs } from "../formats/slackTime.ts";
 import { isSlackApiError } from "./slackApiError.ts";
 import {
   clearSlackDirectory,
@@ -26,7 +27,7 @@ import {
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { noteSlackHuddles } from "./slackHuddles.ts";
-import { parseSlackMessage, slackTsToMs, toSlackTs } from "./slackMessage.ts";
+import { parseSlackMessage, toSlackTs } from "./slackMessage.ts";
 
 export {
   clearSlackApiCaches,

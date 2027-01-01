@@ -1,13 +1,15 @@
 import type { MailApp } from "../mailApp.ts";
-import { hasSentCopy } from "./mailEnvelopeLookup.ts";
+import { hasSentCopyByMessageId } from "./mailEnvelopeLookup.ts";
 import { requireTargetFolder } from "./mailFolderMove.ts";
 import { findEnvelopeIndex } from "./mailPaths.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
+import { readMailSignature } from "./mailSignature.ts";
 import {
   discardWaitingMailWriteback,
   dropWaitingMailMove,
   takeRefusedMailMoves,
 } from "./MailWritebackQueue.ts";
+import { makeMailWriter } from "./mailWriter.ts";
 import { syncChangedMail, syncMailFromDisk } from "./syncMailFromDisk.ts";
 
 export const mailModule: MailApp = {
@@ -27,5 +29,7 @@ export const mailModule: MailApp = {
     takeRefusedMoves: takeRefusedMailMoves,
     discardWaiting: discardWaitingMailWriteback,
   },
-  hasSentCopy,
+  makeWriter: makeMailWriter,
+  hasSentCopy: (messageId, accountId) => hasSentCopyByMessageId(messageId, undefined, accountId),
+  readSignature: readMailSignature,
 };

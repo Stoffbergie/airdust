@@ -3,8 +3,7 @@ import * as Schema from "effect/Schema";
 // @effect-diagnostics globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
-import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
+import { findMeetings, getMailApp } from "../adapters/appModules.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
 import {
   CALENDAR_ANSWER_KIND,
@@ -121,7 +120,7 @@ export function settleDoubtfulEvent(store: StoreDb, outboxId: string): void {
 
 /** Looks in Sent for a mail that may have gone out. It only goes again when it is not there. */
 function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting): void {
-  const isFound = hasSentCopy(held.message_id ?? "", held.account_id);
+  const isFound = getMailApp().hasSentCopy(held.message_id ?? "", held.account_id);
   if (isFound === undefined) {
     throw new KnownFailure(JUST_SENT);
   }
@@ -137,7 +136,7 @@ function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting
 
 async function settleUncertain(store: StoreDb, outboxId: string, held: HeldMeeting): Promise<void> {
   const isInCalendarFirst = isMailMeeting(held.kind) || isOnlyForCalendar(held.kind);
-  if (!isInCalendarFirst) await settleUncertainMeetings(store);
+  if (!isInCalendarFirst) await findMeetings()?.settleUncertain(store);
   else if (held.has_mail === 0) settleUncertainEvent(store, outboxId, held);
   else settleUncertainMail(store, outboxId, held);
 }

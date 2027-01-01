@@ -15,6 +15,7 @@ import { hasWhatsAppChats, whatsAppChatsPath } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
 import { WHATSAPP_RPC_HANDLERS } from "./whatsappRpcHandlers.ts";
+import { sendWhatsAppOutboxRow } from "./whatsappSend.ts";
 import { canQuoteInWhatsApp, canSendTexts } from "./whatsappWays.ts";
 import { requireWhatsAppLength } from "./whatsappWritten.ts";
 
@@ -49,6 +50,7 @@ export const whatsappModule: ChatAppModule = {
   describeUnnamed: describePhone,
   filesOnMac: { has: isWhatsAppMedia, fetch: fetchWhatsAppFile },
   sync: syncLiveWhatsApp,
+  outbox: { gapMs: 0, deliver: sendWhatsAppOutboxRow },
   requireLength: ({ body, written }) => requireWhatsAppLength(written ?? readPlainText(body)),
   reactions: { canUse: () => true, toShown: toShownEmoji },
 };

@@ -12,6 +12,7 @@ import { personMeta } from "./mailSyncHelpers.ts";
 import { queryItemAttachments, readLiveBody } from "./MailThreadMessages.ts";
 import { mailThreadReader } from "./mailThreadReader.ts";
 import { keepMailWordIndexIn } from "./mailWordIndex.ts";
+import { sanitizeMailHtml } from "./sanitizeMailHtml.ts";
 import {
   describeNewestMail,
   describeReadableMail,
@@ -36,10 +37,12 @@ export const mailReader: MailReader = {
   messages: {
     findByShownId: readShownFolderMessage,
     findByRowId: (rowId) => readMailFolderEnvelopeById(rowId),
-    findByMessageId: (messageId) => readMailByMessageId(messageId),
+    findByMessageId: readMailByMessageId,
     isFiledOutOfSight,
     readBody: (env) => readLiveBody(readShownFolderMessage(shownFolderMessageId(env)) ?? env),
-    readFileText: readMessageFile,
+    readFile: readMessageFile,
+    readContent: readShownMessage,
+    cleanHtml: sanitizeMailHtml,
     listStoredAttachments: queryItemAttachments,
     listFiles: (store, shownId) =>
       (readShownMessage(store, shownId)?.attachments ?? []).map(toMailFile),

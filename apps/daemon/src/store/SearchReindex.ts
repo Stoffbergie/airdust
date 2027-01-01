@@ -30,7 +30,7 @@ interface QueuedItemRow {
 
 function readStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefined {
   if (row.body_ref !== null) {
-    const parsed = getMailReader().messages.readFileText(row.body_ref, row.global_key);
+    const parsed = getMailReader().messages.readFile(row.body_ref, row.global_key);
     if (parsed === undefined) return undefined;
     if (parsed.textBody.length > 0) return parsed.textBody;
     return htmlToParagraphs(parsed.htmlBody).join("\n\n") || row.snippet;

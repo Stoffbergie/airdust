@@ -8,14 +8,8 @@ import {
 } from "@airdust/shared/mailAddresses";
 import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
-import {
-  queryMailThreadDetail,
-  queryMailThreadMessages,
-} from "../adapters/mail/MailDetailQuery.ts";
-import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import { decodeMimeHeaderWord } from "../adapters/formats/mimeHeaderWords.ts";
 import type { AuthoredMailThread, AuthoredMailMessage } from "../adapters/mailThreads.ts";
 import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
 import { readOwnPictureUrl } from "../store/personPictures.ts";
@@ -35,7 +29,7 @@ export interface ReplyThreading {
 }
 
 function readMessageHeaders(store: StoreDb, itemId: string): ReadonlyMap<string, string> {
-  return readShownMessage(store, itemId)?.headers ?? new Map();
+  return getMailReader().messages.readContent(store, itemId)?.headers ?? new Map();
 }
 
 /** Whether a mail asks to answer it at a certain address, and did not go to a list as news does. */
@@ -159,8 +153,8 @@ export function queryMailThreadWithReplyTargets(
   inboxId: string,
   nowMs: number,
 ): MailThreadDetail | undefined {
-  return shareEnvelopeIndex(() => {
-    const detail = queryMailThreadDetail(store.db, inboxId, nowMs);
+  return getMailReader().threads.shareReads(() => {
+    const detail = getMailReader().threads.readDetail(store.db, inboxId, nowMs);
     if (detail === undefined) return undefined;
     const messages = detail.messages.map((message) =>
       withReplyTargets(store, message, detail.subject),
@@ -176,9 +170,9 @@ export function queryMailMessagesWithReplyTargets(
   messageIds: ReadonlySet<string>,
   nowMs: number,
 ): Array<MailThreadMessage> {
-  return queryMailThreadMessages(store.db, inboxId, messageIds, nowMs).map((message) =>
-    withReplyTargets(store, message),
-  );
+  return getMailReader()
+    .threads.readDetailMessages(store.db, inboxId, messageIds, nowMs)
+    .map((message) => withReplyTargets(store, message));
 }
 
 /** Returns the message with this id, or the one to answer when none was asked for. */
@@ -205,7 +199,7 @@ function readKnownMessage(store: StoreDb, itemId: string): KnownMessage | undefi
     rowIdOfShownMessage(itemId),
   );
   if (stored !== undefined) return stored;
-  const listed = readShownFolderMessage(itemId);
+  const listed = getMailReader().messages.findByShownId(itemId);
   return listed && { messageId: listed.rfcMessageId, subject: listed.subject };
 }
 

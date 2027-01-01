@@ -12,7 +12,6 @@ import { stageChatMessage } from "../../store/ChatCalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
 import { deriveChromiumCookieKeys } from "../chromiumCookies.ts";
-import type { MailScriptRunner } from "../mail/mailScripting.ts";
 import {
   decompressSnappy,
   extractLeveldbLogRecords,
@@ -24,10 +23,6 @@ import { lockSlackSession, unlockSlackSession } from "./slackSessionReader.ts";
 import { syncLiveSlackAsync } from "./syncSlack.ts";
 
 const TEMP_DIRS: Array<string> = [];
-const NOOP_RUNNER: MailScriptRunner = {
-  runAppleScript: () => Promise.resolve({ ok: true, text: "" }),
-  dispose: () => undefined,
-};
 const TOKEN_ORG = "xoxc-1111111111-2222222222-3333333333-aabbccddeeff0011";
 const TOKEN_SECOND = "xoxc-4444444444-5555555555-6666666666-1122334455667788";
 const D_COOKIE = "xoxd-grid-cookie-value-999";
@@ -401,7 +396,6 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       const dispatched = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         chatSender: (row) =>
           sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });
