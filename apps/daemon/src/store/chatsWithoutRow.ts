@@ -13,10 +13,11 @@ export const CHAT_INBOX_PREFIX = "chat-inbox:";
  * that the person wrote in. Every other channel shows once something comes in from it.
  */
 const IS_LISTED_CHANNEL_SQL = `EXISTS (SELECT 1 FROM items own
-  WHERE own.container_id = c.id AND (own.flags_mask & ${String(SELF_FLAG)}) != 0)`;
+  WHERE own.container_id = c.id
+    AND (own.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = ${String(SELF_FLAG)})`;
 
 const CONNECTED_MS_SQL = `IFNULL((SELECT CAST(s.config_json AS INTEGER) FROM source_settings s
-  WHERE s.id = 'chat_zero_watermark:' || c.account_id), 0)`;
+  WHERE s.id = 'chat_zero_watermark:' || c.source), 0)`;
 
 /** SQL that is true for a message `i` that moves chat `c` up the list. */
 const COUNTS_SQL = `(i.created_at <= ${CONNECTED_MS_SQL} OR ${COMES_TO_INBOX_SQL})`;
@@ -47,7 +48,8 @@ const LISTED_MS_SQL = `IFNULL(c.meta_json ->> '$.latestMs', 0)`;
 
 /**
  * Chats that never had an inbox row, as settled rows of the inbox. One that shows what the person
- * wrote came in just before that, so that it shows as their answer.
+ * wrote came in just before that, so that it shows as their answer, and one of which no message is
+ * stored yet just before the newest, so that this one still comes in.
  */
 export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.account_id,
     c.workspace_name AS account_label, c.source, 'channel' AS kind,
@@ -59,8 +61,9 @@ export const CHATS_WITHOUT_ROW_SQL = `SELECT 'chat-inbox:' || c.id AS id, c.acco
     IIF(m.id IS NULL, ${LISTED_TEXT_SQL},
       substr(COALESCE(NULLIF(m.snippet, ''), ${buildChatFileNamesSql("m.id")}, ''), 1, 180)
     ) AS snippet,
-    '' AS time_label, '' AS group_label,
-    IIF(m.id IS NULL, ${LISTED_MS_SQL}, m.created_at - (${IS_OWN_SQL})) AS arrived_at,
+    strftime('%H:%M', IFNULL(m.created_at, ${LISTED_MS_SQL}) / 1000, 'unixepoch') AS time_label,
+    'Earlier' AS group_label,
+    IIF(m.id IS NULL, MAX(0, ${LISTED_MS_SQL} - 1), m.created_at - (${IS_OWN_SQL})) AS arrived_at,
     NULL AS event_start_at,
     IIF(m.id IS NULL OR ${IS_OWN_SQL}, e.initials, m.sender_initials) AS initials,
     IIF(m.id IS NULL OR ${IS_OWN_SQL}, e.tint, m.sender_tint) AS tint,

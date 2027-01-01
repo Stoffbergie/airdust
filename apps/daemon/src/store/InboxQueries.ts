@@ -139,12 +139,17 @@ const IS_WANTED_CHANNEL_SQL = `EXISTS (
     AND ${IS_MORE_THAN_MENTIONS_WANTED_SQL}
 )`;
 
+/** SQL that is true for a chat that the person put in the inbox or snoozed since its last message. */
+const IS_KEPT_BY_PERSON_SQL = `(i.state = 'snoozed' OR EXISTS (SELECT 1 FROM local_triage_intent kept
+  WHERE kept.inbox_id = i.id AND kept.woke_at >= i.arrived_at))`;
+
 const NOT_SWITCHED_OFF_SQL = `(IFNULL(i.channel_id, '') NOT IN (${SWITCHED_OFF_CHATS_SQL})
   AND NOT EXISTS (
     SELECT 1 FROM containers c
     WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 0
   )
-  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_WANTED_CHANNEL_SQL}))`;
+  AND (i.kind != 'channel' OR i.source NOT IN (${QUIET_CHAT_SOURCES_SQL}) OR ${IS_WANTED_CHANNEL_SQL}
+    OR ${IS_KEPT_BY_PERSON_SQL}))`;
 
 /** A draft is there once, so it stays when the chat it answers is left out. */
 const NOT_A_REPEATED_CHAT_SQL = `(i.kind = 'agent'

@@ -5,7 +5,6 @@ import type { InboxItemView } from "@airdust/contracts";
 import { CHAT_INBOX_PREFIX, CHATS_WITHOUT_ROW_SQL } from "./chatsWithoutRow.ts";
 import { type ChatClock, describeSettledTime } from "./chatTimeLabels.ts";
 import {
-  CAME_AT_SQL,
   IS_IN_INBOX_SQL,
   type ListedRowSql,
   mapInboxRow,
@@ -16,15 +15,20 @@ import { findPicturesFor } from "./personPictures.ts";
 import { filterByIds, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 
-/** Chats with a row that is put away, or that the inbox leaves out because its app is quiet. */
+/**
+ * Chats with a row that is put away, or that the inbox leaves out because its app is quiet. One
+ * that was deleted is gone until something new comes in.
+ */
 const IS_SETTLED_CHAT_SQL = `i.id LIKE 'chat-inbox:%' AND EXISTS (
     SELECT 1 FROM containers c WHERE c.id = i.channel_id AND c.is_included = 1)
   AND i.channel_id NOT IN (${REPEATED_CHATS_SQL})
-  AND (i.state NOT IN ('open', 'snoozed') OR NOT (${IS_IN_INBOX_SQL}))`;
+  AND (i.state NOT IN ('open', 'snoozed', 'deleted')
+    OR (i.state = 'open' AND NOT (${IS_IN_INBOX_SQL})))`;
 
 /**
  * Reads the chats that are not in the inbox, by when something last came in or the person wrote, or
- * only those of certain inbox rows.
+ * only those of certain inbox rows. A snooze that ended counts only while the chat is in the
+ * inbox.
  */
 export function readSettledChats(
   db: DatabaseSync,
@@ -42,10 +46,10 @@ export function readSettledChats(
   const accounts = JSON.stringify(accountIds);
   const rows = sqlAll<ListedRowSql>(
     db,
-    `SELECT *, ${CAME_AT_SQL} AS came_at FROM (
+    `SELECT *, arrived_at AS came_at FROM (
        ${SHOWN_SELECT} WHERE ${isOfAccount} AND ${IS_SETTLED_CHAT_SQL} ${byRow.sql}
        UNION ALL ${chatsWithoutRow} WHERE ${isOfAccount})
-     ORDER BY came_at DESC, arrived_at DESC, id`,
+     ORDER BY came_at DESC, id`,
     accounts,
     ...byRow.params,
     ...byChat.params,
@@ -58,7 +62,7 @@ export function readSettledChats(
     targetId: row.target_id,
     cameAt: row.came_at,
     item: {
-      ...mapInboxRow({ ...row, state: "settled" }, undefined, findPicture),
+      ...mapInboxRow({ ...row, state: "settled", unread: 0 }, undefined, findPicture),
       ...describeSettledTime(row.came_at, clock),
     },
   }));

@@ -51,13 +51,14 @@ export interface InboxRowSql {
 
 /**
  * Joins `m`, what the person wrote last in the chat of inbox row `i` after the message the row is
- * for. An unread row keeps showing that message, unless the person marked it unread themself.
+ * for. An unread row keeps showing that message, unless it is put away or the person marked it
+ * unread themself.
  */
 export const JOIN_OWN_ANSWER_SQL = `LEFT JOIN items m ON m.rowid = (
   SELECT own.rowid FROM items own JOIN containers c ON c.id = own.container_id
   WHERE i.kind = 'channel' AND own.container_id = i.channel_id AND own.created_at > i.arrived_at
     AND (own.flags_mask & ${String(DELETED_FLAG | 8)}) = 8
-    AND (i.unread = 0 OR (c.meta_json ->> '$.keptUnreadAtMs' IS NOT NULL
+    AND (i.unread = 0 OR i.state NOT IN ('open', 'snoozed') OR (c.meta_json ->> '$.keptUnreadAtMs' IS NOT NULL
       AND c.meta_json ->> '$.keptUnreadId' = i.target_id))
   ORDER BY own.created_at DESC LIMIT 1)`;
 
