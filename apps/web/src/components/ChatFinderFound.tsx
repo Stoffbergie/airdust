@@ -30,7 +30,6 @@ export function ChatFinderFound(props: {
   readonly rowProps: InboxRowListProps;
   readonly lines: InboxLines;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
-  readonly onClickSelected: (id: string) => void;
 }) {
   const { finder } = props;
   const areaRef = useRef<HTMLDivElement>(null);
@@ -46,12 +45,13 @@ export function ChatFinderFound(props: {
         <FoundWordsContext value={finder.words}>
           <InboxFeedList
             {...props.rowProps}
+            pointedId={finder.pointedItem?.id}
             lines={finder.isTyped ? "one" : props.lines}
             isChats={!finder.isTyped}
             items={props.rows}
             noticeById={NO_NOTICES}
             onSelectItem={props.onSelectItem}
-            onClickSelected={props.onClickSelected}
+            onClickSelected={(id) => props.onSelectItem(id, { markRead: true })}
           />
         </FoundWordsContext>
       )}

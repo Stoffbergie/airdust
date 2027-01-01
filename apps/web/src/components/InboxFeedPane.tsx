@@ -73,7 +73,6 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
   } | null>(null);
   const rowProps = {
     selectedId,
-    pointedId: finder.pointedItem?.id,
     rsvpById: props.rsvpById,
     hoverController: hoverPeek.controller,
     onPointAt: hoverPeek.preloadAround,
@@ -110,9 +109,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
               title={title}
               rows={rows}
               noticeById={noticeById}
-              rowProps={
-                finder.found === undefined ? rowProps : { ...rowProps, pointedId: undefined }
-              }
+              rowProps={rowProps}
             />
           </div>
           {finder.found !== undefined && chatFinder !== undefined && (
@@ -128,7 +125,6 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
                   options,
                 )
               }
-              onClickSelected={props.onClickSelected}
               onSearchMessages={chatFinder.onSearchMessages}
             />
           )}

@@ -9,7 +9,6 @@ import {
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "../lib/workspaceSlices.ts";
-import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatsSection } from "./ChatsSection.tsx";
 import { InboxWorkspaceView } from "./InboxWorkspaceView.tsx";
 import { MailClosedNote } from "./MailClosedNote.tsx";
@@ -17,8 +16,6 @@ import { MeetingsNow } from "./MeetingsNow.tsx";
 import { RemindersSection } from "./RemindersSection.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
-
-const NO_ITEMS: ReadonlyArray<InboxItem> = [];
 
 function buildZeroFacts(ws: Workspace) {
   return {
@@ -41,8 +38,6 @@ function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
   return {
     channels: ws.channels,
     directMessages: ws.directMessages,
-    openItems: ws.snapshot?.inboxItems ?? NO_ITEMS,
-    settledChats: ws.snapshot?.settledChats ?? NO_ITEMS,
     clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
     openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
     onOpenChat: (chatId) => openChat(ws, chatId),

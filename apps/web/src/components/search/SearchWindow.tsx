@@ -5,6 +5,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useEffect,
   useState,
 } from "react";
 
@@ -113,6 +114,12 @@ function SearchFrame(props: {
   );
 }
 
+/** What is typed, which starts with the words that another search passed on once. */
+function useStartingText({ searchedText, setSearchedText }: Workspace) {
+  useEffect(() => () => setSearchedText(""), [setSearchedText]);
+  return useState(searchedText);
+}
+
 /**
  * Finds anything in the accounts in view by who, when and kind, and starts new things. With one
  * account on screen it only looks in that one and in the chats, which no other list has all of.
@@ -120,7 +127,7 @@ function SearchFrame(props: {
 export function SearchWindow(props: { readonly ws: Workspace; readonly onClose: () => void }) {
   const { ws, onClose } = props;
   const [accountId] = useState(() => findOpenAccount(ws) ?? undefined);
-  const [text, setText] = useState(ws.searchedText);
+  const [text, setText] = useStartingText(ws);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();

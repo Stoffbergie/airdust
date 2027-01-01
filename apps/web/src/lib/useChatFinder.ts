@@ -4,7 +4,6 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelLatestView, ChatPeopleView, ChatSourceId } from "@airdust/contracts";
 import { CHAT_SOURCES } from "@airdust/shared/chatSources";
 
-import { arrangeChats } from "./chatList.ts";
 import { splitTypedWords } from "./chatSearch.ts";
 import { findChats, prepareChats, toChatRowId } from "./findChats.ts";
 import type { SearchClock } from "./search/resultTime.ts";
@@ -18,8 +17,6 @@ const NO_WORDS: ReadonlyArray<string> = [];
 export interface ChatFinderSource {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
-  readonly openItems: ReadonlyArray<InboxItem>;
-  readonly settledChats: ReadonlyArray<InboxItem>;
   readonly clock: SearchClock;
   /** The chat on screen, when it was opened from somewhere else than the list. */
   readonly openedChatId: string | undefined;
@@ -52,17 +49,14 @@ function useChatFacts(isOpen: boolean) {
 /** The rows that are found, or nothing while the whole list is there. */
 function useFoundRows(
   source: ChatFinderSource | undefined,
+  items: ReadonlyArray<InboxItem>,
   search: { readonly isOpen: boolean; readonly text: string; readonly app: string | undefined },
 ): ReadonlyArray<InboxItem> | undefined {
   const { isOpen, text, app } = search;
   const facts = useChatFacts(isOpen);
   const clockKey = source?.clock.nowMs ?? 0;
   const useUtc = source?.clock.useUtc ?? false;
-  const { openItems, settledChats, channels, directMessages } = source ?? {};
-  const items = useMemo(() => {
-    if (!isOpen || openItems === undefined || settledChats === undefined) return [];
-    return arrangeChats(openItems, settledChats, { nowMs: clockKey, useUtc });
-  }, [isOpen, openItems, settledChats, clockKey, useUtc]);
+  const { channels, directMessages } = source ?? {};
   const findable = useMemo(() => {
     if (!isOpen || channels === undefined || directMessages === undefined) return undefined;
     const clock = { nowMs: clockKey, useUtc };
@@ -85,8 +79,7 @@ export function useChatFinder(
   const [app, setApp] = useState<ChatSourceId>();
   const [pointedAt, setPointedAt] = useState(-1);
   const isOpen = isAsked && source !== undefined;
-  const found = useFoundRows(source, { isOpen, text, app });
-  const shown = found ?? listed;
+  const found = useFoundRows(source, listed, { isOpen, text, app });
   const isTyped = text.trim() !== "";
   const lookFor = (next: { readonly text: string; readonly app: ChatSourceId | undefined }) => {
     setText(next.text);
@@ -111,9 +104,9 @@ export function useChatFinder(
     found,
     isTyped,
     words: isTyped ? splitTypedWords(text) : NO_WORDS,
-    pointedItem: isOpen ? shown[pointedAt] : undefined,
+    pointedItem: found?.[pointedAt],
     movePointer: (step: number) =>
-      setPointedAt((prev) => Math.max(0, Math.min(shown.length - 1, prev + step))),
+      setPointedAt((prev) => Math.max(0, Math.min((found?.length ?? 0) - 1, prev + step))),
     changeText: (next: string) => lookFor({ text: next, app }),
     chooseApp: (next: ChatSourceId | undefined) => lookFor({ text, app: next }),
     open: () => setIsAsked(true),

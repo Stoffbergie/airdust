@@ -16,10 +16,10 @@ export function isSettledChat(item: InboxItem): boolean {
  * date. The name of its day, such as "Thu 8 Jan", says which one it is.
  */
 function readTimeInNew(item: InboxItem, startOfTodayMs: number): string {
-  const [weekday = "", day, month] = item.group.split(" ");
+  const [weekday = "", day, month, ...year] = item.group.split(" ");
   if (!KINDS_DATED_BY_ARRIVAL.has(item.kind) || month === undefined) return item.time;
   const isThisWeek = item.arrivedAt >= startOfTodayMs - 6 * DAY_MS;
-  return isThisWeek ? weekday : `${day ?? ""} ${month}`;
+  return isThisWeek ? weekday : [day, month, ...year].join(" ");
 }
 
 /** Everything that is not settled, under "New" and "Reminders", and the settled chats below it. */
