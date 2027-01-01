@@ -70,15 +70,46 @@ function windowBackground(): string {
   return Electron.nativeTheme.shouldUseDarkColors ? "#0d0d0d" : "#fcfcfc";
 }
 
+const PLACE_BEHIND_FLAG = "--window-behind=";
+
+/** Where the window was before an update, as `x,y,width,height`, when it has to come back there. */
+export function readPlaceBehind(args: ReadonlyArray<string>): Electron.Rectangle | undefined {
+  const place = args.find((arg) => arg.startsWith(PLACE_BEHIND_FLAG));
+  const match = place?.slice(PLACE_BEHIND_FLAG.length).match(/^(-?\d+),(-?\d+),(\d+),(\d+)$/);
+  if (!match) return undefined;
+  const [x = 0, y = 0, width = 0, height = 0] = match.slice(1).map(Number);
+  return { x, y, width, height };
+}
+
+/**
+ * Shows the window behind those of all other apps. macOS first puts it on top, so nobody sees it
+ * until `blur` has moved it to the back.
+ */
+function showBehind(win: Electron.BrowserWindow): void {
+  win.setOpacity(0);
+  win.showInactive();
+  win.blur();
+  win.setOpacity(1);
+}
+
+interface WantedWindow {
+  readonly isAskedFor: () => boolean;
+  readonly placeBehind: Electron.Rectangle | undefined;
+}
+
 /** Shows the window in front, or only loads it until the person turns to an app that started behind. */
-function showWhenWanted(win: Electron.BrowserWindow, isAskedFor: () => boolean): void {
+function showWhenWanted(win: Electron.BrowserWindow, wanted: WantedWindow): void {
   const showInFront = () => {
     win.show();
     win.focus();
   };
   const startedBehind = process.platform === "darwin" && !Electron.app.isActive();
-  if (!startedBehind || isAskedFor()) {
+  if (!startedBehind || wanted.isAskedFor()) {
     showInFront();
+    return;
+  }
+  if (wanted.placeBehind !== undefined) {
+    showBehind(win);
     return;
   }
   const stopWaiting = () => Electron.app.off("did-become-active", showInFront);
@@ -92,10 +123,12 @@ export function createMainWindow(options: {
   readonly appUrl: URL;
   readonly preloadPath: string;
   readonly isAskedFor: () => boolean;
+  readonly placeBehind: Electron.Rectangle | undefined;
 }): Electron.BrowserWindow {
   const win = new Electron.BrowserWindow({
     width: 1280,
     height: 820,
+    ...options.placeBehind,
     minWidth: 880,
     minHeight: 560,
     show: false,
@@ -122,7 +155,7 @@ export function createMainWindow(options: {
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
   win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));
-  win.once("ready-to-show", () => showWhenWanted(win, options.isAskedFor));
+  win.once("ready-to-show", () => showWhenWanted(win, options));
   void win.loadURL(options.appUrl.toString());
   return win;
 }
