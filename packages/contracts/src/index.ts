@@ -16,6 +16,7 @@ export {
   SourceStatusSummary,
   MacAppState,
   WhatsAppSendingView,
+  WhatsAppSetupView,
 } from "./accounts.ts";
 export {
   AGENT_GLYPHS,
