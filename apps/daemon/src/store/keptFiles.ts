@@ -11,7 +11,7 @@ import type { StoreDb } from "./StoreDb.ts";
 
 /** Maximum size of a single file kept on this Mac. */
 export const MAX_KEPT_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_KEPT_BYTES = 1024 * 1024 * 1024;
+const MAX_KEPT_BYTES = 200 * 1024 * 1024;
 const KEPT_AFTER_CLEANING_BYTES = 0.9 * MAX_KEPT_BYTES;
 const META_LENGTH_BYTES = 4;
 const UNFINISHED = ".tmp";
