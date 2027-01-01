@@ -3,6 +3,7 @@ import type { NoteDocument, NoteFile } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { showFailure, showFailureNotice } from "../notices.ts";
+import { type LineTick, listChangedTicks } from "./lineTicks.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { MergedText, NoteText } from "./noteMerge.ts";
@@ -19,6 +20,8 @@ interface NoteWritingListeners {
   readonly onSelect: (state: NoteState | undefined) => void;
   readonly onOpenItem: (place: ItemPlace) => void;
   readonly onFilesChange?: () => void;
+  /** Tells that the person ticked a line with a reminder, or took the tick away. */
+  readonly onTick: (tick: LineTick) => void;
 }
 
 /** One note made in Airdust while it is open: its title, its text, and saving both. */
@@ -54,8 +57,10 @@ export class NoteWriting {
       { id: this.id, blocks },
       {
         onChange: (next) => {
+          const ticks = listChangedTicks(this.saver.text.blocks, next);
           this.saver.change({ blocks: next });
           notifyFiles(next);
+          for (const tick of ticks) listeners.onTick(tick);
         },
         onComposing: (isComposing) => {
           this.isComposing = isComposing;

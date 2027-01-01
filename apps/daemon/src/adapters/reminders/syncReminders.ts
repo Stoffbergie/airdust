@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
 import { rememberReminderLists } from "../../store/FolderPartInventory.ts";
+import { followReminder, releaseDeletedReminder } from "../../store/noteTasks.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { removeStoredRows } from "../storedFolders.ts";
 import { ensureSystemAccount, isSystemAccountOff } from "../systemAccount.ts";
@@ -55,6 +56,21 @@ function indexChangedReminders(
     if (reminder.due !== undefined && hasNewDate) {
       returnReminderWhenDue(store, reminder.id, reminder.due);
     }
+  }
+}
+
+/** Shows in the notes what changed in the reminders that were made from a line there. */
+function updateNoteLines(
+  store: StoreDb,
+  changed: ReadonlyArray<ReminddRecord>,
+  deletedIds: ReadonlyArray<string>,
+): void {
+  const nowMs = Date.now();
+  for (const { id, completed, due } of changed) {
+    followReminder(store, { reminderId: id, isDone: completed, due }, nowMs);
+  }
+  for (const reminderId of deletedIds) {
+    releaseDeletedReminder(store, reminderId, nowMs);
   }
 }
 
@@ -133,6 +149,11 @@ export function syncRemindersFromDisk(
     rememberSwitchedOffReminderDueDates(store, plan.newlyHiddenIds);
     const hiddenCount = hideMovedReminders(store, plan.hiddenReminders);
     removeStoredRows(store, "reminders_index", plan.deletedIds);
+    updateNoteLines(
+      store,
+      plan.changed,
+      plan.deletedIds.filter((id) => !readout.finishedIds.has(id)),
+    );
     const hasInboxChanged = syncReminderInboxRows(store, plan.reminders, {
       surfaceInInbox: cfg.surfaceInInbox,
       unreadIds: plan.unreadIds,

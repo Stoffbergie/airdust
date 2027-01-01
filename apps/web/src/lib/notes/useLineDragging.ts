@@ -2,6 +2,13 @@ import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useS
 
 import type { NoteBlock } from "@airdust/contracts";
 
+import {
+  findGripPlace,
+  findHoveredGrip,
+  findLineAt,
+  type GripPlace,
+  measureTop,
+} from "./linePlaces.ts";
 import { findMovingLines, moveLines, type MovingLines, resolveDropBefore } from "./noteMoving.ts";
 import { readSelectedLines } from "./noteState.ts";
 import type { NoteWriting } from "./noteWriting.ts";
@@ -17,30 +24,6 @@ interface LineDragging {
   readonly before: number | undefined;
   readonly hasMoved: boolean;
   readonly clientY: number;
-}
-
-interface GripPlace {
-  readonly blockId: string;
-  readonly top: number;
-}
-
-function measureTop(root: HTMLElement, clientY: number): number {
-  const page = root.parentElement!;
-  return clientY - page.getBoundingClientRect().top + page.scrollTop;
-}
-
-/** Finds the line at a height, or the one below it when that is between two lines. */
-function findLineAt(root: HTMLElement, clientY: number): HTMLElement | undefined {
-  let low = 0;
-  let high = root.children.length - 1;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    const isAbove = root.children[middle]!.getBoundingClientRect().bottom < clientY;
-    if (isAbove) low = middle + 1;
-    else high = middle;
-  }
-  const line = root.children[low];
-  return line instanceof HTMLElement ? line : undefined;
 }
 
 function measureBoundaryTop(root: HTMLElement, before: number): number | undefined {
@@ -76,14 +59,6 @@ function edgeScrollDelta(page: HTMLElement, clientY: number): number {
   if (clientY < rect.top + EDGE) return -SCROLL_STEP;
   if (clientY > rect.bottom - EDGE) return SCROLL_STEP;
   return 0;
-}
-
-function findGripPlace(root: HTMLElement, clientY: number): GripPlace | undefined {
-  const line = findLineAt(root, clientY);
-  const blockId = line?.dataset["id"];
-  if (line === undefined || blockId === undefined) return undefined;
-  const padding = Number.parseFloat(getComputedStyle(line).paddingTop) || 0;
-  return { blockId, top: measureTop(root, line.getBoundingClientRect().top) + padding };
 }
 
 function markMoving(root: HTMLElement, lines: MovingLines | undefined): void {
@@ -218,19 +193,6 @@ function useEdgeAutoScroll(
     [dragging, rootRef, stopScroll, updateDrop],
   );
   return { driveScroll, stopScroll };
-}
-
-function findHoveredGrip(
-  root: HTMLElement | null,
-  writing: NoteWriting | null,
-  clientY: number,
-): GripPlace | undefined {
-  const state = writing?.editor.readState();
-  if (root === null || !root.isContentEditable || state === undefined) return undefined;
-  const next = findGripPlace(root, clientY);
-  return next !== undefined && findMovingLines(state, next.blockId) !== undefined
-    ? next
-    : undefined;
 }
 
 function useDragSession(
