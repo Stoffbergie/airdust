@@ -186,7 +186,7 @@ fn describe_next_steps(connection: &Connection, profiles: &[String]) -> String {
     };
     format!(
         "Asked. Nothing is open to you yet.\n\n\
-         1. Tell the person to open Airdust, Agents, and answer your request there.\n\
+         1. Tell the person to open Airdust and answer your request at the top of the inbox.\n\
          2. Wait for the answer. Run this again while it says waiting:\n   {wait} access --wait\n\
          3. {once_answered}, add Airdust to your own MCP servers under the name airdust.\n   \
          {}\n   \

@@ -1,8 +1,8 @@
 import type { SearchAnswerView } from "@airdust/contracts";
 
-import type { NavSection, NewChatPersonRef } from "../workspaceTypes.ts";
+import type { JumpPlace, NewChatPersonRef } from "../workspaceTypes.ts";
 
-export type SearchCommandIcon = NavSection | "settings" | "compose";
+export type SearchCommandIcon = JumpPlace | "settings" | "compose";
 
 /** Something the search field starts, instead of something it finds. */
 export interface SearchCommand {
@@ -21,7 +21,7 @@ export interface SearchCommandActions {
   readonly startChat: ((person: NewChatPersonRef) => void) | undefined;
   readonly startEvent: (() => void) | undefined;
   readonly openChat: (chatId: string) => void;
-  readonly openSection: (section: NavSection) => void;
+  readonly openSection: (section: JumpPlace) => void;
   readonly openSettings: () => void;
   /** Shows Apple Mail, or brings it to the front, which also calls off a hide that still waits. */
   readonly showAppleMail: (() => void) | undefined;
@@ -41,7 +41,7 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
   settings: "preferences theme dark accounts",
 };
 
-const SECTIONS: ReadonlyArray<NavSection> = ["calendar", "inbox", "notes", "reminders", "agents"];
+const SECTIONS: ReadonlyArray<JumpPlace> = ["calendar", "inbox", "notes", "reminders", "agents"];
 
 /** The commands that start something new. */
 export function listNewCommands(actions: SearchCommandActions): Array<SearchCommand> {

@@ -95,6 +95,7 @@ function buildActionsForWorkspace(args: {
     watchOpenings: ui.watchOpenings,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
+    openSettings: ui.openSettings,
     setSelectedAgentId: ui.setSelectedAgentId,
     openCalendarEvent: (eventId) =>
       void openEventById(ui, eventId, slices.daemonMode === "local-fixtures"),
@@ -228,7 +229,7 @@ export function useAirdustWorkspace() {
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
-  const { listActions, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
+  const { listActions, showNewestThread, ...feed } = useInboxFeed(ui, slices, snapshot, revision);
   const isPaused = isReadingPaused(ui, setupStep);
   const conversation = useOpenChat(
     { ...ui, activeChannelId: resolveActiveChatId(snapshot, ui) },

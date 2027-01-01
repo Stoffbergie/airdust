@@ -52,13 +52,12 @@ export async function runPrivilegedAction(
   return true;
 }
 
-/** Gives agents what the person agreed to. Opens the first, unless they went on meanwhile. */
+/** Gives agents what the person agreed to. */
 export async function runApproveRequestAction(
   ctx: WorkspaceActionContext,
   given: ReadonlyArray<RequestAnswer>,
 ): Promise<boolean> {
-  const [first] = given;
-  if (first === undefined) return false;
+  if (given.length === 0) return false;
   const answers = given.map(({ requestId, rights, icon }) => ({
     requestId,
     accountIds: rights.read,
@@ -66,14 +65,9 @@ export async function runApproveRequestAction(
     sendIds: rights.write,
     icon,
   }));
-  ctx.setSelectedAgentId(first.requestId);
   const res = await runPossiblyConfirmed("agents.approveRequests", { answers }, true);
   if (res === undefined) return false;
-  const { agentIds } = res.result as { readonly agentIds: ReadonlyArray<string> };
   await ctx.refreshSnapshot();
-  ctx.setSelectedAgentId((openId) =>
-    openId === first.requestId ? (agentIds[0] ?? openId) : openId,
-  );
   return true;
 }
 
