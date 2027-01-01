@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { WorkspaceSnapshot } from "@airdust/contracts";
+
+import { findOpenRequest } from "./accessRequests.ts";
 import { joinDraftRows, placeDraftRow } from "./chatDrafts.ts";
 import { useDraftFailureEnd } from "./draftFailures.ts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
@@ -154,13 +157,15 @@ function useOpenItem(
     readonly slices: ReturnType<typeof deriveSnapshotSlices>;
     readonly items: ReadonlyArray<InboxItem>;
     readonly revision: number;
+    readonly isCovered: boolean;
   },
 ) {
-  const { slices, items, revision } = options;
+  const { slices, items, revision, isCovered } = options;
   const { fallback, findOpenedAs, remember } = useOpenedPlace(ui, items);
   const opened = useOpenedItemLoader(ui.inspectedHistoryId, revision);
   const openId = opened?.item?.id ?? ui.selectedInboxId;
   const listed = items.find((item) => item.id === openId || item.draftId === openId);
+  if (isCovered) return { selectedInboxItem: null, selectedKnowledgeItem: null, openedAs: "" };
   const isBackInList =
     listed !== undefined &&
     [listed.id, listed.draftId].includes(ui.inspectedHistoryId ?? "") &&
@@ -208,11 +213,13 @@ function useVisibleItems(
 
 /**
  * Works out which items the list shows and which one is open. The open item stays open while mail
- * arrives around it, and when it leaves the list the one that takes its place opens.
+ * arrives around it, and when it leaves the list the one that takes its place opens. Nothing is
+ * open while something that is not in the list covers it, such as a request of an agent.
  */
 export function useInboxFeed(
   ui: ReturnType<typeof useWorkspaceUiState>,
   slices: ReturnType<typeof deriveSnapshotSlices>,
+  snapshot: WorkspaceSnapshot | null,
   revision: number,
 ) {
   const folder = ui.activeMailFolder;
@@ -229,6 +236,7 @@ export function useInboxFeed(
     slices,
     items: visibleInboxItems,
     revision,
+    isCovered: findOpenRequest(snapshot, ui) !== undefined,
   });
   const placedItem = useMemo(
     () => selectedInboxItem && placeDraftRow(selectedInboxItem, slices.drafts),

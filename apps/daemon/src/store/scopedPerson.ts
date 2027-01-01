@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
+import { listMeetingGuests } from "./meetingGuests.ts";
 import { type FoundPerson, findPeople, type PersonRecord } from "./peopleToFind.ts";
 import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
 import { leaveOutCopies, listRepeatedChatIds, queryIncludedChatIds } from "./scopedChats.ts";
-import { listMeetingGuests, listScopedMeetingsWith } from "./ScopedEvents.ts";
+import { listScopedMeetingsWith } from "./ScopedEvents.ts";
 import { formatLocalIso } from "./ScopedItem.ts";
 import { excerpt } from "./scopedPages.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";

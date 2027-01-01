@@ -91,12 +91,12 @@ function findRefusal(asker: AccessAsker, recent: ReadonlyArray<AccessRequest>): 
   );
   if (countGroups(own.filter(({ state }) => state === "waiting")) >= limit.waiting) {
     return isConnected
-      ? "Your last request still waits for the person, in Airdust under Agents"
-      : "Too many requests wait for the person already, in Airdust under Agents";
+      ? "Your last request still waits for the person, at the top of the inbox in Airdust"
+      : "Too many requests wait for the person already, at the top of the inbox in Airdust";
   }
   const agreed = own.filter(({ state }) => state === "approved");
   if (countGroups(own) - countGroups(agreed) < limit.refused) return undefined;
-  return "This was asked too often today without a yes. The person can change access by hand in Airdust, under Agents";
+  return "This was asked too often today without a yes. The person can change access by hand in Airdust, in Settings under Agents";
 }
 
 /**

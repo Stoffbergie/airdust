@@ -10,6 +10,7 @@ import {
 import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
+import { columnOrElse } from "./messageColumns.ts";
 import { readNewestRowIds } from "./newestMailReader.ts";
 import { readInParts } from "./readInParts.ts";
 
@@ -96,12 +97,6 @@ export function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<Catalog
   return `(m.mailbox IN (${ids})${labelled})`;
 }
 
-/** SQL for a column of a message `m` that not every version of Apple Mail has. */
-function columnOrElse(db: DatabaseSync, name: string, missing: string): string {
-  const column = sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = ?`, name);
-  return column === undefined ? missing : `coalesce(m.${name}, ${missing})`;
-}
-
 /** The "Re: " or "Fwd: " that Apple Mail keeps apart from the subject, for a message `m`. */
 export function subjectPrefixOf(db: DatabaseSync): string {
   return columnOrElse(db, "subject_prefix", "''");
@@ -155,9 +150,14 @@ export function readMailboxCatalog(db: DatabaseSync): ReadonlyArray<CatalogMailb
 
 /**
  * The condition for messages outside trash, junk and drafts, by location and by Gmail label: Gmail
- * keeps a draft among all other mail and only labels it.
+ * keeps a draft among all other mail and only labels it. With `isForFew` SQLite looks up the
+ * messages another condition names, where it would go through all that are not deleted.
  */
-export function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+export function isShownMail(
+  db: DatabaseSync,
+  mailboxes: ReadonlyArray<CatalogMailbox>,
+  { isForFew = false }: { readonly isForFew?: boolean } = {},
+): string {
   const idsOf = (shown: boolean): string =>
     mailboxes
       .filter(({ role }) => UNSYNCED_ROLES.has(role) !== shown)
@@ -167,7 +167,8 @@ export function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMa
     ? ` AND NOT EXISTS (SELECT 1 FROM labels l
           WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${idsOf(false)}))`
     : "";
-  return `m.deleted = 0 AND m.mailbox IN (${idsOf(true)})${labelled}`;
+  const lookup = isForFew ? "+" : "";
+  return `${lookup}m.deleted = 0 AND ${lookup}m.mailbox IN (${idsOf(true)})${labelled}`;
 }
 
 /** Finds the other inbox messages of the same conversations, however old they are. */
@@ -345,7 +346,7 @@ export function readConversationEnvelopes(
     `${envelopeSelect(db, "0")}
      WHERE (m.ROWID = ? OR m.conversation_id =
          (SELECT conversation_id FROM messages WHERE ROWID = ? AND conversation_id > 0))
-       AND ${isShownMail(db, wanted)}
+       AND ${isShownMail(db, wanted, { isForFew: true })}
      ORDER BY m.date_received ASC`,
     rowId,
     rowId,

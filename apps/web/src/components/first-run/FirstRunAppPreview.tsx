@@ -20,7 +20,6 @@ const BASE_NAV_ITEMS = [
 ] as const;
 
 const REMINDERS_NAV_ITEM = { id: "reminders", label: "Reminders", icon: "reminders" } as const;
-const AGENTS_NAV_ITEM = { id: "agents", label: "Agents", icon: "agent" } as const;
 
 function navBadgeCount(id: string, inboxCount: number, reminderCount: number): string {
   if (id === "inbox" && inboxCount > 0) return String(inboxCount);
@@ -38,11 +37,7 @@ function PreviewSidebar({ ws }: { readonly ws: Workspace }) {
   );
   const inboxCount = ws.snapshot?.openInboxCount ?? ws.inboxItems.length;
   const reminderCount = ws.reminders.filter((reminder) => !reminder.completed).length;
-  const navItems = [
-    ...BASE_NAV_ITEMS,
-    ...(ws.reminders.length > 0 ? [REMINDERS_NAV_ITEM] : []),
-    AGENTS_NAV_ITEM,
-  ];
+  const navItems = [...BASE_NAV_ITEMS, ...(ws.reminders.length > 0 ? [REMINDERS_NAV_ITEM] : [])];
   return (
     <aside className="airdust-sidebar first-run-preview-sidebar">
       <div className="first-run-preview-bar">

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "react";
 
+import { listWaitingRequests } from "../lib/accessRequests.ts";
 import { glideSidebar } from "../lib/sidebarFold.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { findSourceProblem } from "../lib/workspaceProblem.ts";
@@ -19,11 +20,6 @@ function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
   ).length;
 }
 
-function countAccessRequests({ snapshot }: Workspace): number {
-  if (snapshot?.agentKeyProblem !== undefined) return 0;
-  return new Set(snapshot?.accessRequests?.map(({ groupId }) => groupId)).size;
-}
-
 function countMailByAccount(items: Workspace["inboxItems"]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const item of items) {
@@ -34,13 +30,14 @@ function countMailByAccount(items: Workspace["inboxItems"]): Record<string, numb
 
 function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>) {
   return {
-    inbox: ws.snapshot?.openInboxCount ?? ws.inboxItems.length,
+    inbox:
+      (ws.snapshot?.openInboxCount ?? ws.inboxItems.length) +
+      listWaitingRequests(ws.snapshot).length,
     calendarPending: countPendingInvites(ws),
     notes: ws.libraryNotes.length,
     remindersOpen: ws.reminders.filter((r) => !r.completed).length,
     snoozed: ws.snoozedCount,
     settled: ws.settledCount,
-    accessRequests: countAccessRequests(ws),
     mailByAccount,
   };
 }
@@ -141,7 +138,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         mailByAccount={mailByAccount}
         snoozedCount={ws.snoozedCount}
         settledCount={ws.settledCount}
-        hasAccessRequests={countAccessRequests(ws) > 0}
+        hasAccessRequests={listWaitingRequests(ws.snapshot).length > 0}
         showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={actions.selectSection}

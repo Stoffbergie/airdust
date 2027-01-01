@@ -170,8 +170,15 @@ function isSubscription(
   return hasUnsubscribeLink(bodyHtml) && !repeatsOtherMail(bodyParagraphs.join("\n"), subject);
 }
 
+/** When to look from, and what was looked up before for more than one entry. */
+export interface WaitLookup {
+  readonly nowMs: number;
+  readonly copies?: Parameters<typeof readConversation>[2];
+}
+
 /** Whether the last mail of a conversation is from somebody who reads an answer to it. */
-function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean {
+function doesMailWait(store: StoreDb, row: OpenInboxRow, lookup: WaitLookup): boolean {
+  const { nowMs, copies } = lookup;
   if (isUnreadAddress(row.senderEmail) && !asksForAnswer(store, row.messageId)) return false;
   const mails = listThreadEntries({ db: store.db, nowMs }, row);
   const last = mails.at(-1);
@@ -184,7 +191,7 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
   const ownAddresses = queryOwnMailAddresses(store.db);
   if (last.author !== "someone-else" && !isFormForMe(last, ownAddresses)) return false;
   if (queryReplyTargets(store, message)?.isSendOnly !== false) return false;
-  const everywhere = readConversation(store, { ...row, answeredItemId: last.id });
+  const everywhere = readConversation(store, { ...row, answeredItemId: last.id }, copies);
   return !everywhere.some(
     ({ dateReceivedMs, senderEmail }) =>
       dateReceivedMs > last.createdAt && ownAddresses.has(senderEmail.toLowerCase()),
@@ -200,11 +207,11 @@ function doesMailWait(store: StoreDb, row: OpenInboxRow, nowMs: number): boolean
 export function findWaitReason(
   store: StoreDb,
   row: OpenInboxRow,
-  nowMs: number,
+  lookup: WaitLookup,
 ): WaitReason | undefined {
   if (row.kind === "calendar") return "invitation";
   if (row.unanswered.length > 0 && row.unanswered.every(isClosingMessage)) return undefined;
-  if (row.kind === "mail") return doesMailWait(store, row, nowMs) ? "mail to you" : undefined;
+  if (row.kind === "mail") return doesMailWait(store, row, lookup) ? "mail to you" : undefined;
   if (row.kind !== "channel" || row.isOwn || row.isFromBot || row.wasAnsweredInChat) {
     return undefined;
   }

@@ -12,8 +12,8 @@ import { isChatSource } from "@airdust/shared/chatSources";
 
 import { searchUnstoredMail, type UnstoredMail } from "../adapters/mail/SearchMailQuery.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
-import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
-import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
+import type { FindPictureUrl } from "./personPictures.ts";
+import { mergeFoundCopies, type RepeatedChats } from "./repeatedChats.ts";
 import { type SearchNarrowing } from "./searchConditions.ts";
 import {
   NAMES_SHOWN,
@@ -27,6 +27,7 @@ import { searchCalendarMatches } from "./SearchEventQuery.ts";
 import { findItemRows, type FoundItemRow, mayHaveMore } from "./SearchItemQuery.ts";
 import { isLimited, narrowSearch, readWholeAddress, type SearchLimits } from "./searchNarrowing.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
+import { readSearchShelf } from "./searchShelf.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
 
@@ -202,6 +203,7 @@ function buildSearchContext(
   accountIds: ReadonlyArray<string>,
   options: Pick<ScopedSearchOptions, "isConnectionSearch" | "isFixtureMode" | "limits">,
 ): SearchContext {
+  const { repeatedChats, findPicture } = readSearchShelf(db);
   return {
     db,
     nowMs: Date.now(),
@@ -210,8 +212,8 @@ function buildSearchContext(
     isConnectionSearch: options.isConnectionSearch === true,
     isFixtureMode: options.isFixtureMode === true,
     sharedTeamNames: accountIds.length > 0 ? readSharedTeamNames(db, accountIds) : new Set(),
-    repeatedChats: readRepeatedChats(db),
-    findPicture: readPictureUrls(db),
+    repeatedChats,
+    findPicture,
     narrowing: options.limits && narrowSearch(db, accountIds, options.limits),
   };
 }

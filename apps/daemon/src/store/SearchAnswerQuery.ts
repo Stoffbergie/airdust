@@ -27,7 +27,7 @@ import {
   type RankedResult,
 } from "./searchRanking.ts";
 import { hasOnlySmallWords, readSearch, type SearchReading } from "./searchReading.ts";
-import { readSearchShelf } from "./searchShelf.ts";
+import { prepareSearchShelf, readSearchShelf } from "./searchShelf.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { foldText, type SearchTerm } from "./searchText.ts";
 import { findChats, findEvents, findFiles } from "./SearchThingQueries.ts";
@@ -89,7 +89,7 @@ function openView(
     chosenAccountIds: new Set([...accountIds].filter((id) => (accountId ?? id) === id)),
     ownAddresses: queryOwnMailAddresses(db),
     shelf,
-    people: listPeopleInView(readPeopleAndStrangers(db, shelf), accountIds),
+    people: listPeopleInView(readPeopleAndStrangers(db), accountIds),
     repeatedChats: shelf.repeatedChats,
     findPicture: shelf.findPicture,
     isSuperseded,
@@ -316,7 +316,10 @@ export function answerSearch(
 ): SearchAnswerView {
   const { query } = request;
   const nothing: SearchAnswerView = { query, parts: [], words: [], groups: [], close: [] };
-  if (query.trim() === "") readPeopleAndStrangers(db, readSearchShelf(db));
+  if (query.trim() === "") {
+    prepareSearchShelf(db);
+    readPeopleAndStrangers(db);
+  }
   if (query.trim() === "" || isSuperseded()) return nothing;
   const view = openView(db, request, isSuperseded);
   const reading = readQuery(view, query);

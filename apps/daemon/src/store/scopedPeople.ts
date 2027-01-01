@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { listMeetingGuests } from "./meetingGuests.ts";
 import { findPeople } from "./peopleToFind.ts";
 import { DAY_MS } from "./queryRows.ts";
-import { listMeetingGuests } from "./ScopedEvents.ts";
 import type { SearchedPeople } from "./searchConditions.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";
 import type { TimeRange } from "./searchTimeWords.ts";

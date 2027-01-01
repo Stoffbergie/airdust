@@ -46,6 +46,9 @@ const HAS_ARRIVED_SQL = `(payload_json ->> '$.hasArrived' IS NOT NULL OR EXISTS 
   END))`;
 
 const IS_NEW_SQL = `kind IN (${NEW_EVENT_KINDS_SQL})`;
+/** What shows in the calendar for `CATCH_UP_MS` after it went out, as if Apple Calendar had it. */
+const IS_SHOWN_AHEAD_SQL = `(kind LIKE 'teams_meeting_%'
+  OR kind = '${MAIL_MEETING_KINDS.cancel}' OR ${IS_NEW_SQL})`;
 
 interface SentRow {
   readonly id: string;
@@ -76,13 +79,25 @@ function listSent(db: DatabaseSync): Array<SentRow> {
   return sqlAll<SentRow>(
     db,
     `SELECT id, kind, state, payload_json, updated_at FROM outbox
-     WHERE (kind LIKE 'teams_meeting_%' OR kind = '${MAIL_MEETING_KINDS.cancel}' OR ${IS_NEW_SQL}) AND (
+     WHERE ${IS_SHOWN_AHEAD_SQL} AND (
        state IN ('confirmed', 'uncertain') AND updated_at > ? AND NOT (${IS_NEW_SQL} AND ${HAS_ARRIVED_SQL})
        OR ${IS_NEW_SQL} AND state NOT IN ('confirmed', 'cancelled')
          AND NOT (payload_json ->> '$.made.icalUid' IS NOT NULL AND ${HAS_ARRIVED_SQL})
      ) ORDER BY created_at, rowid`,
     Date.now() - CATCH_UP_MS,
   );
+}
+
+/** Until when the events read now stay as they are, without a change to the store. */
+export function readNextOverlayExpiryMs(db: DatabaseSync, nowMs: number): number {
+  const oldest = sqlGet<{ readonly updated_at: number | null }>(
+    db,
+    `SELECT min(updated_at) AS updated_at FROM outbox
+     WHERE ${IS_SHOWN_AHEAD_SQL} AND state IN ('confirmed', 'uncertain') AND updated_at > ?`,
+    nowMs - CATCH_UP_MS,
+  );
+  const at = oldest?.updated_at;
+  return at === undefined || at === null ? Infinity : at + CATCH_UP_MS;
 }
 
 /**

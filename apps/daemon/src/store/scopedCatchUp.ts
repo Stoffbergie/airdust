@@ -4,6 +4,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 import type { InboxItemView } from "@airdust/contracts";
 
+import { readCopiesOfThreads } from "../adapters/mail/mailConversation.ts";
 import { shareEnvelopeIndex } from "../adapters/mail/sharedEnvelopeIndex.ts";
 import { startOfDay } from "./calendarDaySlices.ts";
 import { type PlacedInboxItem, readInboxRows } from "./InboxQueries.ts";
@@ -21,6 +22,8 @@ import { findWaitReason, readOpenInboxRows, type WaitReason } from "./whoWaits.t
 /** An invitation always waits for an answer, and a draft is the person's own. */
 const NOT_COME_IN: ReadonlySet<string> = new Set(["calendar", "agent"]);
 const STEP = 5;
+/** For how many entries copies in other accounts are looked up at a time. */
+const LOOKUP_STEP = 50;
 
 /** Describes an entry of the inbox for an assistant. */
 export function describeInboxItem(db: DatabaseSync, item: InboxItemView): Record<string, unknown> {
@@ -81,9 +84,10 @@ async function findWaiting(
     store.db,
     rows.map(({ id }) => id),
   );
+  let copies: ReturnType<typeof readCopiesOfThreads> | undefined;
   const findReason = (row: PlacedInboxItem): ReadonlyArray<WaitingItem> => {
     const known = facts.get(row.id);
-    const why = known && findWaitReason(store, known, nowMs);
+    const why = known && findWaitReason(store, known, { nowMs, copies });
     return why === undefined ? [] : [{ ...row, why, answeredBy: known?.answeredBy ?? [] }];
   };
   const waiting: Array<WaitingItem> = [];
@@ -91,6 +95,13 @@ async function findWaiting(
     const step = rows.slice(start, start + STEP);
     const isEnough = waiting.length > limit && !step.some(({ cameAt }) => cameAt > sinceMs);
     if (isEnough) break;
+    if (start % LOOKUP_STEP === 0) {
+      const mails = rows
+        .slice(start, start + LOOKUP_STEP)
+        .flatMap(({ id }) => facts.get(id) ?? [])
+        .filter(({ kind }) => kind === "mail");
+      copies = readCopiesOfThreads(store.db, mails);
+    }
     waiting.push(...shareEnvelopeIndex(() => step.flatMap(findReason)));
     await NodeTimersPromises.setImmediate();
   }

@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import type { AgentChange, ChatSourceId } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
@@ -7,12 +5,13 @@ import { type AccountGroup, joinSideCalendars } from "../lib/accountGroups.ts";
 import { canChangeAccess } from "../lib/agentAccess.ts";
 import { summarizeReach } from "../lib/agentReach.ts";
 import { formatPastTime } from "../lib/pastTime.ts";
-import type { AgentConnection, AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
+import type { AgentConnection, AgentDraftDetailView, JumpPlace } from "../lib/workspaceTypes.ts";
 import { AgentActivity } from "./AgentActivity.tsx";
 import { AgentReach } from "./AgentReach.tsx";
 import { SuggestedIcon } from "./SuggestedIcon.tsx";
 import { AppIcon } from "./ui/account-icons.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { SettingGroup } from "./ui/setting-row.tsx";
 
 type Activity = AgentConnection["activity"][number];
 
@@ -21,18 +20,7 @@ export interface AgentPaneActions {
   readonly onChange: (change: AgentChange) => void;
   readonly onSetIcon: (icon: AgentConnection["icon"]) => void;
   readonly canOpenActivity: (entry: Activity) => boolean;
-  readonly onNavigate: (section: NavSection, targetId?: string, channelId?: string) => void;
-}
-
-function PaneSection(props: { readonly heading: string; readonly children: ReactNode }) {
-  return (
-    <section className="mt-7 first:mt-0">
-      <h3 className="mb-1 text-[13px] leading-[18px] font-medium text-ink-muted">
-        {props.heading}
-      </h3>
-      {props.children}
-    </section>
-  );
+  readonly onNavigate: (section: JumpPlace, targetId?: string, channelId?: string) => void;
 }
 
 function draftSource(draft: AgentDraftDetailView): "mail" | "calendar" | ChatSourceId {
@@ -94,21 +82,20 @@ function Rights(props: {
   const groups = joinSideCalendars(props.groups);
   const { rights } = agent;
   const { title, detail } = summarizeReach(rights, groups);
+  const note = agent.revoked
+    ? "Nothing now. It does nothing until you restore its access."
+    : `${title}. ${detail}`;
   return (
-    <section className="mt-8 first:mt-0">
-      <h3 className="text-[20px] leading-[26px] font-[650] tracking-[-0.015em] text-ink">
-        {agent.revoked ? "Has no access now" : title}
-      </h3>
-      <p className="mt-1 mb-2 text-[14px] leading-5 text-ink-muted">
-        {agent.revoked ? "Does nothing until you restore its access." : detail}
-      </p>
-      <AgentReach
-        rights={rights}
-        groups={groups}
-        isDisabled={!canChangeAccess(agent)}
-        onChange={onChange}
-      />
-    </section>
+    <SettingGroup heading="What it can reach" note={note}>
+      <div className="px-4">
+        <AgentReach
+          rights={rights}
+          groups={groups}
+          isDisabled={!canChangeAccess(agent)}
+          onChange={onChange}
+        />
+      </div>
+    </SettingGroup>
   );
 }
 
@@ -121,17 +108,17 @@ export function AgentPane(props: {
 }) {
   const { agent, drafts, actions } = props;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-7 pb-8">
-      <div className="max-w-[760px]">
-        {agent.isAltered && !agent.revoked && (
-          <p className="mb-7 text-[14.5px] leading-[22px] text-ink">
-            This connection was changed outside Airdust, so it can read nothing. Connect the app
-            again.
-          </p>
-        )}
-        <SuggestedIcon agent={agent} onSetIcon={actions.onSetIcon} />
-        {drafts.length > 0 && (
-          <PaneSection heading="Waiting for you">
+    <>
+      {agent.isAltered && !agent.revoked && (
+        <p className="mb-7 text-[14.5px] leading-[22px] text-ink">
+          This connection was changed outside Airdust, so it can read nothing. Connect the app
+          again.
+        </p>
+      )}
+      <SuggestedIcon agent={agent} onSetIcon={actions.onSetIcon} />
+      {drafts.length > 0 && (
+        <SettingGroup heading="Waiting for you">
+          <div className="px-4 py-1.5">
             {drafts.map((draft) => (
               <WaitingDraft
                 key={draft.id}
@@ -139,20 +126,20 @@ export function AgentPane(props: {
                 onOpen={() => actions.onNavigate("inbox", draft.inboxId)}
               />
             ))}
-          </PaneSection>
-        )}
-        {!agent.isAltered && (
-          <Rights agent={agent} groups={props.groups} onChange={actions.onChange} />
-        )}
-        <AgentActivity
-          activity={agent.activity}
-          onOpen={(entry) => {
-            if (!actions.canOpenActivity(entry)) return undefined;
-            const { targetSection, targetInboxId, targetChannelId } = entry;
-            return () => actions.onNavigate(targetSection, targetInboxId, targetChannelId);
-          }}
-        />
-      </div>
-    </div>
+          </div>
+        </SettingGroup>
+      )}
+      {!agent.isAltered && (
+        <Rights agent={agent} groups={props.groups} onChange={actions.onChange} />
+      )}
+      <AgentActivity
+        activity={agent.activity}
+        onOpen={(entry) => {
+          if (!actions.canOpenActivity(entry)) return undefined;
+          const { targetSection, targetInboxId, targetChannelId } = entry;
+          return () => actions.onNavigate(targetSection, targetInboxId, targetChannelId);
+        }}
+      />
+    </>
   );
 }

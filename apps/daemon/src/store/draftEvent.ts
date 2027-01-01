@@ -8,6 +8,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { findCurrentEventId } from "./CalendarQueries.ts";
 import { findChangeableEvent, isSameTime } from "./changeableEvent.ts";
+import { readKept } from "./keptReads.ts";
 import { queryMailCalendars } from "./MailMeetingQueries.ts";
 import { SeenEvent } from "./meetingPayload.ts";
 import { queryMeetingCalendars } from "./MeetingQueries.ts";
@@ -155,16 +156,35 @@ export function canInviteFrom(route: InviteRoute | undefined, senderId: string):
   );
 }
 
+/** Lists how each calendar invites people, of those Airdust knows an account for. */
+function listInviteRoutes(db: DatabaseSync): ReadonlyMap<string, InviteRoute> {
+  const teams = queryMeetingCalendars(db);
+  const mail = queryMailCalendars(db, teams);
+  return new Map<string, InviteRoute>([
+    ...mail.map(({ calendarAccountId, mailAccountId, choices }) => {
+      const choiceIds = choices.map((choice) => choice.mailAccountId);
+      return [
+        calendarAccountId,
+        { kind: "mail", accountId: mailAccountId, choices: choiceIds },
+      ] as const;
+    }),
+    ...teams
+      .toReversed()
+      .map(
+        ({ calendarAccountId, teamsAccountId }) =>
+          [calendarAccountId, { kind: "teams", accountId: teamsAccountId }] as const,
+      ),
+  ]);
+}
+
 /** Finds how a calendar invites people, or nothing when Airdust knows no account to do it from. */
 export function findInviteRoute(db: DatabaseSync, calendarId: string): InviteRoute | undefined {
-  const isAsked = (calendar: { readonly calendarAccountId: string }) =>
-    calendar.calendarAccountId === calendarId;
-  const teams = queryMeetingCalendars(db).find(isAsked);
-  if (teams !== undefined) return { kind: "teams", accountId: teams.teamsAccountId };
-  const mail = queryMailCalendars(db).find(isAsked);
-  if (mail === undefined) return undefined;
-  const choices = mail.choices.map(({ mailAccountId }) => mailAccountId);
-  return { kind: "mail", accountId: mail.mailAccountId, choices };
+  return listInviteRoutes(db).get(calendarId);
+}
+
+/** Finds how a calendar invites people, and goes through all events again only after a change. */
+export function findKeptInviteRoute(db: DatabaseSync, calendarId: string): InviteRoute | undefined {
+  return readKept(db, "inviteRoutes", () => listInviteRoutes(db)).get(calendarId);
 }
 
 /** Keeps who the person chose to invite the people of a draft from. */

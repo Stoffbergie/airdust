@@ -11,6 +11,7 @@ import {
 } from "../lib/agentActivity.ts";
 import type { AgentConnection } from "../lib/workspaceTypes.ts";
 import { Icon } from "./ui/icon.tsx";
+import { SettingSection } from "./ui/setting-row.tsx";
 
 type Activity = AgentConnection["activity"][number];
 type OpenActivity = (entry: Activity) => (() => void) | undefined;
@@ -96,15 +97,21 @@ export function AgentActivity(props: {
   readonly activity: ReadonlyArray<Activity>;
   readonly onOpen: OpenActivity;
 }) {
-  return groupActivity(props.activity).map(({ key, day, steps }) => (
-    <section key={key} className="mt-7">
-      <h3 className="mb-1 text-[13px] leading-[18px] font-medium text-ink-muted">{day}</h3>
-      {steps.map((step) => {
-        const [first, ...others] = step.entries;
-        if (first === undefined) return null;
-        if (others.length > 0) return <LooksRow key={step.id} step={step} onOpen={props.onOpen} />;
-        return <EntryRow key={step.id} entry={first} onOpen={props.onOpen} />;
-      })}
+  if (props.activity.length === 0) return null;
+  const days = groupActivity(props.activity).map(({ key, day, steps }) => (
+    <section key={key} className="mb-4 last:mb-0">
+      <h4 className="mb-1.5 text-[13px] leading-[18px] font-medium text-ink-muted">{day}</h4>
+      <div className="rounded-[14px] bg-ink/4 px-4 py-1.5">
+        {steps.map((step) => {
+          const [first, ...others] = step.entries;
+          if (first === undefined) return null;
+          if (others.length > 0) {
+            return <LooksRow key={step.id} step={step} onOpen={props.onOpen} />;
+          }
+          return <EntryRow key={step.id} entry={first} onOpen={props.onOpen} />;
+        })}
+      </div>
     </section>
   ));
+  return <SettingSection heading="What it did lately">{days}</SettingSection>;
 }

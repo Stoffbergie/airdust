@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
 import { chooseSignature, useMailSignature } from "../lib/mailSignature.ts";
 import { findApprovalProblem, useDraftApproval } from "../lib/useDraftApproval.ts";
-import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
+import type { AgentDraftDetailView, InboxItem, JumpPlace } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody } from "./AgentDraftBody.tsx";
 import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
 import { DraftEvent } from "./DraftEvent.tsx";
@@ -22,7 +22,7 @@ interface AgentDraftPaneProps {
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
   readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;
-  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigateCitation: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }
 
 function DraftPaneHeader(props: {

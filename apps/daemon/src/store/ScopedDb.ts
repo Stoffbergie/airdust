@@ -14,7 +14,7 @@ import {
 } from "./scopedAttachments.ts";
 import { openScopedCalendar, type ScopedCalendar } from "./scopedCalendar.ts";
 import { type CatchUp, catchUpScoped, describeInboxItem } from "./scopedCatchUp.ts";
-import { listScopedChats, listScopedInbox } from "./scopedChats.ts";
+import { type ChatPage, listScopedChats, listScopedInbox } from "./scopedChats.ts";
 import type { Page, PageOf } from "./scopedPages.ts";
 import { findSearchedPeople, type PeopleRequest } from "./scopedPeople.ts";
 import { type PersonOutcome, type PersonRequest, readScopedPerson } from "./scopedPerson.ts";
@@ -59,7 +59,7 @@ export interface ScopedDb {
   read(request: Parameters<typeof readScopedItem>[2]): ReturnType<typeof readScopedItem>;
   readAttachment(request: AttachmentRequest): Promise<ScopedAttachment | undefined>;
   /** Lists the chats of all its accounts, or of some. */
-  listChats(page: Page, onlyIn?: ReadonlyArray<string>): PageOf<Record<string, unknown>>;
+  listChats(page: ChatPage, onlyIn?: ReadonlyArray<string>): PageOf<Record<string, unknown>>;
   /** Finds or opens the WhatsApp chat with a phone number, and gives its id. */
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
   readonly calendar: ScopedCalendar;

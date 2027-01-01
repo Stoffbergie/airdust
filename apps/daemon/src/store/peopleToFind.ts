@@ -3,12 +3,18 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
+import { readKept } from "./keptReads.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { MeetingGuest } from "./ScopedEvents.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";
 import { readSearchShelf } from "./searchShelf.ts";
-import { foldText, matchesEverySearchTerm, parseSearchTerms } from "./searchText.ts";
+import {
+  foldText,
+  matchesEverySearchTerm,
+  parseSearchTerms,
+  type SearchTerm,
+} from "./searchText.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
 
 /** What one place knows of someone: mail, a chat account, a calendar. */
@@ -68,16 +74,24 @@ function readAuthorsInSharedChats(
   );
 }
 
-/** Lists the people with mail or a chat, those who are only in shared chats, and those in meetings. */
-function listRecords(
-  db: DatabaseSync,
-  accountIds: ReadonlyArray<string>,
-  { guests, inSharedChatsSinceMs }: PersonQuestion,
-): ReadonlyArray<PersonRecord> {
-  const authors = readAuthorsInSharedChats(db, accountIds, inSharedChatsSinceMs);
-  const known = readSearchShelf(db)
-    .people.filter(({ accountId }) => accountIds.includes(accountId))
-    .map(({ source, accountId, name, email, personKey, chatId, lastSeenMs }): PersonRecord => ({
+/** Someone as one place knows them, with their name ready to compare. */
+interface ListedPerson {
+  readonly record: PersonRecord;
+  readonly identity: string;
+  readonly foldedName: string;
+  /** Whether they only count once they wrote in a shared chat. */
+  readonly isOnlyInSharedChats: boolean;
+}
+
+function toListed(record: PersonRecord, isOnlyInSharedChats = false): ListedPerson {
+  const { name } = record;
+  return { record, identity: toIdentity(record), foldedName: foldText(name), isOnlyInSharedChats };
+}
+
+/** Reads everyone with mail or a chat in any account, and then those who are only in shared chats. */
+function readEveryone(db: DatabaseSync): ReadonlyArray<ListedPerson> {
+  const known = readSearchShelf(db).people.map(
+    ({ source, accountId, name, email, personKey, chatId, lastSeenMs }): PersonRecord => ({
       from: source,
       accountId,
       name,
@@ -85,8 +99,9 @@ function listRecords(
       personKey,
       chatId,
       lastMailMs: source === "mail" ? lastSeenMs : 0,
-      lastInSharedChatsMs: authors.get(`${accountId} ${personKey}`) ?? 0,
-    }));
+      lastInSharedChatsMs: 0,
+    }),
+  );
   const hasChat = new Set(known.map(({ accountId, personKey }) => `${accountId} ${personKey}`));
   const inSharedChats = sqlAll<{
     readonly account_id: string;
@@ -98,14 +113,9 @@ function listRecords(
     db,
     `SELECT p.account_id, a.source, p.person_key, p.name, p.email
      FROM chat_people p JOIN accounts a ON a.id = p.account_id
-     WHERE p.is_self = 0 AND p.is_bot = 0 AND p.name != ''
-       AND p.account_id IN (SELECT value FROM json_each(?))`,
-    JSON.stringify(accountIds),
+     WHERE p.is_self = 0 AND p.is_bot = 0 AND p.name != ''`,
   )
-    .filter((row) => {
-      const key = `${row.account_id} ${row.person_key}`;
-      return authors.has(key) && !hasChat.has(key);
-    })
+    .filter((row) => !hasChat.has(`${row.account_id} ${row.person_key}`))
     .map((row): PersonRecord => ({
       from: row.source,
       accountId: row.account_id,
@@ -114,9 +124,16 @@ function listRecords(
       personKey: row.person_key,
       chatId: undefined,
       lastMailMs: 0,
-      lastInSharedChatsMs: authors.get(`${row.account_id} ${row.person_key}`) ?? 0,
+      lastInSharedChatsMs: 0,
     }));
-  const inMeetings = guests.map(({ name, email }): PersonRecord => ({
+  return [
+    ...known.map((record) => toListed(record)),
+    ...inSharedChats.map((record) => toListed(record, true)),
+  ];
+}
+
+function toGuestRecord({ name, email }: MeetingGuest): PersonRecord {
+  return {
     from: "calendar",
     accountId: "",
     name: name || email,
@@ -125,8 +142,49 @@ function listRecords(
     chatId: undefined,
     lastMailMs: 0,
     lastInSharedChatsMs: 0,
-  }));
-  return [...known, ...inSharedChats, ...inMeetings];
+  };
+}
+
+/** Whether what one place knows of someone can make them the one that is asked about. */
+function canBeMeant(
+  { record, identity, foldedName }: ListedPerson,
+  { who, terms }: { readonly who: string; readonly terms: ReadonlyArray<SearchTerm> },
+): boolean {
+  const asked = who.toLowerCase();
+  const isNamed =
+    identity === who || identity.toLowerCase() === asked || record.chatId?.toLowerCase() === asked;
+  return isNamed || (terms.length > 0 && matchesEverySearchTerm(foldedName, terms));
+}
+
+/**
+ * Lists what is known of everyone the question can be about: who has mail or a chat, who is only in
+ * shared chats, and who is in meetings. Who wrote in shared chats takes long to read, so that is
+ * only done for the accounts these people are in.
+ */
+function listRecords(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { who, guests, inSharedChatsSinceMs }: PersonQuestion,
+): ReadonlyArray<PersonRecord> {
+  const everyone = readKept(db, "everyone", () => readEveryone(db));
+  const listed = [
+    ...everyone.filter(({ record }) => accountIds.includes(record.accountId)),
+    ...guests.map((guest) => toListed(toGuestRecord(guest))),
+  ];
+  const asked = { who, terms: parseSearchTerms(who) };
+  const meant = new Set(
+    listed.filter((one) => canBeMeant(one, asked)).map(({ identity }) => identity),
+  );
+  const found = listed.filter(({ identity }) => meant.has(identity));
+  const chatPeople = found.filter(({ record }) => record.personKey !== "");
+  const chatAccountIds = new Set(chatPeople.map(({ record }) => record.accountId));
+  if (chatAccountIds.size === 0) return found.map(({ record }) => record);
+  const authors = readAuthorsInSharedChats(db, [...chatAccountIds], inSharedChatsSinceMs);
+  return found.flatMap(({ record, isOnlyInSharedChats }) => {
+    const lastMs = authors.get(`${record.accountId} ${record.personKey}`);
+    if (isOnlyInSharedChats && lastMs === undefined) return [];
+    return [{ ...record, lastInSharedChatsMs: lastMs ?? 0 }];
+  });
 }
 
 /** Without an address, the same name in two places can be two people. */

@@ -9,7 +9,7 @@ import {
   findChangeableEvent,
   type UnchangeableReason,
 } from "./changeableEvent.ts";
-import { findInviteRoute, type InviteRoute } from "./draftEvent.ts";
+import { findKeptInviteRoute, type InviteRoute } from "./draftEvent.ts";
 import { DAY_MS } from "./queryRows.ts";
 import {
   describeLastDay,
@@ -141,9 +141,10 @@ export interface ScopedCalendar {
 
 /** Opens the calendars of the allowed accounts. */
 export function openScopedCalendar(
-  { db, safety }: StoreDb,
+  store: StoreDb,
   accountIds: ReadonlyArray<string>,
 ): ScopedCalendar {
+  const { db, safety } = store;
   return {
     listEvents: (range, page) => listScopedEvents(db, accountIds, { range, page }),
     listBusyTimes: (range) => listScopedBusyTimes(db, accountIds, range),
@@ -153,6 +154,6 @@ export function openScopedCalendar(
         ? "notFound"
         : findChangeableEvent(db, accountIds, id),
     findInviteKind: (calendarId) =>
-      accountIds.includes(calendarId) ? findInviteRoute(db, calendarId)?.kind : undefined,
+      accountIds.includes(calendarId) ? findKeptInviteRoute(db, calendarId)?.kind : undefined,
   };
 }

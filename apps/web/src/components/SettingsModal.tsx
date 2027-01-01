@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { SettingsPage } from "../lib/workspaceTypes.ts";
+import { SettingsAgentsPage } from "./SettingsAgentsPage.tsx";
 import { SettingsGeneralPage } from "./SettingsGeneralPage.tsx";
 import { SettingsLookPage } from "./SettingsLookPage.tsx";
 import { SettingsNav } from "./SettingsNav.tsx";
@@ -30,6 +31,8 @@ function OpenPage(props: {
       return <SettingsNotificationsPage accounts={ws.accounts} opensAtLogin={ws.launchAtLogin} />;
     case "replies":
       return <SettingsRepliesPage ws={ws} />;
+    case "agents":
+      return <SettingsAgentsPage ws={ws} />;
     case "offline":
       return (
         <SettingsOfflinePage
@@ -64,6 +67,10 @@ export function SettingsModal({
 }) {
   const [page, setPage] = useState<SettingsPage>(ws.settingsPage);
   const [isWatchingTrim, setIsWatchingTrim] = useState(false);
+  const openPage = (next: SettingsPage) => {
+    if (next === "agents") ws.setSelectedAgentId("");
+    setPage(next);
+  };
   return (
     <OverlayShell
       title="Settings"
@@ -72,7 +79,7 @@ export function SettingsModal({
       onClose={onClose}
     >
       <div className="airdust-settings grid min-h-0 flex-1 grid-cols-[min(var(--chosen-settings,224px),40%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
-        <SettingsNav ws={ws} page={page} onOpen={setPage} />
+        <SettingsNav ws={ws} page={page} onOpen={openPage} />
         <SettingsCloseContext value={onClose}>
           <OpenPage
             ws={ws}

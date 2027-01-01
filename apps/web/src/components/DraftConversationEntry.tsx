@@ -1,4 +1,4 @@
-import type { AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
+import type { AgentDraftDetailView, JumpPlace } from "../lib/workspaceTypes.ts";
 import { MailEntry } from "./MailEntry.tsx";
 
 function cleanRecipientsLine(recipientsLine: string, time: string): string {
@@ -10,7 +10,7 @@ function cleanRecipientsLine(recipientsLine: string, time: string): string {
 export function DraftConversationEntry(props: {
   readonly inboxId: string;
   readonly draft: AgentDraftDetailView;
-  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigateCitation: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }) {
   const { draft } = props;
   const { parentContext, citations } = draft;

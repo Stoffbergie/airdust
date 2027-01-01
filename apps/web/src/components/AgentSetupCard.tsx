@@ -17,10 +17,7 @@ export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProp
   const { copy, resultLabel } = useCopied(setup.snippet);
 
   return (
-    <section
-      aria-label="Finish setup"
-      className="max-h-[50vh] shrink-0 overflow-y-auto border-b border-hairline px-6 pt-6 pb-5"
-    >
+    <section aria-label="Finish setup" className="mb-[26px] rounded-[14px] bg-ink/4 p-5">
       <h3 className="text-[14.5px] leading-5 font-semibold text-ink">Finish in {agent.client}</h3>
       <p className="mt-1 max-w-[680px] text-[13.5px] leading-5 text-ink-muted">
         {setup.instruction} It holds the access token, which is only shown now.
