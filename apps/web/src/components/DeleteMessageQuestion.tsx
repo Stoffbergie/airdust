@@ -1,8 +1,7 @@
-import { type RefObject, useRef, useState } from "react";
-
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { focusOnShow } from "../lib/focusOnShow.ts";
+import { deleteMessage } from "../lib/messageDeletions.ts";
 import { describeFailure, type FailureNotice, showFailureNotice } from "../lib/notices.ts";
 import { useIsShownRef } from "../lib/useIsShownRef.ts";
 
@@ -16,11 +15,11 @@ function useDeleteMessage(itemId: string, onDeleted: () => void) {
   const isShownRef = useIsShownRef();
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<FailureNotice>();
-  const deleteMessage = async () => {
+  const askToDelete = async () => {
     setIsBusy(true);
     setProblem(undefined);
     try {
-      await callDaemonRpc("chat.deleteMessage", { itemId });
+      await deleteMessage(itemId);
       onDeleted();
     } catch (err) {
       setIsBusy(false);
@@ -29,12 +28,14 @@ function useDeleteMessage(itemId: string, onDeleted: () => void) {
       else showFailureNotice(notice);
     }
   };
-  return { deleteMessage, isBusy, problem };
+  return { askToDelete, isBusy, problem };
 }
 
 /** Asks once more under the message. It stays, and says why, when the message is still there. */
 export function DeleteMessageQuestion(props: {
   readonly itemId: string;
+  /** True while the message is gone from the window, for as long as nothing says otherwise. */
+  readonly isHidden: boolean;
   /** Gets the focus back, unless the person is already somewhere else. */
   readonly openedFromRef: RefObject<HTMLButtonElement | null>;
   readonly onClose: () => void;
@@ -46,11 +47,17 @@ export function DeleteMessageQuestion(props: {
     }
     props.onClose();
   };
-  const { deleteMessage, isBusy, problem } = useDeleteMessage(props.itemId, onClose);
+  const { askToDelete, isBusy, problem } = useDeleteMessage(props.itemId, onClose);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const isNowhere = document.activeElement === document.body;
+    if (problem !== undefined && isNowhere) deleteButtonRef.current?.focus();
+  }, [problem]);
   return (
     <div
       ref={questionRef}
       role="group"
+      hidden={props.isHidden}
       aria-label="Delete this message?"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
@@ -64,10 +71,11 @@ export function DeleteMessageQuestion(props: {
         {problem?.text ?? "Delete this message?"}
       </span>
       <button
+        ref={deleteButtonRef}
         type="button"
         aria-disabled={isBusy}
         onClick={(event) => {
-          if (!isBusy && event.detail < 2) void deleteMessage();
+          if (!isBusy && event.detail < 2) void askToDelete();
         }}
         className={`${NOTE_ACTION} text-danger`}
       >

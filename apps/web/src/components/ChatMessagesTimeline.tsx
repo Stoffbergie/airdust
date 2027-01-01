@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
+import { useWithDeletions } from "../lib/messageDeletions.ts";
 import { useAskSeen } from "../lib/useAskSeen.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
@@ -71,7 +72,8 @@ function SendingMessages({ channelId, self, askedAtMs, actions }: ChatMessagesTi
 /** One visit to a conversation. The line above the unread messages stays put until it ends. */
 function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const { channelId, self, askedAtMs, focusedMessage } = props;
-  const messages = useWithSending(props.messages, { channelId, self, askedAtMs });
+  const withSending = useWithSending(props.messages, { channelId, self, askedAtMs });
+  const messages = useWithDeletions(withSending, askedAtMs);
   const unreadStart = useFirstUnread(props);
   useAskSeen(channelId, props.isCovered ? [] : messages);
   useOlderFiles(props.channelId, messages, props.revision);

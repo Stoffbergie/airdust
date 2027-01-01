@@ -43,7 +43,7 @@ function describeCopy({ way, messageCount }: AgentCopyView): string {
 function listSelectedIds(): ReadonlyArray<string> {
   const selection = window.getSelection();
   if (selection === null || selection.isCollapsed) return [];
-  const selected = [...document.querySelectorAll<HTMLElement>("[data-chat-message]")]
+  const selected = [...document.querySelectorAll<HTMLElement>("[data-chat-message]:not([hidden])")]
     .filter((row) => selection.containsNode(row, true))
     .map((row) => row.dataset["chatMessage"] ?? "")
     .filter((id) => isLoadedMessage({ id }));

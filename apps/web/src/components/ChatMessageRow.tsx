@@ -1,6 +1,7 @@
 import { useContext, useRef, useState } from "react";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import type { ShownMessage } from "../lib/messageDeletions.ts";
 import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import { useTidyMessage } from "../lib/useTidyMessage.ts";
@@ -131,7 +132,7 @@ function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
 
 /** One message, the same in a conversation, a thread and the inbox. */
 export function ChatMessageRow(props: {
-  readonly msg: ChatEntry;
+  readonly msg: ShownMessage;
   /** With its day, where nothing above it says that. */
   readonly time: string;
   /** False when it follows another message of the same person closely. */
@@ -142,6 +143,7 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
+  const isLeaving = msg.isLeaving === true;
   const { openThread, replyInThread, reply, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const { shown, wording } = useTidyMessage(msg);
@@ -180,9 +182,10 @@ export function ChatMessageRow(props: {
           {seenBehind !== undefined && <ChatSeenMark seen={seenBehind} sentAt={msg.time} />}
         </div>
         <ChatDeliveryNote msg={msg} />
-        {changeableIn !== undefined && isAskingToDelete && (
+        {(changeableIn !== undefined || isLeaving) && isAskingToDelete && (
           <DeleteMessageQuestion
             itemId={msg.id}
+            isHidden={isLeaving}
             openedFromRef={menuButtonRef}
             onClose={() => setIsAskingToDelete(false)}
           />
