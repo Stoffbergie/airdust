@@ -131,6 +131,11 @@ export function setUploads(id: string, files: ReadonlyArray<PickedFile>): void {
   notify();
 }
 
+/** Whether a draft would miss something when the window closed now. */
+export function isAnyDraftBusy(): boolean {
+  return sending.size > 0 || uploads.size > 0 || preparing.size > 0;
+}
+
 export function isAttaching(id: string): boolean {
   return uploads.has(id) || preparing.has(id);
 }
