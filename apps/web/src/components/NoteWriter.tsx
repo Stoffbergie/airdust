@@ -7,6 +7,7 @@ import type { ItemPlace } from "@airdust/shared/itemLink";
 import { deleteNote } from "../lib/notes/noteActions.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import type { PagePlace } from "../lib/notes/pageTree.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
 import { useNoteTools } from "../lib/notes/useNoteTools.ts";
 import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
@@ -14,6 +15,8 @@ import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteItemIcons } from "./NoteItemIcons.tsx";
+import { NotePagesInside } from "./NotePagesInside.tsx";
+import { NotePath } from "./NotePath.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -26,6 +29,8 @@ const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
 interface NoteWriterProps {
   readonly note: NoteSummaryView;
   readonly document: NoteDocument;
+  readonly place: PagePlace;
+  readonly onNewPage: (() => void) | undefined;
   readonly onOpenNote: (noteId: string) => void;
   readonly onDeleted: () => void;
   readonly onRestored?: (() => void) | undefined;
@@ -35,13 +40,24 @@ interface NoteWriterProps {
 
 /** A note made in Airdust, open for writing. */
 export function NoteWriter(props: NoteWriterProps) {
-  const { note, document, onOpenNote, onDeleted, onRestored, onOpenItem, sharing } = props;
+  const {
+    note,
+    document,
+    place,
+    onNewPage,
+    onOpenNote,
+    onDeleted,
+    onRestored,
+    onOpenItem,
+    sharing,
+  } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const { tools, follow, close, askForItem } = useNoteTools(rootRef);
   const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
   const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
   const [isDeleting, setIsDeleting] = useState(false);
+  const hasPagesInside = place.inside.length > 0;
   const isNew = document.title === "" && document.blocks.length === 0;
   const pressTitleKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -54,7 +70,15 @@ export function NoteWriter(props: NoteWriterProps) {
     if (isDeleting) return;
     setIsDeleting(true);
     try {
-      if (await deleteNote({ ...note, title }, save, onOpenNote, onRestored)) onDeleted();
+      if (
+        await deleteNote(
+          { ...note, title, insideCount: place.insideCount },
+          save,
+          onOpenNote,
+          onRestored,
+        )
+      )
+        onDeleted();
     } finally {
       setIsDeleting(false);
     }
@@ -69,6 +93,7 @@ export function NoteWriter(props: NoteWriterProps) {
         note={note}
         title={
           <>
+            <NotePath pages={place.path} onOpenNote={onOpenNote} />
             <input
               value={title}
               aria-label="Note name"
@@ -117,8 +142,9 @@ export function NoteWriter(props: NoteWriterProps) {
           aria-multiline="true"
           aria-label="Note"
           spellCheck={false}
-          className="note-body flex-1 cursor-text outline-none"
+          className={`note-body cursor-text outline-none ${hasPagesInside ? "pb-8!" : "flex-1"}`}
         />
+        <NotePagesInside pages={place.inside} onOpenNote={onOpenNote} />
         <NoteItemIcons />
         <NoteGrip dragging={dragging} />
         {tools !== undefined && (
@@ -127,6 +153,7 @@ export function NoteWriter(props: NoteWriterProps) {
             writingRef={writing.writingRef}
             reminders={sharing.reminders}
             onAskForItem={askForItem}
+            onNewPage={onNewPage}
             onClose={close}
           />
         )}

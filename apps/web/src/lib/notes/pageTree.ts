@@ -43,3 +43,26 @@ export function findPageAfter(rows: ReadonlyArray<PageRow>, index: number): Page
   );
   return next ?? rows[index - 1];
 }
+
+/** What stands around a page: the pages it is inside of, the outer one first, and those inside it. */
+export interface PagePlace {
+  readonly path: ReadonlyArray<PageRow>;
+  readonly inside: ReadonlyArray<PageRow>;
+  /** How many pages are inside it, also those further down. */
+  readonly insideCount: number;
+}
+
+/** Reads from the list what stands around the page at a place in it. */
+export function readPagePlace(rows: ReadonlyArray<PageRow>, index: number): PagePlace {
+  const page = rows[index];
+  if (page === undefined) return { path: [], inside: [], insideCount: 0 };
+  const path: Array<PageRow> = [];
+  for (const row of rows.slice(0, index).toReversed()) {
+    if (row.depth < (path[0]?.depth ?? page.depth)) path.unshift(row);
+  }
+  const below = rows.slice(index + 1);
+  const end = below.findIndex(({ depth }) => depth <= page.depth);
+  const all = end === -1 ? below : below.slice(0, end);
+  const inside = all.filter(({ depth }) => depth === page.depth + 1);
+  return { path, inside, insideCount: all.length };
+}

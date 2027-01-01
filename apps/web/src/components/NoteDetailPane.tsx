@@ -5,6 +5,7 @@ import { tell } from "../lib/headerNotices.ts";
 import { editCopy, openInNotes, readNote } from "../lib/notes/noteActions.ts";
 import { isKnownReminder } from "../lib/notes/noteReminders.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import type { PagePlace } from "../lib/notes/pageTree.ts";
 import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
 import { ITEM_SECTIONS } from "../lib/openedLinks.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
@@ -14,11 +15,17 @@ import { NoteShare } from "./NoteShare.tsx";
 import { NoteWriter } from "./NoteWriter.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
+const NO_PLACE: PagePlace = { path: [], inside: [], insideCount: 0 };
+
 interface NoteDetailPaneProps {
   readonly note: NoteSummaryView | undefined;
   /** Goes up when something in the workspace changed. */
   readonly revision: number;
   readonly onOpenNote: (noteId: string) => void;
+  /** The pages around this one. Only the Notes section knows them. */
+  readonly place?: PagePlace | undefined;
+  /** Makes a page inside the one that is open. */
+  readonly onNewPage?: ((parentId: string) => void) | undefined;
   readonly onDeleted?: ((noteId: string) => void) | undefined;
   /** Opens the mail, chat or event that a note links to. */
   readonly onJumpTo: JumpTo;
@@ -29,6 +36,8 @@ function OwnNote({
   note,
   revision,
   onOpenNote,
+  place = NO_PLACE,
+  onNewPage,
   onDeleted = () => undefined,
   onJumpTo,
   sharing,
@@ -54,6 +63,8 @@ function OwnNote({
       key={session}
       note={note}
       document={document}
+      place={place}
+      onNewPage={onNewPage === undefined ? undefined : () => onNewPage(note.id)}
       onOpenNote={onOpenNote}
       onDeleted={() => {
         setIsDeleted(true);

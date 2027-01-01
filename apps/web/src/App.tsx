@@ -61,7 +61,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
         onOpenNote={ws.setOpenNoteId}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onNewNote={() => void ws.startNote()}
+        onNewNote={(parentId) => void ws.startNote(parentId)}
         onJumpTo={ws.navigateTo}
         sharing={{
           allowSend: ws.snapshot?.allowSend === true,

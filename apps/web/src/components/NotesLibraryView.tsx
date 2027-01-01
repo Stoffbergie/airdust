@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
-import { findPageAfter, listPageRows } from "../lib/notes/pageTree.ts";
+import { findPageAfter, listPageRows, readPagePlace } from "../lib/notes/pageTree.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -17,7 +17,8 @@ interface NotesLibraryViewProps {
   readonly shortcutsDisabled: boolean;
   readonly onOpenNote: (noteId: string | null) => void;
   readonly onOpenSearch: () => void;
-  readonly onNewNote: () => void;
+  /** Makes a note, at the top or inside another one. */
+  readonly onNewNote: (parentId?: string) => void;
   readonly onJumpTo: JumpTo;
   readonly sharing: NoteSharing;
 }
@@ -34,6 +35,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
   const openIndex = Math.max(0, pickedIndex === -1 ? findIndex(shownId) : pickedIndex);
   const openNote = notes[openIndex];
   if (openNote !== undefined && openNote.id !== shownId) setShownId(openNote.id);
+  const place = useMemo(() => readPagePlace(notes, openIndex), [notes, openIndex]);
   const openNextNote = (deletedId: string) => {
     if (openNoteId !== null && openNoteId !== deletedId) return;
     if (openNote !== undefined && openNote.id !== deletedId) {
@@ -49,7 +51,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
           title="Notes"
           onOpenSearch={props.onOpenSearch}
           composeLabel="New note"
-          onOpenCompose={props.onNewNote}
+          onOpenCompose={() => props.onNewNote()}
         />
         <RowNoticeNews noticeById={noticeById} />
         {rows.length === 0 ? (
@@ -69,6 +71,8 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
         note={openNote}
         revision={props.revision}
         onOpenNote={props.onOpenNote}
+        place={place}
+        onNewPage={props.onNewNote}
         onDeleted={openNextNote}
         onJumpTo={props.onJumpTo}
         sharing={props.sharing}

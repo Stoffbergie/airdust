@@ -1,5 +1,6 @@
 import {
   Code,
+  FileText,
   Heading1,
   Heading2,
   Image,
@@ -48,9 +49,10 @@ export const TURN_CHOICES: ReadonlyArray<KindChoice> = [
 ];
 
 /** What a slash can add. */
-export const ADD_CHOICES: ReadonlyArray<NoteChoice<NoteBlockKind | "item">> = [
+export const ADD_CHOICES: ReadonlyArray<NoteChoice<NoteBlockKind | "item" | "page">> = [
   ...LINE_CHOICES,
-  { id: "table", label: "Table", icon: Table, startsGroup: true },
+  { id: "page", label: "Page inside this one", icon: FileText, startsGroup: true },
+  { id: "table", label: "Table", icon: Table },
   { id: "picture", label: "Picture", icon: Image },
   { id: "item", label: "Mail, chat or event", icon: Link2 },
 ];

@@ -257,7 +257,7 @@ export function useAirdustWorkspace() {
   useOpenedLinks({ ...ui, ...slices, ...actions, ...connection, snapshot });
   const prefs = usePreferencesState(
     resolveShortcuts(snapshot, setupStep),
-    createShortcutTargets(ui, actions.startNote),
+    createShortcutTargets(ui, () => actions.startNote()),
   );
   return {
     ...ui,

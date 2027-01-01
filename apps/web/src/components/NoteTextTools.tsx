@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useMemo } from "react";
 
 import type { NoteBlockKind } from "@airdust/contracts";
 
-import { addKind, addTable, capturePictureTarget } from "../lib/notes/noteAdding.ts";
+import { addKind, addTable, capturePictureTarget, dropRequest } from "../lib/notes/noteAdding.ts";
 import { toggleSelectedFormat } from "../lib/notes/noteFormatting.ts";
 import { addItem, startItem } from "../lib/notes/noteItemAdding.ts";
 import { ADD_CHOICES, filterChoices } from "../lib/notes/noteKindChoices.ts";
@@ -24,20 +24,26 @@ interface NoteTextToolsProps {
   readonly reminders: NoteReminders;
   /** Offers mail, chats and events for the slash that is open. */
   readonly onAskForItem: () => void;
+  /** Makes a page inside this one. Without it that is not offered. */
+  readonly onNewPage: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
 /** What is offered next to the text: a bar above selected words, or a list after a slash. */
 export function NoteTextTools({ tools, writingRef, ...rest }: NoteTextToolsProps) {
-  const { reminders, onAskForItem, onClose } = rest;
+  const { reminders, onAskForItem, onNewPage, onClose } = rest;
   const edit = (change: (state: NoteState) => NoteState) => {
     writingRef.current?.editor.focus();
     writingRef.current?.editor.edit(change);
   };
-  const add = (kind: NoteBlockKind | "item") => {
+  const add = (kind: NoteBlockKind | "item" | "page") => {
     if (kind === "item") {
       onAskForItem();
       return edit(startItem);
+    }
+    if (kind === "page") {
+      edit(dropRequest);
+      return onNewPage?.();
     }
     if (kind === "table") return edit(addTable);
     if (kind !== "picture") return edit((state) => addKind(state, kind));
@@ -54,7 +60,11 @@ export function NoteTextTools({ tools, writingRef, ...rest }: NoteTextToolsProps
     if (writingRef.current !== null) toggleReminder(writingRef.current, reminders);
   };
   const words = tools.type === "add" ? tools.words : undefined;
-  const choices = useMemo(() => filterChoices(ADD_CHOICES, words ?? ""), [words]);
+  const canAddPage = onNewPage !== undefined;
+  const choices = useMemo(
+    () => filterChoices(ADD_CHOICES, words ?? "").filter(({ id }) => id !== "page" || canAddPage),
+    [words, canAddPage],
+  );
   useSelectionMark(tools.range);
   return (
     <div

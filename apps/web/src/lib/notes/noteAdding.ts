@@ -44,7 +44,7 @@ export function readAddRequest({ blocks, selection }: NoteState): AddRequest | u
 }
 
 /** Takes away the slash and the words after it. */
-function dropRequest(state: NoteState): NoteState {
+export function dropRequest(state: NoteState): NoteState {
   const request = readAddRequest(state);
   return request === undefined ? state : deleteSelected({ ...state, selection: request.selection });
 }
