@@ -59,7 +59,7 @@ function FolderRow(props: {
       }`}
     >
       <span className="inline-flex text-[var(--sidebar-muted)]">
-        <MailboxIcon kind={props.kind} />
+        <MailboxIcon kind={props.kind} isOpen={props.isCurrent} />
       </span>
       <span className="truncate">{props.name}</span>
       {props.count !== undefined && props.count > 0 && (

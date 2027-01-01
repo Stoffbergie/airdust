@@ -34,7 +34,7 @@ export function UnsentMailEntry(props: {
               : "text-[var(--sidebar-ink)]"
           }`}
         >
-          <Icon name="upload" filled={isActive} />
+          <Icon name="outbox" filled={isActive} />
         </button>
       </IconTooltip>
     );
@@ -51,7 +51,7 @@ export function UnsentMailEntry(props: {
       }`}
     >
       <span className="inline-flex items-center gap-2.5">
-        <Icon name="upload" filled={isActive} />
+        <Icon name="outbox" filled={isActive} />
         <span className="airdust-fold-in">Outbox</span>
       </span>
       {totalCount > 0 && (

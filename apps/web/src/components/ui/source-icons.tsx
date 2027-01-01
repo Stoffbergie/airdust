@@ -25,8 +25,8 @@ const SECTION_ICONS: Readonly<Record<NavSection, FillableIconName>> = {
   calendar: "calendar",
   notes: "note",
   reminders: "reminders",
-  agents: "sun",
-  outbox: "upload",
+  agents: "agent",
+  outbox: "outbox",
   "back-online": "cloud",
 };
 

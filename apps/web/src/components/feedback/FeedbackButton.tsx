@@ -29,7 +29,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
         className={`airdust-sidebar-item flex h-[31px] w-full cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] font-medium tracking-[-0.01em] hover:bg-[var(--sidebar-hover)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-ink)]"}`}
       >
         <span className="inline-flex items-center gap-2.5">
-          <Icon name="megaphone" />
+          <Icon name="megaphone" filled={isOpen} />
           <span className="airdust-fold-in">Feedback</span>
         </span>
         {dot}
@@ -42,7 +42,7 @@ export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }
         {...button}
         className={`airdust-press airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] hover:text-[var(--sidebar-ink-active)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-muted)]"}`}
       >
-        <Icon name="megaphone" />
+        <Icon name="megaphone" filled={isOpen} />
         {hasNews && <span className="absolute top-1 right-1 flex">{dot}</span>}
       </button>
     </IconTooltip>
