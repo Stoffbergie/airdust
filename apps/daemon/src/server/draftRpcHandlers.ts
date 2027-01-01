@@ -10,6 +10,7 @@ import {
 } from "../store/DraftMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, reportStaged, resolveMailAccount, str } from "./rpcHelpers.ts";
+import { TONE_RPC_HANDLERS } from "./toneRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -18,8 +19,12 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
   return result;
 }
 
-/** RPC handlers for editing, approving and creating local agent drafts. */
+/**
+ * RPC handlers for editing, approving and creating local agent drafts, and for the tone they are
+ * written in.
+ */
 export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...TONE_RPC_HANDLERS,
   "drafts.update": (ctx, p) => {
     const senderId = optStr(p, "senderId");
     if (senderId !== undefined) {

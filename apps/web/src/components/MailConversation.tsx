@@ -50,6 +50,7 @@ export function MailConversation(props: {
             inboxId={item.id}
             message={message}
             isFollowUp={index > 0}
+            accountId={item.accountId}
             accountAddress={detail?.accountAddress ?? item.account}
             viewportRef={viewportRef}
           />

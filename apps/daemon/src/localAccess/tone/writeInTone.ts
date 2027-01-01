@@ -1,4 +1,4 @@
-import type { AgentLevel } from "@airdust/contracts";
+import { type AgentLevel, LONGEST_TONE } from "@airdust/contracts";
 
 import type { ScopedDb } from "../../store/ScopedDb.ts";
 // @effect-diagnostics globalDate:off
@@ -8,8 +8,6 @@ import { ArgumentError, readText } from "../callArguments.ts";
 import { oneLine } from "../look/plainLines.ts";
 import type { Operation } from "../ScopeGuard.ts";
 import { askForTone, readTone, summarizeTone } from "./readTone.ts";
-
-const LONGEST_TONE = 300;
 
 function readSaidTone(params: Record<string, unknown>): string | undefined {
   const words = oneLine(readText(params, "tone"));
