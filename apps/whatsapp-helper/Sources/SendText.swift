@@ -5,24 +5,30 @@ import Foundation
 private let padding = "\n\n\n"
 private let previewSeconds = 2.5
 
-/// Has the box listen to keys, without which nothing may be written in it.
-private func focus(_ box: Element, in window: Element, of app: WhatsApp) throws {
-    let isListening = try app.assure(
-        in: window, { box.set(kAXFocusedAttribute, kCFBooleanTrue) },
-        { box.isOn(kAXFocusedAttribute) })
-    if !isListening { throw Refusal("whatsapp_window_changed") }
+/// Has the box listen to keys, without which nothing may be written in it. Looks for it each time,
+/// as waking WhatsApp can put another one in its place.
+private func focusBox(in window: ChatWindow, of app: WhatsApp) throws -> Element {
+    func findBox() -> Element? { window.again().composer?.box }
+    _ = try app.assure(
+        in: window.window, { findBox()?.set(kAXFocusedAttribute, kCFBooleanTrue) },
+        { findBox()?.isOn(kAXFocusedAttribute) == true })
+    guard let box = findBox(), box.isOn(kAXFocusedAttribute) else {
+        throw Refusal("whatsapp_window_changed")
+    }
+    return box
 }
 
 /// Empties the box by hand, as WhatsApp does not notice it otherwise. Tells whether that worked.
-private func empty(_ box: Element, in window: Element, of app: WhatsApp) -> Bool {
+private func empty(_ window: ChatWindow, of app: WhatsApp) -> Bool {
     let isEmpty = try? app.assure(
-        in: window,
+        in: window.window,
         {
+            guard let box = window.again().composer?.box else { return }
             box.set(kAXFocusedAttribute, kCFBooleanTrue)
             guard box.isOn(kAXFocusedAttribute) else { return }
             app.press(.a, with: .maskCommand)
             app.press(.delete)
-        }, { clean(box.text(kAXValueAttribute)).isEmpty })
+        }, { window.again().composer.map { clean($0.text).isEmpty } ?? false })
     return isEmpty ?? false
 }
 
@@ -31,15 +37,15 @@ func clearLeft(_ text: String, in app: WhatsApp) {
     guard let shown = ChatWindow(of: app), let composer = shown.composer,
         clean(composer.text) == clean(text)
     else { return }
-    guard empty(composer.box, in: shown.window, of: app) else { return }
+    guard empty(shown, of: app) else { return }
     _ = becomesTrue(1) { shown.again().composer?.hasSendButton != true }
 }
 
 /// Empties the box while it has our text. Tells whether nothing of it is left there for certain.
-private func takeBack(_ text: String, from box: Element, in window: Element, of app: WhatsApp) -> Bool {
-    guard let words = box.value(kAXValueAttribute).map(Element.text) else { return false }
+private func takeBack(_ text: String, from window: ChatWindow, of app: WhatsApp) -> Bool {
+    guard let words = window.again().composer?.box.value(kAXValueAttribute).map(Element.text) else { return false }
     if clean(words).isEmpty { return true }
-    return clean(words) == text && !app.process.isActive && empty(box, in: window, of: app)
+    return clean(words) == text && !app.process.isActive && empty(window, of: app)
 }
 
 /// Sends a text in the open conversation, once. Everything that can go wrong before Return leaves
@@ -53,11 +59,10 @@ func send(_ text: String, to opened: OpenedChat, in app: WhatsApp, progress: ino
         throw Refusal("whatsapp_draft")
     }
     try app.requireFree()
-    let box = composer.box
     let wanted = clean(text)
-    try focus(box, in: window.window, of: app)
+    let box = try focusBox(in: window, of: app)
     defer {
-        if !progress.mayBeSent { progress.isLeft = !takeBack(wanted, from: box, in: window.window, of: app) }
+        if !progress.mayBeSent { progress.isLeft = !takeBack(wanted, from: window, of: app) }
     }
     box.set(kAXValueAttribute, (text + padding) as CFString)
     let isWritten = becomesTrue(2) {
@@ -73,7 +78,7 @@ func send(_ text: String, to opened: OpenedChat, in app: WhatsApp, progress: ino
     progress.mayBeSent = true
     app.press(.enter)
     if !becomesTrue(2, { clean(box.text(kAXValueAttribute)).isEmpty }) {
-        progress.isLeft = !empty(box, in: window.window, of: app)
+        progress.isLeft = !empty(window, of: app)
         throw Refusal("whatsapp_not_taken")
     }
 }

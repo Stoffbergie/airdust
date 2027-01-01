@@ -45,10 +45,14 @@ private func openFound(_ row: Part, in window: Element, of app: WhatsApp) throws
 
 /// Closes the open conversation, so that nothing new in it counts as read while nobody looks.
 func closeChat(in app: WhatsApp) throws {
-    guard let window = ChatWindow(of: app), !window.title.isEmpty else { return }
+    guard let window = ChatWindow(of: app), !window.title.isEmpty || window.composer != nil
+    else { return }
     let isClosed = try app.assure(
         in: window.window, { app.press(.w, with: [.maskCommand, .maskShift]) },
-        { window.again().title.isEmpty })
+        {
+            let now = window.again()
+            return now.title.isEmpty && now.composer == nil
+        })
     if !isClosed { throw Refusal("whatsapp_busy") }
 }
 
