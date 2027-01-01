@@ -28,6 +28,9 @@ const stagedDockTilePlugin = NodePath.join(stageDir, "dock-tile/AirdustDockTile.
 const electronDir = NodePath.join(desktopDir, "node_modules/electron");
 const entitlementsMac = NodePath.join(desktopDir, "resources/entitlements.mac.plist");
 
+/** The seal of the bundle around them covers these, so signing each one only costs a call to Apple. */
+const SEALED_FILES_WITHOUT_CODE = "\\.(pak|asar|js|dat|bin|nib|icns|png|jpg|webp|woff2)$";
+
 const AFTER_PACK_SOURCE = `const cp = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -200,6 +203,7 @@ function buildElectronBuilderConfig(options: {
       icon: NodePath.join(stageResources, "icon.icns"),
       hardenedRuntime: options.developerIdentity !== null,
       gatekeeperAssess: false,
+      signIgnore: [SEALED_FILES_WITHOUT_CODE],
       entitlements: entitlementsMac,
       entitlementsInherit: entitlementsMac,
       identity:
