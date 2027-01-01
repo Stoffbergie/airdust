@@ -306,6 +306,7 @@ export class DaemonServer {
     this.runtime.stopLiveSync();
     this.windowEvents.stop();
     endChatFiles();
+    for (const endWait of this.runtime.agentNews.openWaits) endWait();
     await closeHttpServer(this.httpServer);
     await closeHttpServer(this.unixServer);
     await this.runtime.finishReading();

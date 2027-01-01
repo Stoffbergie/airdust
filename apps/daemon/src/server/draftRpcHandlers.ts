@@ -1,6 +1,7 @@
 import { signMail } from "../outbox/mailSignature.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { chooseDraftSender } from "../store/draftEvent.ts";
+import { giveDraftFeedback } from "../store/draftHearing.ts";
 import {
   createLocalAgentDraft,
   hasDraftChanged,
@@ -40,6 +41,10 @@ export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
           ? (p["addToRecipient"] as { readonly name: string; readonly email: string })
           : undefined,
     });
+    return mutate(ctx);
+  },
+  "drafts.giveFeedback": (ctx, p) => {
+    giveDraftFeedback(ctx.store, { inboxId: str(p, "inboxId"), feedback: str(p, "feedback") });
     return mutate(ctx);
   },
   "drafts.stageApprove": (ctx, p) => {

@@ -192,12 +192,16 @@ function describeRequest(requests: AccessRequests, asker: AskerId) {
 const REDUCED_NOTE =
   "You got less than you asked for. look accounts shows what you may do. Work with that, and do not ask for the rest again unless the person tells you to";
 
+/** Says what the person answered to a request, or that they did not yet. */
+export function describeAnswer({ state, isReduced }: AccessRequest): string {
+  return isReduced ? REDUCED_NOTE : REQUEST_NOTES[state];
+}
+
 /** Tells a connection what it asked for last, and whether it got all of that. */
 function describeOutcome(request: AccessRequest | undefined) {
   if (request === undefined) return undefined;
   const { state, level, accounts, isReduced } = request;
-  const note = isReduced ? REDUCED_NOTE : REQUEST_NOTES[state];
-  return { state, asked: { level, accounts }, isReduced, note };
+  return { state, asked: { level, accounts }, isReduced, note: describeAnswer(request) };
 }
 
 const AGENTS_PAUSED: LocalAccessResult = {

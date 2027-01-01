@@ -95,6 +95,14 @@ function describeFailure(
   return { reason: "Airdust did not expect this", refusalCode };
 }
 
+/** Says why something did not go out, as one sentence for whoever wrote it. */
+export function describeNotSent(providerRef: string | null): string {
+  const held = HELD_REASONS[providerRef ?? ""];
+  const reason = held ?? describeFailure(providerRef).reason ?? "";
+  const words = reason.replaceAll("_", " ").replace(/\.$/, "");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
 function readDeliveryFlags(row: {
   readonly outbox_send_id?: string | null | undefined;
   readonly outbox_has_uploads?: number | null | undefined;

@@ -226,6 +226,11 @@ export class DaemonRuntime {
     return this.agentCalls.accessRequests;
   }
 
+  /** What assistants can hear about what they wrote or asked for. */
+  get agentNews() {
+    return this.agentCalls.news;
+  }
+
   async dispatchUiRpc(method: string, params: Record<string, unknown>): Promise<unknown> {
     return dispatchDaemonRpc(
       {

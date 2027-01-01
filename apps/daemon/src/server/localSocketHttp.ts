@@ -5,6 +5,7 @@ import { isAccessCall } from "./accessCalls.ts";
 import { receiveAgentFile } from "./agentUploads.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readBearerToken, readJsonBody, sendJson } from "./httpHelpers.ts";
+import { answerWithNews, HEARD, noteNewsHeard, WAIT } from "./waitForNews.ts";
 
 /**
  * What needs nothing read: what a connection may do, and what it does with a message it wrote.
@@ -22,26 +23,58 @@ async function readFor(runtime: DaemonRuntime, method: string, token: string) {
   return runtime.catchUpForReader(token);
 }
 
+/** One call of an assistant, as it came in. */
+interface LocalCall {
+  readonly token: string;
+  readonly method: string;
+  readonly params: Record<string, unknown>;
+  /** Which of the chats that share the connection asks. */
+  readonly session: string | undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readLocalCall(req: NodeHttp.IncomingMessage): Promise<LocalCall> {
+  const token = readBearerToken(req);
+  const { method, params, session } = await readJsonBody(req);
+  return {
+    token,
+    method: String(method ?? ""),
+    params: isRecord(params) ? params : {},
+    session: typeof session === "string" ? session : undefined,
+  };
+}
+
+/** Answers a call, with the news that the assistant did not hear yet. */
+async function answerCall(runtime: DaemonRuntime, res: NodeHttp.ServerResponse, call: LocalCall) {
+  const { token, method, params, session } = call;
+  const note = await readFor(runtime, method, token);
+  const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
+  if (!outcome.ok) return sendJson(res, 403, outcome);
+  const notes = [note, outcome.note].filter((part) => part !== undefined);
+  const added = runtime.agentNews.complete({ token, operation: method, outcome, session });
+  sendJson(res, 200, {
+    ...outcome,
+    note: notes.length > 0 ? notes.join(" ") : undefined,
+    waitFor: added?.waitFor,
+    news: added?.news,
+  });
+  added?.noteHeard();
+}
+
 async function handleLocalCallRequest(
   runtime: DaemonRuntime,
   req: NodeHttp.IncomingMessage,
   res: NodeHttp.ServerResponse,
 ): Promise<void> {
   try {
-    const token = readBearerToken(req);
-    const body = await readJsonBody(req);
-    const method = String(body["method"] ?? "");
-    const params =
-      typeof body["params"] === "object" &&
-      body["params"] !== null &&
-      !Array.isArray(body["params"])
-        ? (body["params"] as Record<string, unknown>)
-        : {};
-    const note = await readFor(runtime, method, token);
-    const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
-    const notes = outcome.ok ? [note, outcome.note].filter((part) => part !== undefined) : [];
-    const answer = notes.length > 0 ? { ...outcome, note: notes.join(" ") } : outcome;
-    sendJson(res, outcome.ok ? 200 : 403, answer);
+    const call = await readLocalCall(req);
+    const awaited = { token: call.token, id: String(call.params["id"] ?? "").trim() };
+    if (call.method === WAIT) await answerWithNews(runtime, res, awaited);
+    else if (call.method === HEARD) noteNewsHeard(runtime, res, awaited);
+    else await answerCall(runtime, res, call);
   } catch (err) {
     sendJson(res, 400, {
       ok: false,
