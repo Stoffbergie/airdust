@@ -50,9 +50,15 @@ private func run(_ task: Task, progress: inout Progress) throws {
         names: given.names, phone: given.phone, isSelf: given.isSelf,
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
-    let opened = try open(chat, in: app)
+    var opened = try open(chat, in: app)
     guard let text = task.text else { return }
     let purpose = try findPurpose(of: task, in: chat)
+    /// A conversation that was open may be scrolled up, and shows its newest messages again once it
+    /// was closed.
+    if task.kind != .text, let newest = chat.messages.first, !opened.window.again().endsWith(newest) {
+        try closeChat(in: app)
+        opened = try open(chat, in: app)
+    }
     /// After a change the box hears nothing until the conversation was opened again.
     defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
     if task.mayBeLeft == true { clearLeft(text, in: app) }
