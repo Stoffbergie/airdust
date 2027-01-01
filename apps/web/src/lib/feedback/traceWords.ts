@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { FeedbackTrace, TraceReason, TraceStep } from "@airdust/contracts";
 
+import { nameVersion } from "../nameVersion.ts";
+
 /** What a step says, with `{item}` where the made-up code of an item goes. */
 const SENTENCES: Readonly<Record<string, string>> = {
   "mail.getDetail": "You opened mail {item}",
@@ -137,12 +139,12 @@ const SOURCE_NAMES = {
 } as const;
 
 /** Tells about this Mac and its accounts, as far as a report does. */
-export function describeMac({ version, system, chip, accounts }: FeedbackTrace): string {
+export function describeMac({ version, build, system, chip, accounts }: FeedbackTrace): string {
   const chipName = chip === "arm64" ? ", Apple silicon" : "";
   const counted = Object.entries(SOURCE_NAMES).flatMap(([source, name]) => {
     const count = accounts.filter((account) => account.source === source).length;
     if (count === 0) return [];
     return count === 1 ? name : `${name} (${String(count)} accounts)`;
   });
-  return `Airdust ${version}, ${system}${chipName}. ${counted.join(", ")}.`;
+  return `${nameVersion(version, build)}, ${system}${chipName}. ${counted.join(", ")}.`;
 }

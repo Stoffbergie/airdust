@@ -4,6 +4,7 @@ import { findAppRpcHandler } from "../adapters/appModules.ts";
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
+import { APP_BUILD } from "../appBuild.ts";
 import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import { recordRun } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
@@ -83,6 +84,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
         appleMail: ctx.quietMail?.view(),
         parts: ctx.snapshotParts,
       }),
+      daemonBuild: APP_BUILD,
       ownPresence: ctx.connectivity.ownPresence.view(),
       accessRequests: listAccessRequests(ctx.store, ctx.accessRequests),
     }));
