@@ -52,7 +52,7 @@ const readAddress = (person: string) =>
 /** Finds all mails of the person in some conversations, as a search gives only one of each. */
 function listOwnMailsIn(
   conversations: ReadonlyArray<OwnMail>,
-  receiver: string,
+  isReceiver: (address: string) => boolean,
   { scoped }: Reader,
 ): ReadonlyArray<OwnMail> {
   return conversations.flatMap(({ id, subject }) => {
@@ -61,7 +61,7 @@ function listOwnMailsIn(
       .filter(
         (one) =>
           scoped.writing.isOwnAddress(readAddress(readEntryText(one, "from"))) &&
-          readEntryTexts(one, "to").some((to) => readAddress(to) === receiver),
+          readEntryTexts(one, "to").some((to) => isReceiver(readAddress(to))),
       )
       .map((one) => ({ id: readEntryText(one, "id"), subject }))
       .toReversed();
@@ -138,7 +138,8 @@ async function readOwn(
     return pickOwn(accountId, reader.scoped.writing.listOwnMessages(receiver), reader);
   }
   const found = await findOwnMails({ accountId, receiver }, reader);
-  const mails = found.length >= ENOUGH ? found : listOwnMailsIn(found, receiver, reader);
+  const isReceiver = (address: string) => address === receiver;
+  const mails = found.length >= ENOUGH ? found : listOwnMailsIn(found, isReceiver, reader);
   return readOwnMails(accountId, mails, reader);
 }
 
@@ -149,19 +150,14 @@ async function readRecentMails(
 ): Promise<ReadonlyArray<TextsToOther>> {
   const { scoped } = reader;
   const wanted = scoped.writing.readMailKind(accountId, receiver);
-  const isSameKind = ({ id }: OwnMail) => {
-    const mail = scoped.read({ id, offset: undefined, limit: undefined, isFull: false });
-    const messages = readEntryList(mail ?? {}, "messages");
-    const sent = messages.find((message) => readEntryText(message, "id") === id);
-    const [to = ""] = readEntryTexts(sent ?? {}, "to");
-    return scoped.writing.readMailKind(accountId, readAddress(to)) === wanted;
-  };
+  const isSameKind = (address: string) =>
+    address !== "" && scoped.writing.readMailKind(accountId, address) === wanted;
   const recent = await findOwnMails({ accountId }, reader);
   const readExamples = (mails: ReadonlyArray<OwnMail>) => {
     const texts = readOwnMails(accountId, mails, reader).map(({ text }) => text);
     return pickExamples(texts).slice(0, TEXTS_TO_OTHERS);
   };
-  const same = readExamples(recent.filter(isSameKind));
+  const same = readExamples(listOwnMailsIn(recent, isSameKind, reader));
   if (same.length === TEXTS_TO_OTHERS) return [{ name: `others, each ${wanted}`, texts: same }];
   const any = readExamples(recent);
   return any.length === 0 ? [] : [{ name: "others", texts: any }];
