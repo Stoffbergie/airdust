@@ -49,6 +49,7 @@ export function TaskTimeChoices(props: {
           onChangeMonth={setMonthKey}
           onPick={(picked) => {
             setDateKey(picked);
+            setHasPassed(false);
             setStep("time");
           }}
         />

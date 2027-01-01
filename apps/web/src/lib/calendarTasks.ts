@@ -74,30 +74,43 @@ export function placeDay(
   };
 }
 
+/** Whether the time or the day it was meant for has gone by. */
+function isMissed(
+  { dueAt, isAllDay }: ReminderSummaryView,
+  { nowMs, useUtc }: ShownClock,
+): boolean {
+  if (dueAt === undefined) return false;
+  return isAllDay ? toDateKey(dueAt, useUtc) < toDateKey(nowMs, useUtc) : dueAt <= nowMs;
+}
+
 /**
  * What still waits for a time: the missed ones first, then those with only a day, then the rest.
  * One that was ticked here keeps its place.
  */
 export function listToDo(
   reminders: Reminders,
-  { nowMs, tickedIds }: { readonly nowMs: number; readonly tickedIds: ReadonlySet<string> },
+  clock: ShownClock,
+  tickedIds: ReadonlySet<string>,
 ): Reminders {
   const never = Number.MAX_SAFE_INTEGER;
   return reminders
     .filter((reminder) =>
-      reminder.completed ? tickedIds.has(reminder.id) : !isInCalendar(reminder, nowMs),
+      reminder.completed ? tickedIds.has(reminder.id) : !isInCalendar(reminder, clock.nowMs),
     )
-    .toSorted((a, b) => (a.dueAt ?? never) - (b.dueAt ?? never) || a.title.localeCompare(b.title));
+    .toSorted(
+      (a, b) =>
+        Number(isMissed(b, clock)) - Number(isMissed(a, clock)) ||
+        (a.dueAt ?? never) - (b.dueAt ?? never) ||
+        a.title.localeCompare(b.title),
+    );
 }
 
 /** When a task without a place in the calendar was meant for, if that is known. */
-export function describePlan(
-  { dueAt, isAllDay }: ReminderSummaryView,
-  { nowMs, useUtc }: ShownClock,
-): string | undefined {
+export function describePlan(reminder: ReminderSummaryView, clock: ShownClock): string | undefined {
+  const { dueAt, isAllDay } = reminder;
+  const { nowMs, useUtc } = clock;
   if (dueAt === undefined) return undefined;
   const label = formatDayLabel(dueAt, nowMs, useUtc);
   const day = NEAR_DAYS.includes(label) ? label.toLowerCase() : label;
-  const isOver = isAllDay ? toDateKey(dueAt, useUtc) < toDateKey(nowMs, useUtc) : dueAt <= nowMs;
-  return `${isOver ? "Was" : "For"} ${isAllDay ? day : `${day}, ${formatClock(dueAt, useUtc)}`}`;
+  return `${isMissed(reminder, clock) ? "Was" : "For"} ${isAllDay ? day : `${day}, ${formatClock(dueAt, useUtc)}`}`;
 }

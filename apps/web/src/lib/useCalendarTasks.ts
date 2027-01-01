@@ -35,8 +35,12 @@ export function useCalendarTasks(options: {
             ? { ...reminder, dueAt: drag.dueAt, isAllDay: false }
             : reminder,
         );
-  const inCalendar = placeTasks(shown, clock);
-  const toDo = listToDo(reminders, { nowMs: clock.nowMs, tickedIds });
+  const isTickedInToDo = ({ id, completed }: ReminderSummaryView) => completed && tickedIds.has(id);
+  const inCalendar = placeTasks(
+    shown.filter((reminder) => !isTickedInToDo(reminder)),
+    clock,
+  );
+  const toDo = listToDo(reminders, clock, tickedIds);
 
   return {
     clock,
@@ -51,8 +55,10 @@ export function useCalendarTasks(options: {
       setTime(reminder, dueAt);
       options.onShowDay(toDateKey(dueAt, useUtc));
     },
-    onTick: (reminder: ReminderSummaryView, completed: boolean) =>
-      void change(reminder, { completed }),
+    onTick: (reminder: ReminderSummaryView, completed: boolean) => {
+      setTickedIds((ids) => new Set([...ids].filter((id) => id !== reminder.id)));
+      void change(reminder, { completed });
+    },
     onTickToDo: (reminder: ReminderSummaryView, completed: boolean) => {
       setTickedIds((ids) => new Set([...ids, reminder.id]));
       void change(reminder, { completed });

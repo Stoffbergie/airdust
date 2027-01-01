@@ -55,6 +55,12 @@ function swallowNextClick(): void {
   requestAnimationFrame(() => controller.abort());
 }
 
+/** Whether a press is for something else than the task itself: its tick box, or a panel over it. */
+function isForAnother({ target, currentTarget }: PointerEvent<HTMLElement>): boolean {
+  if (!(target instanceof Element)) return false;
+  return !currentTarget.contains(target) || target.closest("[role=checkbox]") !== null;
+}
+
 /** Lets a task be dragged into the calendar, or to another time in it. Escape puts it back. */
 export function useTaskDrag(
   clock: ShownClock,
@@ -66,16 +72,17 @@ export function useTaskDrag(
   useEffect(() => () => followingRef.current?.abort(), []);
 
   const grab = (event: PointerEvent<HTMLElement>, reminder: ReminderSummaryView) => {
-    const isInPopup = event.target instanceof Node && !event.currentTarget.contains(event.target);
-    if (isInPopup || event.button !== 0 || reminder.completed) return;
+    if (isForAnother(event) || event.button !== 0 || reminder.completed) return;
     const from = { clientX: event.clientX, clientY: event.clientY };
     const isBlock = event.currentTarget.closest("[data-day-columns]") !== null;
     const grabbedPx = isBlock ? event.clientY - event.currentTarget.getBoundingClientRect().top : 0;
     let dragged: TaskDrag | undefined;
+    let pointer: Point = from;
     followingRef.current?.abort();
     followingRef.current = followPointer(
       event.pointerId,
       (moved) => {
+        pointer = moved;
         const distance = Math.hypot(moved.clientX - from.clientX, moved.clientY - from.clientY);
         if (dragged === undefined && distance < DRAG_START_PX) return;
         const dueAt = findTimeAt(moved, grabbedPx, clock);
@@ -87,8 +94,9 @@ export function useTaskDrag(
         setDrag(undefined);
         if (dragged === undefined) return;
         swallowNextClick();
-        if (isUndone || dragged.dueAt === undefined) return;
-        if (dragged.dueAt !== reminder.dueAt || reminder.isAllDay) drop(reminder, dragged.dueAt);
+        const dueAt = isUndone ? undefined : findTimeAt(pointer, grabbedPx, clock);
+        if (dueAt === undefined) return;
+        if (dueAt !== reminder.dueAt || reminder.isAllDay) drop(reminder, dueAt);
       },
     );
   };

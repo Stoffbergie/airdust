@@ -2,6 +2,7 @@ import { useTodoColumn } from "../lib/calendarVisibility.ts";
 import { toReminderTools } from "../lib/reminderTools.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useCalendarTasks } from "../lib/useCalendarTasks.ts";
+import { SHOW_ALL } from "../lib/useLibraryPlaces.ts";
 import { CalendarAgendaView } from "./CalendarAgendaView.tsx";
 
 /** The calendar of the workspace, with its reminders in it and beside it. */
@@ -27,7 +28,10 @@ export function CalendarSection({ ws }: { readonly ws: ReturnType<typeof useAird
       list={ws.calendarList}
       tasks={tasks}
       todo={ws.reminders.length > 0 ? todo : undefined}
-      onOpenAllReminders={() => ws.setSection("reminders")}
+      onOpenAllReminders={() => {
+        ws.changeRemindersPlace({ list: SHOW_ALL });
+        ws.setSection("reminders");
+      }}
       onSelectDate={ws.setSelectedDateKey}
       onChangeViewMode={ws.setCalendarViewMode}
       canWrite={
