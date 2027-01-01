@@ -12,12 +12,11 @@ import type {
 } from "@airdust/contracts";
 
 import { createDraftActions } from "../modules/agents/drafts/draftActions.ts";
-import { isKeptByFlag } from "../modules/inbox/inboxItems.ts";
 import {
   type InboxMove,
   moveInboxItem,
   restoreInboxItem,
-  settleFlaggedItem,
+  settleInboxItem,
 } from "../modules/inbox/inboxMoves.ts";
 import type { LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
 import type { ChosenFolder } from "../modules/mail/folders/moveFolders.ts";
@@ -191,14 +190,8 @@ async function runStageMailReply(
 
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
-  const settleItem = (id: string) => {
-    const item = ctx.findItem(id);
-    if (item !== undefined && item !== null && isKeptByFlag(item))
-      void settleFlaggedItem(ctx, item);
-    else runMove(id, { method: "inbox.settle" });
-  };
   return {
-    settleItem,
+    settleItem: (id: string) => void settleInboxItem(ctx, id),
     archiveItem: (id: string) => runMove(id, { method: "inbox.archive" }),
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete" }),
     moveToFolder: (id: string, folder: ChosenFolder) =>

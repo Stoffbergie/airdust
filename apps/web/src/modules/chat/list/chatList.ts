@@ -36,13 +36,12 @@ function nameOpenGroup({ kind, flagged }: InboxItem): string {
   return flagged ? FLAGGED_GROUP : "New";
 }
 
-/** A settled item that stays among the flagged ones. It is only bold for what comes in as new. */
+/** A settled item that stays among the flagged ones. */
 function showInFlagged(item: InboxItem, clock: ListClock): InboxItem {
   return {
     ...item,
     group: FLAGGED_GROUP,
     time: readTimeInNew(item, clock),
-    hasUnreadInSettled: undefined,
   };
 }
 
@@ -65,7 +64,7 @@ export function arrangeChats(
     .map((item) => showInFlagged(item, clock));
   const inFlagged = [...placed.filter(({ group }) => group === FLAGGED_GROUP), ...stillFlagged];
   return [
-    ...inFlagged.toSorted((a, b) => b.arrivedAt - a.arrivedAt),
+    ...inFlagged.toSorted((a, b) => b.arrivedAt - a.arrivedAt || a.id.localeCompare(b.id)),
     ...placed.filter(({ group }) => group !== FLAGGED_GROUP),
     ...settled.filter(({ flagged }) => !flagged),
   ];

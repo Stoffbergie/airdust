@@ -30,6 +30,7 @@ export const InboxFeedRow = memo(function InboxFeedRow({
   isPointed,
 }: InboxRowProps) {
   const item = useMarkedItem(loadedItem);
+  const isUnread = item.unread || item.hasUnreadInSettled === true;
   const subtitle = resolveRowSubtitle(item, rsvp);
   const cue = resolveRowCue(item, rsvp);
   const hasActions = !isFolderRow(item);
@@ -62,7 +63,7 @@ export const InboxFeedRow = memo(function InboxFeedRow({
           <div className="flex items-center justify-between gap-2">
             <span
               className={`truncate text-[13.5px] leading-[18px] ${
-                item.unread ? "font-semibold text-ink" : "font-normal text-ink-secondary"
+                isUnread ? "font-semibold text-ink" : "font-normal text-ink-secondary"
               }`}
             >
               <FoundText text={resolveRowName(item)} />
@@ -74,7 +75,7 @@ export const InboxFeedRow = memo(function InboxFeedRow({
           <div className="mt-0.5 flex items-center justify-between gap-2">
             <span
               className={`truncate text-[12.5px] leading-[17px] ${
-                item.unread ? "text-ink-secondary" : "text-ink-muted"
+                isUnread ? "text-ink-secondary" : "text-ink-muted"
               }`}
             >
               {subtitle}

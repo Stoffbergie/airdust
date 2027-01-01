@@ -9,9 +9,13 @@ export function isPutAway(item: InboxItem): boolean {
 /** The heading of what is flagged, which stands above everything else among the chats. */
 export const FLAGGED_GROUP = "Flagged";
 
-/** Whether an item stands among the flagged ones, where settling it leaves it in its place. */
-export function isKeptByFlag(item: InboxItem): boolean {
-  return item.group === FLAGGED_GROUP && item.kind !== "agent";
+/**
+ * Whether an item stands among the flagged ones, where settling it leaves it in its place. Every
+ * flagged chat does, also where another list shows it.
+ */
+export function isKeptByFlag({ kind, flagged, group }: InboxItem): boolean {
+  if (kind === "channel") return flagged;
+  return group === FLAGGED_GROUP && kind !== "agent";
 }
 
 /** How an item can change places: settled, moved back to New, or not at all while its flag keeps it. */

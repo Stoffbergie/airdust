@@ -53,16 +53,17 @@ export function setInboxItemState(
     store.db
       .prepare(
         `INSERT INTO local_triage_intent(
-           inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at, is_flag_kept
-         ) VALUES (?, ?, ?, ?, ?, (SELECT arrived_at FROM inbox_items WHERE id = ?),
-           (SELECT flagged FROM inbox_items WHERE id = ?))
+           inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at, is_flag_kept, settled_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, (SELECT arrived_at FROM inbox_items WHERE id = ?1),
+           (SELECT flagged FROM inbox_items WHERE id = ?1), IIF(?2 = 'settled', ?5, NULL))
          ON CONFLICT(inbox_id) DO UPDATE SET
            state = excluded.state,
            snoozed_until = excluded.snoozed_until,
            snooze_label = excluded.snooze_label,
            updated_at = excluded.updated_at,
            seen_arrived_at = excluded.seen_arrived_at,
-           is_flag_kept = MAX(is_flag_kept, excluded.is_flag_kept)`,
+           is_flag_kept = MAX(is_flag_kept, excluded.is_flag_kept),
+           settled_at = excluded.settled_at`,
       )
       .run(
         options.id,
@@ -70,8 +71,6 @@ export function setInboxItemState(
         options.snoozedUntil ?? null,
         options.snoozeLabel ?? null,
         Date.now(),
-        options.id,
-        options.id,
       );
     store.db
       .prepare(`UPDATE inbox_items SET state = ?, rev = rev + 1 WHERE id = ?`)

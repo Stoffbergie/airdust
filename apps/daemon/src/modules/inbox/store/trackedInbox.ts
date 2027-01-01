@@ -93,15 +93,9 @@ export function trackSettledItems(
     tables: INBOX_TABLES,
     findTouched: (changes) => {
       const chatIds = findTouchedChats(db, changes);
-      const triaged = changes["local_triage_intent"]?.ids ?? [];
-      const changed = (changes["inbox_items"]?.ids ?? []).filter(
-        (id) => !id.startsWith(CHAT_INBOX_PREFIX),
-      );
-      return (
-        chatIds && [
-          ...new Set([...chatIds.map((id) => `${CHAT_INBOX_PREFIX}${id}`), ...triaged, ...changed]),
-        ]
-      );
+      const rowIds = findTouchedRows(db, changes);
+      if (chatIds === undefined || rowIds === undefined) return undefined;
+      return [...new Set([...chatIds.map((id) => `${CHAT_INBOX_PREFIX}${id}`), ...rowIds])];
     },
     outside: {
       now: describeAllPresence(),
