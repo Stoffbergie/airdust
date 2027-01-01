@@ -214,7 +214,10 @@ CREATE TABLE IF NOT EXISTS own_emoji (
   bytes BLOB,
   PRIMARY KEY (account_id, name)
 );
+`;
 
+/** Lives as long as the connection, and goes when `temp_store` changes. */
+export const TEMPORARY_SCHEMA_SQL = `
 CREATE TEMP TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
 );
