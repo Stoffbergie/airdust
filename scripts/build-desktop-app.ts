@@ -7,12 +7,7 @@ import * as NodePath from "node:path";
 import { buildIcns } from "./lib/icon.ts";
 import { buildNativeArtifacts } from "./lib/nativeBuilds.ts";
 import { assembleNotifierApp, buildDockTilePlugin } from "./lib/notifierApp.ts";
-import {
-  configuredDeveloperIdentity,
-  configuredNotaryCredentials,
-  electronBuilderMacIdentity,
-  notarizeAndStapleApp,
-} from "./lib/signing.ts";
+import { configuredDeveloperIdentity, electronBuilderMacIdentity } from "./lib/signing.ts";
 
 const PRODUCT_NAME = "Airdust";
 const APP_ID = "dev.stoff.airdust";
@@ -202,12 +197,6 @@ function stageElectronApp(
 
 async function main(): Promise<void> {
   const developerIdentity = configuredDeveloperIdentity();
-  const notaryCredentials = configuredNotaryCredentials();
-  if (notaryCredentials !== null && developerIdentity === null) {
-    throw new Error(
-      "APPLE_SIGNING_IDENTITY must be set when Apple notarization credentials are set.",
-    );
-  }
   const artifacts = await buildNativeArtifacts();
   if (!NodeFS.existsSync(NodePath.join(electronDir, "dist"))) {
     run("fetch Electron runtime", "pnpm", ["run", "ensure:electron"], desktopDir);
@@ -227,9 +216,6 @@ async function main(): Promise<void> {
     const targetApp = NodePath.join(releaseDir, "mac-arm64/Airdust.app");
     NodeFS.mkdirSync(NodePath.dirname(targetApp), { recursive: true });
     run("copy Airdust.app into release/", "ditto", [packedApp, targetApp]);
-    if (developerIdentity !== null) {
-      notarizeAndStapleApp(targetApp, "build:desktop");
-    }
   } finally {
     NodeFS.rmSync(packDir, { recursive: true, force: true });
     NodeFS.rmSync(stageDir, { recursive: true, force: true });

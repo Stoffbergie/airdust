@@ -5,7 +5,7 @@ on:
 
 permissions:
   contents: write
-  checks: read
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -37,10 +37,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --method GET \
-            -f check_name='Checks, tests & build' \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion != "cancelled") | (.conclusion // .status)] | unique | join(", ")')"
-          echo "Checks, tests & build: ${result:-no result}"
+          result="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
+            --json event,status,conclusion,createdAt \
+            --jq '[.[] | select(.event != "pull_request" and .conclusion != "cancelled")] | max_by(.createdAt) | if . == null then "" elif .status == "completed" then .conclusion else .status end')"
+          echo "CI on this commit: ${result:-no result. Run the CI workflow on this branch first}"
           test "$result" = success
 
       - uses: pnpm/action-setup@v6
@@ -68,18 +68,12 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
-          has_sign=0
           for value in "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_SIGNING_IDENTITY"; do
-            if [ -n "$value" ]; then has_sign=$((has_sign + 1)); fi
+            if [ -z "$value" ]; then
+              echo "The Apple signing secrets are missing. For a build without them, run pnpm run build:desktop on a Mac." >&2
+              exit 1
+            fi
           done
-          if [ "$has_sign" -gt 0 ] && [ "$has_sign" -lt 3 ]; then
-            echo "Incomplete Apple signing secrets." >&2
-            exit 1
-          fi
-          if [ "$has_sign" -eq 0 ]; then
-            echo "No Apple Developer ID secrets configured; building ad hoc artifacts."
-            exit 0
-          fi
 
           CERT_PATH="$RUNNER_TEMP/certificate.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"

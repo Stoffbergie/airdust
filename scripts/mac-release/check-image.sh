@@ -16,6 +16,10 @@ refuse() {
   exit 1
 }
 
+is_mounted() {
+  mount | grep -qF "$work/image "
+}
+
 clean_up() {
   if [ -f "$work/data/ui.token" ]; then
     curl -s -m 10 -o /dev/null -X POST -H "x-airdust-ui-token: $(cat "$work/data/ui.token")" \
@@ -23,16 +27,16 @@ clean_up() {
   fi
   pkill -TERM -f "$work/" || true
   for _ in $(seq 1 20); do
-    [ -d "$app" ] || break
+    is_mounted || break
     hdiutil detach -quiet "$work/image" 2>/dev/null || sleep 0.5
   done
-  [ -d "$app" ] || rm -rf "$work"
+  is_mounted || rm -rf "$work"
 }
 trap clean_up EXIT
 
 spctl --assess --type open --context context:primary-signature "$image" ||
   refuse "macOS would not open the disk image"
-mkdir -m 700 "$work/image" "$work/data" "$work/window"
+mkdir -m 700 "$work/image" "$work/data" "$work/window" "$work/tmp"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" "$image"
 codesign --verify --deep --strict "$app" || refuse "the signature is broken"
 codesign --verify -R "=anchor apple generic and identifier \"dev.stoff.airdust\" and certificate leaf[subject.OU] = \"$team\"" "$app" ||
@@ -44,7 +48,7 @@ built=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist
 if curl -s -m 1 -o /dev/null "http://127.0.0.1:$port/api/health"; then
   refuse "port $port is in use"
 fi
-AIRDUST_MODE=fake AIRDUST_DATA_DIR="$work/data" AIRDUST_PORT=$port "$app/Contents/MacOS/Airdust" \
+TMPDIR="$work/tmp" AIRDUST_MODE=fake AIRDUST_DATA_DIR="$work/data" AIRDUST_PORT=$port "$app/Contents/MacOS/Airdust" \
   --background --use-mock-keychain "--user-data-dir=$work/window" >"$work/app.log" 2>&1 &
 health=
 for _ in $(seq 1 150); do

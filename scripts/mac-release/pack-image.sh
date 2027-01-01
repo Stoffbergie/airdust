@@ -9,20 +9,23 @@ app=$1
 image=$2
 : "${APPLE_SIGNING_IDENTITY:?}" "${APPLE_ID:?}" "${APPLE_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
 
-contents=$(mktemp -d)
-trap 'rm -rf "$contents"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+contents=$work/contents
+unfinished=$work/Airdust-arm64.dmg
+mkdir "$contents"
 ditto "$app" "$contents/Airdust.app"
 ln -s /Applications "$contents/Applications"
-hdiutil create -quiet -ov -volname Airdust -srcfolder "$contents" -fs APFS -format ULMO "$image"
-codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$image"
+hdiutil create -quiet -volname Airdust -srcfolder "$contents" -fs APFS -format ULMO "$unfinished"
+codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$unfinished"
 
 login=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
-answer=$(xcrun notarytool submit "$image" "${login[@]}" --wait --output-format json)
+answer=$(xcrun notarytool submit "$unfinished" "${login[@]}" --wait --output-format json)
 if [ "$(plutil -extract status raw -o - - <<<"$answer")" != Accepted ]; then
   echo "refused: Apple did not approve the app" >&2
   xcrun notarytool log "$(plutil -extract id raw -o - - <<<"$answer")" "${login[@]}" >&2
   exit 1
 fi
-xcrun stapler staple -q "$image"
-xcrun stapler staple -q "$app"
-spctl --assess --type open --context context:primary-signature "$image"
+xcrun stapler staple -q "$unfinished"
+spctl --assess --type open --context context:primary-signature "$unfinished"
+mv -f "$unfinished" "$image"
