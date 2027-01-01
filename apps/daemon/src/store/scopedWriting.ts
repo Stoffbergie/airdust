@@ -63,7 +63,7 @@ const LATELY_MS = 90 * DAY_MS;
 const LONG_ENOUGH_TO_TELL = 20;
 
 function listOwnTexts(db: DatabaseSync, chatId: string): ReadonlyArray<string> {
-  const rows = sqlAll<BodyRow & { readonly snippet: string }>(
+  const rows = sqlAll<BodyRow>(
     db,
     `SELECT i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid

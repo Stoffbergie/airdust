@@ -43,11 +43,7 @@ function writeButtons(buttons: ReadonlyArray<ChatButtonView>): string {
 }
 
 /** Writes a message as plain text that keeps where its links lead. */
-export function writeChatText(
-  db: DatabaseSync,
-  containerId: string,
-  row: BodyRow & { readonly snippet: string },
-): string {
+export function writeChatText(db: DatabaseSync, containerId: string, row: BodyRow): string {
   const { blocks: storedBlocks, links, buttons = [] } = readMessageBody(row);
   const blocks = hideDeletedWords(db, containerId, storedBlocks);
   const text = blocks

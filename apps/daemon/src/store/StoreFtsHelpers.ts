@@ -1,10 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeCrypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { encodeLosslessBlob } from "./blobCodec.ts";
+import { encodeMessageBody, type MessageBody } from "./messageBody.ts";
 import { toIndexText } from "./searchText.ts";
 import { FLAGGED_CHAT_FLAG, READ_FLAG } from "./shownInChannel.ts";
 
@@ -34,7 +34,7 @@ export interface UpsertItemInput {
   readonly reactionsJson?: string | undefined;
   readonly bodyState: 0 | 1 | 2 | 3;
   readonly bodyRef?: string | undefined;
-  readonly richIr?: unknown;
+  readonly richIr?: MessageBody | undefined;
   readonly sourceRaw?: unknown;
   readonly containerIds?: ReadonlyArray<string> | undefined;
 }
@@ -148,17 +148,16 @@ function persistItemExtras(db: DatabaseSync, rowid: number | bigint, input: Upse
   if (input.bodyState !== 1 || !hasBlobs) {
     return;
   }
-  const richEnc = encodeLosslessBlob(input.richIr ?? { text: input.bodyText });
+  const richEnc = encodeMessageBody(input.richIr ?? { text: input.bodyText }, input.snippet);
   const rawEnc = encodeLosslessBlob(input.sourceRaw ?? {});
-  const hash = NodeCrypto.createHash("sha256").update(rawEnc.bytes).digest("hex").slice(0, 16);
   db.prepare(
     `INSERT INTO item_blobs(item_rowid, rich_codec, raw_codec, rich_ir_blob, source_raw_blob, raw_hash)
-     VALUES (?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, '')
      ON CONFLICT(item_rowid) DO UPDATE SET
        rich_codec = excluded.rich_codec, raw_codec = excluded.raw_codec,
        rich_ir_blob = excluded.rich_ir_blob, source_raw_blob = excluded.source_raw_blob,
        raw_hash = excluded.raw_hash`,
-  ).run(rowid, richEnc.codec, rawEnc.codec, richEnc.bytes, rawEnc.bytes, hash);
+  ).run(rowid, richEnc.codec, rawEnc.codec, richEnc.bytes, rawEnc.bytes);
 }
 
 /** Inserts or updates the canonical item row while preserving local reactions on conflict. */

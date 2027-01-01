@@ -1,7 +1,7 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { decodeLosslessBlob } from "../../store/blobCodec.ts";
 import { FROM_APP_FLAG } from "../../store/chatAuthorId.ts";
+import { decodeMessageBody } from "../../store/messageBody.ts";
 import { noteActivity } from "../../store/peopleActivity.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
@@ -21,7 +21,7 @@ export const STORED_SLACK_MESSAGE_SQL = `
   SELECT items.rowid AS rowid, id, account_id AS accountId, source, kind, thread_id AS threadId, container_id AS containerId,
     external_id AS externalId, global_key AS globalKey, sender_subject_id AS senderSubjectId,
     sender_name AS senderName, sender_email AS senderEmail, sender_initials AS senderInitials,
-    sender_tint AS senderTint, created_at AS createdAt, subject, flags_mask AS flagsMask,
+    sender_tint AS senderTint, created_at AS createdAt, subject, snippet, flags_mask AS flagsMask,
     body_state AS bodyState, raw_codec AS sourceCodec, source_raw_blob AS sourceBlob,
     rich_codec AS bodyCodec, rich_ir_blob AS body,
     (SELECT json_extract(meta_json, '$.workspaceTeamId') FROM containers WHERE id = container_id) AS teamId
@@ -69,7 +69,7 @@ export async function fetchStoredSlackMessage(
 
 /** Reads the styled text of a stored message, with what is kept beside it. */
 function readStoredSlackBody(row: StoredSlackMessage): Record<string, unknown> {
-  return asRecord(decodeLosslessBlob(row.bodyCodec, row.body));
+  return asRecord(decodeMessageBody(row.bodyCodec, row.body, row.snippet));
 }
 
 /** Reads the paragraphs, quotes and code of a stored message. */

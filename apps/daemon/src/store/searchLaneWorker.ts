@@ -15,6 +15,7 @@ import type {
   SearchLaneResponse,
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
+import { shortenStoredMessages } from "./shorterMessages.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;
@@ -93,7 +94,10 @@ async function keepMailSearchReady(): Promise<void> {
   isPreparingMail = false;
 }
 
-setTimeout(() => void ensureLaterIndexes(dbPath), INDEX_DELAY_MS);
+setTimeout(
+  () => void ensureLaterIndexes(dbPath).then(() => shortenStoredMessages(dbPath)),
+  INDEX_DELAY_MS,
+);
 if (preparesMail) {
   mailUpkeep.keepWordsIn(NodePath.join(NodePath.dirname(dbPath), "mail-words.sqlite"));
   mailUpkeep.prepare(db);

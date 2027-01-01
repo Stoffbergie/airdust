@@ -1,5 +1,5 @@
-import { decodeLosslessBlob } from "../store/blobCodec.ts";
 import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
+import { decodeMessageBody } from "../store/messageBody.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import {
   IS_THREAD_REPLY_SQL,
@@ -74,13 +74,20 @@ export function findStoredSenderPictureUrl(
   accountId: string,
   senderSubjectId: string,
 ): string | undefined {
-  const row = sqlGet<{ readonly codec: number; readonly body: Uint8Array }>(
+  const row = sqlGet<{
+    readonly codec: number;
+    readonly body: Uint8Array;
+    readonly snippet: string;
+  }>(
     store.db,
-    `SELECT rich_codec AS codec, rich_ir_blob AS body
+    `SELECT rich_codec AS codec, rich_ir_blob AS body, snippet
      FROM items JOIN item_blobs ON item_rowid = items.rowid
      WHERE account_id = ? AND sender_subject_id = ? ORDER BY created_at DESC LIMIT 1`,
     accountId,
     senderSubjectId,
   );
-  return row && asString(asRecord(decodeLosslessBlob(row.codec, row.body))["senderPictureUrl"]);
+  return (
+    row &&
+    asString(asRecord(decodeMessageBody(row.codec, row.body, row.snippet))["senderPictureUrl"])
+  );
 }

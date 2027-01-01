@@ -4,7 +4,7 @@ import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { getMailReader } from "../adapters/appModules.ts";
 import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
-import { decodeLosslessBlob } from "./blobCodec.ts";
+import { decodeMessageBody } from "./messageBody.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 import { indexAccountFtsItem, resetLastInsertRowid } from "./StoreFtsHelpers.ts";
@@ -36,7 +36,7 @@ function readStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefine
     return htmlToParagraphs(parsed.htmlBody).join("\n\n") || row.snippet;
   }
   if (row.rich_codec === null || row.rich_ir_blob === null) return row.snippet;
-  const stored = decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as {
+  const stored = decodeMessageBody(row.rich_codec, row.rich_ir_blob, row.snippet) as {
     readonly text?: string;
     readonly blocks?: ReadonlyArray<ChatBodyBlock>;
   };

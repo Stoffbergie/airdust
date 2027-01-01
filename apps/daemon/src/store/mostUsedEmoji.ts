@@ -42,7 +42,6 @@ function listWrittenEmoji(text: string): ReadonlyArray<string> {
 
 interface CountedMessage extends BodyRow {
   readonly isSelf: number;
-  readonly snippet: string;
   readonly reactions: string;
 }
 

@@ -5,8 +5,8 @@ import { listWrittenLinks, toPageKey } from "@airdust/shared/pageLinks";
 import { showsItsAddress } from "@airdust/shared/webAddressNames";
 
 import type { ParsedChatLink } from "../adapters/chatMessage.ts";
-import { decodeLosslessBlob } from "./blobCodec.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { decodeMessageBody } from "./messageBody.ts";
 import { sqlGet } from "./queryRows.ts";
 
 interface StoredBody {
@@ -18,13 +18,14 @@ interface StoredBody {
 export interface BodyRow {
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
+  readonly snippet: string;
 }
 
 const LINK_PICTURE_PREFIX = "link:";
 
 function decodeBody(row: BodyRow): StoredBody {
   if (row.rich_codec === null || row.rich_ir_blob === null) return {};
-  return decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as StoredBody;
+  return decodeMessageBody(row.rich_codec, row.rich_ir_blob, row.snippet) as StoredBody;
 }
 
 /** The web addresses in a stored message, in its words or on a card, with what they open. */
@@ -52,7 +53,7 @@ export function hasOwnWords(row: BodyRow): boolean {
 }
 
 /** Reads what a stored message says itself, without what it quotes and its pictures. */
-export function readOwnWords(row: BodyRow & { readonly snippet: string }): string {
+export function readOwnWords(row: BodyRow): string {
   const { blocks } = decodeBody(row);
   if (blocks === undefined) return row.snippet.trim();
   return blocks
@@ -63,7 +64,7 @@ export function readOwnWords(row: BodyRow & { readonly snippet: string }): strin
 }
 
 /** Reads the styled text of a stored chat message, or its preview while there is nothing else. */
-export function readMessageBody(row: BodyRow & { readonly snippet: string }): {
+export function readMessageBody(row: BodyRow): {
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly links: ReadonlyArray<ChatLinkView>;
   readonly buttons: ReadonlyArray<ChatButtonView> | undefined;
@@ -95,7 +96,7 @@ export function findLinkPicture(
   if (!pictureId.startsWith(LINK_PICTURE_PREFIX)) return undefined;
   const row = sqlGet<BodyRow & { readonly account_id: string; readonly container_id: string }>(
     db,
-    `SELECT i.account_id, i.container_id, b.rich_codec, b.rich_ir_blob
+    `SELECT i.account_id, i.container_id, i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid
      JOIN accounts acc ON acc.id = i.account_id AND acc.enabled = 1
      JOIN containers c ON c.id = i.container_id AND c.is_included = 1

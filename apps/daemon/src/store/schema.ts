@@ -13,6 +13,7 @@ import {
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
+import { returnSpaceOfShorterMessages } from "./shorterMessages.ts";
 
 const LOCAL_DRAFT_MIGRATION_SQL = `
 UPDATE drafts
@@ -186,6 +187,7 @@ export function applyStoreSchema(db: DatabaseSync): void {
   threadStoredWhatsAppQuotes(db);
   queueDeletedQuotes(db);
   noteOlderChats(db);
+  returnSpaceOfShorterMessages(db);
 }
 
 /** Ensures isolated per-account `detail=full` FTS5 partitions exist for `seq`. */

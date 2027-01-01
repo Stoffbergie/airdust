@@ -154,7 +154,7 @@ export function persistStagedChatItem(
     containerId: meta.channelId,
     parentItemId: meta.parentId,
     externalId: meta.itemId,
-    globalKey: meta.itemId,
+    globalKey: "",
     senderSubjectId: "self-local",
     senderName: self?.sender_name ?? "You",
     senderEmail: meta.senderAddress,

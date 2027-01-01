@@ -117,11 +117,11 @@ export function reconcileChatOutboxItem(
   if (row.payload["isWithoutQuote"] === 1) moveOutOfThread(store, itemId);
   store.db
     .prepare(
-      `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = COALESCE(?, created_at),
+      `UPDATE items SET id = ?, external_id = ?, created_at = COALESCE(?, created_at),
                         flags_mask = flags_mask & ~64, answers_item_id = parent_item_id
        WHERE id = ?`,
     )
-    .run(canonical.id, canonical.externalId, canonical.id, sentAtMs, itemId);
+    .run(canonical.id, canonical.externalId, sentAtMs, itemId);
   store.db
     .prepare(
       `UPDATE attachments SET item_id = ?, created_at = COALESCE(?, created_at), storage_ref = NULL WHERE item_id = ?`,

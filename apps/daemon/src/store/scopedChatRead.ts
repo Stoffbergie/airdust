@@ -31,7 +31,6 @@ interface ChatMessageRow extends BodyRow {
   readonly created_at: number;
   readonly edited_at: number | null;
   readonly flags_mask: number;
-  readonly snippet: string;
   readonly reactions_json: string;
   readonly parent_item_id: string | null;
   readonly reply_count: number;

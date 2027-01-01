@@ -160,7 +160,7 @@ function storeChatMessage(
     containerId: target.containerId,
     parentItemId: parentId,
     externalId: message.externalId,
-    globalKey: itemId,
+    globalKey: "",
     senderSubjectId: message.senderSubjectId,
     senderName: message.senderName,
     senderEmail: "",

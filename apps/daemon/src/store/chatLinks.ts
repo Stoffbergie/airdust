@@ -26,7 +26,7 @@ export function queryChatLinks(
   const messages = sqlAll<LinkRow>(
     db,
     `SELECT i.sender_name, i.created_at, (i.flags_mask & ${String(SELF_FLAG)}) != 0 AS is_self,
-       b.rich_codec, b.rich_ir_blob
+       i.snippet, b.rich_codec, b.rich_ir_blob
      FROM (SELECT items.rowid, items.* FROM items
          JOIN containers c ON c.id = items.container_id AND c.is_included = 1
          JOIN accounts a ON a.id = c.account_id AND a.enabled = 1

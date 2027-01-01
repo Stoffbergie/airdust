@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { decodeLosslessBlob } from "./blobCodec.ts";
 import { DM_READ_UP_TO_SQL } from "./ChatListQuery.ts";
 import type { StoredChatBlock } from "./chatQuotes.ts";
+import { decodeMessageBody } from "./messageBody.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { DELETED_FLAG, HAS_QUOTED_THREADS_SQL, READ_FLAG } from "./shownInChannel.ts";
 
@@ -233,16 +233,17 @@ export function threadStoredQuotes(db: DatabaseSync): void {
     for (const chat of chats) {
       const messages = sqlAll<{
         readonly id: string;
+        readonly snippet: string;
         readonly rich_codec: number;
         readonly rich_ir_blob: Uint8Array;
       }>(
         db,
-        `SELECT i.id, b.rich_codec, b.rich_ir_blob
+        `SELECT i.id, i.snippet, b.rich_codec, b.rich_ir_blob
          FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid WHERE i.container_id = ?`,
         chat.id,
       );
-      for (const { id, rich_codec: codec, rich_ir_blob: blob } of messages) {
-        const { blocks } = decodeLosslessBlob(codec, blob) as {
+      for (const { id, snippet, rich_codec: codec, rich_ir_blob: blob } of messages) {
+        const { blocks } = decodeMessageBody(codec, blob, snippet) as {
           readonly blocks?: ReadonlyArray<StoredChatBlock>;
         };
         const answered = readAnsweredExternalId(blocks);
