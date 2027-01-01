@@ -18,6 +18,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_no_shortcut: "Set up sending for WhatsApp in Settings first.",
   whatsapp_not_listed: "This chat is locked or hidden in WhatsApp.",
   whatsapp_no_window: "WhatsApp did not show its window.",
+  whatsapp_not_newest: "Only the newest message of a chat can be changed here.",
   whatsapp_not_offered: "WhatsApp does not offer that for this message.",
   whatsapp_not_prepared: "This Mac could not prepare it. Check whether the disk is full.",
   whatsapp_not_taken: "WhatsApp did not take it.",

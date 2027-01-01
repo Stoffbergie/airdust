@@ -4,6 +4,8 @@ import Foundation
 /// WhatsApp drops these lines, but only counts text as typed when the box changes its height.
 private let padding = "\n\n\n"
 private let previewSeconds = 2.5
+/// A long text is cut off above the box.
+private let comparedInQuote = 40
 
 /// Has the box listen to keys, without which nothing may be written in it. Looks for it each time,
 /// as waking WhatsApp can put another one in its place.
@@ -32,55 +34,138 @@ private func empty(_ window: ChatWindow, of app: WhatsApp) -> Bool {
     return isEmpty ?? false
 }
 
+/// What a text is for the conversation.
+enum Purpose {
+    case new
+    case answer(KnownMessage)
+    case change(KnownMessage)
+}
+
+/// Goes back to an empty box without a quote, by the key that closes either.
+private func leave(_ window: ChatWindow, of app: WhatsApp) -> Bool {
+    func isLeft() -> Bool {
+        let now = window.again()
+        return now.isChanging || now.composer?.quote != nil
+    }
+    guard isLeft(), let box = window.again().composer?.box else { return true }
+    let isBack = try? app.assure(
+        in: window.window,
+        {
+            box.set(kAXFocusedAttribute, kCFBooleanTrue)
+            if isLeft() && box.isOn(kAXFocusedAttribute) { app.press(.escape) }
+        }, { !isLeft() })
+    return isBack ?? false
+}
+
 /// Takes our own text out of the box that an earlier try left there.
 func clearLeft(_ text: String, in app: WhatsApp) {
     guard let shown = ChatWindow(of: app), let composer = shown.composer,
         clean(composer.text) == clean(text)
     else { return }
-    guard empty(shown, of: app) else { return }
+    guard empty(shown, of: app), leave(shown, of: app) else { return }
     _ = becomesTrue(1) { shown.again().composer?.hasSendButton != true }
 }
 
-/// Empties the box while it has our text. Tells whether nothing of it is left there for certain.
+/// Has the box answer or change the newest message, by the arrow keys WhatsApp has for that, and
+/// proves that it took the right one.
+private func prepare(_ purpose: Purpose, in window: ChatWindow, of app: WhatsApp) throws {
+    switch purpose {
+    case .new: return
+    case .answer(let message):
+        guard window.again().endsWith(message) else { throw Refusal("whatsapp_not_newest") }
+        _ = try app.assure(
+            in: window.window, { app.press(.left) }, { window.again().composer?.quote != nil })
+        let quote = toComparable(window.again().composer?.quote ?? "")
+        let start = String(message.words.prefix(comparedInQuote))
+        if !quote.contains(start) { throw Refusal("whatsapp_not_newest") }
+    case .change(let message):
+        guard window.again().endsWith(message) else { throw Refusal("whatsapp_not_newest") }
+        _ = try app.assure(in: window.window, { app.press(.up) }, { window.again().isChanging })
+        let isRight = becomesTrue(1) {
+            toComparable(window.again().composer?.text ?? "") == message.words
+        }
+        if !isRight { throw Refusal("whatsapp_not_newest") }
+    }
+}
+
+/// Whether the box still answers or changes what it was prepared for.
+private func isPrepared(_ purpose: Purpose, in window: ChatWindow) -> Bool {
+    switch purpose {
+    case .new: window.composer?.quote == nil && !window.isChanging
+    case .answer: window.composer?.quote != nil && !window.isChanging
+    case .change: window.isChanging
+    }
+}
+
+/// Finds the open conversation with nothing begun in its box.
+private func findEmptyBox(in app: WhatsApp) throws -> ChatWindow {
+    let found = until(1) { () -> ChatWindow? in
+        let window = ChatWindow(of: app)
+        return window?.composer == nil ? nil : window
+    }
+    guard let found, let composer = found.composer else { throw Refusal("whatsapp_read_only") }
+    guard clean(composer.text).isEmpty, !composer.hasSendButton, composer.quote == nil else {
+        throw Refusal("whatsapp_draft")
+    }
+    return found
+}
+
+/// Writes a text in the box, and proves that it stands there.
+private func write(_ text: String, in box: Element, of window: ChatWindow) throws {
+    box.set(kAXValueAttribute, (text + padding) as CFString)
+    let isWritten = becomesTrue(2) {
+        clean(box.text(kAXValueAttribute)) == clean(text)
+            && window.again().composer?.hasSendButton == true
+    }
+    guard isWritten else { throw Refusal("whatsapp_not_typed") }
+    if text.contains("://") { waitForPreview(around: box) }
+}
+
+/// Leaves nothing of ours in the box. Tells whether that is certain.
 private func takeBack(_ text: String, from window: ChatWindow, of app: WhatsApp) -> Bool {
-    guard let words = window.again().composer?.box.value(kAXValueAttribute).map(Element.text) else { return false }
-    if clean(words).isEmpty { return true }
-    return clean(words) == text && !app.process.isActive && empty(window, of: app)
+    guard let words = window.again().composer?.box.value(kAXValueAttribute).map(Element.text)
+    else { return false }
+    let isOurs = clean(words) == clean(text)
+    if isOurs && (app.process.isActive || !empty(window, of: app)) { return false }
+    return leave(window, of: app) && clean(window.again().composer?.text ?? text).isEmpty
 }
 
 /// Sends a text in the open conversation, once. Everything that can go wrong before Return leaves
 /// the box empty again. After Return the message can be on its way, whatever happens then.
-func send(_ text: String, to opened: OpenedChat, in app: WhatsApp, progress: inout Progress) throws {
-    let window = opened.window.again()
-    guard let composer = until(1, { window.again().composer }) else {
-        throw Refusal("whatsapp_read_only")
-    }
-    guard clean(composer.text).isEmpty, !composer.hasSendButton, composer.closeQuote == nil else {
-        throw Refusal("whatsapp_draft")
-    }
+func send(
+    _ text: String, as purpose: Purpose, to opened: OpenedChat, in app: WhatsApp,
+    progress: inout Progress
+) throws {
+    let window = try findEmptyBox(in: app)
+    guard opened.isStillShown(in: window) else { throw Refusal("whatsapp_in_use") }
     try app.requireFree()
-    let wanted = clean(text)
-    let box = try focusBox(in: window, of: app)
     defer {
-        if !progress.mayBeSent { progress.isLeft = !takeBack(wanted, from: window, of: app) }
+        if !progress.mayBeSent { progress.isLeft = !takeBack(text, from: window, of: app) }
     }
-    box.set(kAXValueAttribute, (text + padding) as CFString)
-    let isWritten = becomesTrue(2) {
-        clean(box.text(kAXValueAttribute)) == wanted && window.again().composer?.hasSendButton == true
-    }
-    guard isWritten else { throw Refusal("whatsapp_not_typed") }
-    if text.contains("://") { waitForPreview(around: box) }
+    _ = try focusBox(in: window, of: app)
+    try prepare(purpose, in: window, of: app)
+    let box = try focusBox(in: window, of: app)
+    try write(text, in: box, of: window)
     try app.requireFree()
+    let now = window.again()
     let isOurs =
-        opened.isStillShown(in: window.again()) && box.isOn(kAXFocusedAttribute)
-        && clean(box.text(kAXValueAttribute)) == wanted
+        isPrepared(purpose, in: now) && (now.isChanging || opened.isStillShown(in: now))
+        && box.isOn(kAXFocusedAttribute) && clean(box.text(kAXValueAttribute)) == clean(text)
     guard isOurs else { throw Refusal("whatsapp_in_use") }
     progress.mayBeSent = true
     app.press(.enter)
-    if !becomesTrue(2, { clean(box.text(kAXValueAttribute)).isEmpty }) {
-        progress.isLeft = !empty(window, of: app)
+    if !becomesTrue(2, { isTaken(purpose, from: box, in: window) }) {
+        progress.isLeft = !(empty(window, of: app) && leave(window, of: app))
         throw Refusal("whatsapp_not_taken")
     }
+}
+
+/// Whether WhatsApp took the text. After a change the conversation is gone for a moment, and it is
+/// only done once that is back.
+private func isTaken(_ purpose: Purpose, from box: Element, in window: ChatWindow) -> Bool {
+    guard case .change = purpose else { return clean(box.text(kAXValueAttribute)).isEmpty }
+    let now = window.again()
+    return !now.isChanging && !now.title.isEmpty && now.composer != nil
 }
 
 /// A link gets its preview a moment after it was written, and goes out without one before that.
