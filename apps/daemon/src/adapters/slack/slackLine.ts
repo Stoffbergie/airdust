@@ -4,14 +4,13 @@ import type { ChatLineNews } from "../chatLines.ts";
 import { openWebSocket } from "../webSocket.ts";
 import { SlackApiError } from "./slackApiError.ts";
 import { asRecord, asString, type SlackWorkspaceSession } from "./slackHttp.ts";
+import { noteToldDeletion } from "./slackToldDeletions.ts";
 
 const LINE_URL = "wss://wss-primary.slack.com/";
 const PING_EVERY_MS = 30_000;
 const SILENT_AFTER_MS = 100_000;
 const CONNECT_LIMIT_MS = 15_000;
 const MAX_FOLLOWED = 200;
-/** A message of a few seconds old is not taken for deleted yet when it is missing. */
-const DELETED_SHOWS_AFTER_MS = 12_000;
 /** What the Slack app sends along when it only wants the connection. */
 const START_ARGS = "?agent=client&org_wide_aware=true&connect_only=true&ms_latest=true";
 
@@ -107,10 +106,11 @@ export class SlackLine {
       const event = asRecord(parseJsonSafe(String(data), {}));
       if (event["type"] === "presence_change") this.notePresence(event);
       if (NEWS_TYPE.test(asString(event["type"]))) {
-        const news = { externalId: readChannelId(event), isOnlyThere: isOnlyInChannel(event) };
-        onNews(news);
-        if (event["subtype"] === "message_deleted")
-          setTimeout(() => onNews(news), DELETED_SHOWS_AFTER_MS).unref();
+        const externalId = readChannelId(event);
+        if (event["subtype"] === "message_deleted" && externalId !== undefined) {
+          noteToldDeletion(externalId, asString(event["deleted_ts"]));
+        }
+        onNews({ externalId, isOnlyThere: isOnlyInChannel(event) });
       }
     });
     socket.addEventListener("close", () => clearInterval(this.pingTimer), { once: true });
