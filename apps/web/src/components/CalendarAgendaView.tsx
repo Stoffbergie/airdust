@@ -102,12 +102,12 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const writableCalendars = accountList.filter(isWritableCalendar);
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
 
-  const timedEvents = events.filter(hasTimeOnDay);
-  const visibleEvents = filterVisibleEvents(timedEvents, accounts, props.visibility);
+  const visibleEvents = filterVisibleEvents(events, accounts, props.visibility);
   const openEventId = useOpenEvent()?.event.id;
   const changedEvents = useChangedEvents(visibleEvents, props);
-  const shownEvents = foldCopies(useEventsAsPicked(changedEvents, props), openEventId);
-  const datesWithEvents = new Set(timedEvents.map((ev) => ev.dateKey));
+  const pickedEvents = useEventsAsPicked(changedEvents, props).filter(hasTimeOnDay);
+  const shownEvents = foldCopies(pickedEvents, openEventId);
+  const datesWithEvents = new Set(events.filter(hasTimeOnDay).map((ev) => ev.dateKey));
   const dayEvents = recomputeVisibleOverlapColumns(
     shownEvents.filter((ev) => ev.dateKey === selectedDateKey),
   );
