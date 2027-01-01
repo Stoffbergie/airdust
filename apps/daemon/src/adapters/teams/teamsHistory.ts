@@ -1,6 +1,13 @@
 // @effect-diagnostics globalDate:off
-import type { ChatPosition, ChatReactionChange } from "../chatDriver.ts";
+import { forgetEarlierDeletion } from "../chatDeletedMessages.ts";
+import type {
+  ChatDriver,
+  ChatMessagePage,
+  ChatPosition,
+  ChatReactionChange,
+} from "../chatDriver.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
+import { buildChatMessageId } from "../chatMessageStore.ts";
 import {
   fetchTeamsMessages,
   requestTeams,
@@ -19,7 +26,7 @@ const olderPageByConversation = new Map<
 >();
 
 /** Fetches the messages before a moment, walking back from the closest page already known. */
-export async function fetchOlderTeamsMessages(
+async function fetchOlderTeamsMessages(
   session: TeamsAuthSession,
   conversationId: string,
   before: ChatPosition,
@@ -45,7 +52,7 @@ export async function fetchOlderTeamsMessages(
 }
 
 /** Fetches a thread back to its first message, or as far as Teams lets it. */
-export async function fetchTeamsThread(
+async function fetchTeamsThread(
   session: TeamsAuthSession,
   thread: { readonly conversationId: string; readonly rootExternalId: string },
   deps?: TeamsApiDeps,
@@ -115,4 +122,34 @@ export async function setTeamsReaction(
     },
     deps,
   );
+}
+
+/** Reads the messages of a tenant. One that was deleted and is there again was undone in Teams. */
+export function createTeamsPageReader(
+  accountId: string,
+  openSession: () => Promise<TeamsAuthSession>,
+  deps?: TeamsApiDeps,
+): Pick<ChatDriver, "fetchMessages" | "fetchOlderMessages" | "fetchOldThread"> {
+  const readPage = async (
+    containerExternalId: string,
+    fetchPage: (session: TeamsAuthSession) => Promise<TeamsMessagePage>,
+  ): Promise<ChatMessagePage> => {
+    const askedAtMs = performance.now();
+    const page = await fetchPage(await openSession());
+    const place = { source: "teams", accountId, containerExternalId } as const;
+    for (const { externalId } of page.messages) {
+      forgetEarlierDeletion(buildChatMessageId(place, externalId), askedAtMs);
+    }
+    return { ...page, findDeleted: () => page.deletedExternalIds };
+  };
+  return {
+    fetchMessages: ({ externalId }) =>
+      readPage(externalId, (session) => fetchTeamsMessages(session, externalId, deps)),
+    fetchOlderMessages: ({ externalId }, before) =>
+      readPage(externalId, (session) => fetchOlderTeamsMessages(session, externalId, before, deps)),
+    fetchOldThread: ({ externalId: conversationId }, rootExternalId) =>
+      readPage(conversationId, (session) =>
+        fetchTeamsThread(session, { conversationId, rootExternalId }, deps),
+      ),
+  };
 }
