@@ -1,9 +1,8 @@
-import { Upload } from "lucide-react";
-
 import { isOutboxProblem } from "../lib/outboxLabels.ts";
 import { useLocalDrafts } from "../lib/savedDraftEntries.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** Sidebar row for the Outbox page, shown whenever items or drafts wait, or the page is open. */
 export function UnsentMailEntry(props: {
@@ -35,7 +34,7 @@ export function UnsentMailEntry(props: {
               : "text-[var(--sidebar-ink)]"
           }`}
         >
-          <Upload size={15.5} strokeWidth={2} />
+          <Icon name="upload" filled={isActive} />
         </button>
       </IconTooltip>
     );
@@ -52,7 +51,7 @@ export function UnsentMailEntry(props: {
       }`}
     >
       <span className="inline-flex items-center gap-2.5">
-        <Upload size={15.5} strokeWidth={2} />
+        <Icon name="upload" filled={isActive} />
         <span className="airdust-fold-in">Outbox</span>
       </span>
       {totalCount > 0 && (

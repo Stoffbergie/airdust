@@ -1,10 +1,10 @@
-import { Cloud, CloudOff, Loader2, Sun } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 
 import type { NetworkView } from "@airdust/contracts";
 
 import { formatSyncedTime } from "../lib/networkActions.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -37,7 +37,7 @@ function OfflineTriggerButton({
           : "h-[31px] w-full gap-2.5 px-2.5 text-[13.5px] font-medium"
       } ${open ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]" : ""}`}
     >
-      <CloudOff size={15.5} strokeWidth={1.85} aria-hidden="true" />
+      <Icon name="cloud-off" />
       {!collapsed && <span className="airdust-fold-in">Offline</span>}
     </button>
   );
@@ -58,12 +58,7 @@ function OfflinePopoverContent(props: {
       {stayingOffline ? (
         <div className="flex flex-col gap-0.5 rounded-[9px] px-2.5 py-2">
           <div className="flex items-center gap-2.5 text-[13.5px] font-medium">
-            <Cloud
-              size={17}
-              strokeWidth={1.6}
-              className="shrink-0 text-ink-secondary"
-              aria-hidden="true"
-            />
+            <Icon name="cloud" className="text-ink-secondary" />
             <button
               type="button"
               disabled
@@ -91,7 +86,7 @@ function OfflinePopoverContent(props: {
           }}
           className="flex h-[36px] w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover"
         >
-          <Cloud size={17} strokeWidth={1.6} className="shrink-0 text-ink-secondary" />
+          <Icon name="cloud" className="text-ink-secondary" />
           <span className="flex-1 text-left">Try again</span>
           {syncedLabel !== undefined && (
             <span className="text-[12px] font-normal text-ink-muted tabular-nums">
@@ -108,11 +103,11 @@ function OfflinePopoverContent(props: {
         }}
         className="flex h-[36px] w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover"
       >
-        <Sun size={17} strokeWidth={1.6} className="shrink-0 text-ink-secondary" />
+        <Icon name="sun" className="text-ink-secondary" />
         <span className="flex-1 text-left">What to keep</span>
       </button>
       <div className="flex h-[36px] items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium text-ink">
-        <CloudOff size={17} strokeWidth={1.6} className="shrink-0 text-ink-secondary" />
+        <Icon name="cloud-off" className="text-ink-secondary" />
         <span className="flex-1">Stay offline</span>
         <ToggleSwitch
           checked={props.network.isStayingOffline}
@@ -140,7 +135,7 @@ function SyncingSign(props: {
           : "h-[31px] w-full gap-2.5 px-2.5 text-[13.5px] font-medium"
       }`}
     >
-      <Loader2 size={15} strokeWidth={1.9} className="animate-spin motion-reduce:animate-none" />
+      <Icon name="loader" size="small" className="animate-spin motion-reduce:animate-none" />
       {!props.collapsed && <span className="airdust-fold-in">Syncing</span>}
     </button>
   );

@@ -1,27 +1,7 @@
-import {
-  Briefcase,
-  Building2,
-  Calendar,
-  CheckSquare,
-  Cloud,
-  Code2,
-  FileText,
-  Folder,
-  Globe,
-  Home,
-  Inbox,
-  Mail,
-  MessageSquare,
-  Shield,
-  Sparkles,
-  Star,
-  Sun,
-  Upload,
-} from "lucide-react";
-
 import type { MailProvider } from "@airdust/contracts";
 
 import type { NavSection } from "../../lib/workspaceTypes.ts";
+import { type FillableIconName, Icon, type IconName, type IconSize } from "./icon.tsx";
 import { MailProviderLogo } from "./mail-provider-logo.tsx";
 
 /** Selectable icon identifiers for user mail accounts. */
@@ -39,70 +19,54 @@ export const ACCOUNT_ICON_OPTIONS: ReadonlyArray<{ readonly id: string; readonly
     { id: "sparkles", label: "Sparkles" },
   ];
 
-/** Renders the shared navigation icon used in both expanded and collapsed sidebars. */
-export function SectionNavIcon({
-  id,
-  size = 15.5,
-  strokeWidth = 2,
-}: {
+const SECTION_ICONS: Readonly<Record<NavSection, FillableIconName>> = {
+  inbox: "inbox",
+  chats: "chats",
+  calendar: "calendar",
+  notes: "note",
+  reminders: "reminders",
+  agents: "sun",
+  outbox: "upload",
+  "back-online": "cloud",
+};
+
+/** The icon of a part of the app, filled while that part is open. */
+export function SectionNavIcon(props: {
   readonly id: NavSection;
-  readonly size?: number | undefined;
-  readonly strokeWidth?: number | undefined;
+  readonly isOpen?: boolean | undefined;
 }) {
-  switch (id) {
-    case "inbox":
-      return <Inbox size={size} strokeWidth={strokeWidth} />;
-    case "chats":
-      return <MessageSquare size={size} strokeWidth={strokeWidth} />;
-    case "calendar":
-      return <Calendar size={size} strokeWidth={strokeWidth} />;
-    case "notes":
-      return <FileText size={size} strokeWidth={strokeWidth} />;
-    case "reminders":
-      return <CheckSquare size={size} strokeWidth={strokeWidth} />;
-    case "agents":
-      return <Sun size={size} strokeWidth={strokeWidth} />;
-    case "outbox":
-      return <Upload size={size} strokeWidth={strokeWidth} />;
-    case "back-online":
-      return <Cloud size={size} strokeWidth={strokeWidth} />;
-  }
+  return <Icon name={SECTION_ICONS[props.id]} filled={props.isOpen} />;
 }
+
+const ACCOUNT_ICONS: ReadonlyMap<string, IconName> = new Map([
+  ["briefcase", "briefcase"],
+  ["building", "building"],
+  ["home", "home"],
+  ["globe", "globe"],
+  ["code", "code"],
+  ["star", "star"],
+  ["folder", "folder"],
+  ["shield", "shield"],
+  ["sparkles", "sparkles"],
+]);
+
+const LOGO_PX: Readonly<Record<IconSize, number>> = { tiny: 12, small: 14, medium: 16, large: 18 };
 
 /** The icon picked for an account. The standard one is the logo of its provider, or an envelope. */
 export function AccountGlyph({
   icon,
   provider,
-  size = 14,
-  className = "shrink-0 opacity-75",
+  size = "small",
+  className = "opacity-75",
 }: {
   readonly icon?: string | undefined;
   readonly provider?: MailProvider | undefined;
-  readonly size?: number | undefined;
+  readonly size?: IconSize | undefined;
   readonly className?: string | undefined;
 }) {
-  const props = { size, strokeWidth: 1.9, className };
-  switch (icon ?? "mail") {
-    case "briefcase":
-      return <Briefcase {...props} />;
-    case "building":
-      return <Building2 {...props} />;
-    case "home":
-      return <Home {...props} />;
-    case "globe":
-      return <Globe {...props} />;
-    case "code":
-      return <Code2 {...props} />;
-    case "star":
-      return <Star {...props} />;
-    case "folder":
-      return <Folder {...props} />;
-    case "shield":
-      return <Shield {...props} />;
-    case "sparkles":
-      return <Sparkles {...props} />;
-    default:
-      if (provider !== undefined) return <MailProviderLogo provider={provider} size={size} />;
-      return <Mail {...props} />;
+  const chosen = ACCOUNT_ICONS.get(icon ?? "mail");
+  if (chosen === undefined && provider !== undefined) {
+    return <MailProviderLogo provider={provider} size={LOGO_PX[size]} />;
   }
+  return <Icon name={chosen ?? "mail"} size={size} className={className} />;
 }

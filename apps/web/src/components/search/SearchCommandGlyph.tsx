@@ -1,15 +1,11 @@
-import { Settings, SquarePen } from "lucide-react";
-
 import type { SearchCommandIcon } from "../../lib/search/searchCommands.ts";
+import { Icon } from "../ui/icon.tsx";
 import { SectionNavIcon } from "../ui/source-icons.tsx";
 
-const GLYPH_SIZE = 17;
-const GLYPH_STROKE = 1.8;
-
 function Glyph({ icon }: { readonly icon: SearchCommandIcon }) {
-  if (icon === "compose") return <SquarePen size={GLYPH_SIZE} strokeWidth={GLYPH_STROKE} />;
-  if (icon === "settings") return <Settings size={GLYPH_SIZE} strokeWidth={GLYPH_STROKE} />;
-  return <SectionNavIcon id={icon} size={GLYPH_SIZE} strokeWidth={GLYPH_STROKE} />;
+  if (icon === "compose") return <Icon name="compose" />;
+  if (icon === "settings") return <Icon name="settings" />;
+  return <SectionNavIcon id={icon} />;
 }
 
 /** The sign before something the search field starts. */

@@ -103,4 +103,4 @@ pnpm --filter @airdust/web dev
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The icons come from Reicon, with drawings from Solar Icons by 480 Design ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and Zappicon: see the [third party notices](apps/web/public/third-party-notices.txt).

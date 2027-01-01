@@ -1,9 +1,8 @@
-import { Cloud } from "lucide-react";
-
 import { isChatSource } from "@airdust/shared/chatSources";
 
 import type { AccountGroup } from "../../lib/accountGroups.ts";
 import type { AccountSummary } from "../../lib/workspaceTypes.ts";
+import { Icon } from "./icon.tsx";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
 import { AccountGlyph } from "./source-icons.tsx";
 
@@ -17,7 +16,7 @@ export function AccountGroupIcon({ group }: { readonly group: AccountGroup }) {
       <AccountGlyph
         icon={first.icon}
         provider={first.mailProvider}
-        size={18}
+        size="large"
         className={QUIET_ICON}
       />
     );
@@ -25,7 +24,7 @@ export function AccountGroupIcon({ group }: { readonly group: AccountGroup }) {
   if (isChatSource(first?.source)) {
     return <SourceBrandIcon kind={first.source} size={20} />;
   }
-  return <Cloud size={19} strokeWidth={1.85} className={QUIET_ICON} />;
+  return <Icon name="cloud" size="large" className={QUIET_ICON} />;
 }
 
 /** The icon of the app that shows an account. */
@@ -35,7 +34,7 @@ export function AppIcon(props: {
 }) {
   const { source, size } = props;
   if (source === "safari") {
-    return <AccountGlyph size={size} className={QUIET_ICON} />;
+    return <AccountGlyph size="large" className={QUIET_ICON} />;
   }
   return <SourceBrandIcon kind={source} size={size} />;
 }

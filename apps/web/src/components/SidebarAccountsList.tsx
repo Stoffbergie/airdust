@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type {
@@ -7,6 +6,7 @@ import type {
   MailFolderSummary,
 } from "../lib/workspaceTypes.ts";
 import { SidebarAccountFolders } from "./SidebarAccountFolders.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { AccountGlyph } from "./ui/source-icons.tsx";
 
 /** The account whose mail is shown, and the mailbox of it when that is not the inbox. */
@@ -111,10 +111,9 @@ function SidebarAccountRow(
     >
       <AccountGlyph icon={props.account.icon} provider={props.account.mailProvider} />
       <span className="airdust-fold-in truncate">{props.name}</span>
-      <ChevronRight
-        size={12}
-        strokeWidth={2.4}
-        aria-hidden="true"
+      <Icon
+        name="chevron-right"
+        size="tiny"
         className={`airdust-fold-in -ml-[3px] shrink-0 text-[var(--sidebar-muted)] transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)] ${props.isOpen ? "rotate-90" : ""}`}
       />
       <AccountCount count={props.count} />
