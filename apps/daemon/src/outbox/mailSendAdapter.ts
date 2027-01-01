@@ -7,6 +7,7 @@ import type { WrittenText } from "@airdust/contracts";
 
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { runWithFastMail } from "../adapters/mail/mailPace.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
 import { keepMailOutOfSight } from "../adapters/mail/mailViewers.ts";
 import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
@@ -229,6 +230,14 @@ export async function sendMailViaAppleMail(
     };
   }
 
+  return runWithFastMail(() => handToAppleMail(input, mboxBytes, deps));
+}
+
+async function handToAppleMail(
+  input: MailSendRequest,
+  mboxBytes: Uint8Array,
+  deps: MailSendDeps,
+): Promise<MailSendOutcome> {
   const short = input.outboxId.replace(/[^A-Za-z0-9]/g, "").slice(-10);
   const pkgName = `Airdust${short}${NodeCrypto.randomBytes(4).toString("hex")}`;
   const imported = await importTempMbox(pkgName, mboxBytes, deps);
@@ -262,6 +271,8 @@ export async function sendMailViaAppleMail(
     return { status: "failed", reason: "rejected_by_mail" };
   }
 
-  await deps.runner.runAppleScript(buildDeleteImportedScript(imported.importedPath), 15_000);
+  void deps.runner
+    .runAppleScript(buildDeleteImportedScript(imported.importedPath), 15_000)
+    .catch(() => undefined);
   return { status: "confirmed", providerRef: input.messageId };
 }
