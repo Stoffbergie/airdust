@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
-import { stagedAppPath } from "./stagedUpdate.ts";
+import { installedAppPath, stagedAppPath } from "./stagedUpdate.ts";
 
 /**
  * Waits for the app to end, puts the new one in its place and opens it. When the new app cannot be
@@ -24,10 +24,6 @@ mv "$current" "$replaced" || { open "$current"; exit 1; }
 if mv "$staged" "$current"; then rm -rf "$replaced"; else rm -rf "$current"; mv "$replaced" "$current"; fi
 open "$current"
 `;
-
-function installedAppPath(): string {
-  return NodePath.resolve(Electron.app.getPath("exe"), "../../..");
-}
 
 /** Whether this copy can be replaced. One that runs from a disk image or belongs to root cannot. */
 export function canReplaceApp(): boolean {
