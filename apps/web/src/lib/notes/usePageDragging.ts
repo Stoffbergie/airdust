@@ -49,6 +49,11 @@ export function usePageDragging(rows: ReadonlyArray<PageRow>) {
         setOverId(target);
         if (target !== undefined) event.preventDefault();
       },
+      onDragLeave: ({ currentTarget, relatedTarget }: DragEvent) => {
+        const isStillInside =
+          relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
+        if (!isStillInside) setOverId(undefined);
+      },
       onDrop: (event: DragEvent) => {
         const target = findTarget(event);
         end();

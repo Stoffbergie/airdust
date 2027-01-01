@@ -177,7 +177,8 @@ function findOwnDeletionTime(db: DatabaseSync, nowMs: number): number {
 
 /**
  * Deletes a note made in Airdust with the pages inside it. They can be brought back for 30 days.
- * With `onlyIfEmpty` a note that another window wrote in meanwhile, or put a page in, stays.
+ * With `onlyIfEmpty` a note that another window changed or moved meanwhile, or put a page in,
+ * stays.
  */
 export function deleteOwnNote(
   store: StoreDb,
@@ -191,7 +192,7 @@ export function deleteOwnNote(
     const { changes } = store.db
       .prepare(
         `UPDATE own_notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL
-         AND (? = 0 OR (title = '' AND blocks_json = '[]'
+         AND (? = 0 OR (revision <= 1 AND title = '' AND blocks_json = '[]'
            AND NOT EXISTS (SELECT 1 FROM flagged_notes WHERE note_id = own_notes.id)))`,
       )
       .run(deletedAt, noteId, onlyIfEmpty ? 1 : 0);

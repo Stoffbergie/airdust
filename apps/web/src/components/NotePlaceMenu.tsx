@@ -30,10 +30,11 @@ export function NotePlaceMenu({ noteId, place }: NotePlaceMenuProps) {
           onSelect: () => movePage(noteId, undefined),
         },
         { type: "separator", id: "pages" },
-        ...place.targets.map(({ id, title }) => ({
+        ...place.targets.map(({ id, title, parentId: outerId }) => ({
           type: "item" as const,
           id,
           label: title || "New note",
+          note: place.targets.find((target) => target.id === outerId)?.title,
           isChosen: id === parentId,
           onSelect: () => movePage(noteId, id),
         })),

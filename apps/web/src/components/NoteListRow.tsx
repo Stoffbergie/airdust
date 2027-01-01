@@ -29,7 +29,7 @@ export const NoteListRow = memo(function NoteListRow({
       draggable={note.isOwn}
       data-drop-target={isDropTarget || undefined}
       style={{ paddingLeft: START + Math.min(note.depth, MOST_STEPS) * STEP }}
-      className="airdust-row flex h-[30px] w-full shrink-0 cursor-pointer items-center gap-[7px] rounded-[7px] pr-2 text-left text-[13px] leading-[18px] text-ink-secondary -outline-offset-2 select-none data-[drop-target]:bg-soft-strong data-[drop-target]:text-ink data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-ink data-[selected]:outline-none"
+      className="airdust-row flex h-[30px] w-full shrink-0 cursor-pointer items-center gap-[7px] rounded-[7px] pr-2 text-left text-[13px] leading-[18px] text-ink-secondary -outline-offset-2 select-none data-[drop-target]:bg-soft-strong! data-[drop-target]:text-ink data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-ink data-[selected]:outline-none"
     >
       <Icon name={note.locked ? "lock" : "note"} size="small" className="text-ink-muted" />
       <span className="min-w-0 flex-1 truncate">{title}</span>

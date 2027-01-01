@@ -56,7 +56,30 @@ function isPageThere(db: DatabaseSync, noteId: string): boolean {
   return row !== undefined;
 }
 
-/** Puts a page, with the pages inside it, inside another one, or at the top without a parent. */
+/**
+ * Tells whether a page is another one or anywhere inside it. Deleted pages in between count,
+ * because they can come back.
+ */
+function isSameOrInside(db: DatabaseSync, noteId: string, outerId: string): boolean {
+  const row = sqlGet(
+    db,
+    `WITH RECURSIVE above(id) AS (
+       SELECT ?
+       UNION
+       SELECT page.parent_id FROM own_notes page JOIN above ON page.id = above.id
+       WHERE page.parent_id IS NOT NULL
+     )
+     SELECT 1 FROM above WHERE id = ?`,
+    noteId,
+    outerId,
+  );
+  return row !== undefined;
+}
+
+/**
+ * Puts a page, with the pages inside it, inside another one, or at the top without a parent. This
+ * counts as a change of the page, so a blank one that was given a place is kept.
+ */
 export function moveOwnNote(
   store: StoreDb,
   { id, parentId }: { readonly id: string; readonly parentId?: string | undefined },
@@ -66,12 +89,14 @@ export function moveOwnNote(
     if (!ids.every((pageId) => isPageThere(store.db, pageId))) {
       throw new KnownFailure("This page is no longer there.");
     }
-    const isInsideItself =
-      parentId !== undefined && [id, ...listPagesInside(store.db, id, null)].includes(parentId);
-    if (isInsideItself) throw new KnownFailure("A page cannot go inside itself.");
+    if (parentId !== undefined && isSameOrInside(store.db, parentId, id)) {
+      throw new KnownFailure("A page cannot go inside itself.");
+    }
     const place = findNewPlace(store.db, parentId);
     store.db
-      .prepare(`UPDATE own_notes SET parent_id = ?, position = ? WHERE id = ?`)
+      .prepare(
+        `UPDATE own_notes SET parent_id = ?, position = ?, revision = revision + 1 WHERE id = ?`,
+      )
       .run(place.parentId, place.position, id);
     store.bumpRevision();
   });
