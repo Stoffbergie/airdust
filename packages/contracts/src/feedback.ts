@@ -109,6 +109,8 @@ export const FeedbackTrace = Schema.Struct({
   /** When the first step was, as a moment in UTC. */
   startedAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)),
   version: Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+$/)),
+  /** The changes since that version and the commit, in a build between two versions. */
+  build: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{1,6}\.[0-9a-f]{9}$/))),
   mode: Schema.Literals(["live", "local-fixtures"]),
   system: Schema.String.check(Schema.isPattern(/^(macOS|Linux) [0-9.]{1,20}$/)),
   chip: Schema.Literals(["arm64", "x64", "other"]),

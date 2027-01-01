@@ -4,10 +4,10 @@ import type { CalendarAttendeeView, RelatedItemView } from "@airdust/contracts";
 import { packEventRowid, toPartitionTableName } from "@airdust/shared/accountKey";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { FROM_APP_FLAG } from "./chatAuthorId.ts";
 import { type ChatSenderRow, findSenderAvatarUrl } from "./chatAvatars.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { type FindPictureUrl, readPictureUrls, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats } from "./repeatedChats.ts";

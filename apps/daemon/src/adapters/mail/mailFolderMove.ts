@@ -1,19 +1,14 @@
 import type { MailMoveFolders } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import type { ThreadPerson } from "../adapters/mail/mailFolders.ts";
-import {
-  findMoveFolder,
-  GMAIL_REFUSAL,
-  nameMoveFolder,
-  readMoveFolders,
-} from "../adapters/mail/moveFolders.ts";
-import type { MailTargetFolder } from "../store/MailWritebackQueue.ts";
-import { queryOwnMailAddresses } from "../store/ownMail.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { optStr, str } from "./rpcHelpers.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { optStr, str } from "../../server/rpcHelpers.ts";
+import { queryOwnMailAddresses } from "../../store/ownMail.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import type { ThreadPerson } from "./mailFolders.ts";
+import type { MailTargetFolder } from "./MailWritebackQueue.ts";
+import { findMoveFolder, GMAIL_REFUSAL, nameMoveFolder, readMoveFolders } from "./moveFolders.ts";
 
 interface MailThreadPlace {
   readonly accountId: string;

@@ -5,6 +5,7 @@ import {
   type DesktopUpdateCheckResult,
   openExternalLink,
 } from "../lib/desktopHost.ts";
+import { nameVersion } from "../lib/nameVersion.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { useDefaultEmailApp } from "../lib/useDefaultEmailApp.ts";
 import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
@@ -61,14 +62,20 @@ function announceCheck(isChecking: boolean, result: DesktopUpdateCheckResult | u
   return describeCheck(result) ?? "";
 }
 
-function UpdatesRow({ version }: { readonly version: string | undefined }) {
+function UpdatesRow({
+  version,
+  build,
+}: {
+  readonly version: string | undefined;
+  readonly build: string | undefined;
+}) {
   const { isChecking, result } = useSyncExternalStore(
     subscribeUpdateState,
     () => updateState,
     () => updateState,
   );
   const { buttonRef, rememberFocus } = useRestoreButtonFocus(isChecking);
-  const currentVersion = version === undefined ? "Airdust" : `Airdust ${version}`;
+  const currentVersion = version === undefined ? "Airdust" : nameVersion(version, build);
   const releaseUrl = result?.status === "update_available" ? result.releaseUrl : undefined;
   return (
     <SettingRow name={currentVersion} detail={isChecking ? undefined : describeCheck(result)}>
@@ -165,7 +172,7 @@ export function SettingsGeneralPage({
       </SettingGroup>
       {ws.snapshot !== null && <MacAccessSettings ws={ws} />}
       <SettingGroup heading="Version">
-        <UpdatesRow version={ws.snapshot?.daemonVersion} />
+        <UpdatesRow version={ws.snapshot?.daemonVersion} build={ws.snapshot?.daemonBuild} />
       </SettingGroup>
     </SettingsPageFrame>
   );

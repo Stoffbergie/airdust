@@ -10,8 +10,8 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
 import { resolveEmlxPath } from "../adapters/mail/envelopeReader.ts";
+import { syncMailFromDisk } from "../adapters/mail/syncMailFromDisk.ts";
 import { decodeNoteContent } from "../adapters/notes/noteContent.ts";
-import { syncMailFromDisk } from "../adapters/syncMailFromDisk.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";

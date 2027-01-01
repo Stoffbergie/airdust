@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { isNumberedMessageId, type StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -12,7 +13,6 @@ import {
 } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { readHighestRowId } from "./mailEnvelopeLookup.ts";
-import { isNumberedMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import {
   inboxIdOfThread,
   makeThreadAndInboxIds,

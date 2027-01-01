@@ -3,6 +3,8 @@ import * as NodePath from "node:path";
 
 import { defineRule, type Ranged } from "vite-plus/lint/plugins";
 
+import { getStringLiteralValue } from "./hygieneRules.ts";
+import type { AstNode } from "./metrics.ts";
 import { toRepoRelative } from "./ratchetStore.ts";
 
 const ADAPTERS = "apps/daemon/src/adapters";
@@ -28,8 +30,8 @@ const noAppInternals = defineRule({
   create(context) {
     const importer = toRepoRelative(context.filename);
     const check = (node: ImportingNode) => {
-      const specifier = (node.source as { readonly value?: unknown } | null)?.value;
-      if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
+      const specifier = getStringLiteralValue(node.source as AstNode | undefined);
+      if (!specifier?.startsWith(".")) return;
       const imported = NodePath.posix.join(NodePath.posix.dirname(importer), specifier);
       const app = findClosedApp(imported);
       if (app === undefined || app === findClosedApp(importer)) return;

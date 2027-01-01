@@ -10,11 +10,6 @@ import {
   withEnvelopeIndex,
 } from "../adapters/mail/envelopeReader.ts";
 import {
-  isSameMessage,
-  shownFolderMessageId,
-  type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
-import {
   inGeneration,
   readCurrentGeneration,
   readInboxIdNaming,
@@ -24,6 +19,7 @@ import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { indexNewMailTexts, type ReadableMail } from "../adapters/mail/mailTextIndex.ts";
 import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
+import { isSameMessage, shownFolderMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { buildRangeCondition, limitToFiles } from "./searchConditions.ts";

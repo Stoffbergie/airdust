@@ -6,9 +6,9 @@ import {
   readMailByMessageId,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
-import { isSameMail, shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
 import { type StoredMailFile, toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
 import { isChatWithSelf } from "../store/chatWithSelf.ts";
+import { isSameMail, shownFolderMessageId } from "../store/mailIdentity.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";

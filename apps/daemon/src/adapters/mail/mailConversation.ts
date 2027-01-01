@@ -1,3 +1,9 @@
+import {
+  identityOfStored,
+  isSameMail,
+  isSameMessage,
+  messageIdForms,
+} from "../../store/mailIdentity.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   findEnvelopeIndex,
@@ -9,7 +15,6 @@ import {
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { type MailRecipients, readRecipients } from "./mailFolderEnvelope.ts";
-import { identityOfStored, isSameMail, isSameMessage, messageIdForms } from "./mailIdentity.ts";
 import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
 import {
   type CurrentMailMessage,

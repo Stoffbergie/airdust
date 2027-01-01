@@ -1,7 +1,7 @@
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
-import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import type { ChatSenderRow } from "./chatAvatars.ts";
+import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { sqlAll } from "./queryRows.ts";
 import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitItems } from "./searchConditions.ts";
 import type { SearchContext } from "./SearchEngine.ts";

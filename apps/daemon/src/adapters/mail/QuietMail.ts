@@ -4,23 +4,23 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { MacAppState } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { watchApp } from "../adapters/appWatch.ts";
-import { type AppProcess, readProgram, setBackgroundPace, waitUntil } from "../adapters/macApp.ts";
-import { HUGE_MAIL_MB, LARGE_MAIL_MB, measureMail } from "../adapters/mail/mailMemory.ts";
+import { isMailGoingOut } from "../../outbox/waitingMail.ts";
+import { sqlGet } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { watchApp } from "../appWatch.ts";
+import { type AppProcess, readProgram, setBackgroundPace, waitUntil } from "../macApp.ts";
+import { askQuietLauncher } from "../quietLauncher.ts";
+import { HUGE_MAIL_MB, LARGE_MAIL_MB, measureMail } from "./mailMemory.ts";
 import {
   isMaildustRunning,
   isMailRunning,
   MAIL_BUNDLE_ID,
   readMailProcess,
   readRunningMs,
-} from "../adapters/mail/mailProcess.ts";
-import type { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
-import { closeQuietViewers } from "../adapters/mail/mailViewers.ts";
-import { startMailIfClosed, startMailInBackground } from "../adapters/mail/openMail.ts";
-import { askQuietLauncher } from "../adapters/quietLauncher.ts";
-import { isMailGoingOut } from "../outbox/waitingMail.ts";
-import { sqlGet } from "../store/queryRows.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
+} from "./mailProcess.ts";
+import type { MailScriptingWorker } from "./mailScripting.ts";
+import { closeQuietViewers } from "./mailViewers.ts";
+import { startMailIfClosed, startMailInBackground } from "./openMail.ts";
 
 /** Long enough after a login for Maildust, or for Mail itself, to have started Mail already. */
 const FIRST_START_DELAY_MS = 20_000;

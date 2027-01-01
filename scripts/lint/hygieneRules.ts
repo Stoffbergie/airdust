@@ -83,7 +83,7 @@ function isProcessExitAllowed(relPath: string): boolean {
   return false;
 }
 
-function getStringLiteralValue(node: AstNode | undefined): string | null {
+export function getStringLiteralValue(node: AstNode | undefined): string | null {
   if (!node) return null;
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
   if (node.type === "TemplateLiteral") {

@@ -1,12 +1,17 @@
-import { MAIL_COUNT_ID, noteFirstReadCount, readFirstReadCount } from "../store/firstReadCounts.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
-import type { TableReads } from "../store/TableChanges.ts";
-import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
-import { applyConversations } from "./mail/mailConversationSync.ts";
-import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
-import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
-import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.ts";
+import {
+  MAIL_COUNT_ID,
+  noteFirstReadCount,
+  readFirstReadCount,
+} from "../../store/firstReadCounts.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import type { TableReads } from "../../store/TableChanges.ts";
+import { inSteps, runSteps } from "../storeSteps.ts";
+import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import { applyConversations } from "./mailConversationSync.ts";
+import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
+import { renameFolderReplies } from "./mailFolderEnvelope.ts";
+import { type MailIndexContents, readMailIndex } from "./mailIndexContents.ts";
 import {
   findGoneRows,
   forgetMovedConversations,
@@ -15,26 +20,25 @@ import {
   readAwaitedMessages,
   rememberMovedConversations,
   resolveIndexGeneration,
-} from "./mail/mailIndexGeneration.ts";
-import { ingestMailMessage, type OpenedMailFile, openMailFile } from "./mail/mailIngest.ts";
+} from "./mailIndexGeneration.ts";
+import { ingestMailMessage, type OpenedMailFile, openMailFile } from "./mailIngest.ts";
 import {
   findKnownMail,
   type LastMailSync,
   lookForMailNews,
   type MailNow,
   rememberMail,
-} from "./mail/mailNews.ts";
-import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
-import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
-import { readMailAccounts, readOwnAddress, storeMailAccounts } from "./mail/mailSyncHelpers.ts";
+} from "./mailNews.ts";
+import { findEnvelopeIndex, readIndexFileStamp } from "./mailPaths.ts";
+import { removeStraySearchEntries } from "./mailSearchRepair.ts";
+import { readMailAccounts, readOwnAddress, storeMailAccounts } from "./mailSyncHelpers.ts";
 import {
   type MailSyncPlan,
   planMailSync,
   readStoredMailRows,
   type StoredMailRow,
-} from "./mail/mailSyncPlan.ts";
-import { readInParts } from "./mail/readInParts.ts";
-import { inSteps, runSteps } from "./storeSteps.ts";
+} from "./mailSyncPlan.ts";
+import { readInParts } from "./readInParts.ts";
 
 /** Raised when messages have to be read again because reading them has changed. */
 const READER_VERSION = "2";

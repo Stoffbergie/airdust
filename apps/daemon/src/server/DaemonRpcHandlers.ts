@@ -4,6 +4,9 @@ import { findAppRpcHandler } from "../adapters/appModules.ts";
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
+import type { MailTriageWriteback } from "../adapters/mail/MailTriageWriteback.ts";
+import type { QuietMail } from "../adapters/mail/QuietMail.ts";
+import { APP_BUILD } from "../appBuild.ts";
 import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import { recordRun } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
@@ -22,9 +25,7 @@ import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
 import type { InboxNotifier } from "./InboxNotifier.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
-import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
-import type { QuietMail } from "./QuietMail.ts";
 import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 import type { VoiceWriter } from "./VoiceWriter.ts";
@@ -83,6 +84,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
         appleMail: ctx.quietMail?.view(),
         parts: ctx.snapshotParts,
       }),
+      daemonBuild: APP_BUILD,
       ownPresence: ctx.connectivity.ownPresence.view(),
       accessRequests: listAccessRequests(ctx.store, ctx.accessRequests),
     }));

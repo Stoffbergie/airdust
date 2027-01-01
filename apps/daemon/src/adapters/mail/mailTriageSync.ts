@@ -1,12 +1,12 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { forgetFinishedMailMove } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
+import { forgetFinishedMailMove } from "./MailWritebackQueue.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
   const known = Number(readMailCursor(store, "start_cutoff"));
