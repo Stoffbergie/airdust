@@ -54,7 +54,8 @@ export function PhotoGrid(props: {
   readonly onNotShown: (fileId: string) => void;
 }) {
   const { itemId, photos } = props;
-  const [loadedSizes, setLoadedSizes] = useState<Readonly<Record<string, PhotoSize>>>({});
+  /** By position, as the name of a photo changes once its message was stored. */
+  const [loadedSizes, setLoadedSizes] = useState<ReadonlyArray<PhotoSize>>([]);
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
   const opened = photos.find((photo) => photo.id === openedId);
@@ -62,7 +63,7 @@ export function PhotoGrid(props: {
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;
-  const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[first.id] ?? {})) : TILE;
+  const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[0] ?? {})) : TILE;
   const columns = countColumns(photos.length);
   const canSave = opened?.isDownloaded === true && !isOnlyInWindow(itemId);
 
@@ -88,9 +89,9 @@ export function PhotoGrid(props: {
         gridTemplateColumns: `repeat(${String(columns)}, minmax(0, ${String(tile.width)}px))`,
       }}
     >
-      {photos.map((photo) => (
+      {photos.map((photo, index) => (
         <button
-          key={photo.id}
+          key={`photo-${String(index)}`}
           type="button"
           aria-label={`Open photo ${photo.name}`}
           onClick={() => setOpenedId(photo.id)}
@@ -105,9 +106,11 @@ export function PhotoGrid(props: {
             onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
               if (naturalWidth <= 0 || naturalHeight <= 0) return;
               setLoadedSizes((prev) => {
-                const cur = prev[photo.id];
+                const cur = prev[index];
                 if (cur?.width === naturalWidth && cur.height === naturalHeight) return prev;
-                return { ...prev, [photo.id]: { width: naturalWidth, height: naturalHeight } };
+                const next = [...prev];
+                next[index] = { width: naturalWidth, height: naturalHeight };
+                return next;
               });
             }}
             onError={() => handleTileError(photo)}

@@ -122,13 +122,13 @@ export function ChatMessageContent(props: {
           {blocks.map((block, index) =>
             block.kind === "pictures" ? (
               <MessageFiles
-                key={`${msg.id}-${String(index)}`}
+                key={`part-${String(index)}`}
                 itemId={msg.id}
                 files={findPlacedFiles(msg, [block])}
               />
             ) : (
               <ChatBlock
-                key={`${msg.id}-${String(index)}`}
+                key={`part-${String(index)}`}
                 block={block}
                 isEdited={block === editedText}
                 markerLength={readMarkerLengthBefore(blocks, index)}
