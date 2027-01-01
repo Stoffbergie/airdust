@@ -124,8 +124,12 @@ private func write(_ text: String, in box: Element, of window: ChatWindow) throw
 }
 
 /// Leaves nothing of ours in the box. Tells whether that is certain.
-private func takeBack(_ text: String, from window: ChatWindow, of app: WhatsApp) -> Bool {
-    guard let words = window.again().composer?.box.readWritten() else { return false }
+private func takeBack(
+    _ text: String, from window: ChatWindow, of opened: OpenedChat, in app: WhatsApp
+) -> Bool {
+    let now = window.again()
+    guard now.isChanging || opened.isStillShown(in: now) else { return false }
+    guard let words = now.composer?.box.readWritten() else { return false }
     let isOurs = clean(words) == clean(text)
     if isOurs && (app.process.isActive || !empty(window, of: app)) { return false }
     return leave(window, of: app) && window.again().composer?.box.readWritten().map(clean) == ""
@@ -141,11 +145,13 @@ func send(
     guard opened.isStillShown(in: window) else { throw Refusal("whatsapp_in_use") }
     try app.requireFree()
     defer {
-        if !progress.mayBeSent { progress.isLeft = !takeBack(text, from: window, of: app) }
+        if !progress.mayBeSent { progress.isLeft = !takeBack(text, from: window, of: opened, in: app) }
     }
     _ = try focusBox(in: window, of: app)
     try prepare(purpose, in: window, of: app)
     let box = try focusBox(in: window, of: app)
+    let isUntouched = clean(box.text(kAXValueAttribute)).isEmpty
+    if case .change = purpose {} else if !isUntouched { throw Refusal("whatsapp_draft") }
     try write(text, in: box, of: window)
     try app.requireFree()
     let now = window.again()
@@ -156,7 +162,7 @@ func send(
     progress.mayBeSent = true
     app.press(.enter)
     if !becomesTrue(2, { isTaken(purpose, from: box, in: window) }) {
-        progress.isLeft = !(empty(window, of: app) && leave(window, of: app))
+        progress.isLeft = !takeBack(text, from: window, of: opened, in: app)
         throw Refusal("whatsapp_not_taken")
     }
 }

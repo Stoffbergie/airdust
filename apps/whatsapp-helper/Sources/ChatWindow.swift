@@ -10,6 +10,7 @@ private enum PartId {
     static let composer = "ChatBar_ComposerTextView"
     static let send = "ChatBar_SendButton"
     static let cancel = "ChatBar_CancelButton"
+    static let closeQuote = "ReplyContextView_DismissButton"
     static let searchBox = "TokenizedSearchBar_TextView"
     static let closeSearch = "TokenizedSearchBar_DeleteButton"
     static let foundChat = "ChatListSearchView_ChatResult"
@@ -102,7 +103,7 @@ struct ChatWindow {
         }
         return Composer(
             box: box.element, hasSendButton: first(PartId.send) != nil,
-            quote: quoted.map { row[$0].label })
+            quote: quoted.map { row[$0].label } ?? first(PartId.closeQuote).map { _ in "" })
     }
 
     /// What the messages in sight can stand for, the newest first.

@@ -87,7 +87,10 @@ export async function canTypeOutOfSight(): Promise<boolean> {
 function closeChatLater(): void {
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
-    void inTurn(() => askWhatsAppHelper({ kind: "close" }, HELPER_TIMEOUT_MS));
+    void inTurn(async () => {
+      const { reason } = await askWhatsAppHelper({ kind: "close" }, HELPER_TIMEOUT_MS);
+      if (reason === "whatsapp_locked") closeChatLater();
+    });
   }, CLOSE_CHAT_AFTER_MS);
   closeTimer.unref();
 }
