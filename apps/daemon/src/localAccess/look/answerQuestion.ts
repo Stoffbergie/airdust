@@ -9,7 +9,7 @@ import { canReadCalendar, NO_CALENDAR, writeEventsByDay } from "./eventLines.ts"
 import { writeFreeTimes } from "./freeTime.ts";
 import { ALL_KINDS, describeMissing, WRITTEN_KINDS } from "./missingLines.ts";
 import { openOne } from "./openItems.ts";
-import { writePerson } from "./personLines.ts";
+import { writePersonWithTone } from "./personTone.ts";
 import { joinParts, quote, writeDay } from "./plainLines.ts";
 import type { Question } from "./question.ts";
 import { FEW, RESULTS } from "./resultLines.ts";
@@ -72,7 +72,7 @@ async function findPerson(who: string, reader: Reader, nowMs: number): Promise<s
   scoped.recordUse(describeSearch({ query: who }));
   if (outcome.found === "nobody") return undefined;
   if (outcome.found === "one") {
-    return isCalled(outcome, who) ? writePerson(outcome, reader) : undefined;
+    return isCalled(outcome, who) ? writePersonWithTone(outcome, reader) : undefined;
   }
   const choices = outcome.choices.filter((one) => isCalled(one, who));
   const heardAt = (one: Entry) => Date.parse(readEntryText(one, "lastHeardFrom")) || 0;
@@ -81,11 +81,11 @@ async function findPerson(who: string, reader: Reader, nowMs: number): Promise<s
   const likelyWho = readEntryText(first, "who");
   const likely = await scoped.readPerson({ who: likelyWho, nowMs, limit: RESULTS });
   if (likely.found !== "one") return undefined;
-  if (others.length === 0) return writePerson(likely, reader);
+  if (others.length === 0) return writePersonWithTone(likely, reader);
   const names = others.map((one) =>
     joinParts([readEntryText(one, "name"), readEntryText(one, "who")], " "),
   );
-  return `${writePerson(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
+  return `${await writePersonWithTone(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
 }
 
 /** Says which days a time is about, such as `from Mon 28 Dec on`. */

@@ -114,7 +114,7 @@ function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGr
  * its replies.
  */
 function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
-  const { onOpenThread, onToggleReaction, onReply, allowSend, boxKey } = actions;
+  const { onOpenThread, onToggleReaction, onReply, allowSend, boxKey, hasOwnMenu = true } = actions;
   const isThere = msg.delivery === undefined && msg.isDeleted !== true;
   const canReact = onToggleReaction !== undefined && isThere;
   const openThread = onOpenThread && (() => onOpenThread(msg.parentId ?? msg.id));
@@ -123,7 +123,7 @@ function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
     replyInThread: msg.isDeleted === true ? undefined : openThread,
     reply: onReply !== undefined && isThere ? () => onReply(msg) : undefined,
     react: canReact ? (emoji: string) => onToggleReaction(msg.id, emoji) : undefined,
-    changeableIn: canReact && allowSend && msg.isSelf ? boxKey : undefined,
+    changeableIn: canReact && allowSend && hasOwnMenu && msg.isSelf ? boxKey : undefined,
   };
 }
 

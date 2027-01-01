@@ -77,12 +77,12 @@ struct WhatsApp {
         }
     }
 
-    /// Types words in the box that has the focus, a few signs at a time as macOS takes no more.
+    /// Types words in the box that has the focus, sign by sign so that no emoji is cut in two.
     func type(_ words: String) {
-        let signs = Array(words.utf16)
-        for start in stride(from: 0, to: signs.count, by: 16) {
-            let some = Array(signs[start..<min(start + 16, signs.count)])
-            for isDown in [true, false] { post(0, isDown: isDown, flags: [], words: some) }
+        for sign in words {
+            for isDown in [true, false] {
+                post(0, isDown: isDown, flags: [], words: Array(String(sign).utf16))
+            }
         }
     }
 
@@ -103,4 +103,6 @@ enum Key: CGKeyCode {
     case enter = 36
     case delete = 51
     case escape = 53
+    case left = 123
+    case up = 126
 }

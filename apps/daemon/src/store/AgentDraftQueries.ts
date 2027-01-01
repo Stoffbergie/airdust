@@ -239,6 +239,7 @@ interface DraftQueryRow {
   readonly claims_json: string;
   readonly attachments_json: string;
   readonly agent_edits: number;
+  readonly feedback: string | null;
   readonly event_json: string | null;
   readonly thread_parent_id: string | null;
 }
@@ -311,5 +312,6 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     citations: queryDraftCitations(db, r.id),
     attachments: readDraftFiles(r.attachments_json),
     agentEdits: r.agent_edits,
+    feedback: r.feedback ?? undefined,
   }));
 }

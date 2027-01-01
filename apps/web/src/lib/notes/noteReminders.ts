@@ -7,6 +7,7 @@ import { tell } from "../headerNotices.ts";
 import { nameDay } from "../meetingAsk.ts";
 import { showFailure } from "../notices.ts";
 import { offerReminderAccess } from "../reminderAccess.ts";
+import type { ShownClock } from "../reminderLabels.ts";
 import type { ReminderSummaryView } from "../workspaceTypes.ts";
 import { applyNoteUpdate } from "./noteBadgeUpdates.ts";
 import {
@@ -25,12 +26,15 @@ import type { NotePoint } from "./noteState.ts";
 import { NoteWriting } from "./noteWriting.ts";
 
 const REMIND_HOUR = 9;
-const SAMPLE_MODE_MESSAGE = "Sample mode cannot change Apple Reminders.";
+export const SAMPLE_MODE_MESSAGE = "Sample mode cannot change Apple Reminders.";
 const KNOWN_REMINDER_TTL_MS = 10_000;
 
 /** What a note needs to put something in Apple Reminders. */
 export interface NoteReminders {
   readonly list: ReadonlyArray<ReminderSummaryView>;
+  readonly clock: ShownClock;
+  /** Goes up whenever the workspace has loaded something newer. */
+  readonly revision: number;
   /** Whether the person allowed changes to Apple Reminders. */
   readonly isChangeAllowed: boolean;
   /** Whether the workspace is running in read-only sample mode. */
@@ -81,7 +85,8 @@ function recordDeletedReminder(reminderId: string): void {
   markReminderDeletedInClipboard(reminderId);
 }
 
-function readFreshKnownReminder(reminderId: string): KnownReminder | undefined {
+/** Finds a reminder that was made just now and is not in the workspace yet. */
+export function readFreshKnownReminder(reminderId: string): KnownReminder | undefined {
   const known = knownReminders.get(reminderId);
   if (known === undefined) return undefined;
   if (Date.now() - (known.recordedAt ?? 0) > KNOWN_REMINDER_TTL_MS) {
@@ -126,7 +131,8 @@ async function showReminder(
   if (!updated) tell(`Reminder set for ${text}`);
 }
 
-async function addReminder(
+/** Puts a line in Apple Reminders, and says at its end when it is due. */
+export async function addReminder(
   writing: NoteWriting,
   asked: AskedReminder,
   reminders: NoteReminders,

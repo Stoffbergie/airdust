@@ -193,6 +193,13 @@ CREATE TABLE IF NOT EXISTS chat_people (
   PRIMARY KEY (account_id, person_key)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS receiver_tones (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  receiver TEXT NOT NULL,
+  words TEXT NOT NULL,
+  PRIMARY KEY (account_id, receiver)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS chat_members (
   container_id TEXT NOT NULL REFERENCES containers(id) ON DELETE CASCADE,
   person_key TEXT NOT NULL,

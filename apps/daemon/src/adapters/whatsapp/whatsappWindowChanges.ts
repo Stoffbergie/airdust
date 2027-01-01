@@ -18,7 +18,9 @@ import {
   isUnreadThere,
   type PlaceInWhatsApp,
   readPlace,
+  type WindowChat,
 } from "./whatsappWindowChat.ts";
+import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
 const LOOK_INTERVAL_MS = 400;
 const LOOK_FOR_MS = 8000;
@@ -37,7 +39,7 @@ interface OwnReaction {
   readonly keepsOthers: boolean;
 }
 
-function refuse(reason: string): ChatEditRefusal {
+export function refuse(reason: string): ChatEditRefusal {
   return new ChatEditRefusal({ message: WHATSAPP_REASONS[reason] ?? "" });
 }
 
@@ -61,6 +63,22 @@ function isStored(reaction: OwnReaction): boolean {
   }
 }
 
+/** Does something in WhatsApp's window, after waiting a while when that is not free. */
+export async function runOnceFree(
+  describeChat: () => WindowChat | undefined,
+  task: WindowTask,
+): Promise<WindowAnswer> {
+  const deadline = Date.now() + FREE_WAIT_MS;
+  for (;;) {
+    const answer = await runInWindow(describeChat, task);
+    const { reason, mayBeSent, isLeft } = answer;
+    const isUntouched = !mayBeSent && isLeft !== true;
+    const canWait = reason !== undefined && isUntouched && isFreeLater(reason);
+    if (!canWait || Date.now() >= deadline) return answer;
+    await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
+  }
+}
+
 /** Reacts in WhatsApp's window, after waiting a while when the person is using WhatsApp. */
 async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined> {
   const { session, place, emoji, isOn, mayReact, isWanted, keepsOthers } = reaction;
@@ -71,14 +89,8 @@ async function reactWhenFree(reaction: OwnReaction): Promise<string | undefined>
     isGone = !isOn && keepsOthers && isThere(reaction);
     return isGone ? undefined : describeWindowChat(session, place);
   };
-  const deadline = Date.now() + FREE_WAIT_MS;
-  for (;;) {
-    const { reason } = await runInWindow(describeWhenAllowed, task);
-    if (isGone) return undefined;
-    const canWait = reason !== undefined && isFreeLater(reason) && Date.now() < deadline;
-    if (!canWait) return reason;
-    await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
-  }
+  const { reason } = await runOnceFree(describeWhenAllowed, task);
+  return isGone ? undefined : reason;
 }
 
 /**

@@ -70,7 +70,6 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
   const boxKey = chatDraftKey(channelId, parentId);
   const suggestion = useSuggestedReply({ boxKey, channelId, parentId, messages: props.messages });
   const isInWhatsApp = isWhatsApp(props.accountId);
-  const canEdit = props.allowSend && !isInWhatsApp;
   return (
     <LockedComposerBar
       isChat
@@ -90,7 +89,7 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
           <AnsweredLine boxKey={boxKey} boxRef={boxRef} />
         </>
       }
-      onEditLast={canEdit ? () => startLastEdit(boxKey, props.messages) : undefined}
+      onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       suggestion={suggestion}
       onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />

@@ -275,6 +275,7 @@ fn prepare_profile(connection: &Connection, profile: &str) -> Result<NewProfile,
     let own = Connection {
         socket_path: connection.socket_path.clone(),
         token: None,
+        tone: None,
         profile: Some(profile.to_string()),
         listed_level: RefCell::new(None),
         session: None,

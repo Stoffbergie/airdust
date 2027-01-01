@@ -12,6 +12,8 @@ interface FirstRunSourceTileProps {
   readonly isOpen: boolean;
   readonly mainRef?: Ref<HTMLElement>;
   readonly moreRef?: Ref<HTMLButtonElement>;
+  /** Set while the person has to sign in to the app first. */
+  readonly onOpenApp?: (() => void) | undefined;
   readonly onToggleTile: (next: boolean) => void;
   readonly onToggleItem: (item: FirstRunSourceItem, next: boolean) => void;
   readonly onToggleOpen: () => void;
@@ -41,13 +43,38 @@ function TileBody({ tile }: { readonly tile: FirstRunTileData }) {
 }
 
 /** What the app brings, or what is left to set up once WhatsApp was added. */
-function TileNote({ tile }: { readonly tile: FirstRunTileData }) {
+function TileNote({
+  tile,
+  onOpenApp,
+  onCancel,
+}: {
+  readonly tile: FirstRunTileData;
+  readonly onOpenApp: (() => void) | undefined;
+  readonly onCancel: () => void;
+}) {
+  if (onOpenApp !== undefined) {
+    return (
+      <div className="first-run-sub-actions airdust-no-drag">
+        <button type="button" className="first-run-sub-label is-more" onClick={onOpenApp}>
+          {`Open ${tile.title}`}
+        </button>
+        <button type="button" className="first-run-sub-label is-more" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
   const note = <span className="first-run-sub-label">{tile.staticLabel}</span>;
   const isWhatsAppAdded = tile.id === "whatsapp" && !tile.isSignedOut && tile.isOn;
   if (!isWhatsAppAdded || tile.isBlocked === true) return note;
   return (
     <WhatsAppSetupLink className="first-run-sub-label is-more airdust-no-drag" otherwise={note} />
   );
+}
+
+function describeAdding({ id, title }: FirstRunTileData, isWaiting: boolean): string {
+  if (isWaiting) return `Cancel adding ${title}`;
+  return id === "whatsapp" ? "Add WhatsApp" : `Sign in to add ${title}`;
 }
 
 /** One selectable app tile on the "Found on your Mac" screen, with optional account picker. */
@@ -65,7 +92,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           ref={mainRef as Ref<HTMLButtonElement>}
           type="button"
           className="first-run-pickall airdust-no-drag"
-          aria-label={tile.id === "whatsapp" ? "Add WhatsApp" : `Sign in to add ${tile.title}`}
+          aria-label={describeAdding(tile, props.onOpenApp !== undefined)}
           onClick={() => props.onToggleTile(true)}
         >
           <TileBody tile={tile} />
@@ -131,7 +158,11 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
           </div>
         </>
       ) : (
-        <TileNote tile={tile} />
+        <TileNote
+          tile={tile}
+          onOpenApp={props.onOpenApp}
+          onCancel={() => props.onToggleTile(true)}
+        />
       )}
     </div>
   );

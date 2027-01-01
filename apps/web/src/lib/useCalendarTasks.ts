@@ -4,6 +4,7 @@ import { toDateKey } from "./calendarDates.ts";
 import { listToDo, placeTasks } from "./calendarTasks.ts";
 import type { ReminderTools } from "./reminderTools.ts";
 import { useClock } from "./useClock.ts";
+import { useNewTask } from "./useNewTask.ts";
 import { useReminderChanges } from "./useReminderChanges.ts";
 import { useTaskDrag } from "./useTaskDrag.ts";
 import type { ReminderSummaryView } from "./workspaceTypes.ts";
@@ -25,6 +26,7 @@ export function useCalendarTasks(options: {
   const { reminders, change } = useReminderChanges({ reminders: options.reminders, tools });
   const setTime = (reminder: ReminderSummaryView, dueAt: number) =>
     void change(reminder, { dueAt, isAllDay: false });
+  const newTask = useNewTask(tools);
   const { drag, grab } = useTaskDrag(clock, setTime);
 
   const shown =
@@ -46,6 +48,7 @@ export function useCalendarTasks(options: {
     clock,
     inCalendar,
     toDo,
+    newTask,
     revision: tools.revision,
     draggedId: drag?.reminder.id,
     onGrab: (event: PointerEvent<HTMLElement>, reminder: ReminderSummaryView) =>

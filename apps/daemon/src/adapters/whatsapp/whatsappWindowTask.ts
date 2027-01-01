@@ -19,6 +19,14 @@ export type WindowTask =
       readonly mayBeLeft: boolean;
     }
   | {
+      readonly kind: "change";
+      /** The newest message of the chat, which the person sent. */
+      readonly messageId: string;
+      /** What it says until then, with the signs for its looks. */
+      readonly original: string;
+      readonly text: string;
+    }
+  | {
       readonly kind: "react";
       readonly messageId: string;
       readonly emoji: string;

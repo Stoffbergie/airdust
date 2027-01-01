@@ -27,6 +27,8 @@ export interface ChatMessageActions {
   readonly allowSend: boolean;
   /** Names the message box below. Without one, own messages are not changed. */
   readonly boxKey?: string | undefined;
+  /** False where own messages have no menu, as not each of them can be changed. */
+  readonly hasOwnMenu?: boolean | undefined;
 }
 
 interface ChatMessageListProps {

@@ -304,6 +304,8 @@ export const AgentDraftDetailView = Schema.Struct({
   attachments: Schema.Array(AttachmentView),
   /** How often its connection changed it since it was written. */
   agentEdits: Schema.optional(Schema.Number),
+  /** The changes that were asked for, until its connection makes them. */
+  feedback: Schema.optional(Schema.String),
 });
 export type AgentDraftDetailView = typeof AgentDraftDetailView.Type;
 

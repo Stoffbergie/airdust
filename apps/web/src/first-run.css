@@ -781,6 +781,18 @@
     background-color 0.15s,
     color 0.15s;
 }
+.first-run-sub-actions {
+  position: absolute;
+  left: calc(92 * var(--u));
+  top: calc(63 * var(--u));
+  display: flex;
+}
+.first-run-sub-actions > .first-run-sub-label.is-more {
+  position: static;
+  max-width: none;
+  padding: 0 calc(10 * var(--u));
+  white-space: nowrap;
+}
 .first-run-sub-label.is-more:hover,
 .first-run-tile.is-open .first-run-sub-label.is-more {
   background: rgba(255, 255, 255, 0.16);

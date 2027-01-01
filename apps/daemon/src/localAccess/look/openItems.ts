@@ -8,6 +8,8 @@ import { describeRead, describeReadFile } from "../describeUse.ts";
 import { describeOutOfDate } from "../outOfDate.ts";
 import { FILE_PROBLEMS } from "../readAttachment.ts";
 import type { Operation } from "../ScopeGuard.ts";
+import { describeTone } from "../tone/readTone.ts";
+import { findPlaceToAnswer } from "../tone/writingPlaces.ts";
 import {
   type Entry,
   type Reader,
@@ -116,7 +118,14 @@ function writeItem(item: ScopedItem, asked: Asked, reader: Reader): Written {
   return { text, given: { ...item, messages } };
 }
 
-function openItem(asked: Asked, reader: Reader): Opened | undefined {
+/** Finds whom an answer to what was opened is for, when it was opened from the start. */
+function findPlaceOf(item: ScopedItem, asked: Asked, { scoped }: Reader) {
+  if (asked.offset !== undefined || asked.beside !== undefined) return undefined;
+  const canBeAnswered = item.kind === "mail" || item.kind === "chat";
+  return canBeAnswered ? findPlaceToAnswer(asked.id, scoped) : undefined;
+}
+
+async function openItem(asked: Asked, reader: Reader): Promise<Opened | undefined> {
   const { scoped } = reader;
   const { id, beside } = asked;
   const item = scoped.read({ id, beside, offset: undefined, limit: undefined, isFull: false });
@@ -132,7 +141,12 @@ function openItem(asked: Asked, reader: Reader): Opened | undefined {
     isElsewhere ? "not in the inbox" : "",
   ]);
   const messages = readEntryList(given, "messages");
-  return { text: `${title}\n${text}`, accountId: item.accountId, messages };
+  const tone = await describeTone(findPlaceOf(item, asked, reader), reader);
+  return {
+    text: joinParts([`${title}\n${text}`, tone], "\n\n"),
+    accountId: item.accountId,
+    messages,
+  };
 }
 
 function findCopiedMessage(messages: ReadonlyArray<Entry>, id: string): Entry | undefined {
@@ -167,13 +181,13 @@ function writeCopiedMessages(
  * Opens what a person copied for an assistant, at the last of it that is still there, and says what
  * they want done with it.
  */
-function openHandover(
+async function openHandover(
   ids: ReadonlyArray<string>,
   asked: Asked,
   reader: Reader,
-): Opened | undefined {
+): Promise<Opened | undefined> {
   for (const id of ids.toReversed()) {
-    const opened = openItem({ ...asked, shortId: id, id }, reader);
+    const opened = await openItem({ ...asked, shortId: id, id }, reader);
     if (opened === undefined) continue;
     if (asked.offset !== undefined || asked.beside !== undefined) return opened;
     const copied = writeCopiedMessages(ids, opened.messages ?? [], reader);

@@ -1,8 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AgentConnectionView, AgentRights, SourceKind } from "@airdust/contracts";
+import type { AgentConnectionView, AgentLevel, AgentRights, SourceKind } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
-import { NO_RIGHTS, parseAgentRights } from "@airdust/shared/agentRights";
+import {
+  levelInAccount,
+  levelOf,
+  NO_RIGHTS,
+  parseAgentRights,
+  withoutLooseRights,
+} from "@airdust/shared/agentRights";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
@@ -204,4 +210,19 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       activity: queryAgentActivity(db, r.id),
     };
   });
+}
+
+/**
+ * Keeps the rights that count in these accounts. In a calendar that became read only that is only
+ * reading, whatever was given before.
+ */
+export function limitRights(given: AgentRights, accounts: ReadonlyArray<GrantableAccount>) {
+  const writableIds = accounts.filter(({ readOnly }) => !readOnly).map(({ id }) => id);
+  const rights = withoutLooseRights({
+    ...given,
+    read: accounts.map(({ id }) => id),
+    draft: writableIds.filter((id) => given.draft.includes(id)),
+  });
+  const levelIn = (accountId: string): AgentLevel => levelInAccount(rights, accountId);
+  return { rights, level: levelOf(rights), levelIn };
 }

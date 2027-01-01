@@ -3,9 +3,12 @@ import { emojiToShortcode, shortcodeToEmoji } from "../emojiShortcodes.ts";
 import { saveThreadsRead } from "./slackDeepReads.ts";
 import { fetchSlackEmojiPicture } from "./slackEmoji.ts";
 import { SLACK_OWN_PRESENCE } from "./slackOwnPresence.ts";
-import { detectSlackInstallFlavor } from "./slackProfile.ts";
+import { detectSlackInstallFlavor, listSlackSignInFolders } from "./slackProfile.ts";
 import {
+  doesSlackKeyFit,
+  readStoredSlackSignInTag,
   isSlackSessionUnlocked,
+  lookForSlackSignIns,
   lockSlackSession,
   unlockSlackSession,
 } from "./slackSessionReader.ts";
@@ -34,6 +37,11 @@ export const slackModule: ChatAppModule = {
     unlock: () => unlockSlackSession(),
     isUnlocked: isSlackSessionUnlocked,
     lock: lockSlackSession,
+    lookAgain: lookForSlackSignIns,
+    readStoredSignInTag: readStoredSlackSignInTag,
+    doesKeyFit: doesSlackKeyFit,
+    listFolders: listSlackSignInFolders,
+    bundleId: "com.tinyspeck.slackmacgap",
     findOnThisMac: findSlackOnThisMac,
   },
   listJobs: (store) => listSlackJobs(store),

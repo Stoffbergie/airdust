@@ -62,6 +62,15 @@ export function recordChatAccountAnswered(store: StoreDb, accountId: string): vo
   store.db.prepare(`UPDATE accounts SET freshness = 'unavailable' WHERE id = ?`).run(accountId);
 }
 
+/** Takes back that accounts need a sign-in, as soon as there is one and before they were read. */
+export function recordSignInsFound(store: StoreDb, accountIds: ReadonlyArray<string>): void {
+  const update = store.db.prepare(
+    `UPDATE accounts SET freshness = 'unavailable'
+     WHERE id = ? AND freshness IN ('reconnect_required', 'permission_required')`,
+  );
+  for (const accountId of accountIds) update.run(accountId);
+}
+
 /** Lists the tenants or workspaces that were connected before and are still turned on. */
 export function listConnectedChatAccountIds(
   store: StoreDb,

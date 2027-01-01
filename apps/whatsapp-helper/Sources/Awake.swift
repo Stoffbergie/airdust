@@ -22,7 +22,7 @@ extension WhatsApp {
         setHidden(true)
         setHidden(false)
         defer {
-            setHidden(true)
+            if !process.isActive { setHidden(true) }
             _ = becomesTrue(1) {
                 home.give(to: window)
                 return Frame(of: window).isSame(as: home)
@@ -46,6 +46,7 @@ extension WhatsApp {
     /// awake it can stop listening, which only shows in that nothing happens, and then it is woken.
     func assure(in window: Element, _ act: () -> Void, _ isDone: () -> Bool) throws -> Bool {
         if isDone() { return true }
+        try requireFree()
         act()
         if becomesTrue(heardSeconds, isDone) { return true }
         return try whileAwake(window, pace: heardSeconds, startsAfter: lateSeconds, act, isDone)

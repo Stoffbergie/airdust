@@ -6,7 +6,7 @@ import { joinParts, quote, writeTime } from "./plainLines.ts";
 const MESSAGES = 12;
 const MEETINGS = 3;
 
-type OnePerson = Extract<PersonOutcome, { readonly found: "one" }>;
+export type OnePerson = Extract<PersonOutcome, { readonly found: "one" }>;
 
 /** A line about something, and when it was. */
 interface TimedLine {

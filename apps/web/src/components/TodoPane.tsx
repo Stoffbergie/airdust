@@ -83,6 +83,45 @@ function ToDoRow(props: { readonly reminder: ReminderSummaryView; readonly tasks
   );
 }
 
+/** The line to type a new task in. What is not added yet stands under it. */
+function NewTask({ newTask }: { readonly newTask: CalendarTasks["newTask"] }) {
+  return (
+    <div className="max-h-1/2 shrink-0 overflow-y-auto px-2">
+      <div className="flex h-10 items-center gap-2.5 px-2.5 text-ink-muted">
+        <Icon name="plus" />
+        <input
+          value={newTask.words}
+          maxLength={500}
+          aria-label="New task"
+          placeholder="New task"
+          onChange={(event) => newTask.setWords(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) newTask.onAdd();
+          }}
+          className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-muted"
+        />
+      </div>
+      {newTask.unadded.map(([title, state]) => (
+        <div key={title} className="flex items-center gap-2 py-2 pr-2.5 pl-9">
+          <span className="min-w-0 flex-1 truncate text-[13.5px] leading-6 text-ink-muted">
+            {title}
+          </span>
+          {state === "refused" && (
+            <button
+              type="button"
+              aria-label={`Try again to add ${title}`}
+              onClick={() => newTask.onRetry(title)}
+              className="airdust-press h-6 shrink-0 cursor-pointer rounded-full bg-soft px-2.5 text-[12px] font-semibold text-ink-secondary hover:bg-soft-strong hover:text-ink"
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The tasks that wait for a time, beside the calendar they can be dragged into. */
 export function TodoPane(props: { readonly tasks: CalendarTasks; readonly onOpenAll: () => void }) {
   const { tasks } = props;
@@ -101,8 +140,9 @@ export function TodoPane(props: { readonly tasks: CalendarTasks; readonly onOpen
           All reminders
         </button>
       </header>
+      <NewTask newTask={tasks.newTask} />
       {tasks.toDo.length === 0 ? (
-        <p className="px-[18px] py-2 text-[13px] text-ink-muted">Everything has a time</p>
+        <p className="px-[18px] py-2 text-[13px] text-ink-muted">Nothing waits for a time</p>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {tasks.toDo.map((reminder) => (

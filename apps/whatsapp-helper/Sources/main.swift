@@ -3,10 +3,14 @@ import Foundation
 
 /// Something to do in WhatsApp, one line of JSON each.
 struct Task: Decodable {
-    enum Kind: String, Decodable { case access, text, open, close }
+    enum Kind: String, Decodable { case access, text, answer, change, open, close }
     let kind: Kind
     let chat: Chat?
     let text: String?
+    /// The message that an answer quotes, or that a change is for.
+    let messageId: String?
+    /// The text a changed message has until then.
+    let original: String?
     /// Whether an earlier try can have left the text in WhatsApp's box.
     let mayBeLeft: Bool?
 }
@@ -28,6 +32,14 @@ struct Answer: Encodable {
     var tookMs = 0
 }
 
+private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
+    if task.kind == .text { return .new }
+    guard let message = chat.messages.first, message.id == task.messageId, !message.words.isEmpty
+    else { throw Refusal("whatsapp_other_message") }
+    if task.kind == .answer { return .answer(message) }
+    return .change(message, from: toComparable(task.original ?? ""))
+}
+
 private func run(_ task: Task, progress: inout Progress) throws {
     guard AXIsProcessTrusted() else { throw Refusal("whatsapp_no_access") }
     let app = try WhatsApp()
@@ -38,10 +50,19 @@ private func run(_ task: Task, progress: inout Progress) throws {
         names: given.names, phone: given.phone, isSelf: given.isSelf,
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
-    let opened = try open(chat, in: app)
-    guard task.kind == .text, let text = task.text else { return }
+    var opened = try open(chat, in: app)
+    guard let text = task.text else { return }
+    let purpose = try findPurpose(of: task, in: chat)
+    /// A conversation that was open may be scrolled up, and shows its newest messages again once it
+    /// was closed.
+    if task.kind != .text, let newest = chat.messages.first, !opened.window.again().endsWith(newest) {
+        try closeChat(in: app)
+        opened = try open(chat, in: app)
+    }
+    /// After a change the box hears nothing until the conversation was opened again.
+    defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
     if task.mayBeLeft == true { clearLeft(text, in: app) }
-    try send(text, to: opened, in: app, progress: &progress)
+    try send(text, as: purpose, to: opened, in: app, progress: &progress)
 }
 
 private func answer(_ line: String) -> Answer {
