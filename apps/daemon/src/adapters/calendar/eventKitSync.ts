@@ -37,7 +37,7 @@ export interface CalendarWindow {
 /** What one read of Apple Calendar did to the store. */
 export interface AppliedRead {
   readonly changed: boolean;
-  /** Other dates may have changed too: the rest of a series, or where a removed event moved to. */
+  /** Other dates may have changed too: the rest of a series, or where a missing event moved to. */
   readonly mayReachFurther: boolean;
 }
 
@@ -243,11 +243,12 @@ function listStoredRows(store: StoreDb): Array<StoredEventRow> {
   );
 }
 
-function findRemovedRowIds(
+/** The rows to remove, and whether one is of an event that the read shows nowhere else. */
+function findRemovedRows(
   rows: ReadonlyArray<StoredEventRow>,
   read: EventKitReadResult,
   window: CalendarWindow,
-): Set<string> {
+): { readonly removedIds: Set<string>; readonly isAnyMissing: boolean } {
   const toEventKey = (accountId: string, providerEventId: string) =>
     `${accountId} ${providerEventId}`;
   const present = new Set(
@@ -266,7 +267,12 @@ function findRemovedRowIds(
     const wasRead = row.provider_start_at >= window.fromMs && row.provider_start_at < window.toMs;
     return singleEvents.has(eventKey) || wasRead;
   });
-  return new Set(removed.map((row) => row.id));
+  return {
+    removedIds: new Set(removed.map((row) => row.id)),
+    isAnyMissing: removed.some(
+      (row) => !singleEvents.has(toEventKey(row.account_id, row.provider_event_id)),
+    ),
+  };
 }
 
 function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
@@ -302,7 +308,7 @@ export function applyEventKitRead(
   const calendarsPrint = fingerprint(read.calendars);
   const calendarsChanged = applied.get(CALENDARS_KEY)?.print !== calendarsPrint;
   const storedRows = listStoredRows(store);
-  const removedIds = findRemovedRowIds(storedRows, read, window);
+  const { removedIds, isAnyMissing } = findRemovedRows(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
   const entries = assignRowIds(listRowOwners(store, keptRows), read.events);
   const chosen = keepOneCopyEach(entries, applied);
@@ -328,5 +334,5 @@ export function applyEventKitRead(
   for (const { id, print, seen } of changed) applied.set(id, { print, seen });
   store.bumpRevision();
   const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
-  return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
+  return { changed: true, mayReachFurther: seriesChanged || isAnyMissing };
 }
