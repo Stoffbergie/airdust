@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import type { DraftCitationView, DraftClaimView, WrittenText } from "@airdust/contracts";
 
@@ -6,6 +6,8 @@ import type { DraftPatch } from "../lib/draftActions.ts";
 import { isSignatureKnown, type LookedUpSignature } from "../lib/mailSignature.ts";
 import type { FailureNotice } from "../lib/notices.ts";
 import type { AgentDraftDetailView, JumpPlace } from "../lib/workspaceTypes.ts";
+import { AskedChanges } from "./AskedChanges.tsx";
+import { DraftChangesField } from "./DraftChangesField.tsx";
 import { DraftCitationBadge } from "./DraftCitationBadge.tsx";
 import { DraftComposerActions } from "./DraftComposerActions.tsx";
 import { DraftFiles } from "./DraftFiles.tsx";
@@ -14,6 +16,9 @@ import { MailSignature } from "./MailSignature.tsx";
 import { MessageComposer } from "./MessageComposer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { Icon } from "./ui/icon.tsx";
+
+/** What a draft the person wrote has instead of a connection, which nobody can be asked to change. */
+const OWN_DRAFT_AGENT = "local-user";
 
 function DraftBodyWithCitations(props: {
   readonly paragraphs: ReadonlyArray<string>;
@@ -100,6 +105,7 @@ function DraftComposerTop(props: {
   return (
     <>
       {props.byline}
+      <AskedChanges draft={draft} />
       {notice !== undefined && (
         <div
           className={`border-b border-[var(--composer-divider)] bg-[var(--composer-strip)] px-4 py-2 text-[12.5px] ${draft.isAgentRevoked ? "text-danger" : "text-ink-muted"}`}
@@ -160,6 +166,8 @@ function DraftComposerBelow(props: {
   readonly signature: LookedUpSignature;
   readonly withSignature: boolean | undefined;
   readonly onChangeSignature: (withSignature: boolean) => void;
+  readonly isAsking: boolean;
+  readonly onCloseAsking: () => void;
 }) {
   const { draft } = props;
   return (
@@ -174,6 +182,7 @@ function DraftComposerBelow(props: {
         </fieldset>
       )}
       <DraftFiles files={draft.attachments} />
+      {props.isAsking && <DraftChangesField draft={draft} onClose={props.onCloseAsking} />}
     </>
   );
 }
@@ -215,6 +224,9 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
   const { draft, isLocked, signature, withSignature } = props;
   const ownBoxRef = useRef<HTMLDivElement>(null);
   const boxRef = props.boxRef ?? ownBoxRef;
+  const [askingFor, setAskingFor] = useState<string>();
+  const isAsking = askingFor === props.inboxId && !isLocked;
+  const canAsk = !isAsking && draft.agentId !== OWN_DRAFT_AGENT;
   const isEvent = draft.kind === "event";
   const signatureReady = draft.kind !== "mail" || isSignatureKnown(signature, withSignature);
   const canApprove =
@@ -263,6 +275,8 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
             signature={signature}
             withSignature={withSignature}
             onChangeSignature={props.onChangeSignature}
+            isAsking={isAsking}
+            onCloseAsking={() => setAskingFor(undefined)}
           />
         }
         actions={
@@ -271,6 +285,7 @@ export function AgentDraftBody(props: AgentDraftBodyProps) {
             canApprove={canApprove}
             failure={props.failure}
             approveLabel={nameApproval(draft)}
+            onAskForChanges={canAsk ? () => setAskingFor(props.inboxId) : undefined}
             onDiscard={props.onDiscard}
             onApprove={props.onApprove}
           />

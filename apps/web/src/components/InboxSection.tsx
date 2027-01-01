@@ -127,6 +127,7 @@ function describeDrafts(ws: Workspace) {
     openedId: opened?.draftId ?? opened?.id,
     isChatRead: ws.conversation.isOpened,
     onUpdateDraft: ws.updateDraft,
+    onAskForChanges: ws.askForChanges,
     onDiscardDraft: ws.discardDraft,
     onRestoreDraft: ws.restoreDraft,
     onApproveDraft: ws.approveDraft,

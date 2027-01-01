@@ -1,20 +1,28 @@
 import type { FailureNotice } from "../lib/notices.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 
-/** Discards or approves a draft. Says beside that why it was not approved just now. */
+const QUIET =
+  "airdust-press h-[34px] shrink-0 cursor-pointer rounded-[9px] px-3.5 text-[14px] font-medium text-ink-secondary hover:bg-surface-selected hover:text-ink";
+
+/**
+ * Discards, asks for changes to, or approves a draft. Says beside that why it was not approved just
+ * now.
+ */
 export function DraftComposerActions(props: {
   readonly isRevoked: boolean;
   readonly canApprove: boolean;
   /** What approving this draft does. */
   readonly approveLabel: string;
   readonly failure: FailureNotice | undefined;
+  /** Opens the field for changes. Nothing when it is open, or nobody can make them. */
+  readonly onAskForChanges: (() => void) | undefined;
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
 }) {
   const { failure } = props;
   const isFault = failure?.report !== undefined;
   return (
-    <div className="ml-2 inline-flex min-w-0 items-center gap-1.5">
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       {failure !== undefined && (
         <span
           role="alert"
@@ -28,12 +36,13 @@ export function DraftComposerActions(props: {
           Report
         </ActionButton>
       ) : (
-        <button
-          type="button"
-          onClick={props.onDiscard}
-          className="airdust-press h-[34px] shrink-0 cursor-pointer rounded-[9px] px-3.5 text-[14px] font-medium text-ink-secondary hover:bg-surface-selected hover:text-ink"
-        >
+        <button type="button" onClick={props.onDiscard} className={QUIET}>
           Discard
+        </button>
+      )}
+      {!props.isRevoked && props.onAskForChanges !== undefined && (
+        <button type="button" data-notice-action onClick={props.onAskForChanges} className={QUIET}>
+          Ask for changes
         </button>
       )}
       {!props.isRevoked && (
