@@ -78,22 +78,33 @@ export function findChangeObstacle(
   return seen !== undefined && isOverwriting(now, seen, change) ? "error:changed_since" : undefined;
 }
 
-/** Looks whether the calendar took a change after all. It can be tried again when it did not. */
+/**
+ * Looks whether the calendar took a change after all. It can be tried again when it did not. When
+ * others still have to be told by mail, only that is left once the calendar has it.
+ */
 export function settleUncertainChange(
   store: StoreDb,
-  held: { readonly id: string; readonly accountId: string },
+  held: { readonly id: string; readonly accountId: string; readonly isToldByMail: boolean },
   payload: Record<string, unknown>,
 ): void {
   if (!isChange(payload)) throw new KnownFailure("This change can no longer be read");
-  const eventId = findChangeTarget(store, payload, held.accountId);
+  const { target, change } = payload;
+  const eventId = findChangeTarget(store, payload, target.calendarAccountId ?? held.accountId);
   const event = findStoredEvent(store.db, eventId);
-  const isThere = event !== undefined && hasEdit(describeSeen(event), payload.change);
+  const hasReminder =
+    change.reminderMinutes === undefined || change.reminderMinutes === event?.reminder_minutes;
+  const isThere = event !== undefined && hasReminder && hasEdit(describeSeen(event), change);
   if (isThere) {
-    rememberInRow(store, held.id, "made", {});
+    if (held.isToldByMail) rememberInRow(store, held.id, "isSaved", true);
+    else rememberInRow(store, held.id, "made", {});
     rememberInRow(store, held.id, "target.eventId", eventId);
   }
+  const saved = held.isToldByMail
+    ? ({ state: "failed", providerRef: null } as const)
+    : ({ state: "confirmed", providerRef: "calendar" } as const);
+  const outcome = isThere ? saved : { state: "failed", providerRef: "error:calendar" };
   store.db
     .prepare(`UPDATE outbox SET state = ?, provider_ref = ? WHERE id = ? AND state = 'uncertain'`)
-    .run(isThere ? "confirmed" : "failed", isThere ? "calendar" : "error:calendar", held.id);
+    .run(outcome.state, outcome.providerRef, held.id);
   store.bumpRevision();
 }

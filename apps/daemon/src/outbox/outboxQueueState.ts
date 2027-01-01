@@ -12,6 +12,7 @@ import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutb
 import { settleMeetingMail } from "./mailMeetingResult.ts";
 import { IN_ORDER_SQL, inLaneSql, type OutboxLane } from "./outboxLanes.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
+import { COUNT_TRY_SQL } from "./quietTries.ts";
 import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal } from "./sendPermission.ts";
 import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
@@ -46,7 +47,8 @@ function markOutboxTerminal(
   store.db
     .prepare(
       `UPDATE outbox SET state = ${args.state === "failed" ? heldStateSql("failed") : `'${args.state}'`},
-         provider_ref = ?1, updated_at = ?2, payload_json = json_set(payload_json, '$.triedAt', ?2)
+         provider_ref = ?1, updated_at = ?2,
+         payload_json = json_set(${args.state === "uncertain" ? COUNT_TRY_SQL : "payload_json"}, '$.triedAt', ?2)
        WHERE id = ?3 AND state = ?4`,
     )
     .run(args.providerRef, Date.now(), args.id, args.expectedState);

@@ -34,7 +34,7 @@ export const WAITS_FOR_NETWORK_SQL = `(state = 'pending_undo'
  */
 export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json,
     '$.newestSeenAt', '$.heldAt', '$.heldByAnswer', '$.backOnlineDismissed',
-    '$.sentByAgent'),
+    '$.sentByAgent', '$.tries'),
   '$.sendAnyway', CASE
     WHEN state = 'pending_undo' OR provider_ref IN ('${ANSWERED_MEANWHILE}', '${NOT_LOOKED_AT}') THEN 1
     ELSE json_extract(payload_json, '$.sendAnyway') END,
