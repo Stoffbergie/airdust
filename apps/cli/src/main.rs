@@ -21,6 +21,8 @@ struct Connection {
     token: Option<String>,
     /// A connection whose token `airdust connect` keeps, used before any other token.
     profile: Option<String>,
+    /// How the person talks to whoever a message is for, as they said.
+    tone: Option<String>,
     /// The level the last list of tools was for. Nothing until an assistant asked for one.
     listed_level: RefCell<Option<String>>,
     /// Tells this chat from others with the same connection. Only an MCP server is one chat.
@@ -384,7 +386,8 @@ fn usage() -> String {
          read leaves out repeated and very long text of mails. --full gives all of it.\n\
          --profile is the connection that connect made. Without it the token is read from --token\n\
          or AIRDUST_TOKEN.\n\
-         With draft, edit, message, reply and send, these options go before the command.",
+         With draft, edit, message, reply and send, these options go before the command.\n\
+         --tone is how the person talks to whoever the message is for. Give it when Airdust asks.",
         format_banner()
     )
 }
@@ -403,7 +406,7 @@ const MESSAGE_COMMAND: &str = "message";
 const SEND_COMMAND: &str = "send";
 /// Nothing after it is an option.
 const TEXT_MARK: &str = "--";
-const CONNECTION_OPTIONS: [&str; 3] = ["--socket", "--token", "--profile"];
+const CONNECTION_OPTIONS: [&str; 4] = ["--socket", "--token", "--profile", "--tone"];
 
 /// Everything after these commands is what to write, so options go before them.
 fn takes_text(command: &str) -> bool {
@@ -439,6 +442,7 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
         socket_path: default_socket_path(),
         token: env::var("AIRDUST_TOKEN").ok(),
         profile: None,
+        tone: None,
         listed_level: RefCell::new(None),
         session: None,
     };
@@ -459,6 +463,7 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
         match arg.as_str() {
             "--socket" => connection.socket_path = PathBuf::from(value),
             "--profile" => connection.profile = Some(access::name_profile(&value)),
+            "--tone" => connection.tone = Some(value),
             _ => connection.token = Some(value),
         }
     }
@@ -658,6 +663,12 @@ fn main() {
             };
             if let Some(params) = params.as_object_mut() {
                 params.extend(page);
+                params.extend(
+                    connection
+                        .tone
+                        .iter()
+                        .map(|tone| ("tone".to_string(), json!(tone))),
+                );
             }
             let reply = call_daemon(&connection, method, &params);
             if matches!(command, "look" | "open") {
@@ -685,6 +696,7 @@ mod tests {
             socket_path: PathBuf::from("/nonexistent/airdust.sock"),
             token: Some("token".to_string()),
             profile: None,
+            tone: None,
             listed_level: RefCell::new(None),
             session: None,
         }

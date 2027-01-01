@@ -51,6 +51,17 @@ export function hasOwnWords(row: BodyRow): boolean {
   return blocks === undefined || blocks.some(({ kind }) => kind !== "quote");
 }
 
+/** Reads what a stored message says itself, without what it quotes and its pictures. */
+export function readOwnWords(row: BodyRow & { readonly snippet: string }): string {
+  const { blocks } = decodeBody(row);
+  if (blocks === undefined) return row.snippet.trim();
+  return blocks
+    .filter(({ kind }) => kind !== "quote" && kind !== "pictures")
+    .map(({ spans }) => spans.map(({ text }) => text).join(""))
+    .join("\n")
+    .trim();
+}
+
 /** Reads the styled text of a stored chat message, or its preview while there is nothing else. */
 export function readMessageBody(row: BodyRow & { readonly snippet: string }): {
   readonly blocks: ReadonlyArray<ChatBodyBlock>;

@@ -5,6 +5,8 @@ import { ArgumentError, readChoice, readExactText, readText } from "./callArgume
 import { describeDraft, describeSentMessage } from "./describeUse.ts";
 import { oneLine } from "./look/plainLines.ts";
 import type { Operation } from "./ScopeGuard.ts";
+import { writeInTone } from "./tone/writeInTone.ts";
+import { findPlaceToWrite } from "./tone/writingPlaces.ts";
 import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 /** What becomes of what a connection sends without asking. */
@@ -55,6 +57,9 @@ const NOT_SENT_THERE = {
   message: "You may not send from there. Leave a draft. look accounts says where you may",
 } as const;
 
+export const MAY_DRAFT: ReadonlyArray<AgentLevel> = ["draft", "write"];
+export const MAY_SEND: ReadonlyArray<AgentLevel> = ["write"];
+
 const PHONE_NUMBER_RE = /^(?:\+|00)([1-9]\d{6,14})$/;
 
 /** Reads the digits of a full phone number, however it is written. */
@@ -96,47 +101,59 @@ async function findReceiver(
 
 /** Leaves a new mail or chat message waiting for the person, who sends it or not. */
 export const draftMessage: Operation = async (scoped, params) => {
-  const message = await findReceiver(scoped, readMessage(scoped, params), ["draft", "write"]);
+  const message = await findReceiver(scoped, readMessage(scoped, params), MAY_DRAFT);
   if (message === undefined) return NOT_DRAFTED_THERE;
-  const outcome = scoped.messages.draftMessage(message);
-  if (!outcome.ok) {
-    const { problem } = outcome;
-    if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
-    return NOT_DRAFTED_THERE;
-  }
-  const { id, accountId, to, subject } = outcome;
-  const state = "waiting for the person to approve it";
-  const words = scoped.messages.describeText(outcome);
-  return {
-    ok: true,
-    data: { id, accountId, to, subject, ...words, files: nameFiles(message), state },
-    use: describeDraft(outcome),
-  };
+  return writeInTone(
+    findPlaceToWrite(message, scoped),
+    { scoped, params, levels: MAY_DRAFT },
+    () => {
+      const outcome = scoped.messages.draftMessage(message);
+      if (!outcome.ok) {
+        const { problem } = outcome;
+        if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
+        return NOT_DRAFTED_THERE;
+      }
+      const { id, accountId, to, subject } = outcome;
+      const state = "waiting for the person to approve it";
+      const words = scoped.messages.describeText(outcome);
+      return {
+        ok: true,
+        data: { id, accountId, to, subject, ...words, files: nameFiles(message), state },
+        use: describeDraft(outcome),
+      };
+    },
+  );
 };
 
 /** Sends a new mail or chat message without asking. */
 export const sendMessage: Operation = async (scoped, params) => {
   const written = readMessage(scoped, params);
   if (!scoped.canSend) return SENDING_OFF;
-  const message = await findReceiver(scoped, written, ["write"]);
+  const message = await findReceiver(scoped, written, MAY_SEND);
   if (message === undefined) return NOT_SENT_THERE;
-  const outcome = scoped.messages.sendMessage(message);
-  if (!outcome.ok) {
-    const { problem } = outcome;
-    if (problem === "sendingOff") return SENDING_OFF;
-    if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
-    return NOT_SENT_THERE;
-  }
-  const { id, accountId, to, subject } = outcome;
-  const words = scoped.messages.describeText(outcome);
-  const data = {
-    id,
-    accountId,
-    to,
-    subject,
-    ...words,
-    files: nameFiles(message),
-    state: GOES_OUT_SOON,
-  };
-  return { ok: true, data, use: describeSentMessage(outcome) };
+  return writeInTone(
+    findPlaceToWrite(message, scoped),
+    { scoped, params, levels: MAY_SEND },
+    () => {
+      const outcome = scoped.messages.sendMessage(message);
+      if (!outcome.ok) {
+        const { problem } = outcome;
+        if (problem === "sendingOff") return SENDING_OFF;
+        if (problem !== "notAllowedHere") throw new ArgumentError(PROBLEMS[problem]);
+        return NOT_SENT_THERE;
+      }
+      const { id, accountId, to, subject } = outcome;
+      const words = scoped.messages.describeText(outcome);
+      const data = {
+        id,
+        accountId,
+        to,
+        subject,
+        ...words,
+        files: nameFiles(message),
+        state: GOES_OUT_SOON,
+      };
+      return { ok: true, data, use: describeSentMessage(outcome) };
+    },
+  );
 };

@@ -207,7 +207,8 @@ const PERSONAL_MAIL_DOMAINS = new Set([
   "fastmail.com",
 ]);
 
-function isLikelyPersonalMailAddress(address: string): boolean {
+/** Whether an address is at a provider that anybody can have one at, and not at a company. */
+export function isLikelyPersonalMailAddress(address: string): boolean {
   const domain = address.split("@")[1]?.toLowerCase() ?? "";
   return PERSONAL_MAIL_DOMAINS.has(domain);
 }
