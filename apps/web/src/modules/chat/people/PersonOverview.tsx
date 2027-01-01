@@ -18,7 +18,9 @@ import { ChatPersonContext } from "./chatPersonContext.ts";
 import { type ChatPersonFallback, resolvePersonIdentity } from "./chatPersonIdentity.ts";
 import { PersonDayBar } from "./PersonDayBar.tsx";
 
-function PersonHead(props: ReturnType<typeof resolvePersonIdentity>) {
+function PersonHead(
+  props: ReturnType<typeof resolvePersonIdentity> & { readonly isUnsaved: boolean },
+) {
   const { name, role, email, initials, tint, avatarUrl } = props;
   return (
     <div className="flex items-center gap-3.5">
@@ -31,6 +33,9 @@ function PersonHead(props: ReturnType<typeof resolvePersonIdentity>) {
           </p>
         )}
         {email !== undefined && <CopyAddress email={email} />}
+        {props.isUnsaved && (
+          <p className="text-[13.5px] leading-[19px] text-ink-muted">Not in your contacts</p>
+        )}
       </div>
     </div>
   );
@@ -45,7 +50,7 @@ function WideButton(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className="airdust-press inline-flex h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-soft px-3 text-[13.5px] font-semibold whitespace-nowrap text-ink hover:bg-soft-strong"
+      className="airdust-press inline-flex h-[34px] min-w-fit flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-soft px-3 text-[13.5px] font-semibold whitespace-nowrap text-ink hover:bg-soft-strong"
     >
       {props.icon}
       {props.children}
@@ -104,8 +109,12 @@ function NextTogether(props: {
 export function PersonOverview(props: {
   readonly fallback: ChatPersonFallback;
   readonly person: ChatPersonView | null;
+  /** True for someone who is not in the address book of the app. */
+  readonly isUnsaved?: boolean;
+  /** Goes to the chat with them. Absent in that chat. */
+  readonly onMessage?: (() => void) | undefined;
 }) {
-  const { person } = props;
+  const { person, onMessage } = props;
   const app = useContext(EventFormAppContext);
   const { role, ...look } = resolvePersonIdentity(person, props.fallback);
   const other = person?.isSelf === false ? person : undefined;
@@ -114,9 +123,14 @@ export function PersonOverview(props: {
   return (
     <>
       <div className="flex flex-col gap-5">
-        <PersonHead role={role} {...look} />
-        {(other?.callUrl !== undefined || canPlan) && (
+        <PersonHead role={role} {...look} isUnsaved={props.isUnsaved === true} />
+        {(onMessage !== undefined || other?.callUrl !== undefined || canPlan) && (
           <div className="flex flex-wrap gap-2">
+            {onMessage !== undefined && (
+              <WideButton icon={<Icon name="chat" size="small" />} onClick={onMessage}>
+                Message
+              </WideButton>
+            )}
             {other?.callUrl !== undefined && (
               <WideButton
                 icon={<Icon name="phone" size="small" />}

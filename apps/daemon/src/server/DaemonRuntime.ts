@@ -136,6 +136,7 @@ export class DaemonRuntime {
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
     clearUpAtStart(this);
+    this.notifyListeners();
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
     this.writers?.voice.start();
@@ -312,8 +313,9 @@ export class DaemonRuntime {
     token: string,
     operation: string,
     params: Record<string, unknown>,
+    session?: string,
   ): Promise<LocalAccessResult> {
-    return this.agentCalls.run({ token, operation, params });
+    return this.agentCalls.run({ token, operation, params, session });
   }
 
   close(): void {

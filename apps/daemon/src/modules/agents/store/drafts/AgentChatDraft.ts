@@ -67,12 +67,14 @@ export function createAgentChatDraft(
   const subject = `Reply in ${name}`;
   const id = insertAgentDraft(store, {
     connectionId: request.connectionId,
+    session: request.session,
     accountId,
     accountAddress: chat.accountAddress,
     subject,
     text,
     written,
     files: request.files,
+    isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
     answeredJson: describeAnswered(chat),

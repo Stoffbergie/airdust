@@ -66,7 +66,7 @@ private func run(_ task: Task, progress: inout Progress) throws {
     if task.kind == .close { return try closeChat(in: app) }
     guard let given = task.chat else { throw Refusal("whatsapp_chat_not_found") }
     let chat = Chat(
-        names: given.names, phone: given.phone, isSelf: given.isSelf,
+        names: given.names, phone: given.phone, searches: given.searches, isSelf: given.isSelf,
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
     let opened = try openAtNewest(chat, for: task, in: app)

@@ -5,6 +5,7 @@ import { Icon } from "../../../ui/icons/icon.tsx";
 import { IconTooltip } from "../../../ui/popups/icon-tooltip.tsx";
 import type { InboxItem, MailThreadDetail } from "../../../workspace/workspaceTypes.ts";
 import { AgentCopyButton } from "../../agents/AgentCopyButton.tsx";
+import { readPlaceChange } from "../../inbox/inboxItems.ts";
 import { type MailFiling, MailMoreMenu } from "./MailMoreMenu.tsx";
 
 const TOOLBAR_BTN =
@@ -13,7 +14,6 @@ const TOOLBAR_BTN =
 interface MailActionHeaderProps {
   readonly item: InboxItem;
   readonly subject: string;
-  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onForward: () => void;
   readonly onArchive: () => void;
   /** Left out for a mail that is only listed, which cannot be put anywhere. */
@@ -24,16 +24,17 @@ interface MailActionHeaderProps {
   /** What is copied for an assistant: the shown message, or the conversation. */
   readonly copyId: string;
   readonly onSettle: () => void;
-  readonly onRestoreToInbox?: (() => void) | undefined;
+  readonly onRestoreToInbox: () => void;
   readonly onToggleFlag: () => void;
   readonly onOpenSnooze: () => void;
 }
 
 function TriageButtons(props: MailActionHeaderProps) {
   const { flagged } = props.item;
+  const placeChange = readPlaceChange(props.item);
   return (
     <>
-      {props.isSettledOrSnoozed && props.onRestoreToInbox !== undefined ? (
+      {placeChange === "restore" && (
         <IconTooltip label="Move to New">
           <ToolbarButton
             onClick={props.onRestoreToInbox}
@@ -43,7 +44,8 @@ function TriageButtons(props: MailActionHeaderProps) {
             <Icon name="move-up" />
           </ToolbarButton>
         </IconTooltip>
-      ) : (
+      )}
+      {placeChange === "settle" && (
         <IconTooltip label="Settle" shortcut="E">
           <ToolbarButton onClick={props.onSettle} aria-label="Settle" className={TOOLBAR_BTN}>
             <Icon name="check" />

@@ -32,7 +32,7 @@ fn describe_act(can_send: bool) -> Value {
         "withdraw",
     ];
     let mut description =
-        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. Write in the tone that look and open show for that person or chat. edit changes a draft of yours that still waits. Nobody is invited before that"
+        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. The person tells you what to say, not how: write it the way they write in that chat, with the same length, capitals, greeting, closing and punctuation. Only words they dictate stay as they are. edit changes a draft of yours that still waits. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);
@@ -61,7 +61,7 @@ fn describe_act(can_send: bool) -> Value {
             },
             "subject": plain,
             "account": plain,
-            "tone": text("Only when Airdust asked for it: who they are to the person and how they would talk to them, in the person's own words"),
+            "tone": text("Only what the person said by themselves about how they talk to them"),
             "emoji": text("For react: 👍, or a name like :tada:"),
             "remove": { "type": "boolean", "description": "Take the reaction back, also one the person put there" },
             "start": text("Only for events, as are end and place. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),

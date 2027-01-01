@@ -80,9 +80,14 @@ export interface ChatContainerMeta {
   readonly providerNotifiesAllFromMs?: number | undefined;
   /** Set while it is a channel that is not muted there: later posts than this moment come in. */
   readonly postsFromMs?: number | undefined;
+  /**
+   * Set while it is a group or direct message that is not muted there: of a group, later messages
+   * than this moment all come in.
+   */
+  readonly everyMessageFromMs?: number | undefined;
   /** Whether it was looked at how many people a group has. */
   readonly isGroupSizeKnown?: boolean | undefined;
-  /** Set while it is a group of a few people: later messages than this moment all come in. */
+  /** Set while it is a group of a few people: later messages than this moment make a notification. */
   readonly smallGroupFromMs?: number | undefined;
   /** Up to when it was one, once it has grown. */
   readonly smallGroupToMs?: number | undefined;

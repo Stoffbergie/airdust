@@ -1,9 +1,10 @@
 import type { StoreDb } from "../../../../store/StoreDb.ts";
 import { buildChatFileNamesSql } from "../../messages/chatFileNames.ts";
-import { COMES_TO_INBOX_SQL } from "./chatNotify.ts";
+import { COMES_TO_INBOX_SQL, WOULD_COME_IN_NOW_SQL } from "./chatNotify.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { DELETED_FLAG, SELF_FLAG } from "./shownInChannel.ts";
+import { IS_TOPIC_LAST_MESSAGE_SQL } from "./teamsListedText.ts";
 
 /** What the id of the inbox row of a chat starts with. */
 export const CHAT_INBOX_PREFIX = "chat-inbox:";
@@ -16,14 +17,19 @@ const IS_LISTED_CHANNEL_SQL = `EXISTS (SELECT 1 FROM items own
   WHERE own.container_id = c.id
     AND (own.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = ${String(SELF_FLAG)})`;
 
+/** SQL for when the app of chat `c` was connected. */
 const CONNECTED_MS_SQL = `IFNULL((SELECT CAST(s.config_json AS INTEGER) FROM source_settings s
   WHERE s.id = 'chat_zero_watermark:' || c.source), 0)`;
 
 /** SQL that is true for a message `i` that moves chat `c` up the list. */
-const COUNTS_SQL = `(i.created_at <= ${CONNECTED_MS_SQL} OR ${COMES_TO_INBOX_SQL})`;
+const COUNTS_SQL = `IIF(i.created_at <= ${CONNECTED_MS_SQL},
+  ${WOULD_COME_IN_NOW_SQL}, ${COMES_TO_INBOX_SQL})`;
 
 const WRITTEN_BY_OTHERS_SQL = `i.container_id = c.id
   AND (i.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = 0`;
+
+/** SQL that is true for a message `i` of someone else that moves chat `c` up the list. */
+export const MOVES_CHAT_SQL = `${WRITTEN_BY_OTHERS_SQL} AND ${COUNTS_SQL}`;
 
 const WRITTEN_BY_PERSON_SQL = `i.container_id = c.id
   AND (i.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = ${String(SELF_FLAG)}`;
@@ -34,7 +40,7 @@ const WRITTEN_BY_PERSON_SQL = `i.container_id = c.id
  * chat in its place.
  */
 const SHOWN_MESSAGE_SQL = `COALESCE(
-  (SELECT i.rowid FROM items i WHERE ${WRITTEN_BY_OTHERS_SQL} AND ${COUNTS_SQL}
+  (SELECT i.rowid FROM items i WHERE ${MOVES_CHAT_SQL}
    ORDER BY i.created_at DESC LIMIT 1),
   (SELECT i.rowid FROM items i WHERE ${WRITTEN_BY_PERSON_SQL} ORDER BY i.created_at DESC LIMIT 1),
   (SELECT i.rowid FROM items i WHERE ${WRITTEN_BY_OTHERS_SQL} ORDER BY i.created_at LIMIT 1))`;
@@ -43,7 +49,7 @@ const IS_OWN_SQL = `(m.flags_mask & ${String(SELF_FLAG)}) != 0`;
 const IS_DIRECT_SQL = `(c.kind = 'dm' AND NOT ${IS_GROUP_SQL})`;
 
 /** What the app's own list says of a chat of which no message is stored. */
-const LISTED_TEXT_SQL = `IIF(c.kind = 'dm', c.topic, '')`;
+const LISTED_TEXT_SQL = `IIF(${IS_TOPIC_LAST_MESSAGE_SQL}, c.topic, '')`;
 const LISTED_MS_SQL = `IFNULL(c.meta_json ->> '$.latestMs', 0)`;
 
 /**

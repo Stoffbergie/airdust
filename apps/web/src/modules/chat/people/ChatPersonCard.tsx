@@ -9,8 +9,9 @@ import { describePresence, presenceTextTone } from "../../../ui/icons/presence-m
 import { PopPanel } from "../../../ui/popups/pop-panel.tsx";
 import { startPersonCall } from "../../calls/startPersonCall.ts";
 import { holdCardsUntilMoved, useSoleCard } from "../conversation/useSoleCard.ts";
-import { ChatPersonContext, type ChatPersonContextValue } from "./chatPersonContext.ts";
+import { ChatPersonContext } from "./chatPersonContext.ts";
 import { type ChatPersonFallback, resolvePersonIdentity } from "./chatPersonIdentity.ts";
+import { findWayToChat } from "./findWayToChat.ts";
 import { prefetchChatPerson, readChatPerson, useChatPerson } from "./useChatPerson.ts";
 
 function PersonHeader(props: {
@@ -137,18 +138,6 @@ function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFa
     dmId: isSelf ? undefined : person?.dmId,
     callUrl: isSelf ? undefined : person?.callUrl,
   };
-}
-
-/** How to get to the chat with someone. Absent when it is the one that is open. */
-function findWayToChat(
-  { id, dmId, isSelf, canStartChat }: ChatPersonView,
-  { channelId, accountId, onOpenChat, onStartChat }: ChatPersonContextValue,
-): (() => void) | undefined {
-  if (isSelf || dmId === channelId) return undefined;
-  if (dmId !== undefined) return () => onOpenChat(dmId);
-  if (canStartChat !== true || accountId === undefined || onStartChat === undefined)
-    return undefined;
-  return () => onStartChat({ accountId, personId: id });
 }
 
 /** Card showing who someone is, their availability, next event together, and supported actions. */

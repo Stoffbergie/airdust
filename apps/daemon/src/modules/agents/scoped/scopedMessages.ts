@@ -10,7 +10,9 @@ import { waitsForNetwork } from "../../outbox/sendTimes.ts";
 import {
   type DraftEdit,
   type DraftEditOutcome,
+  describePersonText,
   editWaitingDraft,
+  type PersonText,
   readWaitingDraft,
   type WaitingDraft,
 } from "../store/drafts/AgentDraftEdit.ts";
@@ -56,6 +58,7 @@ import {
   readDraftHearing,
   TAKEN_BACK,
 } from "../store/drafts/draftHearing.ts";
+import { isDraftHeld, showHeldDraft } from "../store/drafts/heldDraft.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 
 /** Whose message is meant. Another connection's is never found. */
@@ -138,6 +141,10 @@ export interface ScopedMessages {
   /** A draft of this connection to change, while it waits. */
   findWaiting(id: string): WaitingDraft | "notWaiting" | undefined;
   edit(draft: WaitingDraft, edit: DraftEdit): DraftEditOutcome;
+  /** Whether the person does not see a draft yet. */
+  isHeld(id: string): boolean;
+  /** What the person made of the text of a draft that waits, when they changed it. */
+  readPersonText(id: string): PersonText | undefined;
   /** What it wrote and can still get news about. */
   listToHearOf(): ReadonlyArray<string>;
   readHearing(id: string): DraftHearing | undefined;
@@ -261,8 +268,8 @@ type MessageGrant = Omit<Parameters<typeof sendAgentReply>[1], "itemId" | keyof 
 
 /** Opens the messages of one connection, in the accounts it still reads. */
 export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedMessages {
-  const { connectionId, accountIds, rights } = grant;
-  const drafting = { connectionId, accountIds, allowedIds: rights.draft };
+  const { connectionId, session, accountIds, rights } = grant;
+  const drafting = { connectionId, session, accountIds, allowedIds: rights.draft };
   return {
     findFiles: grant.findFiles,
     draftReply: (itemId, message) =>
@@ -289,7 +296,16 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
       if (message.state !== "waiting") return "notWaiting";
       return readWaitingDraft(store, id) ?? "notWaiting";
     },
-    edit: (draft, edit) => editWaitingDraft(store, draft, { edit, allowedIds: rights.draft }),
+    edit: (draft, edit) => {
+      const outcome = editWaitingDraft(store, draft, { edit, allowedIds: rights.draft });
+      if (outcome.ok) showHeldDraft(store, draft.id);
+      return outcome;
+    },
+    isHeld: (id) => isDraftHeld(store, id),
+    readPersonText: (id) => {
+      const draft = readWaitingDraft(store, id);
+      return draft?.isTextChangedHere === true ? describePersonText(draft) : undefined;
+    },
     listToHearOf: () => listDraftsToHearOf(store, connectionId),
     readHearing: (id) => readDraftHearing(store, { connectionId, id }),
     noteHeard: (id, mark) => noteDraftHeard(store, { connectionId, id }, mark),

@@ -5,6 +5,7 @@ import { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
 import { ChatReactionView } from "./chatReactions.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 import { BusyStretch } from "./meetings.ts";
+import { SharedFileView } from "./sharedInChat.ts";
 import { WrittenText } from "./written.ts";
 
 /** Why a message written here did not reach anybody: it waits for a connection, or it needs help. */
@@ -384,37 +385,17 @@ export const ChatNotifyView = Schema.Struct({
 });
 export type ChatNotifyView = typeof ChatNotifyView.Type;
 
-/** A file of a conversation, with the message it came with. */
-const SharedFileView = Schema.Struct({
-  ...AttachmentView.fields,
-  messageId: Schema.String,
-  /** The thread the message is in, when it is a reply. */
-  parentId: Schema.optional(Schema.String),
-  /** Who sent it and when, such as `Thabo, 09:39`. */
-  sent: Schema.String,
-});
-
-/** A web address that was sent in a conversation. */
-export const SharedLinkView = Schema.Struct({
-  url: Schema.String,
-  /** What the page is called, or the words that opened it. Absent for a bare address. */
-  title: Schema.optional(Schema.String),
-  /** Who sent it last and when, such as `Thabo, 09:39`. */
-  sent: Schema.String,
-});
-export type SharedLinkView = typeof SharedLinkView.Type;
-
 /** Right-hand Channel Details inspector payload. */
 export const ChannelDetailsView = Schema.Struct({
   channelId: Schema.String,
   name: Schema.String,
   sourceLabel: Schema.String,
   /** What a channel is for. Empty when nobody wrote that, and in a chat. */
-  topic: Schema.String,
+  topic: Schema.Array(ChatBodyBlock),
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   notify: ChatNotifyView,
-  /** The latest pictures there is a small version of. */
+  /** The latest pictures there is a small version of, or of which that is still looked up. */
   sharedPhotos: Schema.Array(SharedFileView),
   sharedFiles: Schema.Array(SharedFileView),
   /** People who wrote here, latest first. */

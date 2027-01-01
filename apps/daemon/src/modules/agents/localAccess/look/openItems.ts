@@ -8,7 +8,7 @@ import { describeRead, describeReadFile } from "../describeUse.ts";
 import { describeOutOfDate } from "../outOfDate.ts";
 import { FILE_PROBLEMS } from "../readAttachment.ts";
 import type { Operation } from "../ScopeGuard.ts";
-import { describeTone } from "../tone/readTone.ts";
+import { writeWithOwnWords } from "../tone/readTone.ts";
 import { findPlaceToAnswer } from "../tone/writingPlaces.ts";
 import {
   type Entry,
@@ -101,7 +101,7 @@ interface Written {
   readonly given: ScopedItem;
 }
 
-function writeItem(item: ScopedItem, asked: Asked, reader: Reader): Written {
+function writeItem(item: ScopedItem, asked: Asked, reader: Reader, room: number): Written {
   const shortId = pickShortId(asked, item.kind, reader);
   const isConversation = item.kind === "mail" || item.kind === "chat";
   if (!isConversation) {
@@ -114,7 +114,7 @@ function writeItem(item: ScopedItem, asked: Asked, reader: Reader): Written {
   }
   const opened = { shortId, messageId: asked.id, beside: asked.beside };
   if (item.kind === "mail") return { text: writeMail(item, opened, reader), given: item };
-  const { text, messages } = writeChat(item, opened, reader);
+  const { text, messages } = writeChat(item, { ...opened, room }, reader);
   return { text, given: { ...item, messages } };
 }
 
@@ -130,7 +130,13 @@ async function openItem(asked: Asked, reader: Reader): Promise<Opened | undefine
   const { id, beside } = asked;
   const item = scoped.read({ id, beside, offset: undefined, limit: undefined, isFull: false });
   if (item === undefined) return undefined;
-  const { text, given } = writeItem(item, asked, reader);
+  const write = (room: number) => {
+    const written = writeItem(item, asked, reader, room);
+    const shown = readEntryList(written.given, "messages");
+    return { ...written, shownIds: shown.map((message) => readEntryBody(message, "id")) };
+  };
+  const place = findPlaceOf(item, asked, reader);
+  const { text, given, ownWords } = await writeWithOwnWords(place, write, reader);
   scoped.recordUse(describeRead(given));
   const account =
     scoped.accounts.find(({ id: accountId }) => accountId === item.accountId)?.name ?? "";
@@ -141,9 +147,8 @@ async function openItem(asked: Asked, reader: Reader): Promise<Opened | undefine
     isElsewhere ? "not in the inbox" : "",
   ]);
   const messages = readEntryList(given, "messages");
-  const tone = await describeTone(findPlaceOf(item, asked, reader), reader);
   return {
-    text: joinParts([`${title}\n${text}`, tone], "\n\n"),
+    text: joinParts([title, text, ownWords], "\n"),
     accountId: item.accountId,
     messages,
   };
@@ -214,8 +219,9 @@ export async function openOne(id: string, reader: Reader): Promise<string | unde
 /** Opens a few things in full, or as much of each as fits, each by the id a list gave. */
 export const openItems: Operation = async (scoped, params) => {
   const nowMs = Date.now();
-  const reader = { scoped, now: formatLocalIso(nowMs) };
-  const asked = readIds(params["ids"]).map((id) => readAsked(id, reader));
+  const ids = readIds(params["ids"]);
+  const reader = { scoped, now: formatLocalIso(nowMs), isAboutOne: ids.length === 1 };
+  const asked = ids.map((id) => readAsked(id, reader));
   const opened = await Promise.all(asked.map((one) => openAsked(one, reader)));
   const [first] = asked;
   if (first !== undefined && opened.length === 1 && opened[0] === undefined) {

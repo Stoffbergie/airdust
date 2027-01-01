@@ -10,7 +10,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
 
 import { HoverGlide } from "../hover-glide.tsx";
 import {
@@ -122,16 +122,24 @@ export function PopMenu(props: {
   /** When true, picking an already-chosen item still runs `onSelect`. */
   readonly reselect?: boolean;
   readonly finalFocus?: MenuContentProps["finalFocus"];
+  readonly onOpenChange?: ((isOpen: boolean) => void) | undefined;
 }) {
+  const { onOpenChange } = props;
   const { side = "bottom", align = "end", widthClass = "w-[236px]", reselect = false } = props;
   const [open, setOpen] = useState(false);
+  const changeOpen = (isOpening: boolean) => {
+    setOpen(isOpening);
+    onOpenChange?.(isOpening);
+  };
+  const onDismiss = useEffectEvent(() => changeOpen(false));
   useEffect(() => {
-    const onDismiss = () => setOpen(false);
-    window.addEventListener(DISMISS_MENUS_EVENT, onDismiss);
-    return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
-  }, []);
+    if (!open) return;
+    const dismiss = () => onDismiss();
+    window.addEventListener(DISMISS_MENUS_EVENT, dismiss);
+    return () => window.removeEventListener(DISMISS_MENUS_EVENT, dismiss);
+  }, [open]);
   return (
-    <Menu modal={false} open={open} onOpenChange={setOpen}>
+    <Menu modal={false} open={open} onOpenChange={changeOpen}>
       <MenuTrigger render={props.trigger} />
       <MenuContent
         aria-label={props.label}

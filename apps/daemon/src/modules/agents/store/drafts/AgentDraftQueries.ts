@@ -21,6 +21,7 @@ import { isFirstChatRead } from "../../../chat/store/list/firstChatReads.ts";
 import { readDraftReaction } from "../../../outbox/chat/agentReaction.ts";
 import { readWritten } from "../../../outbox/writtenContent.ts";
 import { describeDraftEvent } from "./draftEvent.ts";
+import { describeFeedback, type FeedbackRow } from "./draftHearing.ts";
 import { DRAFT_THREAD_SQL } from "./draftPlace.ts";
 
 const isMailProvider = Schema.is(MailProvider);
@@ -211,7 +212,7 @@ export const IS_WRITER_REVOKED = `(d.agent_id != 'local-user' AND NOT EXISTS (
   SELECT 1 FROM connections c WHERE c.id = d.agent_id AND c.revoked = 0
 ))`;
 
-interface DraftQueryRow {
+interface DraftQueryRow extends FeedbackRow {
   readonly id: string;
   readonly inbox_id: string;
   readonly draft_ref: string;
@@ -239,7 +240,6 @@ interface DraftQueryRow {
   readonly claims_json: string;
   readonly attachments_json: string;
   readonly agent_edits: number;
-  readonly feedback: string | null;
   readonly event_json: string | null;
   readonly thread_parent_id: string | null;
 }
@@ -274,7 +274,7 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
      LEFT JOIN accounts a ON a.id = d.account_id
      LEFT JOIN containers c
        ON c.id = COALESCE(i.channel_id, d.channel_id) AND c.account_id = d.account_id
-     WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state != 'deleted')
+     WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state NOT IN ('deleted', 'held'))
      ORDER BY d.updated_at DESC`,
   );
 
@@ -312,6 +312,6 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     citations: queryDraftCitations(db, r.id),
     attachments: readDraftFiles(r.attachments_json),
     agentEdits: r.agent_edits,
-    feedback: r.feedback ?? undefined,
+    ...describeFeedback(r),
   }));
 }

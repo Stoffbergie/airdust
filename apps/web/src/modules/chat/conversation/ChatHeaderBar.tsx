@@ -5,7 +5,6 @@ import { CHAT_SOURCE_NAMES } from "@airdust/shared/accounts/chatSources";
 
 import { HeaderWords } from "../../../ui/header-words.tsx";
 import { ChatFaceAvatar } from "../../../ui/icons/chat-avatar.tsx";
-import { Icon } from "../../../ui/icons/icon.tsx";
 import { describePresence, describeReach } from "../../../ui/icons/presence-mark.tsx";
 import { SourceBrandIcon } from "../../../ui/icons/source-brand-icon.tsx";
 import { IconTooltip } from "../../../ui/popups/icon-tooltip.tsx";
@@ -123,8 +122,6 @@ export function ChatHeaderBar(props: {
   readonly page: string;
   /** The other person of a one-to-one chat, once they are known. */
   readonly partner: ChatPersonView | null;
-  /** While nothing of it comes into the inbox. */
-  readonly isMuted: boolean;
   /** Shows the details of the other person of a one-to-one chat. */
   readonly onShowPerson: () => void;
   /** Buttons on the right. */
@@ -151,15 +148,7 @@ export function ChatHeaderBar(props: {
               onShowPerson={props.onShowPerson}
             />
           )}
-          {heading.isUnsavedPerson === true && (
-            <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
-          )}
           {shown !== undefined && <PartnerState shown={shown} partner={partner} />}
-          {props.isMuted && (
-            <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
-              <Icon name="bell-off" size="small" />
-            </span>
-          )}
         </>
       )}
       <HeaderWords page={props.page} />

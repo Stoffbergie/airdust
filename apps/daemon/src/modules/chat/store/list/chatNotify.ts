@@ -51,7 +51,7 @@ export interface DefaultNotifyRule {
 const EVERYTHING_FROM_SQL = `CASE
   WHEN c.kind <> 'dm' OR IFNULL(c.meta_json ->> '$.providerMuted', 0) <> 0
     THEN c.meta_json ->> '$.providerNotifiesAllFromMs'
-  WHEN ${IS_GROUP_SQL} THEN c.meta_json ->> '$.smallGroupFromMs'
+  WHEN ${IS_GROUP_SQL} THEN IFNULL(c.meta_json ->> '$.everyMessageFromMs', 0)
   ELSE 0 END`;
 
 /** SQL for the moment after which posts come in from conversation `c` unless told otherwise. */
@@ -59,8 +59,8 @@ const POSTS_FROM_SQL = `IIF(c.kind = 'channel', c.meta_json ->> '$.postsFromMs',
 
 /**
  * Reads what a conversation brings into the inbox by itself: everything from a direct message or a
- * group of a few people that is not muted, or from a channel set to all new messages in Teams, the
- * posts of any other channel that is not muted, and otherwise only mentions.
+ * group that is not muted, or from a channel set to all new messages in Teams, the posts of any
+ * other channel that is not muted, and otherwise only mentions.
  */
 export function readDefaultNotifyRule(db: DatabaseSync, containerId: string): DefaultNotifyRule {
   const row = sqlGet<{
@@ -153,11 +153,16 @@ export function isStoredWithPosts(message: {
   return isInChannel && (flags & FROM_APP_FLAG) === 0;
 }
 
+/** SQL that is true for a message `i` that this reach brings in. */
+function buildIsReachedSql(reachSql: string): string {
+  return `CASE ${reachSql}
+    WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
+    WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${COMES_WITH_POSTS_SQL} ELSE 0 END`;
+}
+
 function buildComesInSql(choice: ChoicePath): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE ${buildReachSql(choice, "i.created_at")}
-          WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
-          WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${COMES_WITH_POSTS_SQL} ELSE 0 END)`;
+    AND ${buildIsReachedSql(buildReachSql(choice, "i.created_at"))})`;
 }
 
 /**
@@ -167,6 +172,14 @@ function buildComesInSql(choice: ChoicePath): string {
 export const COMES_TO_INBOX_SQL = `IIF(
   i.created_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
   ${buildComesInSql("$.notify.before")}, ${buildComesInSql("$.notify")})`;
+
+/**
+ * SQL that is true for a stored message `i` that conversation `c` would bring in when it was
+ * written now. For those from before its app was connected, when nothing came in yet.
+ */
+export const WOULD_COME_IN_NOW_SQL = buildIsReachedSql(
+  buildReachSql("$.notify", String(Number.MAX_SAFE_INTEGER)),
+);
 
 /** SQL for what conversation `c` brought in when the message of its inbox row `i` arrived. */
 const INBOX_ROW_REACH_SQL = `IIF(
@@ -183,12 +196,25 @@ export const IS_MORE_THAN_MENTIONS_WANTED_SQL = `(${INBOX_ROW_REACH_SQL} = 'ever
   OR IIF(i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
     ${buildPostsChosenSql("$.notify.before")}, ${buildPostsChosenSql("$.notify")}))`;
 
+function buildReachChosenSql(choice: ChoicePath): string {
+  return `(c.meta_json ->> '${choice}.reach' IS NOT NULL
+    AND IFNULL(c.meta_json ->> '${choice}.isReachChosen', c.meta_json ->> '${choice}.quietFor' IS NULL))`;
+}
+
+/** SQL that is true when row `i` came in from a group of many, which the person did not ask for. */
+const IS_FROM_LARGE_GROUP_SQL = `(c.kind = 'dm' AND ${IS_GROUP_SQL}
+  AND IFNULL(c.meta_json ->> '$.providerMuted', 0) = 0
+  AND NOT IIF(i.arrived_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
+    ${buildReachChosenSql("$.notify.before")}, ${buildReachChosenSql("$.notify")})
+  AND i.arrived_at > IFNULL(c.meta_json ->> '$.smallGroupToMs', 0)
+  AND NOT IFNULL(i.arrived_at > c.meta_json ->> '$.smallGroupFromMs', 0))`;
+
 /**
- * SQL that is true for inbox row `i` of conversation `c` that only shows a post of others, where
- * the person did not choose every message. Nobody needs them for that, so it comes in without a
- * sound.
+ * SQL that is true for inbox row `i` of conversation `c` that only shows a post of others in a
+ * channel or a large group, where the person did not choose every message. Nobody needs them for
+ * that, so it comes in without a sound.
  */
-export const IS_SILENT_POST_SQL = `(${INBOX_ROW_REACH_SQL} = 'posts' AND EXISTS (
+export const IS_SILENT_POST_SQL = `((${INBOX_ROW_REACH_SQL} = 'posts' OR ${IS_FROM_LARGE_GROUP_SQL}) AND EXISTS (
   SELECT 1 FROM items post WHERE post.id = i.target_id AND (post.flags_mask & ${String(MENTION_FLAG | OWN_THREAD_FLAG | SELF_FLAG)}) = 0))`;
 
 /** Says what the person sees of a conversation in the inbox at this moment. */

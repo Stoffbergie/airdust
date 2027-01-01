@@ -11,7 +11,10 @@ import {
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
 
-type ReachStarts = Pick<ChatContainerMeta, "providerNotifiesAllFromMs" | "postsFromMs">;
+type ReachStarts = Pick<
+  ChatContainerMeta,
+  "providerNotifiesAllFromMs" | "postsFromMs" | "everyMessageFromMs"
+>;
 
 function readNewestStoredMs(store: StoreDb, containerId: string): number | undefined {
   const newest = sqlGet<{ readonly ms: number | null }>(
@@ -68,27 +71,38 @@ function readNoNewPostsMs(store: StoreDb, containerId: string, reach: ListedReac
   return readNoNewsMs(store, containerId, reach);
 }
 
+/** Reads from when the posts of a channel come in by default, if they do. */
+function readPostsFromMs(
+  store: StoreDb,
+  containerId: string,
+  reach: ListedReach,
+): number | undefined {
+  const { known, isMuted, isBack } = reach;
+  const knownMs = isBack ? undefined : known.postsFromMs;
+  const bringsPosts = isMuted === false || (isMuted === undefined && knownMs !== undefined);
+  return bringsPosts ? (knownMs ?? readNoNewPostsMs(store, containerId, reach)) : undefined;
+}
+
 /** Reads the moments after which more than mentions comes in by default. */
 function readReachStarts(store: StoreDb, containerId: string, reach: ListedReach): ReachStarts {
-  const { listed, known, isMuted, isBack } = reach;
-  const knownPostsMs = isBack ? undefined : known.postsFromMs;
-  const bringsPosts =
-    listed.container.kind === "channel" &&
-    (isMuted === false || (isMuted === undefined && knownPostsMs !== undefined));
+  const { listed, known, isMuted } = reach;
+  const isChannel = listed.container.kind === "channel";
+  const readFromNow = (knownMs: number | undefined) =>
+    knownMs ?? readNoNewsMs(store, containerId, reach);
   return {
     providerNotifiesAllFromMs:
-      listed.notifiesAll === true
-        ? (known.providerNotifiesAllFromMs ?? readNoNewsMs(store, containerId, reach))
-        : undefined,
-    postsFromMs: bringsPosts
-      ? (knownPostsMs ?? readNoNewPostsMs(store, containerId, reach))
-      : undefined,
+      listed.notifiesAll === true ? readFromNow(known.providerNotifiesAllFromMs) : undefined,
+    postsFromMs: isChannel ? readPostsFromMs(store, containerId, reach) : undefined,
+    everyMessageFromMs:
+      !isChannel && isMuted !== true ? readFromNow(known.everyMessageFromMs) : undefined,
   };
 }
 
 function hasSameReach(a: ReachStarts, b: ReachStarts): boolean {
   const isSame = (key: keyof ReachStarts) => (a[key] === undefined) === (b[key] === undefined);
-  return isSame("providerNotifiesAllFromMs") && isSame("postsFromMs");
+  return (
+    isSame("providerNotifiesAllFromMs") && isSame("postsFromMs") && isSame("everyMessageFromMs")
+  );
 }
 
 /**

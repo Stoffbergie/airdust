@@ -38,7 +38,13 @@ function DmPartnerOverview(props: {
     tint: face?.tint,
     avatarUrl: face?.avatarUrl,
   };
-  return <PersonOverview fallback={fallback} person={person} />;
+  return (
+    <PersonOverview
+      fallback={fallback}
+      person={person}
+      isUnsaved={heading.isUnsavedPerson === true}
+    />
+  );
 }
 
 /** What stands beside a conversation: its thread, its details or a group it mentions. */
@@ -57,8 +63,9 @@ export function ConversationSideContent(props: {
       <ChatGroupPane
         key={`${pane.group.messageId} ${pane.group.handle}`}
         group={pane.group}
+        messages={conversation.messages}
         messageBoxRef={messageBoxRef}
-        onOpenChat={view.onOpenChat}
+        onShowMessage={conversation.showMessage}
         onLookAt={props.onLookAt}
         onClose={pane.close}
       />
@@ -69,7 +76,10 @@ export function ConversationSideContent(props: {
       <ChatPersonPane
         key={pane.person.personId}
         picked={pane.person}
+        messages={conversation.messages}
         messageBoxRef={messageBoxRef}
+        onShowMessage={conversation.showMessage}
+        onLookAt={props.onLookAt}
         onClose={pane.close}
       />
     );
@@ -81,7 +91,6 @@ export function ConversationSideContent(props: {
         key={channelId}
         details={pane.details}
         isOneToOne={isOneToOne}
-        isChannel={heading?.isDirectMessage === false}
         messages={conversation.messages}
         overview={
           isOneToOne && heading !== undefined ? (

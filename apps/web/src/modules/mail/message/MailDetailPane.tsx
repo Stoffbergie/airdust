@@ -8,6 +8,7 @@ import type {
   MailThreadDetail,
 } from "../../../workspace/workspaceTypes.ts";
 import { copyForAgent } from "../../agents/agentCopy.ts";
+import { isSettledInFlagged } from "../../inbox/inboxItems.ts";
 import { useMarkedItem } from "../../inbox/inboxMarks.ts";
 import type { DraftText } from "../../writing/drafts/draftText.ts";
 import type { ChosenFolder } from "../folders/moveFolders.ts";
@@ -31,9 +32,8 @@ interface MailDetailPaneProps {
   readonly pickCount: number;
   readonly onRetryLoad?: (() => void) | undefined;
   readonly shortcutsDisabled?: boolean | undefined;
-  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onSettle: (id: string) => void;
-  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly filing: FilingActions;
   readonly onToggleFlag: (id: string) => void;
@@ -58,12 +58,15 @@ function resolveShownIds(args: {
   return { isOpenedKnown, messageToAnswerId, shownMessageId };
 }
 
-function createFiling({ id, unread }: InboxItem, actions: FilingActions): MailFiling | undefined {
+function createFiling(item: InboxItem, actions: FilingActions): MailFiling | undefined {
+  const { id, unread } = item;
   if (id.startsWith("folder-row-")) return undefined;
   return {
     inboxId: id,
     isUnread: unread,
-    onToggleUnread: () => void actions.onSetUnread(id, !unread),
+    onToggleUnread: isSettledInFlagged(item)
+      ? undefined
+      : () => void actions.onSetUnread(id, !unread),
     onMoveToFolder: (folder) => actions.onMoveToFolder(id, folder),
     onDelete: () => actions.onDelete(id),
   };
@@ -77,7 +80,6 @@ export function MailDetailPane({
   pickCount,
   onRetryLoad,
   shortcutsDisabled = false,
-  isSettledOrSnoozed = false,
   onSettle,
   onRestoreToInbox,
   onArchive,
@@ -126,12 +128,11 @@ export function MailDetailPane({
         detail={loadedDetail}
         messageId={shownMessageId}
         copyId={copyId}
-        isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
         onArchive={() => onArchive(item.id)}
         filing={createFiling(markedItem, filing)}
         onSettle={() => onSettle(item.id)}
-        onRestoreToInbox={onRestoreToInbox && (() => onRestoreToInbox(item.id))}
+        onRestoreToInbox={() => onRestoreToInbox(item.id)}
         onToggleFlag={() => onToggleFlag(item.id)}
         onOpenSnooze={onOpenSnooze}
       />

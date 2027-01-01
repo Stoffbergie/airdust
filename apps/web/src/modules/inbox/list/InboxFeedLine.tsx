@@ -32,6 +32,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
 }: InboxRowProps) {
   const item = useMarkedItem(loadedItem);
   const cue = resolveRowCue(item, rsvp);
+  const isUnread = item.unread || item.hasUnreadInSettled === true;
   const hasActions = !isFolderRow(item);
   const reached = useReachedRow();
   const hasCopyNote = useAgentCopyNote(item.id) !== undefined;
@@ -61,14 +62,14 @@ export const InboxFeedLine = memo(function InboxFeedLine({
         </span>
         <span
           className={`max-w-[136px] shrink-0 truncate ${
-            item.unread ? "font-bold text-ink" : "font-normal text-ink-secondary"
+            isUnread ? "font-bold text-ink" : "font-normal text-ink-secondary"
           }`}
         >
           <FoundText text={resolveRowName(item)} />
         </span>
         <span
           className={`min-w-0 flex-1 truncate ${
-            item.unread ? "text-ink-secondary" : "text-ink-muted"
+            isUnread ? "text-ink-secondary" : "text-ink-muted"
           }`}
         >
           {item.group === FOUND_BY_PERSON ? (

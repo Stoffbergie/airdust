@@ -8,6 +8,7 @@ import type {
   ChatAppModule,
   MacAppId,
   MacAppModule,
+  TopicReader,
 } from "./appModule.ts";
 import type { CalendarApp } from "./calendarApp.ts";
 import type { MailApp } from "./mailApp.ts";
@@ -18,6 +19,7 @@ const macApps = new Map<MacAppId, MacAppModule>();
 let calendarApp: CalendarApp | undefined;
 let mailApp: MailApp | undefined;
 let mailReader: MailReader | undefined;
+const topicReaders = new Map<string, TopicReader>();
 
 /** Makes a chat app known to the daemon. Only `registerApps` calls this. */
 export function registerChatApp(app: ChatAppModule): void {
@@ -85,6 +87,16 @@ export function registerMailReader(reader: MailReader): void {
 export function getMailReader(): MailReader {
   if (mailReader === undefined) throw new Error("No reader is registered for mail");
   return mailReader;
+}
+
+/** Makes known how an app writes what a chat is for. Only `registerReaders` calls this. */
+export function registerTopicReader(source: ChatSourceId, reader: TopicReader): void {
+  topicReaders.set(source, reader);
+}
+
+/** Finds how to read what the chats of an account are for, when that is not plain text. */
+export function findTopicReader(accountId: string): TopicReader | undefined {
+  return topicReaders.get(accountId.split(":", 1)[0] ?? "");
 }
 
 /** Finds which app answers a request of the window. */

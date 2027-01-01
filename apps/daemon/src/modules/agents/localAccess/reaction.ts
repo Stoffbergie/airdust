@@ -1,7 +1,7 @@
 import type { DraftReactionOutcome } from "../store/drafts/AgentReactionDraft.ts";
 import { ArgumentError, readId, readSwitch, readText } from "./callArguments.ts";
 import { describeDraft, describeSentReaction } from "./describeUse.ts";
-import { GOES_OUT_SOON, SENDING_OFF } from "./newMessage.ts";
+import { GOES_OUT_SOON, SENDING_OFF, WAITING } from "./newMessage.ts";
 import type { Operation } from "./ScopeGuard.ts";
 
 const PROBLEMS = {
@@ -40,8 +40,7 @@ export const draftReaction: Operation = (scoped, params) => {
   const outcome = scoped.messages.draftReaction(reaction);
   if (!outcome.ok) return refuse(outcome.problem);
   const { id, accountId, to, emoji } = outcome;
-  const state = "waiting for the person to approve it";
-  const data = { id, accountId, to, emoji, remove: !reaction.isOn, state };
+  const data = { id, accountId, to, emoji, remove: !reaction.isOn, state: WAITING };
   return { ok: true, data, use: describeDraft(outcome) };
 };
 

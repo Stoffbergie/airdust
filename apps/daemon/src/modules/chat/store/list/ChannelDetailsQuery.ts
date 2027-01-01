@@ -14,6 +14,8 @@ import { queryRecentFiles } from "../messages/chatFiles.ts";
 import { type ChatClock, formatChatMoment } from "../messages/chatTimeLabels.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { describeNotify, readDefaultNotifyReach } from "./chatNotify.ts";
+import { readTopic } from "./chatTopic.ts";
+import { isTopicLastMessage } from "./teamsListedText.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
 
@@ -86,6 +88,7 @@ export function queryChannelDetails(
 ): ChannelDetailsView | undefined {
   const ch = sqlGet<{
     readonly id: string;
+    readonly account_id: string;
     readonly kind: "channel" | "dm";
     readonly workspace_name: string;
     readonly name: string;
@@ -95,7 +98,7 @@ export function queryChannelDetails(
     readonly meta_json: string;
   }>(
     db,
-    `SELECT c.id, c.kind, c.workspace_name, c.name, c.topic, a.source, c.member_count, c.meta_json
+    `SELECT c.id, c.account_id, c.kind, c.workspace_name, c.name, c.topic, a.source, c.member_count, c.meta_json
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      WHERE c.id = ? AND c.is_included = 1`,
@@ -106,12 +109,11 @@ export function queryChannelDetails(
   }
   const meta = parseJsonSafe<ChatContainerMeta>(ch.meta_json, {});
   const lookedAtMs = chatLookedAtMs(meta);
-  const isLastMessage = ch.kind === "dm" && ch.source === "teams";
   return {
     channelId: ch.id,
     name: ch.name,
     sourceLabel: ch.workspace_name,
-    topic: isLastMessage ? "" : ch.topic,
+    topic: isTopicLastMessage(ch) ? [] : readTopic(db, ch),
     memberCount: ch.member_count,
     notify: describeNotify(meta.notify, readDefaultNotifyReach(db, channelId), clock.nowMs),
     sharedPhotos: queryRecentFiles(db, { channelId, kind: "photos" }, clock),

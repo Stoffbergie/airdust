@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { type KeyActions, useSingleKeyShortcuts } from "../../window/useSingleKeyShortcuts.ts";
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../chat/list/chatList.ts";
-import { isFolderRow, isPutAway } from "./inboxItems.ts";
+import { isFolderRow, isSettledInFlagged, readPlaceChange } from "./inboxItems.ts";
 import { readMarkedItem } from "./inboxMarks.ts";
 
 interface InboxShortcutOptions {
@@ -19,6 +19,13 @@ interface InboxShortcutOptions {
   readonly onOpenSnooze: () => void;
 }
 
+/** A flagged item stays open when it is settled, so that pressing again must not write in the chat. */
+function pickSettleKey(options: InboxShortcutOptions, item: InboxItem): (() => void) | undefined {
+  const placeChange = readPlaceChange(item);
+  if (placeChange === "settle") return () => options.onSettle(item.id);
+  return placeChange === undefined ? () => undefined : undefined;
+}
+
 function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
   const remove = () => options.onDelete(item.id);
   const toggleUnread = () => void options.onSetUnread(item.id, !readMarkedItem(item).unread);
@@ -26,12 +33,14 @@ function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyAct
     h: options.onOpenSnooze,
     s: () => options.onToggleFlag(item.id),
   };
-  if (isSettledChat(item)) return everywhere;
+  const settle = pickSettleKey(options, item);
+  const canMarkUnread = item.kind !== "reminder" && !isSettledInFlagged(item);
+  if (isSettledChat(item)) return { ...everywhere, e: settle };
   return {
     ...everywhere,
-    e: isPutAway(item) ? undefined : () => options.onSettle(item.id),
+    e: settle,
     a: () => options.onArchive(item.id),
-    u: item.kind === "reminder" ? undefined : toggleUnread,
+    u: canMarkUnread ? toggleUnread : undefined,
     backspace: remove,
     delete: remove,
   };

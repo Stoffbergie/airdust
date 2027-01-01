@@ -11,12 +11,16 @@ import { writeTextPart } from "./textPart.ts";
 
 const CHAT_LENGTH = 2300;
 const SIDE_MESSAGE_LENGTH = 600;
+/** A chat keeps this much of itself when something else needs its room. */
+const LENGTH_KEPT = 600;
 
 /** What was asked for: the short id it was opened by, and the message to start from. */
 export interface OpenedConversation {
   readonly shortId: string;
   readonly messageId: string;
   readonly beside: { readonly messageId: string; readonly isAfter: boolean } | undefined;
+  /** How many characters to leave for what is added to it. */
+  readonly room?: number;
 }
 
 /** A chat or thread as it is given, and the messages of it that are in there. */
@@ -43,10 +47,11 @@ export function writeFiles(message: Entry, { scoped }: Reader): string {
 function pickAround(
   lines: ReadonlyArray<string>,
   focus: number,
+  length: number,
 ): { readonly start: number; readonly end: number } {
   let start = focus;
   let end = focus + 1;
-  let left = CHAT_LENGTH - (lines[focus]?.length ?? 0);
+  let left = length - (lines[focus]?.length ?? 0);
   const fits = (line: string | undefined) => line !== undefined && line.length <= left;
   while (fits(lines[end]) || fits(lines[start - 1])) {
     if (fits(lines[end])) {
@@ -59,6 +64,14 @@ function pickAround(
     }
   }
   return { start, end };
+}
+
+/** Finds the messages that fit when some of their room goes to something else. */
+function pickWithRoom(lines: ReadonlyArray<string>, focus: number, room: number) {
+  const usual = pickAround(lines, focus, CHAT_LENGTH);
+  if (room === 0) return usual;
+  const used = lines.slice(usual.start, usual.end).join("").length;
+  return pickAround(lines, focus, Math.max(used - room, LENGTH_KEPT));
 }
 
 function writeMessage(
@@ -158,7 +171,7 @@ export function writeChat(chat: Entry, opened: OpenedConversation, reader: Reade
     return writeMessage(message, { answered, isFocus, givenId }, reader);
   };
   const lines = messages.map((message, index) => write(message, index === focus));
-  const { start, end } = pickAround(lines, focus);
+  const { start, end } = pickWithRoom(lines, focus, opened.room ?? 0);
   const shown = messages.slice(start, end);
   const goOn = (label: string, message: Entry | undefined, mark: string) =>
     `[${label}: open "${shortId}@${reader.scoped.shortenId("message", readId(message))}${mark}"]`;

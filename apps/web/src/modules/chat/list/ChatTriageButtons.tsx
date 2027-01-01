@@ -2,6 +2,7 @@ import { Icon } from "../../../ui/icons/icon.tsx";
 import type { MenuEntry } from "../../../ui/popups/menu-entry.tsx";
 import { PopMenu } from "../../../ui/popups/pop-menu.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
+import { isSettledInFlagged } from "../../inbox/inboxItems.ts";
 import { useMarkedItem } from "../../inbox/inboxMarks.ts";
 import { InboxTriageButtons } from "../../inbox/InboxTriageButtons.tsx";
 
@@ -18,14 +19,15 @@ export interface ChatTriage {
 
 function listMoreEntries(item: InboxItem, triage: ChatTriage): ReadonlyArray<MenuEntry> {
   const { id, unread } = item;
+  const unreadEntry: MenuEntry = {
+    type: "item",
+    id: "unread",
+    label: unread ? "Mark as read" : "Mark as unread",
+    icon: unread ? <Icon name="mail-open" /> : <Icon name="mail" />,
+    onSelect: () => void triage.onSetUnread(id, !unread),
+  };
   return [
-    {
-      type: "item",
-      id: "unread",
-      label: unread ? "Mark as read" : "Mark as unread",
-      icon: unread ? <Icon name="mail-open" /> : <Icon name="mail" />,
-      onSelect: () => void triage.onSetUnread(id, !unread),
-    },
+    ...(isSettledInFlagged(item) ? [] : [unreadEntry]),
     {
       type: "item",
       id: "archive",

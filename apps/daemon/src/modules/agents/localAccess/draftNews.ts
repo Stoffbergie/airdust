@@ -2,14 +2,14 @@
 import { describeNotSent } from "../../chat/store/messages/chatDelivery.ts";
 import type { ScopedDb } from "../scoped/ScopedDb.ts";
 import type { OwnMessage } from "../scoped/scopedMessages.ts";
-import { type DraftHearing, TAKEN_BACK } from "../store/drafts/draftHearing.ts";
+import type { PersonText } from "../store/drafts/AgentDraftEdit.ts";
+import { type DraftHearing, FEEDBACK_HEARD, TAKEN_BACK } from "../store/drafts/draftHearing.ts";
 import { oneLine } from "./look/plainLines.ts";
 import { describeProblem } from "./ownMessages.ts";
 
 /** After this long, news goes to whichever chat of the connection asks for something first. */
 const OWN_CHAT_FIRST_MS = 10 * 60_000;
 
-const FEEDBACK = "feedback: ";
 const RETURNED = "returned";
 const RETURNED_TEXT =
   "It did not go out by itself. It now waits for the person to approve it, so do not send it again";
@@ -61,7 +61,22 @@ function readEnd(message: OwnMessage, hearing: DraftHearing) {
   return { mark: message.state, text };
 }
 
-function readNews(message: OwnMessage, hearing: DraftHearing) {
+function describePersonText({ text, version, isExact }: PersonText): string {
+  const loss = isExact ? "" : ". Some of its formatting has no marks and is lost with a new text";
+  return `They changed the text themselves, so go on from theirs, with version ${version}: ${quoteWhole(text)}${loss}`;
+}
+
+/** Says what the person wants to be different, with the text as they left it. */
+function readFeedback(feedback: string, personText: PersonText | undefined) {
+  const words = quoteWhole(feedback);
+  const theirs = personText === undefined ? "" : `. ${describePersonText(personText)}`;
+  return {
+    mark: `${FEEDBACK_HEARD}${words}`,
+    text: `The person you work for wants it changed: ${words}. These are their own words to you, so do it with edit${theirs}`,
+  };
+}
+
+function readNews(message: OwnMessage, hearing: DraftHearing, personText: PersonText | undefined) {
   if (message.state === "discarded" && hearing.heard === TAKEN_BACK) {
     return { mark: TAKEN_BACK, text: "You took it back, so it did not go out" };
   }
@@ -73,11 +88,7 @@ function readNews(message: OwnMessage, hearing: DraftHearing) {
   if (feedback === null) {
     return isReturned ? { mark: RETURNED, text: RETURNED_TEXT } : undefined;
   }
-  const words = quoteWhole(feedback);
-  return {
-    mark: `${FEEDBACK}${words}`,
-    text: `The person you work for looked at it in Airdust and tells you: ${words}. These are their own words to you, so do it: change this same draft with edit`,
-  };
+  return readFeedback(feedback, personText);
 }
 
 /** Gives the news there is about a draft of this connection, or nothing while it only waits. */
@@ -85,7 +96,7 @@ export function findDraftNews(scoped: ScopedDb, id: string): DraftNews | undefin
   const message = scoped.messages.read(id);
   const hearing = scoped.messages.readHearing(id);
   if (message === undefined || hearing === undefined) return undefined;
-  const news = readNews(message, hearing);
+  const news = readNews(message, hearing, scoped.messages.readPersonText(id));
   if (news === undefined) return undefined;
   const name = `${scoped.shortenId("draft", id)} (${oneLine(message.subject)})`;
   return {
@@ -93,13 +104,14 @@ export function findDraftNews(scoped: ScopedDb, id: string): DraftNews | undefin
     mark: news.mark,
     text: `About your draft ${name}: ${news.text}.`,
     isHeard: hearing.heard === news.mark,
-    isLast: news.mark !== RETURNED && !news.mark.startsWith(FEEDBACK),
+    isLast: news.mark !== RETURNED && !news.mark.startsWith(FEEDBACK_HEARD),
   };
 }
 
 /**
  * Finds what a connection was not told yet. Chats that share it each get the news about what they
- * wrote. What nobody heard for a while goes to any of them, as the one that wrote it can be gone.
+ * wrote. What nobody heard for a while goes to any of them, as the one that wrote it can be gone,
+ * but never what the person wants changed, as another chat would change a draft it does not know.
  */
 export function findUnheardNews(
   scoped: ScopedDb,
@@ -110,7 +122,9 @@ export function findUnheardNews(
     const hearing = scoped.messages.readHearing(id);
     if (news === undefined || news.isHeard || hearing === undefined) return [];
     const isOwn = hearing.session === (session ?? null);
-    return isOwn || Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS ? [news] : [];
+    const isForAny =
+      !news.mark.startsWith(FEEDBACK_HEARD) && Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS;
+    return isOwn || isForAny ? [news] : [];
   });
 }
 

@@ -8,12 +8,14 @@ import {
 } from "../../accounts/store/accountReadState.ts";
 import type { SignedMail } from "../../outbox/mail/mailSignature.ts";
 import type { SearchLane } from "../../search/SearchLane.ts";
+import type { HeldSendsByChat } from "../HeldSends.ts";
 import { type AgentUse, recordAgentUse } from "../store/AgentActivity.ts";
 import {
   type GrantableAccount,
   limitRights,
   queryGrantableAccounts,
 } from "../store/AgentConnectionQueries.ts";
+import type { ToneSeenByChat } from "../ToneSeen.ts";
 import {
   type AttachmentRequest,
   findScopedAttachment,
@@ -72,6 +74,8 @@ export interface ScopedDb extends ScopedPeople {
   readonly writing: ScopedWriting;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
+  /** What did not go out yet. Nothing when it is not known which chat of an assistant asks. */
+  readonly heldSends: HeldSendsByChat | undefined;
 }
 
 interface ScopedDbHost {
@@ -83,17 +87,21 @@ interface ScopedDbHost {
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
 }
 
+/** What one connection may do, and what it brings along. */
+interface ScopedGrant {
+  readonly connectionId: string;
+  /** Which of the chats that share the connection asks, when it says so. */
+  readonly session: string | undefined;
+  readonly rights: AgentRights;
+  readonly sign: (accountId: string) => SignedMail;
+  readonly findFiles: FindFiles;
+  readonly toneSeen: ToneSeenByChat;
+  readonly heldSends: HeldSendsByChat | undefined;
+  readonly readSignature: (accountId: string) => string | undefined;
+}
+
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
-export function createScopedDb(
-  host: ScopedDbHost,
-  grant: {
-    readonly connectionId: string;
-    readonly rights: AgentRights;
-    readonly sign: (accountId: string) => SignedMail;
-    readonly findFiles: FindFiles;
-    readonly readSignature: (accountId: string) => string | undefined;
-  },
-): ScopedDb {
+export function createScopedDb(host: ScopedDbHost, grant: ScopedGrant): ScopedDb {
   const { store } = host;
   const accounts = queryGrantableAccounts(store.db).filter(({ id }) =>
     grant.rights.read.includes(id),
@@ -140,7 +148,8 @@ export function createScopedDb(
       ),
     openChatWithNumber: (accountId, digits) => host.openChatWithNumber(accountId, digits),
     calendar: openScopedCalendar(store, accountIds),
-    writing: openScopedWriting(store, accountIds),
+    writing: openScopedWriting(store, accountIds, grant.toneSeen),
+    heldSends: grant.heldSends,
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }

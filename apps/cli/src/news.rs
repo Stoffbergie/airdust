@@ -87,7 +87,7 @@ fn describe_wait(connection: &Connection, id: &str) -> String {
 pub fn describe_next_step(connection: &Connection, reply: &Value) -> Option<String> {
     let id = reply["waitFor"].as_str()?;
     Some(format!(
-        "To hear what the person does with it, run this in the background and go on or end your turn. It ends with the news, so do not ask again: {}",
+        "Now run this in the background, then go on or end your turn. It ends with the answer of the person: {}",
         describe_wait(connection, id)
     ))
 }

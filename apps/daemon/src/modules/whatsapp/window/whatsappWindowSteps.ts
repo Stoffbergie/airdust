@@ -47,6 +47,10 @@ function idOf(element) {
 function labelOf(element) {
   return clean(ax.text(element, "AXDescription") || ax.text(element, "AXTitle"));
 }
+/** Whether WhatsApp shows someone by this number, which it reads out in groups of digits. */
+function isNumber(shown, phone) {
+  return Boolean(phone) && /^[\d\s+,().-]+$/.test(shown) && shown.replace(/\D/g, "") === phone;
+}
 function valueOf(element) {
   return ax.text(element, "AXValue");
 }
@@ -220,13 +224,14 @@ function isRightChat(window, chat) {
   const header = readHeader(window);
   if (header === "") return false;
   const names = chat.names.map(clean);
+  const isExact = isNumber(header, chat.phone);
   const isNamed =
+    isExact ||
     names.includes(header) ||
-    (chat.phone !== "" && header.replace(/\D/g, "") === chat.phone) ||
     (chat.isSelf && header.startsWith(names[0]));
   const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
   if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
-  if (chat.messages.every(({ words }) => words === "")) return isNamed && !chat.hasNamesake;
+  if (chat.messages.every(({ words }) => words === "")) return isExact || (isNamed && !chat.hasNamesake);
   const bubbles = listBubbles(window).reverse().map(readLabel);
   const isKnown = (readings) => chat.messages.some((message) => isLike(readings, message));
   const wanted = Math.min(bubbles.length, chat.messages.length) / 2;
@@ -234,7 +239,7 @@ function isRightChat(window, chat) {
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
   );
   const isTold = isNamed
-    ? !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
+    ? isExact || !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
     : telling.length > 0 || (chat.foundLabel === header && bubbles.every(isKnown));
   if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);

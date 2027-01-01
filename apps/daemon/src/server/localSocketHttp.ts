@@ -51,7 +51,7 @@ async function readLocalCall(req: NodeHttp.IncomingMessage): Promise<LocalCall> 
 async function answerCall(runtime: DaemonRuntime, res: NodeHttp.ServerResponse, call: LocalCall) {
   const { token, method, params, session } = call;
   const note = await readFor(runtime, method, token);
-  const outcome = await runtime.dispatchLocalAgentCall(token, method, params);
+  const outcome = await runtime.dispatchLocalAgentCall(token, method, params, session);
   if (!outcome.ok) return sendJson(res, 403, outcome);
   const notes = [note, outcome.note].filter((part) => part !== undefined);
   const added = runtime.agentNews.complete({ token, operation: method, outcome, session });

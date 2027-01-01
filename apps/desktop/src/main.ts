@@ -14,7 +14,7 @@ import { registerPrintIpcHandlers } from "./files/printIpc.ts";
 import { registerOpenedLinks } from "./links/openedLinks.ts";
 import { forgetWhatsAppLink } from "./links/whatsappLink.ts";
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./window/appProtocol.ts";
-import { createMainWindow } from "./window/mainWindow.ts";
+import { createMainWindow, readPlaceBehind } from "./window/mainWindow.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -122,6 +122,7 @@ const isOnlyInstance = Electron.app.requestSingleInstanceLock();
 let mainWindow: Electron.BrowserWindow | null = null;
 let targetUrl: URL | null = null;
 let userActivated = false;
+let placeBehind = readPlaceBehind(process.argv);
 let shellPrefs: DesktopShellPrefs = DEFAULT_PREFS;
 
 function isBackgroundLaunch(): boolean {
@@ -143,7 +144,9 @@ function openOrFocusMainWindow(): void {
     appUrl: targetUrl,
     preloadPath: NodePath.join(__dirname, "preload.cjs"),
     isAskedFor: () => userActivated,
+    placeBehind,
   });
+  placeBehind = undefined;
   mainWindow.on("closed", () => {
     mainWindow = null;
   });

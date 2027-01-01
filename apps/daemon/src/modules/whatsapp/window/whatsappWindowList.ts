@@ -12,8 +12,13 @@ function pageBack(window, pages) {
     ax.wait(0.15);
   }
 }
-/** Finds which rows are of a conversation. There can be more behind the name, but no other name. */
-function filterRows(rows, { names, isSelf = false, longerNames = [] }) {
+/**
+ * Finds which rows are of a conversation. Someone who is not saved stands there by their number,
+ * which nobody else has. There can be more behind a name, but no other name.
+ */
+function filterRows(rows, { names, phone = "", isSelf = false, longerNames = [] }) {
+  const exact = rows.filter((row) => isNumber(labelOf(row).split(", ")[0], phone));
+  if (exact.length > 0) return exact;
   const [name] = names.map(clean);
   const ends = isSelf ? [",", " ("] : [","];
   const isOther = (label) => longerNames.map(clean).some((other) => label.startsWith(other));
@@ -88,10 +93,10 @@ function searchFor(window, words) {
  * Lists the conversations a search came up with. WhatsApp can have a name of its own for someone,
  * so the only one it found by their number counts too, once the messages in it are right.
  */
-function listFound(chat) {
+function listFound(chat, words) {
   const found = findAnywhere((_, id) => id === FOUND_CHAT);
   const named = filterRows(found, chat);
-  if (named.length > 0 || chat.phone === "") return named;
+  if (named.length > 0 || words !== chat.phone) return named;
   if (found.length === 1) chat.foundLabel = labelOf(found[0]);
   return found;
 }
@@ -107,21 +112,29 @@ function pressUntilOpen(window, chat, listChats) {
     return until(1, () => isRightChat(window, chat));
   });
 }
+/** Searches for a conversation in each way there is, and tells what it was found by. */
+function findBySearching(window, chat) {
+  for (const words of chat.searches) {
+    searchFor(window, words);
+    ax.wait(0.5);
+    const found = until(4, () => {
+      const rows = listFound(chat, words);
+      return rows.length > 0 && rows;
+    });
+    if (found && found.length > 1) refuse("whatsapp_same_name");
+    if (found) return words;
+    closeSearch();
+  }
+  return refuse("whatsapp_chat_not_found");
+}
 /** Opens a conversation from the list, or by searching for its number or name. */
 function openOutOfSight(window, chat) {
   const listInSight = () => (chat.hasNamesake ? [] : listRows(window, chat));
   if (listInSight().length === 1 && pressUntilOpen(window, chat, listInSight)) return;
   closeSearch();
   try {
-    searchFor(window, chat.phone || clean(chat.names[0]));
-    ax.wait(0.5);
-    const found = until(4, () => {
-      const rows = listFound(chat);
-      return rows.length > 0 && rows;
-    });
-    if (!found) refuse("whatsapp_chat_not_found");
-    if (found.length > 1) refuse("whatsapp_same_name");
-    pressUntilOpen(window, chat, () => listFound(chat));
+    const words = findBySearching(window, chat);
+    pressUntilOpen(window, chat, () => listFound(chat, words));
   } finally {
     closeSearch();
   }

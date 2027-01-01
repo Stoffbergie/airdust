@@ -4,11 +4,13 @@ import { formatLocalIso } from "../../scoped/ScopedItem.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { describeCatchUp } from "../describeUse.ts";
 import type { Operation } from "../ScopeGuard.ts";
+import { writeWithOwnWords } from "../tone/readTone.ts";
+import { isSamePlace } from "../tone/writingPlaces.ts";
 import { writeAccounts } from "./accountLines.ts";
 import { answerQuestion } from "./answerQuestion.ts";
-import type { Reader } from "./entryLines.ts";
+import type { Reader, ShownPlace } from "./entryLines.ts";
 import { readNextPart, writeNeedsMeNow } from "./needsMeNow.ts";
-import { writeNow } from "./plainLines.ts";
+import { joinParts, writeNow } from "./plainLines.ts";
 import { asksForNews, readQuestion } from "./question.ts";
 
 const MOST_QUESTIONS = 5;
@@ -31,6 +33,19 @@ async function answerAmongOthers(text: string, nowMs: number, reader: Reader): P
   }
 }
 
+/** Gives the person's own words to somebody who is the only one that searches or questions found. */
+async function writeOwnWordsToOnly(
+  placesShown: ReadonlyArray<ShownPlace>,
+  reader: Reader,
+): Promise<string> {
+  const places = placesShown.map(({ place }) => place);
+  const [only, ...others] = places;
+  if (only === undefined || !others.every((place) => isSamePlace(place, only))) return "";
+  const shownIds = placesShown.flatMap((shown) => shown.shownIds);
+  const ownReader = { ...reader, isAboutOne: true, isSearch: true };
+  return (await writeWithOwnWords(only, () => ({ shownIds }), ownReader)).ownWords;
+}
+
 /** Answers questions about anything, each on its own line, or says what needs the person now. */
 export const look: Operation = async (scoped, params) => {
   const lines = readText(params, "q").split("\n");
@@ -50,15 +65,16 @@ export const look: Operation = async (scoped, params) => {
     return { ok: true, data: text, use: describeCatchUp(amount) };
   }
   const nowMs = Date.now();
-  const reader = { scoped, now: formatLocalIso(nowMs) };
-  if (questions.length === 1) {
-    return { ok: true, data: `${writeNow(nowMs)}\n\n${await answerOne(first, nowMs, reader)}` };
-  }
+  const placesShown: Array<ShownPlace> = [];
+  const isAboutOne = questions.length === 1;
+  const reader = { scoped, now: formatLocalIso(nowMs), isAboutOne, placesShown };
   const answers: Array<string> = [];
-  for (const text of questions) {
+  if (isAboutOne) answers.push(await answerOne(first, nowMs, reader));
+  for (const text of isAboutOne ? [] : questions) {
     answers.push(`> ${text}\n${await answerAmongOthers(text, nowMs, reader)}`);
   }
-  return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
+  const ownWords = await writeOwnWordsToOnly(placesShown, reader);
+  return { ok: true, data: joinParts([writeNow(nowMs), ...answers, ownWords], "\n\n") };
 };
 
 /** Says what a connection may do as a chat starts. That is no use of it, and nothing is read. */

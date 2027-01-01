@@ -1,6 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
-import { Icon } from "../../../ui/icons/icon.tsx";
 import type {
   ChannelDetailsView,
   ChatEntry,
@@ -10,19 +9,20 @@ import { KeptTone } from "../../writing/KeptTone.tsx";
 import { ChatSidePane } from "../conversation/ChatSidePane.tsx";
 import { ChatMemberFinder, SHORT_LIST_LENGTH } from "../finder/ChatMemberFinder.tsx";
 import type { LookedAtDetail } from "../finder/chatSpotlight.ts";
-import { toFileUrl } from "../messages/messageFiles.ts";
+import type { PickedPerson } from "../people/chatPersonContext.ts";
 import { useChatMembers } from "../people/useChatMembers.ts";
-import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
+import { ChatTopic } from "./ChatTopic.tsx";
+import { type ListedPeople, SHARED_TITLES, useDetailsPages } from "./DetailsPages.tsx";
 import { DetailsSection } from "./DetailsSection.tsx";
-import { SharedFiles } from "./SharedFiles.tsx";
-import { SharedLinks } from "./SharedLinks.tsx";
+import { PaneBody } from "./PaneBody.tsx";
+import { FIRST_SHOWN, SharedSections } from "./SharedSections.tsx";
 import { ShowAllButton } from "./ShowAllButton.tsx";
+import { usePhotoPlaces } from "./usePhotoPlaces.ts";
 
 interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
   /** With one other person or a few. */
   readonly isOneToOne: boolean;
-  readonly isChannel: boolean;
   /** Who a chat with one other person is with. */
   readonly overview?: ReactNode;
   readonly revision: number;
@@ -33,48 +33,6 @@ interface ChatDetailsInspectorProps {
   readonly onShowMessage: (message: FocusedChatMessage) => void;
   readonly onLookAt: (detail: LookedAtDetail) => void;
   readonly onClose: () => void;
-}
-
-/** The latest photos. One goes to the message it came with, where it can be seen large. */
-function SharedPhotos(props: {
-  readonly photos: ChannelDetailsView["sharedPhotos"];
-  readonly onShowMessage: ChatDetailsInspectorProps["onShowMessage"];
-}) {
-  const [notShownIds, setNotShownIds] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    const retry = () => setNotShownIds((ids) => (ids.size === 0 ? ids : new Set()));
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, []);
-  if (props.photos.length === 0) return null;
-  return (
-    <DetailsSection title="Photos">
-      <div className="flex flex-wrap gap-2">
-        {props.photos.map(({ id, name, messageId, parentId = null }) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={`Show photo ${name}`}
-            onClick={() => props.onShowMessage({ messageId, threadParentId: parentId })}
-            className="group/photo inline-flex size-[76px] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] bg-soft text-ink-muted"
-          >
-            {notShownIds.has(id) ? (
-              <Icon name="image" size="large" />
-            ) : (
-              <img
-                src={toFileUrl(messageId, id, "preview")}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setNotShownIds((ids) => new Set([...ids, id]))}
-                className="size-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
-              />
-            )}
-          </button>
-        ))}
-      </div>
-    </DetailsSection>
-  );
 }
 
 /** Everyone in a conversation, or those who wrote there while nobody says who is in it. */
@@ -94,105 +52,94 @@ function listShownPeople(
   };
 }
 
-/** Who is in the conversation: the first few, or everyone with a field to find someone. */
-function People(
-  props: ChatDetailsInspectorProps & {
-    readonly paneRef: RefObject<HTMLElement | null>;
-    readonly onPersonLookedAt: (personId: string | undefined) => void;
-  },
-) {
-  const { details } = props;
-  const [isOpen, setIsOpen] = useState(false);
-  const known = useChatMembers(details.channelId, props.revision);
-  const { people, isEveryone, count, total } = listShownPeople(details, known);
-  const isBetweenTwo = props.isOneToOne && Math.max(count, total) <= 2;
-  if (known.isAwaited || isBetweenTwo || count === 0) return null;
+/** Who is in the conversation: the first few, with a page for everyone. */
+function People(props: {
+  readonly listed: ListedPeople;
+  readonly paneRef: RefObject<HTMLElement | null>;
+  readonly onShowAll: () => void;
+  readonly onOpenPerson: (picked: PickedPerson) => void;
+  readonly onLookAt: (detail: LookedAtDetail) => void;
+}) {
+  const { listed, onLookAt } = props;
+  const { title, people, isEveryone, total } = listed;
   return (
     <DetailsSection
-      title={isEveryone ? "People" : "Wrote here lately"}
+      title={title}
       action={
         people.length > SHORT_LIST_LENGTH && (
-          <ShowAllButton
-            label={`All ${String(people.length)}`}
-            what="people"
-            isOpen={isOpen}
-            onToggle={() => {
-              props.onPersonLookedAt(undefined);
-              setIsOpen(!isOpen);
-            }}
-          />
+          <ShowAllButton count={people.length} what="people" onClick={props.onShowAll} />
         )
       }
     >
       <ChatMemberFinder
-        key={isOpen ? "all" : "first few"}
         people={people}
-        isShort={!isOpen}
+        isShort
         isEveryone={isEveryone}
         total={total}
         paneRef={props.paneRef}
-        onOpenChat={props.onOpenChat}
-        onLookedAt={props.onPersonLookedAt}
+        onOpenPerson={props.onOpenPerson}
+        onLookedAt={(personId) => onLookAt(personId === undefined ? null : { personId })}
       />
     </DetailsSection>
   );
 }
 
-/** Who or what a conversation is with, what was sent in it, and what comes into the inbox. */
+/** Lists the people, unless it is only the two of a chat or nobody is known yet. */
+function useListedPeople(props: ChatDetailsInspectorProps): ListedPeople | undefined {
+  const known = useChatMembers(props.details.channelId, props.revision);
+  const { people, isEveryone, count, total } = listShownPeople(props.details, known);
+  const isBetweenTwo = props.isOneToOne && Math.max(count, total) <= 2;
+  if (known.isAwaited || isBetweenTwo || count === 0) return undefined;
+  return { title: isEveryone ? "People" : "Wrote here lately", people, isEveryone, total };
+}
+
+/** Who or what a conversation is with, and what was sent in it. */
 export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
-  const { details, onLookAt } = props;
+  const { details, revision, messages, onShowMessage, onLookAt } = props;
+  const { channelId } = details;
   const paneRef = useRef<HTMLDivElement>(null);
-  const notifyLookedAtRef = useRef(false);
-  const personLookedAtRef = useRef<string | undefined>(undefined);
-  const syncLookedAt = () => {
-    if (personLookedAtRef.current !== undefined) {
-      onLookAt({ personId: personLookedAtRef.current });
-    } else if (notifyLookedAtRef.current) {
-      onLookAt("notify");
-    } else {
-      onLookAt(null);
-    }
-  };
+  const listed = useListedPeople(props);
+  const { ofEveryone, openPage, openPerson, pages } = useDetailsPages({
+    listed,
+    messages,
+    latestFiles: { photos: details.sharedPhotos, files: details.sharedFiles },
+    onShowMessage,
+    onLookAt,
+  });
+  usePhotoPlaces(channelId, ofEveryone.files?.photos ?? details.sharedPhotos, {
+    revision,
+    count: FIRST_SHOWN.photos,
+    onFound: ofEveryone.onPlaceFound,
+  });
   useEffect(() => () => onLookAt(null), [onLookAt]);
   return (
     <ChatSidePane
       title="Details"
       closeLabel="Close details"
       messageBoxRef={props.messageBoxRef}
+      pages={pages}
       onClose={props.onClose}
     >
-      <div ref={paneRef} className="relative flex-1 overflow-y-auto">
-        <div data-pane-content className="flex flex-col gap-7 px-6 pt-[22px] pb-6">
-          {props.overview}
-          {details.topic.length > 0 && (
-            <p className="text-[14.5px] leading-[22px] [overflow-wrap:anywhere] text-ink">
-              {details.topic}
-            </p>
-          )}
+      <PaneBody paneRef={paneRef}>
+        {props.overview}
+        <ChatTopic blocks={details.topic} onOpenChat={props.onOpenChat} />
+        {listed !== undefined && (
           <People
-            {...props}
+            listed={listed}
             paneRef={paneRef}
-            onPersonLookedAt={(personId) => {
-              personLookedAtRef.current = personId;
-              syncLookedAt();
-            }}
+            onShowAll={() => openPage({ kind: "people" })}
+            onOpenPerson={openPerson}
+            onLookAt={onLookAt}
           />
-          <KeptTone receivers={[details.channelId]} revision={props.revision} />
-          <SharedLinks channelId={details.channelId} messages={props.messages} />
-          <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
-          <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />
-          <ChatNotifyChoice
-            channelId={details.channelId}
-            notify={details.notify}
-            isOneToOne={props.isOneToOne}
-            isChannel={props.isChannel}
-            onLookedAt={(isLookedAt) => {
-              notifyLookedAtRef.current = isLookedAt;
-              syncLookedAt();
-            }}
-          />
-        </div>
-      </div>
+        )}
+        <KeptTone receivers={[channelId]} revision={revision} />
+        <SharedSections
+          titles={SHARED_TITLES}
+          shared={ofEveryone}
+          onShowAll={(kind) => openPage({ kind })}
+          onShowMessage={onShowMessage}
+        />
+      </PaneBody>
     </ChatSidePane>
   );
 }

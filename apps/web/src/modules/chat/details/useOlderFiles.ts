@@ -7,12 +7,14 @@ import type { ChatEntry } from "../../../workspace/workspaceTypes.ts";
 /**
  * Has files looked up that were stored before Airdust kept where they are. Starts at the newest one
  * shown, and goes on to the next once that one is there. While its message is not reached yet it
- * asks again at every `revision`. One that fails is left for the next visit.
+ * asks again at every `revision`. `onFound` hears of each one that is there. One that fails is left
+ * for the next visit.
  */
 export function useOlderFiles(
   channelId: string,
-  messages: ReadonlyArray<ChatEntry>,
+  messages: ReadonlyArray<Pick<ChatEntry, "id" | "attachments">>,
   revision: number,
+  onFound?: () => void,
 ): void {
   const messageId = messages.findLast((msg) =>
     msg.attachments.some((file) => file.isPlaceMissing === true),
@@ -28,12 +30,14 @@ export function useOlderFiles(
       messageId,
     }).then(
       ({ isReached }) => {
-        if (active && !isReached) setUnreachedAsk(ask);
+        if (!active) return;
+        if (isReached) onFound?.();
+        else setUnreachedAsk(ask);
       },
       () => undefined,
     );
     return () => {
       active = false;
     };
-  }, [channelId, messageId, ask]);
+  }, [channelId, messageId, ask, onFound]);
 }

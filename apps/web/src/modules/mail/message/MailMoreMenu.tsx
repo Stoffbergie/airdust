@@ -15,7 +15,8 @@ import { MailPrintDialog } from "../print/MailPrintDialog.tsx";
 export interface MailFiling {
   readonly inboxId: string;
   readonly isUnread: boolean;
-  readonly onToggleUnread: () => void;
+  /** Absent for a settled mail that its flag keeps in the list, which is always read. */
+  readonly onToggleUnread: (() => void) | undefined;
   readonly onMoveToFolder: (folder: ChosenFolder) => void;
   readonly onDelete: () => void;
 }
@@ -33,12 +34,14 @@ function listEntries(options: {
     id: string,
     entry: Pick<MenuEntry & { type: "item" }, "label" | "icon" | "onSelect">,
   ) => entries.push({ type: "item", id, ...entry });
-  if (filing !== undefined) {
+  if (filing?.onToggleUnread !== undefined) {
     add(filing.isUnread ? "read" : "unread", {
       label: filing.isUnread ? "Mark as read" : "Mark as unread",
       icon: filing.isUnread ? <Icon name="mail-open" /> : <Icon name="mail" />,
       onSelect: filing.onToggleUnread,
     });
+  }
+  if (filing !== undefined) {
     add("move", { label: "Move to…", icon: <Icon name="folder" />, onSelect: onMove });
   }
   if (onPrint !== undefined) {
