@@ -30,7 +30,7 @@ function measureTop(container: Element, row: Element): number {
 
 /** Holds the first message that starts on screen, or else the long one being read. */
 function holdVisibleRow(viewport: HTMLElement, content: Element): HeldRow | null {
-  const rows = [...content.querySelectorAll("[data-chat-message]")];
+  const rows = [...content.querySelectorAll("[data-chat-message]:not([hidden])")];
   const isStartVisible = (row: Element) => {
     const top = measureTop(viewport, row);
     return top >= 0 && top < viewport.clientHeight;
@@ -42,7 +42,7 @@ function holdVisibleRow(viewport: HTMLElement, content: Element): HeldRow | null
 
 /** Keeps the held row in place when something above it grew or shrank. */
 function followHeldRow(viewport: HTMLElement, content: Element, held: HeldRow | null): void {
-  if (held === null || !held.row.isConnected) return;
+  if (held === null || held.row.getClientRects().length === 0) return;
   const shift = Math.round(measureTop(content, held.row) - held.place);
   if (shift === 0) return;
   const wasCutOff = distanceToEnd(viewport) < 1;
@@ -55,7 +55,7 @@ function readFollowing(viewport: HTMLElement, newestMessageId: string): Followin
 
 /** Finds a message by its key, which stays the same once it was stored. */
 function findRowByKey(content: Element, messageKey: string): Element | null {
-  return content.querySelector(`[data-message-key="${CSS.escape(messageKey)}"]`);
+  return content.querySelector(`[data-message-key="${CSS.escape(messageKey)}"]:not([hidden])`);
 }
 
 /** Finds the row of an opened message that has not been shown yet. */
@@ -65,7 +65,9 @@ function findOpenedRow(
   shown: FocusedChatMessage | null,
 ): Element | null {
   if (opened === null || opened === shown) return null;
-  return content.querySelector(`[data-chat-message="${CSS.escape(opened.messageId)}"]`);
+  return content.querySelector(
+    `[data-chat-message="${CSS.escape(opened.messageId)}"]:not([hidden])`,
+  );
 }
 
 /** Scrolls to the end, but not past the row that was last there when many come in at once. */
