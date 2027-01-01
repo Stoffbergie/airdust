@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Icon } from "../../../ui/icons/icon.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
-import { isPutAway } from "../inboxItems.ts";
+import { readPlaceChange } from "../inboxItems.ts";
 
 function RowButton(props: {
   readonly action: "settle" | "snooze" | "restore";
@@ -28,24 +28,26 @@ function RowButton(props: {
  * handles their presses, and the keyboard has the shortcuts and the menu of the row for the same.
  */
 export function InboxRowActions({ item }: { readonly item: InboxItem }) {
+  const placeChange = readPlaceChange(item);
   return (
     <span
       data-inbox-id={item.id}
       className="airdust-line-actions pointer-events-none absolute inset-y-0 right-0.5 flex items-center pl-1.5"
     >
-      {isPutAway(item) ? (
+      {placeChange === "restore" && (
         <RowButton action="restore" label="Move to New">
           <Icon name="move-up" />
         </RowButton>
-      ) : (
-        <>
-          <RowButton action="settle" label="Settle">
-            <Icon name="check" />
-          </RowButton>
-          <RowButton action="snooze" label="Snooze">
-            <Icon name="clock" />
-          </RowButton>
-        </>
+      )}
+      {placeChange === "settle" && (
+        <RowButton action="settle" label="Settle">
+          <Icon name="check" />
+        </RowButton>
+      )}
+      {placeChange !== "restore" && (
+        <RowButton action="snooze" label="Snooze">
+          <Icon name="clock" />
+        </RowButton>
       )}
     </span>
   );

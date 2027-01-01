@@ -1,7 +1,7 @@
 import { formatDayLabel, timeOnDay } from "@airdust/shared/inbox/inboxTime";
 
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
-import { isPutAway } from "../../inbox/inboxItems.ts";
+import { FLAGGED_GROUP, isPutAway } from "../../inbox/inboxItems.ts";
 
 const DAY_MS = 86_400_000;
 const KINDS_DATED_BY_ARRIVAL: ReadonlySet<string> = new Set(["mail", "channel", "agent"]);
@@ -31,7 +31,24 @@ function readTimeInNew(item: InboxItem, { nowMs, useUtc }: ListClock): string {
   return isThisWeek ? weekday : [day, month, ...year].join(" ");
 }
 
-/** Everything that is not settled, under "New" and "Reminders", and the settled chats below it. */
+function nameOpenGroup({ kind, flagged }: InboxItem): string {
+  if (kind === "reminder") return "Reminders";
+  return flagged ? FLAGGED_GROUP : "New";
+}
+
+/** A settled item that stays among the flagged ones. */
+function showInFlagged(item: InboxItem, clock: ListClock): InboxItem {
+  return {
+    ...item,
+    group: FLAGGED_GROUP,
+    time: readTimeInNew(item, clock),
+  };
+}
+
+/**
+ * What is flagged, settled or not, then everything else that is not settled, under "New" and
+ * "Reminders", and the settled chats below it.
+ */
 export function arrangeChats(
   open: ReadonlyArray<InboxItem>,
   settled: ReadonlyArray<InboxItem>,
@@ -39,8 +56,16 @@ export function arrangeChats(
 ): ReadonlyArray<InboxItem> {
   const placed = open.map((item) => ({
     ...item,
-    group: item.kind === "reminder" ? "Reminders" : "New",
+    group: nameOpenGroup(item),
     time: readTimeInNew(item, clock),
   }));
-  return [...placed, ...settled];
+  const stillFlagged = settled
+    .filter(({ flagged }) => flagged)
+    .map((item) => showInFlagged(item, clock));
+  const inFlagged = [...placed.filter(({ group }) => group === FLAGGED_GROUP), ...stillFlagged];
+  return [
+    ...inFlagged.toSorted((a, b) => b.arrivedAt - a.arrivedAt || a.id.localeCompare(b.id)),
+    ...placed.filter(({ group }) => group !== FLAGGED_GROUP),
+    ...settled.filter(({ flagged }) => !flagged),
+  ];
 }

@@ -4,6 +4,7 @@ import { LINE_HEIGHT, ROW_HEIGHT, type RowsInView } from "../../../ui/behaviour/
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../../chat/list/chatList.ts";
 import type { InboxLines } from "../../settings/look.ts";
+import { FLAGGED_GROUP } from "../inboxItems.ts";
 
 /** The sizes of the inbox in pixels, which say where a row is before it is rendered. */
 interface InboxSizes {
@@ -29,7 +30,7 @@ export interface InboxGroup {
   readonly name: string;
   readonly items: ReadonlyArray<InboxItem>;
   readonly firstIndex: number;
-  /** How its rows look. Settled chats are always on one line. */
+  /** How its rows look. Settled chats are always on one line, except among the flagged ones. */
   readonly lines: InboxLines;
   /** Where the group starts and ends, in pixels from the top of the list. */
   readonly top: number;
@@ -52,7 +53,7 @@ export function groupItems(
   let firstIndex = 0;
   let nextTop = list.padding;
   return [...Map.groupBy(items, (item) => item.group)].map(([name, inGroup]) => {
-    const isSettled = layout.isChats && isSettledChat(inGroup[0]!);
+    const isSettled = layout.isChats && name !== FLAGGED_GROUP && isSettledChat(inGroup[0]!);
     const lines = isSettled ? "one" : layout.lines;
     const { rowHeight, rowGap, labelHeight, groupMargin } = INBOX_SIZES[lines];
     const top = firstIndex === 0 ? nextTop : nextTop + groupMargin;

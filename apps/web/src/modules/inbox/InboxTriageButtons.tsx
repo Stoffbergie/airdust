@@ -1,7 +1,7 @@
 import { IconButton } from "../../ui/controls/icon-button.tsx";
 import { Icon } from "../../ui/icons/icon.tsx";
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
-import { isPutAway } from "./inboxItems.ts";
+import { readPlaceChange } from "./inboxItems.ts";
 import { useMarkedItem } from "./inboxMarks.ts";
 
 interface InboxTriageButtonsProps {
@@ -15,13 +15,15 @@ interface InboxTriageButtonsProps {
 /** Header buttons that settle, bring back, snooze, or flag a chat or invite. */
 export function InboxTriageButtons(props: InboxTriageButtonsProps) {
   const item = useMarkedItem(props.item);
+  const placeChange = readPlaceChange(item);
   return (
     <>
-      {isPutAway(item) ? (
+      {placeChange === "restore" && (
         <IconButton label="Move to New" onClick={() => props.onRestoreToInbox(item.id)}>
           <Icon name="move-up" />
         </IconButton>
-      ) : (
+      )}
+      {placeChange === "settle" && (
         <IconButton label="Settle" onClick={() => props.onSettle(item.id)}>
           <Icon name="check" />
         </IconButton>

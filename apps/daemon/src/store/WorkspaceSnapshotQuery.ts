@@ -32,7 +32,7 @@ import {
   hasItemFromLater,
   trackInboxCount,
   trackInboxItems,
-  trackSettledChats,
+  trackSettledItems,
 } from "../modules/inbox/store/trackedInbox.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "../modules/notes/store/OwnNotes.ts";
 import { readUnsentItems } from "../modules/outbox/store/OutboxItemsQuery.ts";
@@ -144,7 +144,7 @@ function readInbox(
     }),
     settledChats: parts.readList("settledChats", nowMs, {
       inputs: [describeDay(options), ...accountIds],
-      list: trackSettledChats(db, {
+      list: trackSettledItems(db, {
         accountIds,
         clock: { nowMs, useUtc: mode === "local-fixtures" },
       }),

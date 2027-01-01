@@ -220,7 +220,10 @@ export const WorkspaceSnapshot = Schema.Struct({
   sources: Schema.Array(SourceStatusSummary),
   sourceConfigs: SourceConfigMap,
   inboxItems: Schema.Array(InboxItemView),
-  /** The chats that are not in the inbox, the one that was last written in first. */
+  /**
+   * The chats that are not in the inbox, the one that was last written in first, and among them the
+   * settled mail and invitations that their flag keeps in the list.
+   */
   settledChats: Schema.optional(Schema.Array(InboxItemView)),
   rsvpById: Schema.Record(Schema.String, RsvpStatus),
   channels: Schema.Array(ChatChannelView),

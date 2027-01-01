@@ -282,7 +282,8 @@ export function restoreMovedConversation(
     store.db
       .prepare(
         `UPDATE local_triage_intent SET flagged_override = coalesce(flagged_override,
-           (SELECT max(flagged_override) FROM local_triage_intent WHERE inbox_id IN (:now, :before)))
+           (SELECT max(flagged_override) FROM local_triage_intent WHERE inbox_id IN (:now, :before))),
+           is_flag_kept = (SELECT max(is_flag_kept) FROM local_triage_intent WHERE inbox_id IN (:now, :before))
          WHERE inbox_id IN (:now, :before)`,
       )
       .run({ now: inboxId, before: previousId });
