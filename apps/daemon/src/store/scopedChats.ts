@@ -100,14 +100,17 @@ function listCopiesToLeaveOut(
 
 /** Which chats to list, and how many. */
 export interface ChatPage extends Page {
-  /** Only those with this folded name. */
+  /** Only those with this folded name, and the chat with oneself when one's own name starts so. */
   readonly called?: string | undefined;
 }
 
-/** Finds the chats with a folded name. */
+/** Finds the chats with a folded name, also as the start of `Kai Jansen (you)`. */
 function findChatIdsCalled(db: DatabaseSync, name: string): ReadonlyArray<string> {
   return readSearchShelf(db)
-    .chats.filter((chat) => chat.name === name)
+    .chats.filter(
+      (chat) =>
+        chat.name === name || (chat.name.startsWith(`${name} `) && chat.name.endsWith(" you")),
+    )
     .map(({ id }) => id);
 }
 

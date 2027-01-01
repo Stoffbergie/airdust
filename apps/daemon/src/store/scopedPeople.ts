@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { KnownName } from "./closestNames.ts";
 import { listMeetingGuests } from "./meetingGuests.ts";
-import { findPeople } from "./peopleToFind.ts";
+import { findPeople, listPeopleNames } from "./peopleToFind.ts";
 import { DAY_MS } from "./queryRows.ts";
 import type { SearchedPeople } from "./searchConditions.ts";
 import { readWholeAddress } from "./searchNarrowing.ts";
@@ -56,7 +57,7 @@ function findPeopleIn(
  * Finds everyone a name or address can mean, first in the accounts that are asked about. When
  * nobody has a name lately, someone who had it once is meant.
  */
-export function findSearchedPeople(
+function findSearchedPeople(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
   request: PeopleRequest,
@@ -71,4 +72,32 @@ export function findSearchedPeople(
   const isKnown = people.names.length + people.addresses.length > 0;
   if (isKnown || range !== undefined) return people;
   return findPeopleIn(db, accountIds, { ...request, range: { fromMs: 1, toMs: request.nowMs } });
+}
+
+function listKnownPeople(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  { nowMs, onlyIn = accountIds }: Pick<PeopleRequest, "nowMs" | "onlyIn">,
+): ReadonlyArray<KnownName> {
+  const range = { fromMs: nowMs - KNOWN_FROM_MS, toMs: nowMs + KNOWN_FROM_MS };
+  const asked = accountIds.filter((id) => onlyIn.includes(id));
+  return listPeopleNames(db, asked, listMeetingGuests(db, asked, range));
+}
+
+/** Whom a search can be about, in the accounts a connection may read. */
+export interface ScopedPeople {
+  /** Finds whom a search can be about. */
+  findPeople(request: PeopleRequest): SearchedPeople;
+  /** Lists the names of everyone a search can be about, in all accounts or only in some. */
+  listPeople(request: Pick<PeopleRequest, "nowMs" | "onlyIn">): ReadonlyArray<KnownName>;
+}
+
+export function openScopedPeople(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): ScopedPeople {
+  return {
+    findPeople: (request) => findSearchedPeople(db, accountIds, request),
+    listPeople: (request) => listKnownPeople(db, accountIds, request),
+  };
 }

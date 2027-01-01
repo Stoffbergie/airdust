@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatSourceId } from "@airdust/contracts";
 
+import type { KnownName } from "./closestNames.ts";
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
 import { readKept } from "./keptReads.ts";
 import { toPersonKey } from "./personPictures.ts";
@@ -156,6 +157,30 @@ function canBeMeant(
   return isNamed || (terms.length > 0 && matchesEverySearchTerm(foldedName, terms));
 }
 
+function listEveryone(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  guests: ReadonlyArray<MeetingGuest>,
+): ReadonlyArray<ListedPerson> {
+  const everyone = readKept(db, "everyone", () => readEveryone(db));
+  return [
+    ...everyone.filter(({ record }) => accountIds.includes(record.accountId)),
+    ...guests.map((guest) => toListed(toGuestRecord(guest))),
+  ];
+}
+
+/** Lists the names of everyone in some accounts and meetings. */
+export function listPeopleNames(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  guests: ReadonlyArray<MeetingGuest>,
+): ReadonlyArray<KnownName> {
+  return listEveryone(db, accountIds, guests).map(({ record, foldedName }) => ({
+    name: record.name,
+    foldedName,
+  }));
+}
+
 /**
  * Lists what is known of everyone the question can be about: who has mail or a chat, who is only in
  * shared chats, and who is in meetings. Who wrote in shared chats takes long to read, so that is
@@ -166,11 +191,7 @@ function listRecords(
   accountIds: ReadonlyArray<string>,
   { who, guests, inSharedChatsSinceMs }: PersonQuestion,
 ): ReadonlyArray<PersonRecord> {
-  const everyone = readKept(db, "everyone", () => readEveryone(db));
-  const listed = [
-    ...everyone.filter(({ record }) => accountIds.includes(record.accountId)),
-    ...guests.map((guest) => toListed(toGuestRecord(guest))),
-  ];
+  const listed = listEveryone(db, accountIds, guests);
   const asked = { who, terms: parseSearchTerms(who) };
   const meant = new Set(
     listed.filter((one) => canBeMeant(one, asked)).map(({ identity }) => identity),

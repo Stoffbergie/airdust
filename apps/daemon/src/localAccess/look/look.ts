@@ -21,6 +21,16 @@ async function answerOne(text: string, nowMs: number, reader: Reader): Promise<s
   return answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
 }
 
+/** Says what is wrong with one of several questions in its place, so that the others are answered. */
+async function answerAmongOthers(text: string, nowMs: number, reader: Reader): Promise<string> {
+  try {
+    return await answerOne(text, nowMs, reader);
+  } catch (error) {
+    if (error instanceof ArgumentError) return error.message;
+    throw error;
+  }
+}
+
 /** Answers questions about anything, each on its own line, or says what needs the person now. */
 export const look: Operation = async (scoped, params) => {
   const lines = readText(params, "q").split("\n");
@@ -41,10 +51,12 @@ export const look: Operation = async (scoped, params) => {
   }
   const nowMs = Date.now();
   const reader = { scoped, now: formatLocalIso(nowMs) };
+  if (questions.length === 1) {
+    return { ok: true, data: `${writeNow(nowMs)}\n\n${await answerOne(first, nowMs, reader)}` };
+  }
   const answers: Array<string> = [];
   for (const text of questions) {
-    const answer = await answerOne(text, nowMs, reader);
-    answers.push(questions.length === 1 ? answer : `> ${text}\n${answer}`);
+    answers.push(`> ${text}\n${await answerAmongOthers(text, nowMs, reader)}`);
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
 };

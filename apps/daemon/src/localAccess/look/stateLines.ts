@@ -145,12 +145,18 @@ function writeNothing(text: string, request: StateRequest, reader: Reader): stri
   );
 }
 
+/** An answer to a question, and whether it is more than that there is nothing. */
+export interface Answer {
+  readonly text: string;
+  readonly isFound: boolean;
+}
+
 /** Lists what is unread, flagged, done and so on, and says how many there are. */
 export async function writeInState(
   text: string,
   request: StateRequest,
   reader: Reader,
-): Promise<string> {
+): Promise<Answer> {
   const { question, state, accountIds, nowMs } = request;
   if (state !== "owed" && isMe(question.from ?? "")) {
     throw new ArgumentError("from:me does not go with is:, which is about what others sent");
@@ -167,8 +173,8 @@ export async function writeInState(
   const shown = found.slice(question.skip, question.skip + RESULTS);
   scoped.recordUse(describeList("inbox", shown.length));
   const name = NAMES[state] ?? state;
-  if (shown.length === 0) return writeNothing(text, request, reader);
-  return joinParts(
+  if (shown.length === 0) return { text: writeNothing(text, request, reader), isFound: false };
+  const list = joinParts(
     [
       `${name}: ${String(found.length)}`,
       ...shown.map((entry) => writeEntry(entry, reader)),
@@ -176,4 +182,5 @@ export async function writeInState(
     ],
     "\n",
   );
+  return { text: list, isFound: true };
 }

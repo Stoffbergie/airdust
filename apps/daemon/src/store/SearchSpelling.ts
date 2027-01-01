@@ -13,7 +13,7 @@ function isSwap(a: string, b: string, i: number, j: number): boolean {
 }
 
 /** Counts typos between two words. Two swapped letters are one typo. */
-function editDistance(a: string, b: string): number {
+export function editDistance(a: string, b: string): number {
   let beforePrevious: Array<number> = [];
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {
@@ -27,6 +27,12 @@ function editDistance(a: string, b: string): number {
     previous = current;
   }
   return previous[b.length] ?? a.length;
+}
+
+/** How many typos a word can have and still be read as another one. */
+export function countAllowedTypos(word: string): number {
+  if (word.length < MIN_CORRECTABLE_LENGTH) return 0;
+  return word.length >= TWO_TYPO_LENGTH ? 2 : 1;
 }
 
 function listIndexedWords(db: DatabaseSync, seq: number, firstLetter: string): Array<string> {
@@ -61,7 +67,7 @@ export function correctSpelling(
       corrected.push(term);
       continue;
     }
-    const allowedTypos = word.length >= TWO_TYPO_LENGTH ? 2 : 1;
+    const allowedTypos = countAllowedTypos(word);
     const closest = indexedWords
       .filter((candidate) => Math.abs(candidate.length - word.length) <= allowedTypos)
       .map((candidate) => ({ candidate, distance: editDistance(word, candidate) }))
