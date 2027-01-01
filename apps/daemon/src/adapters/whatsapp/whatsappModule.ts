@@ -1,3 +1,5 @@
+import { readPlainText } from "@airdust/shared/writtenText";
+
 import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
 import {
   isWhatsAppUnlocked,
@@ -7,6 +9,7 @@ import {
   unlockWhatsApp,
 } from "./syncWhatsapp.ts";
 import { hasWhatsAppChats } from "./whatsappFolder.ts";
+import { requireWhatsAppLength } from "./whatsappWritten.ts";
 
 const OFFER_ID = "whatsapp:local:detected";
 
@@ -31,4 +34,5 @@ export const whatsappModule: ChatAppModule = {
   },
   listJobs: listWhatsAppJobs,
   sync: syncLiveWhatsApp,
+  requireLength: ({ body, written }) => requireWhatsAppLength(written ?? readPlainText(body)),
 };

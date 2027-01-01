@@ -1,6 +1,8 @@
 import type { MessageToEdit, WrittenText } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
+import { toPlainText } from "@airdust/shared/writtenText";
 
+import { requireChatLength } from "../outbox/chatLength.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
@@ -16,7 +18,6 @@ import type { ChatMessagePage } from "./chatDriver.ts";
 import { countDeletedReply } from "./chatMessageStore.ts";
 import { classifyChatProblem } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
-import { requireSlackLength } from "./slack/slackWritten.ts";
 
 const DELETING: ChatChangeWords = {
   sendingIsOff: "Turn on sending to delete messages.",
@@ -81,7 +82,10 @@ async function saveEdit(
   text: { readonly original: WrittenText; readonly written: WrittenText },
 ): Promise<void> {
   const { driver, listed } = findOwnMessage(store, itemId, EDITING);
-  if (driver.source === "slack") requireSlackLength(text.written);
+  requireChatLength(driver.accountId, {
+    body: toPlainText(text.written),
+    written: text.written,
+  });
   const opened = await openOwnMessage(store, itemId, READING_TO_SAVE);
   if (describeWritten(opened.text.written) !== describeWritten(text.original)) {
     throw new KnownFailure(describeNotDone(EDITING, "It was changed somewhere else."));
