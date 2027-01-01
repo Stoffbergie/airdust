@@ -58,7 +58,7 @@ import {
   readDraftHearing,
   TAKEN_BACK,
 } from "../store/drafts/draftHearing.ts";
-import { isDraftHeld } from "../store/drafts/heldDraft.ts";
+import { isDraftHeld, showHeldDraft } from "../store/drafts/heldDraft.ts";
 import { filterAccounts } from "./ScopedItem.ts";
 
 /** Whose message is meant. Another connection's is never found. */
@@ -296,7 +296,11 @@ export function openScopedMessages(store: StoreDb, grant: MessageGrant): ScopedM
       if (message.state !== "waiting") return "notWaiting";
       return readWaitingDraft(store, id) ?? "notWaiting";
     },
-    edit: (draft, edit) => editWaitingDraft(store, draft, { edit, allowedIds: rights.draft }),
+    edit: (draft, edit) => {
+      const outcome = editWaitingDraft(store, draft, { edit, allowedIds: rights.draft });
+      if (outcome.ok) showHeldDraft(store, draft.id);
+      return outcome;
+    },
     isHeld: (id) => isDraftHeld(store, id),
     readPersonText: (id) => {
       const draft = readWaitingDraft(store, id);

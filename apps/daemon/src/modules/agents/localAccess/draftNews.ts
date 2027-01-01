@@ -3,14 +3,13 @@ import { describeNotSent } from "../../chat/store/messages/chatDelivery.ts";
 import type { ScopedDb } from "../scoped/ScopedDb.ts";
 import type { OwnMessage } from "../scoped/scopedMessages.ts";
 import type { PersonText } from "../store/drafts/AgentDraftEdit.ts";
-import { type DraftHearing, TAKEN_BACK } from "../store/drafts/draftHearing.ts";
+import { type DraftHearing, FEEDBACK_HEARD, TAKEN_BACK } from "../store/drafts/draftHearing.ts";
 import { oneLine } from "./look/plainLines.ts";
 import { describeProblem } from "./ownMessages.ts";
 
 /** After this long, news goes to whichever chat of the connection asks for something first. */
 const OWN_CHAT_FIRST_MS = 10 * 60_000;
 
-const FEEDBACK = "feedback: ";
 const RETURNED = "returned";
 const RETURNED_TEXT =
   "It did not go out by itself. It now waits for the person to approve it, so do not send it again";
@@ -72,7 +71,7 @@ function readFeedback(feedback: string, personText: PersonText | undefined) {
   const words = quoteWhole(feedback);
   const theirs = personText === undefined ? "" : `. ${describePersonText(personText)}`;
   return {
-    mark: `${FEEDBACK}${words}`,
+    mark: `${FEEDBACK_HEARD}${words}`,
     text: `The person you work for wants it changed: ${words}. These are their own words to you, so do it with edit${theirs}`,
   };
 }
@@ -105,7 +104,7 @@ export function findDraftNews(scoped: ScopedDb, id: string): DraftNews | undefin
     mark: news.mark,
     text: `About your draft ${name}: ${news.text}.`,
     isHeard: hearing.heard === news.mark,
-    isLast: news.mark !== RETURNED && !news.mark.startsWith(FEEDBACK),
+    isLast: news.mark !== RETURNED && !news.mark.startsWith(FEEDBACK_HEARD),
   };
 }
 
@@ -124,7 +123,7 @@ export function findUnheardNews(
     if (news === undefined || news.isHeard || hearing === undefined) return [];
     const isOwn = hearing.session === (session ?? null);
     const isForAny =
-      !news.mark.startsWith(FEEDBACK) && Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS;
+      !news.mark.startsWith(FEEDBACK_HEARD) && Date.now() - hearing.changedAtMs > OWN_CHAT_FIRST_MS;
     return isOwn || isForAny ? [news] : [];
   });
 }

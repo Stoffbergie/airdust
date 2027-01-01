@@ -41,7 +41,11 @@ export class LocalAgentCalls {
   constructor(host: AgentHost, outbox: { scheduleOutboxSweep(): void }, onUsed: () => void) {
     this.host = host;
     this.accessRequests = new AccessRequests(host.store);
-    this.news = new AgentNews(this.accessRequests, (token) => this.resolveScope(token));
+    this.news = new AgentNews(
+      this.accessRequests,
+      (token) => this.resolveScope(token),
+      () => this.onUsed(),
+    );
     this.uploads = new AgentUploads(host);
     this.outbox = outbox;
     this.onUsed = onUsed;

@@ -306,6 +306,10 @@ export const AgentDraftDetailView = Schema.Struct({
   agentEdits: Schema.optional(Schema.Number),
   /** The changes that were asked for, until its connection makes them. */
   feedback: Schema.optional(Schema.String),
+  /** Whether its connection heard them. One that waits does so at once. */
+  isFeedbackHeard: Schema.optional(Schema.Boolean),
+  /** The changes that were asked for and that its connection made last. */
+  doneFeedback: Schema.optional(Schema.String),
 });
 export type AgentDraftDetailView = typeof AgentDraftDetailView.Type;
 
