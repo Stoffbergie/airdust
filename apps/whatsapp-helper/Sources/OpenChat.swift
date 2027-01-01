@@ -79,6 +79,7 @@ struct OpenedChat {
 func open(_ chat: Chat, in app: WhatsApp) throws -> OpenedChat {
     guard let window = ChatWindow(of: app) else { throw Refusal("whatsapp_no_window") }
     if window.hasEditor { throw Refusal("whatsapp_busy") }
+    if window.isChanging { throw Refusal("whatsapp_draft") }
     if window.composer != nil && window.isShowing(chat) {
         return OpenedChat(chat: chat, window: window, foundAs: nil)
     }

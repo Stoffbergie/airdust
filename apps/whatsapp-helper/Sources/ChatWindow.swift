@@ -9,6 +9,8 @@ private enum PartId {
     static let bubble = "WAMessageBubbleTableViewCell"
     static let composer = "ChatBar_ComposerTextView"
     static let send = "ChatBar_SendButton"
+    static let cancel = "ChatBar_CancelButton"
+    static let closeQuote = "ReplyContextView_DismissButton"
     static let searchBox = "TokenizedSearchBar_TextView"
     static let closeSearch = "TokenizedSearchBar_DeleteButton"
     static let foundChat = "ChatListSearchView_ChatResult"
@@ -32,8 +34,9 @@ struct Chat: Decodable {
 struct Composer {
     let box: Element
     let hasSendButton: Bool
-    /// Takes the quoted message away. WhatsApp 27.1 has no name for it, so its place tells.
-    let closeQuote: Element?
+    /// What stands above the box of the message it answers: who wrote it and its words. WhatsApp
+    /// 27.1 has no name for it, so its place tells.
+    let quote: String?
 
     var text: String { box.text(kAXValueAttribute) }
 }
@@ -86,6 +89,8 @@ struct ChatWindow {
     var isSearching: Bool { first(PartId.closeSearch) != nil }
     /// Whether WhatsApp shows a file or picture that is about to be sent.
     var hasEditor: Bool { first(PartId.editor) != nil }
+    /// Whether the box has a message in it that was sent before, to change it.
+    var isChanging: Bool { first(PartId.cancel) != nil }
     var foundChats: [Part] { parts.filter { $0.id == PartId.foundChat } }
 
     var composer: Composer? {
@@ -98,7 +103,7 @@ struct ChatWindow {
         }
         return Composer(
             box: box.element, hasSendButton: first(PartId.send) != nil,
-            closeQuote: quoted.map { row[$0 + 1].element })
+            quote: quoted.map { row[$0].label } ?? first(PartId.closeQuote).map { _ in "" })
     }
 
     /// What the messages in sight can stand for, the newest first.
@@ -106,6 +111,13 @@ struct ChatWindow {
         (first(PartId.messages)?.children ?? []).reversed().map(Part.init)
             .filter { $0.id == PartId.bubble }
             .map { Reading.all(in: $0.label) }
+    }
+
+    /// Whether the last message in sight is this one.
+    func endsWith(_ message: KnownMessage) -> Bool {
+        guard let shown = readBubbles().first else { return false }
+        return isLike(shown, message)
+            || shown.contains { $0.isSentAt(message.sentAtMs) && $0.hasText(message.words) }
     }
 
     /// Whether the open conversation is the one that is meant: by its name or number, and by the

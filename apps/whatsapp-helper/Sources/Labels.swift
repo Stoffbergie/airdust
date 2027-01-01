@@ -46,10 +46,12 @@ struct Reading {
                 let minute = Int(text.substring(with: match.range(at: 2)))
             else { return nil }
             let end = match.range.location
-            let hasWords = start != NSNotFound && end > start
-            let range = NSRange(location: start + 2, length: max(0, end - start - 2))
+            let hasWords = start != NSNotFound && end >= start + 2
+            let words =
+                hasWords
+                ? text.substring(with: NSRange(location: start + 2, length: end - start - 2)) : ""
             return Reading(
-                words: hasWords ? toComparable(text.substring(with: range)) : "",
+                words: toComparable(words),
                 hour: hour, minute: minute,
                 half: clean(text.substring(with: match.range(at: 3))).lowercased())
         }

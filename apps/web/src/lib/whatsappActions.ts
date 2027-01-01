@@ -4,7 +4,7 @@ import { chatDraftKey } from "./chatDelivery.ts";
 import { withWhatsAppWindow } from "./whatsappSending.ts";
 import { writeInBox } from "./writeInBox.ts";
 
-/** What messages of a WhatsApp chat offer. One that was sent can only be changed in WhatsApp. */
+/** What messages of a WhatsApp chat offer. Only the last own one can be edited, with Arrow up. */
 export function listWhatsAppActions(
   channelId: string,
   view: {
@@ -13,7 +13,7 @@ export function listWhatsAppActions(
   },
 ) {
   return {
-    boxKey: undefined,
+    hasOwnMenu: false,
     onWriteText: (text: string) => writeInBox(chatDraftKey(channelId), view.messageBoxRef, text),
     onToggleReaction: (messageId: string, emoji: string) =>
       void withWhatsAppWindow(() => view.onToggleReaction(messageId, emoji)),

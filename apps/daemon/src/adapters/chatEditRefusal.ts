@@ -8,6 +8,6 @@ export class ChatEditRefusal extends Schema.TaggedError<ChatEditRefusal>()("Chat
 export const isChatEditRefusal = Schema.is(ChatEditRefusal);
 
 /** Refuses to edit a message that would lose a part of what it says. */
-export function refuseLossyEdit(app: "Teams" | "Slack"): ChatEditRefusal {
+export function refuseLossyEdit(app: "Teams" | "Slack" | "WhatsApp"): ChatEditRefusal {
   return new ChatEditRefusal({ message: `It can only be edited in ${app}.` });
 }

@@ -7,6 +7,7 @@ import { buildChatContainerId, isChatContainerActive } from "../chatContainerSto
 import type { ChatDriver, ChatListing } from "../chatDriver.ts";
 import { ChatEditRefusal } from "../chatEditRefusal.ts";
 import { listKeptChatIds, toWhatsAppChatId } from "./whatsappChats.ts";
+import { openWhatsAppMessage } from "./whatsappEdit.ts";
 import { fetchWhatsAppFile } from "./whatsappFiles.ts";
 import { readWhatsAppChats, type WhatsAppSession } from "./whatsappFolder.ts";
 import {
@@ -80,6 +81,14 @@ async function openConversation(
   return { externalId };
 }
 
+/** Whether a chat is on, under this id and under the one WhatsApp lists it by now. */
+function isListedChatActive(store: StoreDb, session: WhatsAppSession, givenId: string): boolean {
+  const { accountId } = session;
+  return [givenId, findListedChatId(store, session, givenId) ?? givenId].every((externalId) =>
+    isChatContainerActive(store, accountId, buildChatContainerId(accountId, externalId)),
+  );
+}
+
 /** Reads the chats WhatsApp keeps on this Mac. Never writes in what WhatsApp keeps. */
 export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): ChatDriver {
   const { session } = account;
@@ -88,10 +97,7 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
     externalId,
     known: findWhatsAppChat(store, session, externalId),
   });
-  const isActive = (externalId: string) =>
-    isChatContainerActive(store, accountId, buildChatContainerId(accountId, externalId));
-  const isChatActive = (externalId: string) =>
-    isActive(externalId) && isActive(findListedChatId(store, session, externalId) ?? externalId);
+  const isChatActive = (externalId: string) => isListedChatActive(store, session, externalId);
   return {
     source: "whatsapp",
     accountId,
@@ -130,7 +136,16 @@ export function createWhatsAppDriver(store: StoreDb, account: WhatsAppAccount): 
           return store.allowSend && isChatActive(externalId);
         },
       }),
-    openForEditing: refuseChange,
+    openForEditing: async ({ externalId }, { externalId: messageId }, beforeAttempt) =>
+      openWhatsAppMessage({
+        session,
+        place: findPlace(externalId),
+        messageId,
+        mayChange: () => {
+          beforeAttempt();
+          return store.allowSend && isChatActive(externalId);
+        },
+      }),
     deleteMessage: refuseChange,
   };
 }

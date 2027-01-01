@@ -85,21 +85,35 @@ export async function canTypeOutOfSight(): Promise<boolean> {
 function closeChatLater(): void {
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
-    void inTurn(() => askWhatsAppHelper({ kind: "close" }, HELPER_TIMEOUT_MS));
+    void inTurn(async () => {
+      const { reason } = await askWhatsAppHelper({ kind: "close" }, HELPER_TIMEOUT_MS);
+      if (reason === "whatsapp_locked") closeChatLater();
+    });
   }, CLOSE_CHAT_AFTER_MS);
   closeTimer.unref();
 }
 
-async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
-  if (task.kind !== "text" || !(await canTypeOutOfSight())) {
-    return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
-  }
+/** Whether keys alone can do something. They only reach the newest message, by its words. */
+function isForKeys(task: WindowTask, { messages: [newest] }: WindowChat): boolean {
+  if (task.kind === "text" || task.kind === "change") return true;
+  return task.kind === "answer" && newest?.id === task.messageId && newest.words !== "";
+}
+
+async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
   clearTimeout(closeTimer);
   try {
     return await askWhatsAppHelper({ ...task, chat }, HELPER_TIMEOUT_MS);
   } finally {
     closeChatLater();
   }
+}
+
+async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
+  if (isForKeys(task, chat) && (await canTypeOutOfSight())) {
+    return runByKeys(task, chat);
+  }
+  if (task.kind === "change") return { reason: "whatsapp_in_use", mayBeSent: false };
+  return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
 }
 
 /** Has one thing after the other use WhatsApp. */
