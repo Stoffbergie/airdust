@@ -81,11 +81,10 @@ export class AgentNews {
     if (!WRITING_CALL.test(operation) || !hasId) return undefined;
     const shortId = String(data.id);
     const id = scoped.resolveId(shortId);
-    if (session !== undefined) scoped.messages.noteSession(id, session);
-    const news = findDraftNews(scoped, id);
-    if (news?.isLast !== true) return shortId;
-    scoped.messages.noteHeard(id, news.mark);
-    return undefined;
+    if (session !== undefined && operation !== "messages.status") {
+      scoped.messages.noteSession(id, session);
+    }
+    return findDraftNews(scoped, id)?.isLast === true ? undefined : shortId;
   }
 
   private findRequest(token: string) {

@@ -10,6 +10,9 @@ import { describeProblem } from "./ownMessages.ts";
 const OWN_CHAT_FIRST_MS = 10 * 60_000;
 
 const FEEDBACK = "feedback: ";
+const RETURNED = "returned";
+const RETURNED_TEXT =
+  "It did not go out by itself. It now waits for the person to approve it, so do not send it again";
 
 /** What the person did with a draft, or what became of it. */
 export interface DraftNews {
@@ -23,13 +26,17 @@ export interface DraftNews {
   readonly isLast: boolean;
 }
 
-/** Quotes what the person wrote without cutting it, as the assistant has to know all of it. */
+/** Quotes what the person wrote whole and exactly, in one line, as the assistant has to do it. */
 function quoteWhole(text: string): string {
-  return `"${oneLine(text).replaceAll('"', "'")}"`;
+  return JSON.stringify(text);
 }
 
 function describeEnd(message: OwnMessage, hearing: DraftHearing): string | undefined {
   if (message.state === "sent") {
+    if (hearing.otherParts === "onTheirWay") return undefined;
+    if (hearing.otherParts === "notSent") {
+      return "Only the first part of it went out, and the rest did not. The person sees it in Airdust";
+    }
     const who = message.isSentByAgent ? "It went out" : "The person approved it and it went out";
     const changed = hearing.changedText;
     return changed === null ? who : `${who}, in their own words: ${quoteWhole(changed)}`;
@@ -48,8 +55,11 @@ function readNews(message: OwnMessage, hearing: DraftHearing) {
   }
   const end = describeEnd(message, hearing);
   if (end !== undefined) return { mark: message.state, text: end };
-  const { feedback } = hearing;
-  if (feedback === null || message.state !== "waiting") return undefined;
+  const { feedback, isReturned } = hearing;
+  if (message.state !== "waiting") return undefined;
+  if (feedback === null) {
+    return isReturned ? { mark: RETURNED, text: RETURNED_TEXT } : undefined;
+  }
   const words = quoteWhole(feedback);
   return {
     mark: `${FEEDBACK}${words}`,
@@ -70,7 +80,7 @@ export function findDraftNews(scoped: ScopedDb, id: string): DraftNews | undefin
     mark: news.mark,
     text: `About your draft ${name}: ${news.text}.`,
     isHeard: hearing.heard === news.mark,
-    isLast: !news.mark.startsWith(FEEDBACK),
+    isLast: news.mark !== RETURNED && !news.mark.startsWith(FEEDBACK),
   };
 }
 

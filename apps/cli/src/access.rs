@@ -144,7 +144,7 @@ pub fn describe_shell_command(connection: &Connection) -> String {
     }
     let command = describe_command(connection, "");
     format!(
-        "AIRDUST_TOKEN=<your token> {}",
+        "AIRDUST_TOKEN='<your token>' {}",
         join_for_shell(&command[..3])
     )
 }

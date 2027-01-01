@@ -23,11 +23,34 @@ export interface DraftHearing {
   readonly failure: string | null;
   /** What went out, when the person changed the words. */
   readonly changedText: string | null;
+  /** Whether it would go out by itself, and waits for the person instead since it was stopped. */
+  readonly isReturned: boolean;
+  /** What became of the other parts of a long message, once the first one went out. */
+  readonly otherParts: "onTheirWay" | "notSent" | "sent";
+}
+
+interface DraftHearingRow extends Omit<DraftHearing, "isReturned" | "otherParts"> {
+  readonly isReturned: number;
+  readonly sentOutboxId: string | null;
+}
+
+/** A long message goes out in parts, of which only the first one names its draft. */
+function readOtherParts(store: StoreDb, outboxId: string): DraftHearing["otherParts"] {
+  const states = sqlAll<{ readonly state: string }>(
+    store.db,
+    `SELECT state FROM outbox WHERE payload_json ->> '$.partOf' = ? AND state != 'confirmed'`,
+    outboxId,
+  ).map(({ state }) => state);
+  if (states.length === 0) return "sent";
+  const isHeld = states.some((state) => ["failed", "staged_no_send", "cancelled"].includes(state));
+  return isHeld ? "notSent" : "onTheirWay";
 }
 
 /** The mark of a draft that its own connection took back. */
 export const TAKEN_BACK = "taken back";
 
+/** A message that is stopped and its draft that waits again are changed together. */
+const SAME_MOMENT_MS = 1_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 /**
@@ -50,11 +73,15 @@ export function readDraftHearing(
   store: StoreDb,
   { connectionId, id }: OwnDraft,
 ): DraftHearing | undefined {
-  return sqlGet<DraftHearing>(
+  const row = sqlGet<DraftHearingRow>(
     store.db,
     `SELECT coalesce(d.heard, '') AS heard, d.agent_session AS session, d.feedback,
             max(d.updated_at, coalesce(o.updated_at, 0), coalesce(t.updated_at, 0)) AS changedAtMs,
             o.provider_ref AS failure,
+            iif(o.state = 'confirmed', o.id, NULL) AS sentOutboxId,
+            coalesce(d.state = 'pending_review' AND o.state = 'cancelled'
+              AND o.payload_json ->> '$.sentByAgent' = 1
+              AND d.updated_at < o.updated_at + ${String(SAME_MOMENT_MS)}, 0) AS isReturned,
             iif(d.is_text_changed_here,
               coalesce(o.payload_json ->> '$.firstText.body', o.payload_json ->> '$.closingText',
                        o.payload_json ->> '$.body', d.closing_text), NULL) AS changedText
@@ -64,6 +91,10 @@ export function readDraftHearing(
     id,
     connectionId,
   );
+  if (row === undefined) return undefined;
+  const { isReturned, sentOutboxId, ...hearing } = row;
+  const otherParts = sentOutboxId === null ? "sent" : readOtherParts(store, sentOutboxId);
+  return { ...hearing, isReturned: isReturned === 1, otherParts };
 }
 
 /** Keeps what a connection heard, so that it is told once, also after a restart. */
