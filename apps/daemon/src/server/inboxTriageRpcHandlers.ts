@@ -1,6 +1,7 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { listMacApps } from "../adapters/appModules.ts";
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
 import {
   forgetOwedReadOfRow,
@@ -8,7 +9,6 @@ import {
   oweReadOfPutAwayRow,
 } from "../adapters/chatOwedReads.ts";
 import { markPassedMessageRead } from "../adapters/chatReadMarks.ts";
-import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
@@ -203,7 +203,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (row === undefined) throw new KnownFailure("That item is no longer in Airdust");
       ctx.mailTriage?.record(id, { action: row.flagged === 1 ? "flag" : "unflag" });
     });
-    refreshInboxRowOfReminder(ctx.store, id);
+    for (const { refreshInboxRow } of listMacApps()) refreshInboxRow?.(ctx.store, id);
     ctx.onMutate();
     return { ok: true };
   },

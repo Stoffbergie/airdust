@@ -4,8 +4,6 @@ import { findAppRpcHandler } from "../adapters/appModules.ts";
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
-import { REMINDER_RPC_HANDLERS } from "../adapters/reminders/reminderRpcHandlers.ts";
-import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import { recordRun } from "../feedback/traceRecorder.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
@@ -63,7 +61,6 @@ export interface DaemonRpcContext {
   readonly calls?: CallNotifier | undefined;
   readonly voice?: VoiceWriter | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
-  readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onSendNow?: (() => void) | undefined;
   readonly onKeptDataChanged?: (() => void) | undefined;
@@ -101,7 +98,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
-  ...REMINDER_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
   ...MAIL_RPC_HANDLERS,
 };

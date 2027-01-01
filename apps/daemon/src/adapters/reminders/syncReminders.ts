@@ -2,7 +2,7 @@
 import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
 import { rememberReminderLists } from "../../store/FolderPartInventory.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { isReminderListIncluded, removeStoredRows } from "../noteReminderSettings.ts";
+import { removeStoredRows } from "../storedFolders.ts";
 import { ensureSystemAccount, isSystemAccountOff } from "../systemAccount.ts";
 import { syncWhenChanged } from "../unchangedSource.ts";
 import {
@@ -21,6 +21,7 @@ import {
   syncReminderInboxRow,
   syncReminderInboxRows,
 } from "./reminderInboxSync.ts";
+import { isReminderListIncluded } from "./reminderLists.ts";
 import { loadRemovedReminderIds } from "./reminderRemovals.ts";
 import { hideMovedReminders, indexReminderRow, REMINDERS_ACCOUNT_ID } from "./storedReminder.ts";
 

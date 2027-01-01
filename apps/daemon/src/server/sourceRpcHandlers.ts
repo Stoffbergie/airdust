@@ -2,11 +2,7 @@ import type { ChatSourceId, ConfiguredSourceId, SourceConfigPatch } from "@airdu
 import { CHAT_SOURCE_NAMES, isChatSource } from "@airdust/shared/chatSources";
 
 import { applyChatStartMode } from "../adapters/chatStartMode.ts";
-import {
-  applyNoteAndReminderSettings,
-  isNoteFolderIncluded,
-  isReminderListIncluded,
-} from "../adapters/noteReminderSettings.ts";
+import { applyFolderSettings, isFolderIncluded } from "../adapters/folderSettings.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
@@ -58,7 +54,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
       }
     }
     if (sourceId === "notes" || sourceId === "reminders") {
-      applyNoteAndReminderSettings(ctx.store, ctx.mode === "local-fixtures");
+      applyFolderSettings(ctx.store, ctx.mode === "local-fixtures");
     }
     ctx.onSourcesChanged?.(next.mail.startMode !== previous.mail.startMode);
     return mutate(ctx);
@@ -72,15 +68,12 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "sources.listParts": (ctx, p) => {
-    const { notes, reminders } = querySourceConfigs(ctx.store.db);
+    const configs = querySourceConfigs(ctx.store.db);
     const isFixture = ctx.mode === "local-fixtures";
     return querySourceParts(
       ctx.store.db,
       str(p, "sourceId"),
-      (sourceId, name, key) =>
-        sourceId === "notes"
-          ? isNoteFolderIncluded(name, notes, isFixture, key)
-          : isReminderListIncluded(name, reminders, isFixture, key),
+      (sourceId, name, key) => isFolderIncluded(sourceId, { name, key }, { configs, isFixture }),
       isFixture,
     );
   },
@@ -93,7 +86,7 @@ export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
       enabled,
     });
     if (sourceId === "reminders" || (!enabled && sourceId === "notes")) {
-      applyNoteAndReminderSettings(ctx.store, ctx.mode === "local-fixtures");
+      applyFolderSettings(ctx.store, ctx.mode === "local-fixtures");
     }
     ctx.onSourcesChanged?.(false);
     return mutate(ctx);

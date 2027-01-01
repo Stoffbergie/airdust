@@ -13,13 +13,14 @@ import type { AppRpcHandler } from "../appModule.ts";
 import { openInReminders } from "./openReminder.ts";
 import { refreshReminderInboxRow } from "./reminderInboxSync.ts";
 import { takeFailedReminderRemovals } from "./reminderRemovals.ts";
-import type { ReminderWriteback } from "./reminderWriteback.ts";
+import { findReminderWriteback, type ReminderWriteback } from "./reminderWriteback.ts";
 
 function requireWriteback(ctx: DaemonRpcContext): ReminderWriteback {
-  if (ctx.reminderWriteback === undefined) {
+  const writeback = findReminderWriteback(ctx.store);
+  if (writeback === undefined) {
     throw new KnownFailure("Sample reminders are not in Apple Reminders");
   }
-  return ctx.reminderWriteback;
+  return writeback;
 }
 
 function readShownReminder(p: Record<string, unknown>) {
