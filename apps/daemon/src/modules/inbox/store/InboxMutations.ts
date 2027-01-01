@@ -38,7 +38,10 @@ function readInboxPlace(store: StoreDb, id: string): InboxPlace | undefined {
   };
 }
 
-/** Moves an inbox item and returns where it was, or undefined when Airdust has no such item. */
+/**
+ * Moves an inbox item and returns where it was, or undefined when Airdust has no such item. What is
+ * flagged by then keeps its place among the flagged ones when it is settled.
+ */
 export function setInboxItemState(
   store: StoreDb,
   options: InboxPlace & { readonly id: string },
@@ -50,14 +53,16 @@ export function setInboxItemState(
     store.db
       .prepare(
         `INSERT INTO local_triage_intent(
-           inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at
-         ) VALUES (?, ?, ?, ?, ?, (SELECT arrived_at FROM inbox_items WHERE id = ?))
+           inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at, is_flag_kept
+         ) VALUES (?, ?, ?, ?, ?, (SELECT arrived_at FROM inbox_items WHERE id = ?),
+           (SELECT flagged FROM inbox_items WHERE id = ?))
          ON CONFLICT(inbox_id) DO UPDATE SET
            state = excluded.state,
            snoozed_until = excluded.snoozed_until,
            snooze_label = excluded.snooze_label,
            updated_at = excluded.updated_at,
-           seen_arrived_at = excluded.seen_arrived_at`,
+           seen_arrived_at = excluded.seen_arrived_at,
+           is_flag_kept = MAX(is_flag_kept, excluded.is_flag_kept)`,
       )
       .run(
         options.id,
@@ -65,6 +70,7 @@ export function setInboxItemState(
         options.snoozedUntil ?? null,
         options.snoozeLabel ?? null,
         Date.now(),
+        options.id,
         options.id,
       );
     store.db
@@ -197,9 +203,10 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
     syncFlaggedChatItems(store, id);
     store.db
       .prepare(
-        `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, updated_at, seen_arrived_at)
-         SELECT id, state, flagged, ?, arrived_at FROM inbox_items WHERE id = ?
+        `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, is_flag_kept, updated_at, seen_arrived_at)
+         SELECT id, state, flagged, flagged, ?, arrived_at FROM inbox_items WHERE id = ?
          ON CONFLICT(inbox_id) DO UPDATE SET flagged_override = excluded.flagged_override,
+           is_flag_kept = excluded.is_flag_kept,
            updated_at = excluded.updated_at, seen_arrived_at = excluded.seen_arrived_at`,
       )
       .run(now, id);

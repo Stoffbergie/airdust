@@ -4,7 +4,7 @@ import type { MenuEntry } from "../../../ui/popups/menu-entry.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { listAgentCopyEntries } from "../../agents/AgentCopyButton.tsx";
 import { isSettledChat } from "../../chat/list/chatList.ts";
-import { isFolderRow, isPutAway } from "../inboxItems.ts";
+import { isFolderRow, isSettledInFlagged, readPlaceChange } from "../inboxItems.ts";
 import { useMarkedItem } from "../inboxMarks.ts";
 
 interface InboxRowMenuProps {
@@ -26,7 +26,8 @@ function appendPlaceEntries(
   item: InboxItem,
   props: InboxRowMenuProps,
 ): void {
-  if (isPutAway(item) && props.onRestoreToInbox !== undefined) {
+  const placeChange = readPlaceChange(item);
+  if (placeChange === "restore" && props.onRestoreToInbox !== undefined) {
     entries.push({
       type: "item",
       id: "restore",
@@ -34,7 +35,7 @@ function appendPlaceEntries(
       icon: <Icon name="move-up" />,
       onSelect: () => props.onRestoreToInbox?.(item.id),
     });
-  } else if (props.onSettle !== undefined) {
+  } else if (placeChange !== undefined && props.onSettle !== undefined) {
     entries.push({
       type: "item",
       id: "settle",
@@ -68,7 +69,7 @@ function appendMarkEntries(
       onSelect: () => props.onToggleFlag?.(item.id),
     });
   }
-  if (item.kind !== "reminder" && !isSettledChat(item)) {
+  if (item.kind !== "reminder" && !isSettledChat(item) && !isSettledInFlagged(item)) {
     entries.push({
       type: "item",
       id: "unread",

@@ -3,6 +3,7 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../../chat/list/chatList.ts";
 import type { InboxLines } from "../../settings/look.ts";
+import { FLAGGED_GROUP } from "../inboxItems.ts";
 import { findRowTop, type InboxGroup, projectScrollTop } from "./inboxRows.ts";
 
 const CLOSE_GAP = { duration: 150, easing: "cubic-bezier(.2,0,0,1)" } as const;
@@ -32,12 +33,15 @@ function readPlaces(groups: ReadonlyArray<InboxGroup>): ReadonlyMap<string, RowP
   );
 }
 
+function readPart(item: InboxItem): "flagged" | "settled" | "new" {
+  if (item.group === FLAGGED_GROUP) return "flagged";
+  return isSettledChat(item) ? "settled" : "new";
+}
+
 /** Whether a row went elsewhere in the list by itself, instead of making room for another. */
 function hasMoved(before: RowPlace | undefined, { item }: RowPlace): boolean {
   if (before === undefined) return true;
-  return (
-    before.item.arrivedAt !== item.arrivedAt || isSettledChat(before.item) !== isSettledChat(item)
-  );
+  return before.item.arrivedAt !== item.arrivedAt || readPart(before.item) !== readPart(item);
 }
 
 /** How far the first row in sight that stays in its place among the others went down. */

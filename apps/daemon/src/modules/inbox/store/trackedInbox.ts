@@ -20,6 +20,7 @@ import {
   readInboxIds,
   readInboxRows,
 } from "./InboxQueries.ts";
+import { readKeptByFlag } from "./keptByFlag.ts";
 
 const INBOX_TABLES = [...CHAT_LIST_TABLES, "local_triage_intent"] as const;
 
@@ -80,10 +81,11 @@ export function trackInboxItems(
 }
 
 /**
- * Tells how to read the chats that are not in the inbox, all of them or only what changed. Snoozed
- * ones are left out until they come back.
+ * Tells how to read what is settled and still in the list, all of it or only what changed: every
+ * chat, and the mail and invitations that their flag keeps there. Snoozed ones are left out until
+ * they come back.
  */
-export function trackSettledChats(
+export function trackSettledItems(
   db: DatabaseSync,
   options: { readonly accountIds: ReadonlyArray<string>; readonly clock: ChatClock },
 ): TrackedList<PlacedInboxItem, ReadonlyArray<InboxItemView>> {
@@ -92,9 +94,13 @@ export function trackSettledChats(
     findTouched: (changes) => {
       const chatIds = findTouchedChats(db, changes);
       const triaged = changes["local_triage_intent"]?.ids ?? [];
-      const ofChats = triaged.filter((id) => id.startsWith(CHAT_INBOX_PREFIX));
+      const changed = (changes["inbox_items"]?.ids ?? []).filter(
+        (id) => !id.startsWith(CHAT_INBOX_PREFIX),
+      );
       return (
-        chatIds && [...new Set([...chatIds.map((id) => `${CHAT_INBOX_PREFIX}${id}`), ...ofChats])]
+        chatIds && [
+          ...new Set([...chatIds.map((id) => `${CHAT_INBOX_PREFIX}${id}`), ...triaged, ...changed]),
+        ]
       );
     },
     outside: {
@@ -102,7 +108,10 @@ export function trackSettledChats(
       findTouched: (before) =>
         findChatsOfPresence(db, before).map((id) => `${CHAT_INBOX_PREFIX}${id}`),
     },
-    readRows: (ids) => readSettledChats(db, options, ids),
+    readRows: (ids) =>
+      [...readSettledChats(db, options, ids), ...readKeptByFlag(db, options, ids)].toSorted(
+        (a, b) => b.cameAt - a.cameAt,
+      ),
     readPlace: ({ cameAt }) => cameAt,
     readTieBreak: ({ item }) => item.arrivedAt,
     show: (rows) => rows.map(({ item }) => item),

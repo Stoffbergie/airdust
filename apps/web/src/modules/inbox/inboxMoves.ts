@@ -3,7 +3,10 @@ import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
 import { endTold } from "../../window/headerNotices.ts";
 import { showFailure, showFailureNotice } from "../../window/notices.ts";
+import { runRpcAndTell } from "../../workspace/workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "../../workspace/workspaceActions.ts";
+import type { InboxItem } from "../../workspace/workspaceTypes.ts";
+import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 
 /** One way of moving an inbox item out of its list. */
 export interface InboxMove {
@@ -70,6 +73,20 @@ export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string):
     leaving.putBack();
     showFailure(err, "That could not be moved");
   }
+}
+
+/** Settles what its flag keeps in its place: only its unread look goes, and what is open stays. */
+export async function settleFlaggedItem(
+  ctx: WorkspaceActionContext,
+  item: InboxItem,
+): Promise<void> {
+  const settled = runRpcAndTell(ctx, {
+    method: "inbox.settle",
+    failure: "That could not be done",
+    params: { id: item.id },
+  });
+  if (!readMarkedItem(item).unread) return;
+  await changeMark(item, { name: "unread", isOn: false }, () => settled);
 }
 
 /** Moves an inbox item. Returns whether it moved. */

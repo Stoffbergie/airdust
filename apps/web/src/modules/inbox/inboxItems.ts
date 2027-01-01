@@ -6,6 +6,25 @@ export function isPutAway(item: InboxItem): boolean {
   return item.triageState !== undefined && item.triageState !== "open";
 }
 
+/** The heading of what is flagged, which stands above everything else among the chats. */
+export const FLAGGED_GROUP = "Flagged";
+
+/** Whether an item stands among the flagged ones, where settling it leaves it in its place. */
+export function isKeptByFlag(item: InboxItem): boolean {
+  return item.group === FLAGGED_GROUP && item.kind !== "agent";
+}
+
+/** How an item can change places: settled, moved back to New, or not at all while its flag keeps it. */
+export function readPlaceChange(item: InboxItem): "settle" | "restore" | undefined {
+  if (!isPutAway(item)) return "settle";
+  return isKeptByFlag(item) ? undefined : "restore";
+}
+
+/** Whether an item is settled while its flag keeps it in its place. */
+export function isSettledInFlagged(item: InboxItem): boolean {
+  return isPutAway(item) && isKeptByFlag(item);
+}
+
 /** Whether a row comes straight from an Apple Mail folder, so Airdust cannot triage it. */
 export function isFolderRow(item: InboxItem): boolean {
   return item.id.startsWith("folder-row-");
@@ -18,7 +37,7 @@ export function isSameItem(a: InboxItem, b: InboxItem): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
-const LEADING_GROUPS = ["New", "Reminders", "Earlier today", "Today", "Yesterday"];
+const LEADING_GROUPS = [FLAGGED_GROUP, "New", "Reminders", "Earlier today", "Today", "Yesterday"];
 
 /** Orders items the way the list shows them, group by group, so "next" always means the row below. */
 export function orderForDisplay<Row extends { readonly group?: string | undefined }>(

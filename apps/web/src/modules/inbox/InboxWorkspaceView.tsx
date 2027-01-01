@@ -33,7 +33,6 @@ import type { InboxLines } from "../settings/look.ts";
 import { opensChat } from "../writing/drafts/chatDrafts.ts";
 import { toSentText } from "../writing/drafts/draftText.ts";
 import { InboxChatPane } from "./InboxChatPane.tsx";
-import { isPutAway } from "./inboxItems.ts";
 import type { InboxZeroFacts } from "./InboxZeroPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import type { OpenMailFolder } from "./list/InboxFeedEmpty.tsx";
@@ -138,7 +137,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
         onEnableSend: props.onEnableSend,
       }}
       shortcutsDisabled={props.shortcutsDisabled}
-      isSettledOrSnoozed={isPutAway(item)}
       onSettle={props.onSettle}
       onRestoreToInbox={props.onRestoreToInbox}
       onArchive={props.onArchive}
