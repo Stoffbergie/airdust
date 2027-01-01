@@ -1,7 +1,5 @@
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
 
-import { IconButton } from "../../../ui/controls/icon-button.tsx";
-import { Icon } from "../../../ui/icons/icon.tsx";
 import type { StageChatMessageInput } from "../../../workspace/workspaceChatActions.ts";
 import type { FocusedChatMessage, NewChatPersonRef } from "../../../workspace/workspaceTypes.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../finder/chatSpotlight.ts";
@@ -15,12 +13,12 @@ import {
   useOwnLook,
 } from "../people/chatPersonContext.ts";
 import type { MentionedGroup } from "../people/useChatGroup.ts";
-import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
+import { ConversationHeader } from "./ConversationHeader.tsx";
 import { ConversationMessageBox } from "./ConversationMessageBox.tsx";
 import { ConversationSideContent } from "./ConversationSideContent.tsx";
 import { useOpenedConversation, useOpenThread } from "./useConversationReading.ts";
-import { findDmPartnerId, useDmPartner } from "./useDmPartner.ts";
+import { findDmPartnerId } from "./useDmPartner.ts";
 import { useCoverWatch } from "./useIsCovered.ts";
 import type { OpenConversation } from "./useOpenChat.ts";
 import { useSteady } from "./useSteady.ts";
@@ -108,47 +106,6 @@ function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HT
   };
 }
 
-function ConversationHeader(props: {
-  readonly view: ConversationPaneProps;
-  readonly pane: ReturnType<typeof useSidePane>;
-  readonly onToggleDetails: () => void;
-}) {
-  const { heading, triage, conversation, onOpenSearch } = props.view;
-  const partner = useDmPartner(conversation, heading, props.view.revision);
-  const isMuted = conversation.details?.notify.reach === "nothing";
-  return (
-    <ChatHeaderBar
-      heading={heading}
-      page={conversation.channelId}
-      partner={partner}
-      isMuted={isMuted}
-      onShowPerson={() => props.pane.show("details")}
-    >
-      {heading !== undefined && (
-        <>
-          <span className="inline-flex @max-[440px]:hidden">
-            <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
-              <Icon name="search" />
-            </IconButton>
-          </span>
-          <span
-            className={`inline-flex ${props.pane.openThread !== undefined ? "@max-[380px]:hidden" : ""}`}
-          >
-            <IconButton
-              label="Details"
-              isPressed={props.pane.details !== null}
-              onClick={props.onToggleDetails}
-            >
-              <Icon name="info" filled={props.pane.details !== null} />
-            </IconButton>
-          </span>
-        </>
-      )}
-      {triage}
-    </ChatHeaderBar>
-  );
-}
-
 /** A Teams, Slack or WhatsApp conversation with its thread or details beside it. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading } = props;
@@ -160,6 +117,10 @@ export function ConversationPane(props: ConversationPaneProps) {
   const selfPersonId = resolveSelfPersonId(heading?.accountId);
   const self = useOwnLook(heading?.accountId ?? "", details);
   const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
+  const setNotifyLookedAt = useCallback(
+    (isLookedAt: boolean) => setLookedAt(isLookedAt ? "notify" : null),
+    [setLookedAt],
+  );
   const actions = useMessageActions(props, channelId, conversationRef);
   const personContext = useSteady<ChatPersonContextValue>({
     channelId,
@@ -186,8 +147,11 @@ export function ConversationPane(props: ConversationPaneProps) {
         >
           <ConversationHeader
             view={props}
-            pane={pane}
+            hasDetails={pane.details !== null}
+            hasThread={pane.openThread !== undefined}
+            onShowDetails={() => pane.show("details")}
             onToggleDetails={() => pane.show(pane.details === null ? "details" : null)}
+            onNotifyLookedAt={setNotifyLookedAt}
           />
           <ChatSpotlightContext value={spotlight}>
             <ChatMessagesTimeline
