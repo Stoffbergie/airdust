@@ -3,7 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
 
-import { registerApps } from "../../apps/daemon/src/adapters/registerApps.ts";
+import { registerApps } from "../../apps/daemon/src/modules/registerApps.ts";
 import { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { measureActions } from "./actionWork.ts";
 import { measureAnswers } from "./answerWork.ts";

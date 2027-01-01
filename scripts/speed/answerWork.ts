@@ -1,4 +1,4 @@
-import { prepareMailSearch } from "../../apps/daemon/src/adapters/mail/SearchMailQuery.ts";
+import { prepareMailSearch } from "../../apps/daemon/src/modules/mail/search/SearchMailQuery.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";
 import { WindowQuestions } from "./windowQuestions.ts";

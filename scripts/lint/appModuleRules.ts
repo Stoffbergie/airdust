@@ -7,23 +7,26 @@ import { getStringLiteralValue } from "./hygieneRules.ts";
 import type { AstNode } from "./metrics.ts";
 import { toRepoRelative } from "./ratchetStore.ts";
 
-const ADAPTERS = "apps/daemon/src/adapters";
+const MODULES = "apps/daemon/src/modules";
 /** The folders of the apps, which nothing outside them reaches into. */
 const CLOSED_APPS = ["calendar", "mail", "notes", "reminders", "slack", "teams", "whatsapp"];
 /** What makes the apps known, with the one file of each that it may take. */
 const REGISTRATIONS: ReadonlyMap<string, (app: string) => string> = new Map([
-  [`${ADAPTERS}/registerApps.ts`, (app: string) => `${app}/${app}Module.ts`],
-  [`${ADAPTERS}/registerReaders.ts`, (app: string) => `${app}/${app}Reader.ts`],
+  [`${MODULES}/registerApps.ts`, (app: string) => `${app}/${app}Module.ts`],
+  [`${MODULES}/registerReaders.ts`, (app: string) => `${app}/${app}Reader.ts`],
 ]);
-const DISPATCHER = "apps/daemon/src/outbox/outboxDispatcher.ts";
+const DISPATCHER = "apps/daemon/src/modules/outbox/outboxDispatcher.ts";
 
 interface ImportingNode extends Ranged {
   readonly source?: unknown;
 }
 
-/** Finds which closed app a path is in, if any. */
+/** Finds which closed app a path is in, if any. What an app keeps in the store is open to all. */
 function findClosedApp(repoPath: string): string | undefined {
-  return CLOSED_APPS.find((app) => repoPath.startsWith(`${ADAPTERS}/${app}/`));
+  return CLOSED_APPS.find(
+    (app) =>
+      repoPath.startsWith(`${MODULES}/${app}/`) && !repoPath.startsWith(`${MODULES}/${app}/store/`),
+  );
 }
 
 const noAppInternals = defineRule({
@@ -40,10 +43,10 @@ const noAppInternals = defineRule({
       const imported = NodePath.posix.join(NodePath.posix.dirname(importer), specifier);
       const app = findClosedApp(imported);
       if (app === undefined || app === findClosedApp(importer)) return;
-      if (imported === `${ADAPTERS}/${REGISTRATIONS.get(importer)?.(app) ?? ""}`) return;
+      if (imported === `${MODULES}/${REGISTRATIONS.get(importer)?.(app) ?? ""}`) return;
       context.report({
         node,
-        message: `"${specifier}" is inside the ${app} app. Ask for it through adapters/appModules.ts, and add it to ${app}Module.ts when it is missing there.`,
+        message: `"${specifier}" is inside the ${app} app. Ask for it through modules/appModules.ts, and add it to ${app}Module.ts when it is missing there.`,
       });
     };
     return {
@@ -70,7 +73,7 @@ const sendsOnlyFromOutbox = defineRule({
       context.report({
         node,
         message:
-          "Only outbox/outboxDispatcher.ts may ask an app to send. Queue a row in the outbox instead.",
+          "Only modules/outbox/outboxDispatcher.ts may ask an app to send. Queue a row in the outbox instead.",
       });
     };
     return {

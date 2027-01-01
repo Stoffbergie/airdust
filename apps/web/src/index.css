@@ -1,9 +1,9 @@
 @import "@ui-sdk/core/layer.css";
 @import "@fontsource-variable/hanken-grotesk";
 @import "tailwindcss";
-@import "./notes.css";
-@import "./first-run.css";
-@import "./first-run-finish.css";
+@import "./modules/notes/notes.css";
+@import "./modules/firstRun/first-run.css";
+@import "./modules/firstRun/first-run-finish.css";
 
 :root {
   --slack-tile: light-dark(#ffffff, #1b1b1e);

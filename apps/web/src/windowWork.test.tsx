@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 
-import { ChatMessagesTimeline } from "./components/ChatMessagesTimeline.tsx";
-import { InboxFeedList } from "./components/InboxFeedList.tsx";
-import { ChatPersonContext } from "./lib/chatPersonContext.ts";
-import type { ChatEntry, InboxItem } from "./lib/workspaceTypes.ts";
+import { ChatMessagesTimeline } from "./modules/chat/conversation/ChatMessagesTimeline.tsx";
+import { ChatPersonContext } from "./modules/chat/people/chatPersonContext.ts";
+import { InboxFeedList } from "./modules/inbox/list/InboxFeedList.tsx";
+import type { ChatEntry, InboxItem } from "./workspace/workspaceTypes.ts";
 
 const doNothing = () => undefined;
 /** Room for a small addition. */

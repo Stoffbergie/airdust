@@ -2,11 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
-import { LinkMenu } from "./components/LinkMenu.tsx";
-import { followWindowSteps } from "./lib/feedback/windowTrace.ts";
-import { showFocusRingsForKeysOnly } from "./lib/focusRings.ts";
-import { isMacDark, paintLook, readLook, resolveAppearance } from "./lib/look.ts";
-import { restorePaneWidths } from "./lib/paneWidths.ts";
+import { followWindowSteps } from "./modules/feedback/windowTrace.ts";
+import { LinkMenu } from "./modules/links/LinkMenu.tsx";
+import { isMacDark, paintLook, readLook, resolveAppearance } from "./modules/settings/look.ts";
+import { showFocusRingsForKeysOnly } from "./ui/behaviour/focusRings.ts";
+import { restorePaneWidths } from "./window/paneWidths.ts";
 
 import "./index.css";
 

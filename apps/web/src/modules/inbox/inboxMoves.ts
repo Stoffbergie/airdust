@@ -1,0 +1,95 @@
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
+
+import { endTold } from "../../window/headerNotices.ts";
+import { showFailure, showFailureNotice } from "../../window/notices.ts";
+import type { WorkspaceActionContext } from "../../workspace/workspaceActions.ts";
+
+/** One way of moving an inbox item out of its list. */
+export interface InboxMove {
+  readonly method:
+    | "inbox.settle"
+    | "inbox.archive"
+    | "inbox.delete"
+    | "inbox.snooze"
+    | "inbox.moveToFolder";
+  readonly params?: Record<string, unknown> | undefined;
+}
+
+const MAIL_ACCESS_NOTICE = "mail-access";
+
+/** Says that macOS keeps Airdust from moving mail and where to allow it, until it is allowed. */
+export function tellMailAccess(news: MailAccessNews): void {
+  if (news === "allowed") {
+    endTold(MAIL_ACCESS_NOTICE);
+    return;
+  }
+  const notice = {
+    text: "Airdust may not change Apple Mail. Allow it in System Settings, under Automation",
+    settings: "automation",
+  } as const;
+  showFailureNotice(notice, MAIL_ACCESS_NOTICE, { outlivesWindow: true });
+}
+
+/**
+ * Puts an inbox item back in the inbox and opens it unless the user has opened something else by
+ * then. Nothing happens when the item has moved again since. Returns whether it went through.
+ */
+export async function undoInboxMove(
+  ctx: WorkspaceActionContext,
+  options: {
+    readonly id: string;
+    readonly outboxId?: string | undefined;
+  },
+): Promise<boolean> {
+  const hasOpenedOther = ctx.watchOpenings();
+  try {
+    await callDaemonRpc("inbox.undo", {
+      id: options.id,
+      outboxId: options.outboxId,
+    });
+    await ctx.refreshSnapshot();
+    if (hasOpenedOther()) return true;
+    ctx.setInspectedHistoryId(options.id);
+    ctx.setSelectedInboxId(options.id);
+    return true;
+  } catch (err) {
+    showFailure(err, "Undo failed");
+    return false;
+  }
+}
+
+/** Moves a settled, archived or snoozed item back to the inbox and opens the next one. */
+export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
+  const leaving = ctx.leaveList(id);
+  try {
+    await callDaemonRpc("inbox.undo", { id });
+    await ctx.refreshSnapshot();
+    leaving.finish();
+  } catch (err) {
+    leaving.putBack();
+    showFailure(err, "That could not be moved");
+  }
+}
+
+/** Moves an inbox item. Returns whether it moved. */
+export async function moveInboxItem(
+  ctx: WorkspaceActionContext,
+  id: string,
+  move: InboxMove,
+): Promise<boolean> {
+  const leaving = ctx.leaveList(id);
+  try {
+    const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
+    if (mail === "blocked") {
+      tellMailAccess("denied");
+    }
+    await ctx.refreshSnapshot();
+    leaving.finish();
+    return true;
+  } catch (err) {
+    leaving.putBack();
+    showFailure(err, "That could not be done");
+    return false;
+  }
+}

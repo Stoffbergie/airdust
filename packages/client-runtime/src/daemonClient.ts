@@ -1,5 +1,5 @@
 // @effect-diagnostics globalFetch:off globalTimers:off
-import { KnownFailure, readFailure } from "@airdust/shared/knownFailure";
+import { KnownFailure, readFailure } from "@airdust/shared/app/knownFailure";
 
 /** Error message of every request the background service did not answer. */
 export const DAEMON_UNREACHABLE_MESSAGE = "Airdust’s background service is not responding";

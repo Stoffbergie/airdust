@@ -4,9 +4,9 @@ import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { deriveChromiumCookieKeys } from "../../apps/daemon/src/adapters/chromiumCookies.ts";
-import type { TeamsApiDeps } from "../../apps/daemon/src/adapters/teams/teamsApi.ts";
-import { unlockTeamsSession } from "../../apps/daemon/src/adapters/teams/tokenStore.ts";
+import { deriveChromiumCookieKeys } from "../../apps/daemon/src/mac/chromiumCookies.ts";
+import { unlockTeamsSession } from "../../apps/daemon/src/modules/teams/signIn/tokenStore.ts";
+import type { TeamsApiDeps } from "../../apps/daemon/src/modules/teams/teamsApi.ts";
 
 const TENANT_ID = "tenant-made-up";
 const PASSWORD = Buffer.from("made-up", "utf8");

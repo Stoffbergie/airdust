@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
-import { defaultDataDir } from "@airdust/shared/dataDir";
+import { defaultDataDir } from "@airdust/shared/app/dataDir";
 
 const daemonPort = process.env["AIRDUST_PORT"] ?? "4318";
 const dataDir = defaultDataDir({

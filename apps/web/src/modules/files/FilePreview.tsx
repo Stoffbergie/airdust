@@ -1,0 +1,22 @@
+import type { AttachmentView } from "@airdust/contracts";
+
+import { PdfPreview } from "./PdfPreview.tsx";
+import { PreviewWindow } from "./PreviewWindow.tsx";
+import { findShownKind } from "./shownFiles.ts";
+import { TextPreview } from "./TextPreview.tsx";
+
+/** Shows a file in a large window: a PDF, a table or a text. */
+export function FilePreview(props: {
+  readonly itemId: string;
+  readonly file: AttachmentView;
+  readonly onClose: () => void;
+}) {
+  const kind = findShownKind(props.file);
+  if (kind === "pdf") return <PdfPreview {...props} />;
+  if (kind === undefined) return undefined;
+  return (
+    <PreviewWindow {...props}>
+      <TextPreview {...props} isTable={kind === "table"} />
+    </PreviewWindow>
+  );
+}

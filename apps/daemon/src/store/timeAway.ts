@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { ANSWERED_MEANWHILE } from "../outbox/waitReasons.ts";
+import { ANSWERED_MEANWHILE } from "../modules/outbox/waitReasons.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 

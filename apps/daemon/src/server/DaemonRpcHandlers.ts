@@ -1,33 +1,33 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
-import { findAppRpcHandler } from "../adapters/appModules.ts";
-import type { CalendarWriter, CalendarWindow } from "../adapters/calendarApp.ts";
-import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
-import type { MailInBackground, MailTriage } from "../adapters/mailApp.ts";
 import { APP_BUILD } from "../appBuild.ts";
-import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
-import { recordRun } from "../feedback/traceRecorder.ts";
-import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
+import { type AccessRequests, listAccessRequests } from "../modules/agents/AccessRequests.ts";
+import { findAppRpcHandler } from "../modules/appModules.ts";
+import type { CalendarWriter, CalendarWindow } from "../modules/calendarApp.ts";
+import { CHAT_RPC_HANDLERS } from "../modules/chat/chatRpcHandlers.ts";
+import type { ChatConnectResult } from "../modules/chat/sync/chatSyncCoordinator.ts";
+import type { FeedbackDesk } from "../modules/feedback/FeedbackDesk.ts";
+import { recordRun } from "../modules/feedback/traceRecorder.ts";
+import { INBOX_TRIAGE_RPC_HANDLERS } from "../modules/inbox/inboxTriageRpcHandlers.ts";
+import { OPEN_ITEM_RPC_HANDLERS } from "../modules/inbox/openItemRpcHandlers.ts";
+import { wakeDueSnoozedItems } from "../modules/inbox/store/InboxMutations.ts";
+import type { MailInBackground, MailTriage } from "../modules/mailApp.ts";
+import type { CallNotifier } from "../modules/notifications/CallNotifier.ts";
+import type { InboxNotifier } from "../modules/notifications/InboxNotifier.ts";
+import type { ReplyNotifier } from "../modules/notifications/ReplyNotifier.ts";
+import type { SearchLane } from "../modules/search/SearchLane.ts";
+import type { VoiceWriter } from "../modules/voice/VoiceWriter.ts";
+import { COMPOSER_RPC_HANDLERS } from "../modules/writing/composerRpcHandlers.ts";
+import { DRAFT_RPC_HANDLERS } from "../modules/writing/draftRpcHandlers.ts";
 import { sqlAll } from "../store/queryRows.ts";
-import type { SearchLane } from "../store/SearchLane.ts";
 import type { SnapshotParts } from "../store/SnapshotParts.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
-import { type AccessRequests, listAccessRequests } from "./AccessRequests.ts";
+import type { Connectivity } from "../sync/Connectivity.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
-import type { CallNotifier } from "./CallNotifier.ts";
-import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
-import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
-import type { Connectivity } from "./Connectivity.ts";
-import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
-import type { InboxNotifier } from "./InboxNotifier.ts";
-import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
-import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
-import type { ReplyNotifier } from "./ReplyNotifier.ts";
 import { optStr, str } from "./rpcHelpers.ts";
-import type { VoiceWriter } from "./VoiceWriter.ts";
 
-export { finishRunningReads } from "./chatReadRpcHandlers.ts";
+export { finishRunningReads } from "../modules/chat/chatReadRpcHandlers.ts";
 
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {

@@ -8,14 +8,14 @@ import * as NodeZlib from "node:zlib";
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
-import { resolveEmlxPath } from "../adapters/mail/envelopeReader.ts";
-import { syncMailFromDisk } from "../adapters/mail/syncMailFromDisk.ts";
-import { decodeNoteContent } from "../adapters/notes/noteContent.ts";
+import { queryCalendarEvents } from "../modules/calendar/store/CalendarQueries.ts";
+import { parseEmlxBuffer } from "../modules/mail/reading/emlxParser.ts";
+import { resolveEmlxPath } from "../modules/mail/sync/envelopeReader.ts";
+import { syncMailFromDisk } from "../modules/mail/sync/syncMailFromDisk.ts";
+import { decodeNoteContent } from "../modules/notes/noteContent.ts";
+import { runScopedSearch } from "../modules/search/SearchEngine.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
-import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { runScopedSearch } from "./SearchEngine.ts";
 import { StoreDb } from "./StoreDb.ts";
 
 const tempDirs: Array<string> = [];

@@ -1,17 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { toPartitionTableName } from "@airdust/shared/accountKey";
+import { toPartitionTableName } from "@airdust/shared/accounts/accountKey";
 
-import { IS_VOICE_MESSAGE_SQL } from "../adapters/chatFileNames.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { IS_VOICE_MESSAGE_SQL } from "../modules/chat/messages/chatFileNames.ts";
 import {
   noteOlderChats,
   queueDeletedQuotes,
   threadStoredQuotes,
   threadStoredWhatsAppQuotes,
-} from "./quotedThreads.ts";
+} from "../modules/chat/store/messages/quotedThreads.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
-import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
+import { CORE_ENTITY_SCHEMA_SQL, TEMPORARY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
 import { returnSpaceOfShorterMessages } from "./shorterMessages.ts";
 
@@ -188,6 +188,7 @@ export function applyStoreSchema(db: DatabaseSync): void {
   queueDeletedQuotes(db);
   noteOlderChats(db);
   returnSpaceOfShorterMessages(db);
+  db.exec(TEMPORARY_SCHEMA_SQL);
 }
 
 /** Ensures isolated per-account `detail=full` FTS5 partitions exist for `seq`. */

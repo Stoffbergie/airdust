@@ -4,8 +4,12 @@ import * as NodePath from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
-import { decodeMessageBody, encodeMessageBody, type MessageBody } from "./messageBody.ts";
+import { CHAT_SOURCES_SQL } from "../modules/chat/store/chatSourcesSql.ts";
+import {
+  decodeMessageBody,
+  encodeMessageBody,
+  type MessageBody,
+} from "../modules/chat/store/messages/storedMessageBody.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
 const MIGRATION_KEY = "shorter_messages_v1";

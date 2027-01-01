@@ -9,13 +9,13 @@ import type {
   OutboxEntryView,
   ReminderSummaryView,
 } from "@airdust/contracts";
-import { boundIndent } from "@airdust/shared/noteText";
+import { boundIndent } from "@airdust/shared/notes/noteText";
 
-import { formatChatActivityTime } from "./chatTimeLabels.ts";
-import { OWN_NOTES_ACCOUNT_ID, readOwnNote } from "./OwnNotes.ts";
+import { formatChatActivityTime } from "../modules/chat/store/messages/chatTimeLabels.ts";
+import { OWN_NOTES_ACCOUNT_ID, readOwnNote } from "../modules/notes/store/OwnNotes.ts";
+import { formatDueLong, resolveDueTime } from "../modules/reminders/store/reminderDue.ts";
+import { queryReminderSteps } from "../modules/reminders/store/ReminderExtras.ts";
 import { filterByIds, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
-import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
-import { queryReminderSteps } from "./ReminderExtras.ts";
 import type { TrackedList } from "./trackedList.ts";
 
 /** Whether the account of a note, a reminder or a contact is switched on. */

@@ -1,0 +1,39 @@
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+
+import { Icon } from "../icons/icon.tsx";
+
+interface CheckBoxProps {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly accentColor?: string | undefined;
+}
+
+export function CheckBox({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  accentColor,
+}: CheckBoxProps) {
+  const customStyle =
+    checked && accentColor !== undefined
+      ? { backgroundColor: accentColor, color: "#ffffff" }
+      : undefined;
+
+  return (
+    <Checkbox
+      checked={checked}
+      onCheckedChange={(next) => onChange(next === true)}
+      aria-label={label}
+      disabled={disabled}
+      {...(customStyle !== undefined ? { style: customStyle } : {})}
+      className="inline-flex h-[17px] w-[17px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] bg-ink/20 text-accent-fg transition-colors duration-100 disabled:cursor-not-allowed data-[checked]:bg-accent"
+    >
+      <CheckboxIndicator className="inline-flex items-center justify-center">
+        <Icon name="check" size="tiny" />
+      </CheckboxIndicator>
+    </Checkbox>
+  );
+}

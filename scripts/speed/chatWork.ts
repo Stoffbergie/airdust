@@ -1,7 +1,7 @@
 import * as NodeTest from "node:test";
 
-import { syncLiveTeamsAsync } from "../../apps/daemon/src/adapters/teams/syncTeams.ts";
-import { lockTeamsSession } from "../../apps/daemon/src/adapters/teams/tokenStore.ts";
+import { lockTeamsSession } from "../../apps/daemon/src/modules/teams/signIn/tokenStore.ts";
+import { syncLiveTeamsAsync } from "../../apps/daemon/src/modules/teams/syncTeams.ts";
 import { DEFAULT_LIVE_SYNC_INTERVAL_MS } from "../../apps/daemon/src/server/DaemonRuntime.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { signInToMadeUpTeams } from "./madeUpTeams.ts";
