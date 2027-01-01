@@ -1,9 +1,12 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import {
   identityOfStored,
   isSameMail,
   isSameMessage,
   messageIdForms,
 } from "../../store/mailIdentity.ts";
+import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   findEnvelopeIndex,
@@ -82,6 +85,67 @@ export function readMailConversation(
   }
 }
 
+/** Every copy that Apple Mail has of some mails, by their Message-ID without its brackets. */
+export type MailCopies = ReadonlyMap<string, ReadonlyArray<MailEnvelopeRecord>>;
+
+/**
+ * Finds the copies of everything in the conversations of some messages. Looking for many at a time
+ * takes as long as for one, as Apple Mail's index has to be read through for it.
+ */
+function readCopiesInConversations(rowIds: ReadonlyArray<number>): MailCopies {
+  const copies = new Map<string, Array<MailEnvelopeRecord>>();
+  const found = findEnvelopeIndex();
+  if (found === undefined || rowIds.length === 0) return copies;
+  try {
+    return withEnvelopeIndex(found.indexPath, (db) => {
+      const messages = sqlAll<{ readonly messageId: string }>(
+        db,
+        `SELECT DISTINCT mgd.message_id_header AS messageId
+         FROM messages m JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
+         WHERE mgd.message_id_header IS NOT NULL
+           AND (m.ROWID IN (SELECT value FROM json_each(?1)) OR m.conversation_id IN (
+             SELECT conversation_id FROM messages
+             WHERE conversation_id > 0 AND ROWID IN (SELECT value FROM json_each(?1))))`,
+        JSON.stringify(rowIds),
+      );
+      for (const { messageId } of messages) copies.set(messageIdForms(messageId)[0], []);
+      const forms = [...copies.keys()].flatMap(messageIdForms);
+      for (const mail of readEnvelopesByMessageId(db, forms)) {
+        copies.get(messageIdForms(mail.rfcMessageId)[0])?.push(mail);
+      }
+      return copies;
+    });
+  } catch {
+    return new Map();
+  }
+}
+
+/** Looks up at once what Apple Mail has in every account of some conversations. */
+export function readCopiesOfThreads(
+  db: DatabaseSync,
+  threads: ReadonlyArray<{ readonly accountId: string; readonly threadId: string }>,
+): MailCopies {
+  const stored = sqlAll<{ readonly rowId: string }>(
+    db,
+    `SELECT i.external_id AS rowId FROM json_each(?) thread
+     JOIN items i ON i.account_id = thread.value ->> 0 AND i.thread_id = thread.value ->> 1`,
+    JSON.stringify(threads.map(({ accountId, threadId }) => [accountId, threadId])),
+  );
+  return readCopiesInConversations(stored.map(({ rowId }) => Number(rowId)));
+}
+
+/** Finds all copies of some mails, in `copies` when those were looked up before. */
+function findCopies(
+  db: DatabaseSync,
+  mails: ReadonlyArray<MailEnvelopeRecord>,
+  copies: MailCopies | undefined,
+): ReadonlyArray<MailEnvelopeRecord> {
+  const ids = new Set(mails.map(({ rfcMessageId }) => messageIdForms(rfcMessageId)[0]));
+  const isLookedUp = copies !== undefined && [...ids].every((id) => copies.has(id));
+  if (isLookedUp) return [...ids].flatMap((id) => copies.get(id) ?? []);
+  return readEnvelopesByMessageId(db, [...ids].flatMap(messageIdForms));
+}
+
 /**
  * Reads the conversation of some stored messages in every account, as a mail can reach more than
  * one and can be answered from another. What the own account has as well is only given from there.
@@ -89,6 +153,7 @@ export function readMailConversation(
  */
 export function readConversationOfAllAccounts(
   known: ReadonlyArray<StoredMailFile>,
+  copies?: MailCopies,
 ): ReadonlyArray<MailEnvelopeRecord> {
   const found = findEnvelopeIndex();
   if (found === undefined) return [];
@@ -102,10 +167,9 @@ export function readConversationOfAllAccounts(
       const own = conversation.filter(({ accountId }) => accountId === anchor.account_id);
       const isCopy = (mail: MailEnvelopeRecord) =>
         mail.accountId !== anchor.account_id && own.some((one) => isSameMail(one, mail));
-      const messageIds = own.flatMap(({ rfcMessageId }) => messageIdForms(rfcMessageId));
       const readIds = new Set(conversation.map(({ rowId }) => rowId));
       const otherRows = new Map(
-        readEnvelopesByMessageId(db, messageIds)
+        findCopies(db, own, copies)
           .filter((mail) => isCopy(mail) && !readIds.has(mail.rowId))
           .map((copy) => [copy.conversationId, copy.rowId]),
       );

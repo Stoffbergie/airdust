@@ -1,7 +1,10 @@
 import { isSameShownMessage, messageMarkOf } from "@airdust/shared/mailMessageId";
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
-import { readConversationOfAllAccounts } from "../adapters/mail/mailConversation.ts";
+import {
+  type MailCopies,
+  readConversationOfAllAccounts,
+} from "../adapters/mail/mailConversation.ts";
 import {
   readMailByMessageId,
   readShownFolderMessage,
@@ -36,6 +39,7 @@ interface LastMessage {
 export function readConversation(
   store: StoreDb,
   { accountId, threadId, answeredItemId }: AnsweredMessage,
+  copies?: MailCopies,
 ): ReadonlyArray<MailEnvelopeRecord> {
   const stored = sqlAll<StoredMailFile>(
     store.db,
@@ -47,6 +51,7 @@ export function readConversation(
   const unstored = stored.length === 0 ? readShownFolderMessage(answeredItemId) : undefined;
   return readConversationOfAllAccounts(
     unstored?.accountId === accountId ? [toStoredMailFile(unstored)] : stored,
+    copies,
   );
 }
 

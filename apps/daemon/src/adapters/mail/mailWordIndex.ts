@@ -11,6 +11,10 @@ import { BACKGROUND_LOCK_WAIT_MS, subjectPrefixOf } from "./envelopeReader.ts";
 const MAX_TEXT_LENGTH = 2000;
 const INDEX_BATCH_SIZE = 2000;
 const SETTLE_TIME_MS = 2000;
+/** How many of the newest texts are compared each time, also as Mail gives free numbers out again. */
+const NEWEST_COMPARED = 500;
+/** How often all texts are compared, as Mail seldom changes one it had before. */
+const COMPARE_ALL_MS = 5 * 60_000;
 const IN_MEMORY = ":memory:";
 const SQLITE_READONLY = 8;
 const SQLITE_IOERR = 10;
@@ -36,6 +40,9 @@ let wordIndex: DatabaseSync | undefined;
 let indexedVersion: string | undefined;
 let comparedAt = 0;
 let comparedStamp: string | undefined;
+let comparedAllAt = Number.NEGATIVE_INFINITY;
+/** The version of Mail's index in which all texts were compared, or nothing if it was in use. */
+let comparedAllVersion: string | undefined;
 let comparisonCount = 0;
 
 /** Keeps the word index in a file, so that the next start only has to index what changed. */
@@ -167,38 +174,61 @@ function countRows(db: DatabaseSync, table: string): number {
   );
 }
 
-/** Brings the word index in line with every text that Mail added, changed or removed. */
-function indexChangedTexts(db: DatabaseSync): void {
-  comparisonCount += 1;
-  for (const [table, text] of Object.entries(TEXT_TABLES)) {
-    const changed = sqlAll<{ readonly id: number }>(
+type TextTable = keyof typeof TEXT_TABLES;
+
+/** Brings the word index in line with the texts that Mail added or changed since a row number. */
+function indexChangedTexts(db: DatabaseSync, table: TextTable, firstId: number): void {
+  const text = TEXT_TABLES[table];
+  const changed = sqlAll<{ readonly id: number }>(
+    db,
+    `SELECT t.ROWID AS id FROM mail.${table} t LEFT JOIN known_${table} known ON known.id = t.ROWID
+     WHERE t.ROWID >= ? AND (known.id IS NULL OR known.text IS NOT ${text})`,
+    firstId,
+  );
+  for (let start = 0; start < changed.length; start += INDEX_BATCH_SIZE) {
+    const ids = changed.slice(start, start + INDEX_BATCH_SIZE).map(({ id }) => id);
+    writeIndex(
       db,
-      `SELECT t.ROWID AS id FROM mail.${table} t LEFT JOIN known_${table} known ON known.id = t.ROWID
-       WHERE known.id IS NULL OR known.text IS NOT ${text}`,
+      `REPLACE INTO known_${table} SELECT ROWID, ${text} FROM mail.${table}
+       WHERE ROWID IN (SELECT value FROM json_each(?))`,
+      ids,
     );
-    for (let start = 0; start < changed.length; start += INDEX_BATCH_SIZE) {
-      const ids = changed.slice(start, start + INDEX_BATCH_SIZE).map(({ id }) => id);
-      writeIndex(
-        db,
-        `REPLACE INTO known_${table} SELECT ROWID, ${text} FROM mail.${table}
-         WHERE ROWID IN (SELECT value FROM json_each(?))`,
-        ids,
-      );
-      writeIndex(
-        db,
-        `REPLACE INTO words_${table} (rowid, text)
-         SELECT id, fold(substr(coalesce(text, ''), 1, ${String(MAX_TEXT_LENGTH)}))
-         FROM known_${table} WHERE id IN (SELECT value FROM json_each(?))`,
-        ids,
-      );
-    }
-    if (countRows(db, `known_${table}`) > countRows(db, `mail.${table}`)) {
-      const removed = `SELECT id FROM known_${table} WHERE id NOT IN (SELECT ROWID FROM mail.${table})`;
-      db.exec(`DELETE FROM words_${table} WHERE rowid IN (${removed})`);
-      db.exec(`DELETE FROM known_${table} WHERE id IN (${removed})`);
-    }
+    writeIndex(
+      db,
+      `REPLACE INTO words_${table} (rowid, text)
+       SELECT id, fold(substr(coalesce(text, ''), 1, ${String(MAX_TEXT_LENGTH)}))
+       FROM known_${table} WHERE id IN (SELECT value FROM json_each(?))`,
+      ids,
+    );
   }
-  db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m`);
+}
+
+/** Takes the texts out of the word index that Mail removed. */
+function removeGoneTexts(db: DatabaseSync, table: TextTable): void {
+  if (countRows(db, `known_${table}`) <= countRows(db, `mail.${table}`)) return;
+  const removed = `SELECT id FROM known_${table} WHERE id NOT IN (SELECT ROWID FROM mail.${table})`;
+  db.exec(`DELETE FROM words_${table} WHERE rowid IN (${removed})`);
+  db.exec(`DELETE FROM known_${table} WHERE id IN (${removed})`);
+}
+
+function findFirstOfNewest(db: DatabaseSync, table: string, id: string): number {
+  const newest = sqlGet<{ readonly id: number | null }>(
+    db,
+    `SELECT max(${id}) AS id FROM ${table}`,
+  );
+  return (newest?.id ?? 0) - NEWEST_COMPARED;
+}
+
+/** Brings the word index in line with Apple Mail: with all of its texts, or with the newest. */
+function compareTexts(db: DatabaseSync, { isWhole }: { readonly isWhole: boolean }): void {
+  comparisonCount += 1;
+  for (const table of ["subjects", "summaries", "addresses"] as const) {
+    indexChangedTexts(db, table, isWhole ? 0 : findFirstOfNewest(db, `known_${table}`, "id"));
+    if (isWhole) removeGoneTexts(db, table);
+  }
+  const firstId = isWhole ? 0 : findFirstOfNewest(db, "messages", "ROWID");
+  db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m
+    WHERE m.ROWID >= ${String(firstId)}`);
 }
 
 /** How often the word index was compared with a changed Apple Mail, to notice that it did. */
@@ -217,6 +247,8 @@ function closeWordIndex(): void {
   indexedVersion = undefined;
   comparedAt = 0;
   comparedStamp = undefined;
+  comparedAllAt = Number.NEGATIVE_INFINITY;
+  comparedAllVersion = undefined;
 }
 
 /**
@@ -226,6 +258,12 @@ function closeWordIndex(): void {
 export function dropMailWordIndex(): void {
   closeWordIndex();
   removeWordIndexFile();
+}
+
+/** Whether to compare every text again, which is not needed while Mail wrote nothing since. */
+function isWholeComparisonDue(settledVersion: string | undefined, nowMs: number): boolean {
+  const isCompared = comparedAllVersion !== undefined && comparedAllVersion === settledVersion;
+  return !isCompared && nowMs - comparedAllAt > COMPARE_ALL_MS;
 }
 
 function readWithWordIndex<T>(
@@ -239,16 +277,21 @@ function readWithWordIndex<T>(
   const version = isNewEnough ? indexedVersion : settledVersion;
   const isUnchanged = isNewEnough || (version !== undefined && version === indexedVersion);
   const startedAt = performance.now();
+  const isWhole = !isNewEnough && isWholeComparisonDue(settledVersion, startedAt);
   sqlAll(db, "ATTACH ? AS mail", `${NodeURL.pathToFileURL(indexPath).href}?mode=ro`);
   try {
     db.exec("BEGIN");
-    if (!isUnchanged) indexChangedTexts(db);
+    if (isWhole || !isUnchanged) compareTexts(db, { isWhole });
     const result = read(db);
     db.exec("COMMIT");
     indexedVersion = version;
     if (!isNewEnough) {
       comparedAt = startedAt;
       comparedStamp = stamp;
+    }
+    if (isWhole) {
+      comparedAllAt = startedAt;
+      comparedAllVersion = version;
     }
     return result;
   } finally {
