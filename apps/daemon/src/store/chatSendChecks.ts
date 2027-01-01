@@ -21,7 +21,10 @@ export function validateChatFiles(files: ReadonlyArray<OutgoingFile>): void {
   if (empty !== undefined) throw new KnownFailure(`${empty.name} is empty`);
 }
 
-/** Refuses an answer that could not go out with the message it answers. */
+/**
+ * Refuses an answer that could not go out with the message it answers. One in Teams is taken, and
+ * waits once it is sent when that message is gone, so that it can still go without it.
+ */
 export function assertCanAnswer(store: StoreDb, source: string, options: ChatAnswer): void {
   const { answersId, channelId, parentId, body } = options;
   const isWhatsApp = source === "whatsapp";
@@ -29,9 +32,8 @@ export function assertCanAnswer(store: StoreDb, source: string, options: ChatAns
   if (isWhatsApp && isAnswer && body.trim().length === 0)
     throw new KnownFailure("Write something to go with your reply");
   if (answersId === undefined) return;
-  const canQuote =
-    isWhatsApp || (parentId !== undefined && isThreadedByQuotes(store.db, channelId));
-  if (!canQuote || quoteStoredMessage(store.db, answersId, channelId) === undefined) {
+  if (!isWhatsApp && parentId !== undefined && isThreadedByQuotes(store.db, channelId)) return;
+  if (!isWhatsApp || quoteStoredMessage(store.db, answersId, channelId) === undefined) {
     throw new KnownFailure("The message you answer is no longer there");
   }
 }

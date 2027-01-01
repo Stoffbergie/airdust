@@ -215,6 +215,11 @@ export function keepAnsweredMessage(
   }
 }
 
+/** Whether the box with this key has anything written in it. */
+export function useHasStartedReply(key: string): boolean {
+  return useSyncExternalStore(subscribe, () => isStarted(readReply(key)));
+}
+
 /** Keeps an unfinished reply or chat text, and the message it answers, until it is sent. */
 export function useSavedReply(key: string, openItemId?: string) {
   const raw = useSyncExternalStore(subscribe, () => readRaw(key));
