@@ -1,4 +1,4 @@
-import { decodeEntities } from "../adapters/mail/htmlText.ts";
+import { decodeEntities } from "../adapters/formats/htmlText.ts";
 
 const META = /<meta\s[^<>]{1,2000}>/gi;
 const ATTRIBUTE = /\b(property|name|content)\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/gi;

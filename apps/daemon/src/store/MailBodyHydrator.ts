@@ -2,13 +2,13 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
+import { contentIdKey } from "../adapters/formats/mimeDecoding.ts";
 import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
   type ParsedEmlxMessage,
 } from "../adapters/mail/emlxParser.ts";
-import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
-import { contentIdKey } from "../adapters/mail/mimeDecoding.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";

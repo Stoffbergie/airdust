@@ -1,7 +1,7 @@
 import { type DefaultTreeAdapterMap, parse, serialize } from "parse5";
 
+import { contentIdKey } from "../formats/mimeDecoding.ts";
 import { unwrapWrappedUrl } from "./linkUnwrap.ts";
-import { contentIdKey } from "./mimeDecoding.ts";
 
 type Node = DefaultTreeAdapterMap["node"];
 type ChildNode = DefaultTreeAdapterMap["childNode"];

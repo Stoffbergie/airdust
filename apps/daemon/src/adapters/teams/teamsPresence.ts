@@ -1,8 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { PersonPresence, PersonStatus, SeenPerson } from "../../store/peoplePresence.ts";
 import type { PresenceQuestion } from "../chatDriver.ts";
+import { htmlToParagraphs } from "../formats/htmlText.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { htmlToParagraphs } from "../mail/htmlText.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { readTeamsTime } from "./teamsCalendar.ts";
 

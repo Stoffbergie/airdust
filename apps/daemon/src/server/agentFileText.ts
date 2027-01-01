@@ -3,7 +3,7 @@ import { isPdfType, isTextType, readFileType } from "@airdust/shared/fileTypes";
 import { readExcelText } from "../adapters/documents/excelText.ts";
 import { readPdfText } from "../adapters/documents/pdfText.ts";
 import { readWordText } from "../adapters/documents/wordText.ts";
-import { decodeText } from "../adapters/mail/mimeDecoding.ts";
+import { decodeText } from "../adapters/formats/mimeDecoding.ts";
 import type { FileText } from "../store/scopedAttachments.ts";
 import { findCharset } from "./fileHeaders.ts";
 
