@@ -33,7 +33,7 @@ import {
   noteStoredThreads,
   type SlackChannelReader,
 } from "./slackThreads.ts";
-import { isToldDeleted } from "./slackToldDeletions.ts";
+import { isToldDeleted, listToldReplies } from "./slackToldDeletions.ts";
 
 /** A newer message can be missing because it was just sent, unless Slack said it was deleted. */
 const JUST_SENT_MARGIN_MS = 10_000;
@@ -58,7 +58,7 @@ function findDeletedMessages(
   pages: ReadonlyArray<FetchedSlackPage>,
   checkedUntilMs: number,
 ): ReadonlyArray<string> {
-  return pages.flatMap((page) =>
+  const missingIds = pages.flatMap((page) =>
     findMissingChatMessages(store, target, {
       parentExternalId: page.parentExternalId,
       fromMs: page.checkedFromMs,
@@ -70,6 +70,7 @@ function findDeletedMessages(
         isToldDeleted(target.containerExternalId, externalId),
     ),
   );
+  return [...missingIds, ...listToldReplies(target.containerExternalId)];
 }
 
 async function fetchPage(

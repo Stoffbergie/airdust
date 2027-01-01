@@ -1,23 +1,36 @@
 /** Longer than it takes until a message that is missing counts as deleted by itself. */
 const REMEMBERED_MS = 60_000;
 
-/** When Slack said that a message was deleted, by its conversation and id. */
-const toldAtMs = new Map<string, number>();
+/** A message that Slack said was deleted. */
+interface ToldDeletion {
+  readonly channelId: string;
+  readonly messageId: string;
+  /** Slack leaves nothing of a reply, and a place of a message that has some. */
+  readonly isReply: boolean;
+}
 
-function toKey(channelId: string, messageId: string): string {
-  return `${channelId}:${messageId}`;
+let told: ReadonlyArray<ToldDeletion & { readonly atMs: number }> = [];
+
+function listTold(): typeof told {
+  const fromMs = performance.now() - REMEMBERED_MS;
+  return told.filter(({ atMs }) => atMs >= fromMs);
 }
 
 /** Remembers that Slack said a message was deleted. */
-export function noteToldDeletion(channelId: string, messageId: string): void {
-  const nowMs = performance.now();
-  for (const [key, atMs] of toldAtMs) {
-    if (nowMs - atMs > REMEMBERED_MS) toldAtMs.delete(key);
-  }
-  toldAtMs.set(toKey(channelId, messageId), nowMs);
+export function noteToldDeletion(deletion: ToldDeletion): void {
+  told = [...listTold(), { ...deletion, atMs: performance.now() }];
 }
 
 /** Whether Slack said that a message was deleted, so one that is missing is not just too new. */
 export function isToldDeleted(channelId: string, messageId: string): boolean {
-  return toldAtMs.has(toKey(channelId, messageId));
+  return listTold().some(
+    (deletion) => deletion.channelId === channelId && deletion.messageId === messageId,
+  );
+}
+
+/** Lists the replies Slack said were deleted, as their threads can be older than what is read. */
+export function listToldReplies(channelId: string): ReadonlyArray<string> {
+  return listTold()
+    .filter((deletion) => deletion.channelId === channelId && deletion.isReply)
+    .map(({ messageId }) => messageId);
 }

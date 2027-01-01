@@ -44,15 +44,16 @@ function readChannelId(event: Record<string, unknown>): string | undefined {
   return id === "" ? undefined : id;
 }
 
+function isReply(message: Record<string, unknown>): boolean {
+  const threadTs = asString(message["thread_ts"]);
+  return threadTs !== "" && threadTs !== message["ts"];
+}
+
 /**
  * A message in the conversation itself shows when that is read again. A reply can be in a thread
  * that is older than what is read then, and only the list says so.
  */
 function isOnlyInChannel(event: Record<string, unknown>): boolean {
-  const isReply = (message: Record<string, unknown>) => {
-    const threadTs = asString(message["thread_ts"]);
-    return threadTs !== "" && threadTs !== message["ts"];
-  };
   return event["type"] === "message" && !isReply(event) && !isReply(asRecord(event["message"]));
 }
 
@@ -108,7 +109,11 @@ export class SlackLine {
       if (NEWS_TYPE.test(asString(event["type"]))) {
         const externalId = readChannelId(event);
         if (event["subtype"] === "message_deleted" && externalId !== undefined) {
-          noteToldDeletion(externalId, asString(event["deleted_ts"]));
+          noteToldDeletion({
+            channelId: externalId,
+            messageId: asString(event["deleted_ts"]),
+            isReply: isReply(asRecord(event["previous_message"])),
+          });
         }
         onNews({ externalId, isOnlyThere: isOnlyInChannel(event) });
       }

@@ -1,6 +1,7 @@
 import type { AvatarTint } from "@airdust/contracts";
 
 import { sqlGet } from "../store/queryRows.ts";
+import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
 import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
@@ -9,6 +10,7 @@ import type { ParsedChatMessage } from "./chatMessage.ts";
 import {
   buildChatMessageId,
   type ChatMessageTarget,
+  countDeletedReply,
   storeChatMessages,
 } from "./chatMessageStore.ts";
 
@@ -75,6 +77,29 @@ function readDeletedPlace(store: StoreDb, itemId: string): ParsedChatMessage | u
   };
 }
 
+/** Lists what a page has as the place of a deleted message, and is stored with its words still. */
+function listNewPlaces(
+  store: StoreDb,
+  target: ChatMessageTarget,
+  messages: ReadonlyArray<ParsedChatMessage>,
+): ReadonlyArray<string> {
+  const hasWords = (externalId: string) =>
+    sqlGet(
+      store.db,
+      `SELECT 1 FROM items WHERE id = ? AND (flags_mask & ${String(DELETED_FLAG)}) = 0`,
+      buildChatMessageId(target, externalId),
+    ) !== undefined;
+  return messages
+    .filter(({ isDeleted, externalId }) => isDeleted === true && hasWords(externalId))
+    .map(({ externalId }) => externalId);
+}
+
+/** Removes a deleted message, and returns whether it was stored. */
+function removeMessage(store: StoreDb, itemId: string): boolean {
+  countDeletedReply(store, itemId);
+  return store.deleteItem(itemId);
+}
+
 /** Leaves only the place of a deleted message, and returns whether that is new. */
 function emptyPlace(store: StoreDb, target: ChatMessageTarget, itemId: string): boolean {
   const place = readDeletedPlace(store, itemId);
@@ -83,7 +108,8 @@ function emptyPlace(store: StoreDb, target: ChatMessageTarget, itemId: string): 
 
 /**
  * Removes the messages a page says were deleted, and returns whether any were stored here. Slack
- * sends what stays in the place of one with replies, and the others do not.
+ * sends what stays in the place of one with replies, and the others do not. That takes its words
+ * out of the inbox first.
  */
 export function removeDeletedMessages(
   store: StoreDb,
@@ -91,16 +117,17 @@ export function removeDeletedMessages(
   page: ChatMessagePage,
 ): boolean {
   const { deletedStartId } = page;
-  const startIds = deletedStartId === undefined ? [] : [deletedStartId];
+  const placeIds = new Set(listNewPlaces(store, target, page.messages));
+  if (deletedStartId !== undefined) placeIds.add(deletedStartId);
   const repliedToIds = new Set(page.messages.map((message) => message.parentExternalId));
   let changed = false;
-  for (const externalId of [...startIds, ...page.findDeleted(target)]) {
+  for (const externalId of [...placeIds, ...page.findDeleted(target)]) {
     const itemId = buildChatMessageId(target, externalId);
     const keepsPlace =
-      externalId === deletedStartId ||
+      placeIds.has(externalId) ||
       (target.source !== "slack" &&
         (repliedToIds.has(externalId) || hasStoredReplies(store.db, itemId)));
-    const isNew = keepsPlace ? emptyPlace(store, target, itemId) : store.deleteItem(itemId);
+    const isNew = keepsPlace ? emptyPlace(store, target, itemId) : removeMessage(store, itemId);
     if (!isNew) continue;
     markProjectedChatMessageDeleted(store, target.containerId, itemId);
     changed = true;
