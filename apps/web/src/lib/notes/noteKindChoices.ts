@@ -35,9 +35,10 @@ export const TURN_CHOICES: ReadonlyArray<KindChoice> = [
 ];
 
 /** What a slash can add. */
-export const ADD_CHOICES: ReadonlyArray<NoteChoice<NoteBlockKind | "item">> = [
+export const ADD_CHOICES: ReadonlyArray<NoteChoice<NoteBlockKind | "item" | "page">> = [
   ...LINE_CHOICES,
-  { id: "table", label: "Table", icon: "table", startsGroup: true },
+  { id: "page", label: "Page inside this one", icon: "note", startsGroup: true },
+  { id: "table", label: "Table", icon: "table" },
   { id: "picture", label: "Picture", icon: "image" },
   { id: "item", label: "Mail, chat or event", icon: "link" },
 ];

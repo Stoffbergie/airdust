@@ -13,7 +13,7 @@ import { mailNote } from "./noteSharing.ts";
 import { forgetDeleted, rememberDeleted } from "./returnedNotes.ts";
 
 /** The note that no answer came for. Asking for a new one again gives that one, if it was made. */
-let unansweredId: string | undefined;
+let unanswered: { readonly id: string; readonly parentId: string | undefined } | undefined;
 
 /** Makes an empty note and opens it, and sends a note as a mail. */
 export function createNoteActions(
@@ -23,13 +23,21 @@ export function createNoteActions(
   >,
 ) {
   return {
-    startNote: async (): Promise<void> => {
+    startNote: async (parentId?: string): Promise<void> => {
       const isStale = ctx.watchOpenings();
-      const id = unansweredId ?? `note-${crypto.randomUUID()}`;
-      unansweredId = id;
+      const isAskedAgain = unanswered !== undefined && unanswered.parentId === parentId;
+      const note = isAskedAgain ? unanswered! : { id: `note-${crypto.randomUUID()}`, parentId };
+      const { id } = note;
+      unanswered = note;
       try {
-        await callDaemonRpc("notes.save", { id, baseRevision: 0, title: "", blocks: [] });
-        unansweredId = undefined;
+        await callDaemonRpc("notes.save", {
+          id,
+          baseRevision: 0,
+          title: "",
+          blocks: [],
+          parentId,
+        });
+        unanswered = undefined;
         await ctx.refreshSnapshot();
         if (!isStale()) ctx.openNote(id);
       } catch (error) {
@@ -108,12 +116,17 @@ async function restoreNote(
   }
 }
 
+function describeDeletion(insideCount: number): string {
+  if (insideCount === 0) return "Note deleted";
+  return insideCount === 1 ? "Deleted with 1 page" : `Deleted with ${String(insideCount)} pages`;
+}
+
 /**
  * Deletes a note made in Airdust, with a way to bring it back. Text that is not saved yet would be
  * missing then, or bring the note back by itself, so it is saved first.
  */
 export async function deleteNote(
-  note: NoteSummaryView,
+  note: NoteSummaryView & { readonly insideCount: number },
   save: () => Promise<boolean>,
   onOpenNote: (noteId: string) => void,
   onRestored?: () => void,
@@ -129,12 +142,12 @@ export async function deleteNote(
       const { deletedAt } = await callDaemonRpc<{ readonly deletedAt: number }>("notes.delete", {
         id: noteId,
       });
-      if (unansweredId === noteId) unansweredId = undefined;
+      if (unanswered?.id === noteId) unanswered = undefined;
       rememberDeleted(noteId, deletedAt);
       showRowNotice({
         item: note,
         name: note.title.trim() || "New note",
-        text: "Note deleted",
+        text: describeDeletion(note.insideCount),
         list,
         undo: () => restoreNote(noteId, onOpenNote, onRestored),
       });

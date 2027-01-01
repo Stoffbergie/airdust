@@ -1,11 +1,11 @@
-import { type KeyboardEvent, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
 import type { ItemPlace } from "@airdust/shared/itemLink";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
-import type { SaveProblem } from "../lib/notes/noteSaver.ts";
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import type { PagePlace } from "../lib/notes/pageTree.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
 import { useNoteTools } from "../lib/notes/useNoteTools.ts";
 import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
@@ -13,19 +13,18 @@ import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteItemIcons } from "./NoteItemIcons.tsx";
+import { NotePagesInside } from "./NotePagesInside.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
+import { NoteTitle } from "./NoteTitle.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { Icon } from "./ui/icon.tsx";
-
-const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
-  "not-saved": "Not saved yet",
-  "too-long": "Too long to save",
-};
 
 interface NoteWriterProps {
   readonly note: NoteSummaryView;
   readonly document: NoteDocument;
+  readonly place: PagePlace;
+  readonly onNewPage: (() => void) | undefined;
   readonly onOpenNote: (noteId: string) => void;
   readonly onDeleted: () => void;
   readonly onRestored?: (() => void) | undefined;
@@ -33,32 +32,51 @@ interface NoteWriterProps {
   readonly onOpenItem: (place: ItemPlace) => void;
 }
 
+/** Deletes the note once, however often that is asked meanwhile. */
+function useNoteDeletion(deleteOpenNote: () => Promise<void>) {
+  const [isDeleting, setIsDeleting] = useState(false);
+  const remove = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteOpenNote();
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+  return { isDeleting, remove };
+}
+
 /** A note made in Airdust, open for writing. */
 export function NoteWriter(props: NoteWriterProps) {
-  const { note, document, onOpenNote, onDeleted, onRestored, onOpenItem, sharing } = props;
+  const {
+    note,
+    document,
+    place,
+    onNewPage,
+    onOpenNote,
+    onDeleted,
+    onRestored,
+    onOpenItem,
+    sharing,
+  } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const { tools, follow, close, askForItem } = useNoteTools(rootRef);
   const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
   const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
-  const [isDeleting, setIsDeleting] = useState(false);
+  const { isDeleting, remove } = useNoteDeletion(() =>
+    deleteNote(
+      { ...note, title, insideCount: place.insideCount },
+      save,
+      onOpenNote,
+      onRestored,
+    ).then((isDeleted) => {
+      if (isDeleted) onDeleted();
+    }),
+  );
+  const hasPagesInside = place.inside.length > 0;
   const isNew = document.title === "" && document.blocks.length === 0;
-  const pressTitleKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") event.currentTarget.blur();
-    if (event.key !== "Enter" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    focusText();
-  };
-  const remove = async () => {
-    if (isDeleting) return;
-    setIsDeleting(true);
-    try {
-      if (await deleteNote({ ...note, title }, save, onOpenNote, onRestored)) onDeleted();
-    } finally {
-      setIsDeleting(false);
-    }
-  };
   const readOwnNote = useCallback(
     () => Promise.resolve(writing.writingRef.current?.text),
     [writing.writingRef],
@@ -68,24 +86,16 @@ export function NoteWriter(props: NoteWriterProps) {
       <NoteHeader
         note={note}
         title={
-          <>
-            <input
-              value={title}
-              aria-label="Note name"
-              placeholder="Title"
-              autoFocus={isNew}
-              readOnly={isDeleting}
-              spellCheck={false}
-              onChange={(event) => changeTitle(event.target.value)}
-              onKeyDown={pressTitleKey}
-              className="note-title -ml-1.5 max-w-full min-w-[60px] truncate rounded-[7px] px-1.5 py-0.5 text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink outline-none placeholder:text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_4%,transparent)] focus:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]"
-            />
-            {problem !== undefined && (
-              <span role="status" className="shrink-0 text-[12.5px] text-ink-muted">
-                {PROBLEM_LABELS[problem]}
-              </span>
-            )}
-          </>
+          <NoteTitle
+            title={title}
+            problem={problem}
+            path={place.path}
+            isNew={isNew}
+            isLocked={isDeleting}
+            onChange={changeTitle}
+            onLeave={focusText}
+            onOpenNote={onOpenNote}
+          />
         }
         actions={
           <NoteShare
@@ -117,8 +127,9 @@ export function NoteWriter(props: NoteWriterProps) {
           aria-multiline="true"
           aria-label="Note"
           spellCheck={false}
-          className="note-body flex-1 cursor-text outline-none"
+          className={`note-body cursor-text outline-none ${hasPagesInside ? "pb-8!" : "flex-1"}`}
         />
+        <NotePagesInside pages={place.inside} onOpenNote={onOpenNote} />
         <NoteItemIcons />
         <NoteGrip dragging={dragging} />
         {tools !== undefined && (
@@ -127,6 +138,7 @@ export function NoteWriter(props: NoteWriterProps) {
             writingRef={writing.writingRef}
             reminders={sharing.reminders}
             onAskForItem={askForItem}
+            onNewPage={onNewPage}
             onClose={close}
           />
         )}
