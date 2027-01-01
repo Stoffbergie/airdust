@@ -3,6 +3,7 @@ import * as NodeWorkerThreads from "node:worker_threads";
 
 import type { GlobalSearchResponse, RelatedItemView, SearchAnswerView } from "@airdust/contracts";
 
+import type { TableCounts } from "./keptReads.ts";
 import { queryRelatedItems, type RelatedLook } from "./RelatedItemsQuery.ts";
 import { answerSearch, type SearchAnswerRequest } from "./SearchAnswerQuery.ts";
 import { runScopedSearch, type ScopedSearchOptions } from "./SearchEngine.ts";
@@ -30,6 +31,8 @@ export interface SearchLaneRequest {
   readonly slot: number;
   readonly seq: number;
   readonly task: SearchLaneTask;
+  /** How often the tables had changed when this was asked, to read only those again that did. */
+  readonly tableCounts: TableCounts;
 }
 
 /** What the worker found for a task. */
@@ -169,13 +172,14 @@ export class SearchLane {
 
   private async post(
     worker: NodeWorkerThreads.Worker,
-    { slot, seq, task }: Omit<SearchLaneRequest, "id">,
+    { slot, seq, task }: Omit<SearchLaneRequest, "id" | "tableCounts">,
   ): Promise<SearchLaneResponse> {
     const id = this.nextReqId;
     this.nextReqId += 1;
     return new Promise<SearchLaneResponse>((resolve, reject) => {
       this.pending.set(id, { slot, resolve, reject });
-      const request: SearchLaneRequest = { id, slot, seq, task };
+      const tableCounts = this.store.tableChanges.listCounts();
+      const request: SearchLaneRequest = { id, slot, seq, task, tableCounts };
       // oxlint-disable-next-line unicorn/require-post-message-target-origin
       worker.postMessage(request);
     });

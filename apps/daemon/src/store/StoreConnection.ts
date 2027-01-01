@@ -34,6 +34,22 @@ export class StoreConnection extends DatabaseSync {
     return tables;
   }
 
+  /** Counts tables as read, for something that was read from them before. */
+  addTablesRead(tables: Iterable<string>): void {
+    for (const table of tables) this.tablesRead.add(table);
+  }
+
+  /** Runs a read and tells which tables it took, also to a read that this is a part of. */
+  recordTables<T>(read: () => T): { readonly value: T; readonly tables: ReadonlySet<string> } {
+    const tablesBefore = this.takeTablesRead();
+    try {
+      const value = read();
+      return { value, tables: this.tablesRead };
+    } finally {
+      this.tablesRead = new Set([...tablesBefore, ...this.tablesRead]);
+    }
+  }
+
   private compile(sql: string): KeptStatement {
     const tablesBefore = this.takeTablesRead();
     try {

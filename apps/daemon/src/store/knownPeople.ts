@@ -7,13 +7,13 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 import { FROM_APP_FLAG, readAuthorId } from "./chatAuthorId.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
+import { readKept } from "./keptReads.ts";
 import { isSenderIndexMade } from "./laterIndexes.ts";
 import { CAN_START_CHATS_SQL, resolveTeamsDmPersonKey } from "./newChatPeople.ts";
 import { normalizeEmail } from "./newChatSenders.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { HONORIFIC_TITLE, type KnownPerson, stripHonorificWords } from "./searchPeople.ts";
-import type { SearchShelf } from "./searchShelf.ts";
 import { foldText } from "./searchText.ts";
 import { DELETED_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
@@ -167,9 +167,8 @@ const WRITERS_SQL = `
     ORDER BY created_at DESC LIMIT 1)
   GROUP BY writers.account_id, person ORDER BY last_ms`;
 
-/** Reads when each person last wrote in a shared chat. The store gets the index for it later. */
+/** Reads when each person last wrote in a shared chat, for which the store gets an index later. */
 function readWriters(db: DatabaseSync): ReadonlyMap<string, WriterRow> {
-  if (!isSenderIndexMade(db)) return new Map();
   return new Map(
     sqlAll<WriterRow>(db, WRITERS_SQL).flatMap((row) => {
       const { account_id, person } = row;
@@ -197,9 +196,15 @@ function readOpenAccounts(db: DatabaseSync): ReadonlyMap<string, ChatSourceId> {
 /** Lists the people chat accounts know who have no chat of their own yet. */
 function readPeopleWithoutChat(
   db: DatabaseSync,
-  chatPeople: ReadonlyMap<string, ChatPersonRow>,
-  known: ReadonlyArray<KnownPerson>,
+  {
+    people,
+    writers,
+  }: {
+    readonly people: ReadonlyArray<KnownPerson>;
+    readonly writers: ReadonlyMap<string, WriterRow>;
+  },
 ): Array<KnownPerson> {
+  const chatPeople = readChatPeople(db);
   const openAccounts = readOpenAccounts(db);
   const ownPeople = [...chatPeople.values()].filter(({ is_self }) => is_self === 1);
   const readOwnKeys = (accountId: string) =>
@@ -209,7 +214,7 @@ function readPeopleWithoutChat(
         .map(({ person_key }) => person_key),
     );
   const knownKeys = new Set(
-    known.map((person) => {
+    people.map((person) => {
       const { accountId, chatId: dmId, personKey } = person;
       const isOldTeamsChat = dmId !== undefined && personKey.startsWith("19:");
       if (!isOldTeamsChat) return `${accountId} ${personKey}`;
@@ -218,7 +223,6 @@ function readPeopleWithoutChat(
       return `${accountId} ${resolved ?? personKey}`;
     }),
   );
-  const writers = readWriters(db);
   const isNew = (key: string) => {
     const listed = chatPeople.get(key);
     return listed?.is_self !== 1 && listed?.is_bot !== 1 && !knownKeys.has(key);
@@ -250,23 +254,23 @@ function readPeopleWithoutChat(
   });
 }
 
-const everyoneByShelf = new WeakMap<SearchShelf, ReadonlyArray<KnownPerson>>();
+/** Lists everyone with mail or a chat of their own, read again only after a change. */
+export function readKeptPeople(db: DatabaseSync): ReadonlyArray<KnownPerson> {
+  return readKept(db, "people", () => readKnownPeople(db));
+}
 
-/** Lists the people on the shelf and those there is no chat with yet, once for each shelf. */
-export function readPeopleAndStrangers(
-  db: DatabaseSync,
-  shelf: SearchShelf,
-): ReadonlyArray<KnownPerson> {
-  const known = everyoneByShelf.get(shelf);
-  if (known !== undefined) return known;
-  const strangers = readPeopleWithoutChat(db, readChatPeople(db), shelf.people);
-  const everyone = [...shelf.people, ...strangers];
-  everyoneByShelf.set(shelf, everyone);
-  return everyone;
+/** Lists the people on the shelf and those there is no chat with yet. */
+export function readPeopleAndStrangers(db: DatabaseSync): ReadonlyArray<KnownPerson> {
+  const hasWriters = isSenderIndexMade(db);
+  return readKept(db, hasWriters ? "peopleAndWriters" : "peopleWithoutWriters", () => {
+    const people = readKeptPeople(db);
+    const writers = hasWriters ? readWriters(db) : new Map<string, WriterRow>();
+    return [...people, ...readPeopleWithoutChat(db, { people, writers })];
+  });
 }
 
 /** Lists everyone with mail or a chat of their own, the one heard from last first. */
-export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
+function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
   const chatPeople = readChatPeople(db);
   const lastMails = readLastMailMoments(db);
   return sqlAll<PersonRow>(db, PEOPLE_SQL)

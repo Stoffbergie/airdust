@@ -9,6 +9,7 @@ import {
   indexMailTexts,
   prepareMailSearch,
 } from "../adapters/mail/SearchMailQuery.ts";
+import { provideTableCounts, type TableCounts } from "./keptReads.ts";
 import { ensureLaterIndexes } from "./laterIndexes.ts";
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
 import { answerSearch } from "./SearchAnswerQuery.ts";
@@ -35,7 +36,11 @@ const latestSeqBySlot = new Int32Array(genSab);
 const db = new StoreConnection(dbPath, { readOnly: true, timeout: 100 });
 db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
 
-function run({ task, seq, slot }: SearchLaneRequest): SearchLaneResponse {
+let tableCounts: TableCounts = new Map();
+provideTableCounts(db, () => tableCounts);
+
+function run({ task, seq, slot, tableCounts: counts }: SearchLaneRequest): SearchLaneResponse {
+  tableCounts = counts;
   const isSuperseded = () => seq < Atomics.load(latestSeqBySlot, slot);
   if (task.kind === "related") return queryRelatedItems(db, task.look, isSuperseded);
   if (task.kind === "answer") return answerSearch(db, task.request, isSuperseded);

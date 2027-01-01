@@ -51,7 +51,7 @@
   "searching a common word: bytes": 5135,
   "searching two words: SQLite steps": 11593,
   "searching two words: bytes": 960,
-  "searching what is nowhere: SQLite steps": 629,
+  "searching what is nowhere: SQLite steps": 2118,
   "searching what is nowhere: bytes": 100,
   "opening the search window: SQLite steps": 17569,
   "opening the search window: bytes": 57,
