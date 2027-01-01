@@ -4,7 +4,7 @@ import { excerpt } from "../store/scopedPages.ts";
 
 const LONGEST_MESSAGE = 4_000;
 const LONGEST_COPY = 30_000;
-const LONGEST_TITLE = 60;
+const LONGEST_EXTRACT = 80;
 
 /** A message as `read` gives it, for mail and chats alike. */
 interface CopiedMessage {
@@ -152,10 +152,41 @@ function writeDetails(item: ScopedItem): ReadonlyArray<string> {
   ];
 }
 
-/** Writes the one line that has an assistant open what was chosen in Airdust. */
-export function writeReference(item: ScopedItem, shortId: string): string {
-  const title = excerpt(item.title.replaceAll(/\s+/g, " "), LONGEST_TITLE);
-  return `Open ${shortId} in Airdust (${KIND_NAMES[item.kind].toLowerCase()}: ${title})`;
+/** Quotes the start of something on one line, without marks that could end the quote early. */
+function quoteStart(text: string): string {
+  return `"${excerpt(text.replaceAll(/\s+/g, " ").replaceAll('"', "'"), LONGEST_EXTRACT)}"`;
+}
+
+/** Says what a message is about: what was written in it, or else its files or what it quotes. */
+function describeMessage({ text, attachments = [] }: CopiedMessage): string {
+  const ownText = text.replaceAll(/^> .*$/gm, "").trim();
+  const words = ownText || attachments.join(", ") || text.trim();
+  return words === "" ? "a message without text" : quoteStart(words);
+}
+
+/** Says what was chosen: who said what, or what it is called. */
+function describeChosen(item: ScopedItem, ids: ReadonlyArray<string>): string {
+  const messages = listMessages(item);
+  const chosen = messages.filter(({ id }) => ids.includes(id));
+  const message = chosen.at(0) ?? messages.at(-1);
+  if (message === undefined) return `${KIND_NAMES[item.kind]} ${quoteStart(item.title)}`;
+  const name = message.from.replace(/\s*<[^<>]*>$/, "") || message.from;
+  const from = excerpt(name.replaceAll(/\s+/g, " "), LONGEST_EXTRACT);
+  if (item.kind === "mail") return `Mail from ${from}: ${quoteStart(item.title)}`;
+  const others = chosen.length > 1 ? ` and ${String(chosen.length - 1)} more` : "";
+  const place = item.title === message.from ? "" : ` in ${quoteStart(item.title)}`;
+  return `${from}${place}: ${describeMessage(message)}${others}`;
+}
+
+/**
+ * Writes the one line that has an assistant open what was chosen in Airdust. What it is about comes
+ * first, because the name of a new chat is made from its first words.
+ */
+export function writeReference(
+  item: ScopedItem,
+  { ids, shortId }: { readonly ids: ReadonlyArray<string>; readonly shortId: string },
+): string {
+  return `${describeChosen(item, ids)} (open ${shortId} in Airdust)`;
 }
 
 /** Writes who, where and when it is about, and all that was read of it. */
