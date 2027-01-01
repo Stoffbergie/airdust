@@ -172,12 +172,14 @@ export interface ScopedEventList {
 
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
 
-interface CalendarFilter {
+/** Which calendars the person has switched on. */
+export interface CalendarFilter {
   readonly isOff: boolean;
   readonly allowedTones: ReadonlyArray<string> | undefined;
 }
 
-function readScopedCalendarFilter(db: DatabaseSync): CalendarFilter {
+/** Says which calendars the person has switched on. */
+export function readScopedCalendarFilter(db: DatabaseSync): CalendarFilter {
   const calendar = querySourceConfigs(db).calendar;
   if (calendar.isOff === true) return { isOff: true, allowedTones: undefined };
   const hasSampleCalendars =
@@ -189,15 +191,17 @@ function readScopedCalendarFilter(db: DatabaseSync): CalendarFilter {
   return { isOff: false, allowedTones: CALENDAR_TONES.filter((tone) => calendar.cals[tone]) };
 }
 
-function isReadable(
-  row: CalendarRowSql,
+/** Whether an event is in a calendar that is allowed and switched on. */
+export function isReadable(
+  row: Pick<CalendarRowSql, "account_id" | "calendar_id">,
   accountIds: ReadonlyArray<string>,
   { allowedTones }: CalendarFilter,
 ): boolean {
   return accountIds.includes(row.account_id) && (allowedTones?.includes(row.calendar_id) ?? true);
 }
 
-function toEventKey(row: CalendarRowSql): string {
+/** Names an event, to keep those that start together in one order. */
+export function toEventKey(row: CalendarRowSql): string {
   return [row.account_id, row.calendar_id, row.provider_event_id, row.occurrence_key].join("\n");
 }
 
@@ -263,24 +267,6 @@ function isWith(row: CalendarRowSql, isThem: (person: MeetingGuest) => boolean):
   const attendee = attendees.find(isThem);
   if (attendee !== undefined) return attendee.responseStatus !== "declined";
   return isThem({ name: row.organizer_name, email: row.organizer_email });
-}
-
-/** Lists the other people in the meetings of a time range, with rooms left out. */
-export function listMeetingGuests(
-  db: DatabaseSync,
-  accountIds: ReadonlyArray<string>,
-  range: TimeRange,
-): ReadonlyArray<MeetingGuest> {
-  return readEvents(db, accountIds, range).flatMap((row) => {
-    const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
-    const own = attendees.find(({ role }) => role === "You")?.email.toLowerCase();
-    const organizer = { name: row.organizer_name, email: row.organizer_email };
-    const others = attendees.filter(({ role }) => role !== "You" && role !== "Room");
-    return [organizer, ...others].filter(
-      ({ name, email }) =>
-        name + email !== "" && name !== "You" && (email === "" || email.toLowerCase() !== own),
-    );
-  });
 }
 
 /**

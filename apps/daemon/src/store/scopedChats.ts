@@ -8,6 +8,7 @@ import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { filterAccounts, formatLocalIso } from "./ScopedItem.ts";
 import { type Page, type PageOf, takePage } from "./scopedPages.ts";
+import { readSearchShelf } from "./searchShelf.ts";
 import { createEntryNaming, leaveOutOlderCopies, readSettledCopies } from "./settledCopies.ts";
 
 /** Picks the chats that are in the allowed accounts and that the owner has not hidden. */
@@ -97,12 +98,27 @@ function listCopiesToLeaveOut(
   });
 }
 
+/** Which chats to list, and how many. */
+export interface ChatPage extends Page {
+  /** Only those with this folded name. */
+  readonly called?: string | undefined;
+}
+
+/** Finds the chats with a folded name. */
+function findChatIdsCalled(db: DatabaseSync, name: string): ReadonlyArray<string> {
+  return readSearchShelf(db)
+    .chats.filter((chat) => chat.name === name)
+    .map(({ id }) => id);
+}
+
 /** Lists channels and direct messages in the allowed chat accounts, most recent first. */
 export function listScopedChats(
   db: DatabaseSync,
   accountIds: ReadonlyArray<string>,
-  { writableIds, page }: { readonly writableIds: ReadonlyArray<string>; readonly page: Page },
+  { writableIds, page }: { readonly writableIds: ReadonlyArray<string>; readonly page: ChatPage },
 ): PageOf<Record<string, unknown>> {
+  const calledIds = page.called === undefined ? undefined : findChatIdsCalled(db, page.called);
+  if (calledIds?.length === 0) return { items: [], nextOffset: undefined };
   const accounts = filterAccounts(accountIds);
   const chats = sqlAll<{
     readonly id: string;
@@ -123,9 +139,11 @@ export function listScopedChats(
                AND containers.kind = 'dm') AS peer,
             (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = containers.id) AS last_at
      FROM containers WHERE ${accounts.sql} AND kind IN ('channel', 'dm') AND is_included = 1
+       ${calledIds === undefined ? "" : "AND id IN (SELECT value FROM json_each(?))"}
        AND id NOT IN (SELECT value FROM json_each(?))
      ORDER BY last_at DESC`,
     ...accounts.ids,
+    ...(calledIds === undefined ? [] : [JSON.stringify(calledIds)]),
     JSON.stringify(listCopiesToLeaveOut(db, accountIds, writableIds)),
   ).map((row) => ({
     id: row.id,
