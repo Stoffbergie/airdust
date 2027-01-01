@@ -34,7 +34,7 @@ export function queryChatLinks(
          AND items.id NOT LIKE 'msg-local-%'
        ORDER BY items.created_at DESC LIMIT ${String(MOST_MESSAGES_READ)}) i
      JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE b.rich_codec != 0 OR i.snippet LIKE '%http%' OR CAST(b.rich_ir_blob AS TEXT) LIKE '%http%'
+     WHERE b.rich_codec != 0 OR CAST(b.rich_ir_blob AS TEXT) LIKE '%http%'
      ORDER BY i.created_at DESC`,
     channelId,
   );

@@ -13,6 +13,14 @@ function toPlainBlocks(shownText: string): ReadonlyArray<unknown> {
 }
 
 /**
+ * Versions up to 1 January 2027 find web addresses, and voice messages without text, only in the
+ * blocks.
+ */
+function canShowTextOfRow(shownText: string): boolean {
+  return shownText !== "" && !/http/i.test(shownText);
+}
+
+/**
  * Leaves out what the row of the message holds already. Versions that do not know this show the
  * text of the row as well when there is none here.
  */
@@ -20,9 +28,10 @@ export function encodeMessageBody(body: MessageBody, shownText: string): Encoded
   if (body.text !== shownText) return encodeLosslessBlob(body);
   const { text: _text, blocks, links, ...rest } = body;
   const isPlain = JSON.stringify(blocks) === JSON.stringify(toPlainBlocks(shownText));
+  const isInRow = isPlain && canShowTextOfRow(shownText);
   return encodeLosslessBlob({
     ...rest,
-    blocks: isPlain ? undefined : blocks,
+    blocks: isInRow ? undefined : blocks,
     links: links?.length === 0 ? undefined : links,
   });
 }
