@@ -19,7 +19,7 @@
   "a minute of passes over 150 chats without news: rows written": 150,
   "a minute of passes over 150 chats without news: requests": 8,
   "a minute of passes over 150 chats without news: bytes received": 242502,
-  "opening the window: SQLite steps": 160238,
+  "opening the window: SQLite steps": 186358,
   "opening the window: bytes": 245230,
   "looking again without news: SQLite steps": 2876,
   "looking again without news: bytes": 2881,

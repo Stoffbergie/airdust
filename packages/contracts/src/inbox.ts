@@ -134,6 +134,11 @@ export const InboxItemView = Schema.Struct({
   /** True when the text of a chat row was said in a voice message. */
   isVoice: Schema.optional(Schema.Boolean),
   unread: Schema.Boolean,
+  /**
+   * Set for a settled chat with messages that were not read: whether any of them should have come
+   * into the inbox, or all of them stay out of it, as in a muted chat.
+   */
+  unreadInSettled: Schema.optional(Schema.Literals(["wanted", "kept_out"])),
   flagged: Schema.Boolean,
   cue: Schema.optional(Schema.String),
   rev: Schema.Number,

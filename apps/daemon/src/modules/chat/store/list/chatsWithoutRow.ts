@@ -16,7 +16,8 @@ const IS_LISTED_CHANNEL_SQL = `EXISTS (SELECT 1 FROM items own
   WHERE own.container_id = c.id
     AND (own.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = ${String(SELF_FLAG)})`;
 
-const CONNECTED_MS_SQL = `IFNULL((SELECT CAST(s.config_json AS INTEGER) FROM source_settings s
+/** SQL for when the app of chat `c` was connected. */
+export const CONNECTED_MS_SQL = `IFNULL((SELECT CAST(s.config_json AS INTEGER) FROM source_settings s
   WHERE s.id = 'chat_zero_watermark:' || c.source), 0)`;
 
 /** SQL that is true for a message `i` that moves chat `c` up the list. */

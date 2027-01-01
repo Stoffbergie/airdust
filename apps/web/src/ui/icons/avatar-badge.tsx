@@ -85,7 +85,9 @@ function PersonCircle(props: {
   readonly senderEmail: string | undefined;
   readonly size: keyof typeof SIZE_CLASSES;
 }) {
-  const { initials, tint, avatarUrl, size } = props;
+  const { tint, avatarUrl, size } = props;
+  const isPhoneNumber = props.initials.startsWith("+");
+  const initials = isPhoneNumber ? "" : props.initials;
   const domainIconUrl = useSenderIconUrl(avatarUrl === undefined ? props.senderEmail : undefined);
   if (domainIconUrl !== null && avatarUrl === undefined) {
     return (

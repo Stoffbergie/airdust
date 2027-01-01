@@ -136,6 +136,7 @@ export class DaemonRuntime {
   startLiveSync(): void {
     if (this.liveSync === undefined) return;
     clearUpAtStart(this);
+    this.notifyListeners();
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
     this.writers?.voice.start();

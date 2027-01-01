@@ -57,7 +57,8 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 The list called Chats starts with New: everything that is not settled, with mail, invitations and drafts of agents among it, and then the reminders that are due. Below it stand the settled chats, by day and then by month. Mail, invitations, reminders and drafts leave the list once they are settled, and are found in their folder and in the search.
 
 - **Which chats:** every chat with one person and every group. A channel the user never wrote in nor settled shows once something comes in from it (`IS_LISTED_CHANNEL_SQL` in `chatsWithoutRow.ts`).
-- **The newest first**, in both parts, by what last came in for the user or what they wrote after it. Settling a chat or moving it back never changes its time. Something new for the user brings a settled chat back to New.
+- **The newest first.** New goes by what last came in for the user or what they wrote after it. A settled chat stands at its newest message, with that text, also when that one stayed out of New. Something new for the user brings a settled chat back to New.
+- **A settled chat with something unread** has its name in bold, as in a muted chat. "Nothing new" never shows while there is an unread message that should have come in.
 - **The title says where:** `#product-launch`, the name of the group, or the person. The face is of whoever wrote last, and the message starts with their first name where more than two people are.
 - **A settled chat takes one line**, whatever the list is set to, and its heading stays at the top while its rows scroll.
 - **Settle and Snooze are in the place of the time** while the pointer or the keyboard is on a row. A settled chat has one button there, an arrow up to a line, which moves it back to New.
@@ -69,11 +70,11 @@ The list called Chats starts with New: everything that is not settled, with mail
 - **A chat shows its latest message**, also when the user wrote it: "You: on my way", at the time it was written and in the place that goes with it. One that did not go out says "Not sent". The row leads to where that message is, so a thread only opens when the latest message is in it. A chat with something unread keeps showing that until it was read. Writing in a chat that was settled does not bring it back.
 - **A channel brings every new post by a person**, what mentions the user, and every reply in a thread they started or wrote in. Other replies and what an app writes only come in when they mention the user. One that is muted in its own app brings only mentions. Every message, New posts or Only mentions in Details goes before this, and so does "All new messages" for it in Teams, which a choice in Airdust goes before.
 - **A reaction on a message of the user** brings its chat back, wherever a mention would come in: the row says who reacted and leads to that message. It never takes the place of an unread message for the user.
-- **Only what is meant for the user makes a notification.** A post in a channel comes in without one, unless the user chose Every message there or "All new messages" in Teams.
-- **A group of up to five people**, the user included, brings in everything, as a chat with one person does. A larger group brings only mentions, and so does one that is muted in its own app. Every message or Only mentions in Details goes before this.
-- **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row and never moves it, read or not.
+- **Only what is meant for the user makes a notification.** A post in a channel comes in without one, unless the user chose Every message there or "All new messages" in Teams. So does a message in a group of more than five people, unless the user chose Every message there.
+- **A group brings in everything**, whatever its size, as a chat with one person does, so nothing changes when somebody is added. One that is muted in its own app brings only mentions. Every message or Only mentions in Details goes before this.
+- **A channel that only brings mentions** keeps to them: its row shows the last mention, or what the user wrote after it. Other talk there never shows in the row in New and never moves it, read or not.
 - **A click on the open row** writes in what is open, also in a thread the user opened there. Only when the row leads to another place than when it was opened does the click go there.
-- **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
+- **The picture** is the person's own, or initials without one, or a person sign for a phone number that is not saved. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
 - **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
 
 ## Mail

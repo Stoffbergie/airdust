@@ -76,18 +76,18 @@ function listMatching(
 function readDirectFromMs(
   store: StoreDb,
   containerId: string,
-  { notify, providerMuted, smallGroupFromMs = Infinity }: ChatContainerMeta,
+  { notify, providerMuted, everyMessageFromMs = 0 }: ChatContainerMeta,
 ): number {
   if (!isGroupChat(store.db, containerId)) return -Infinity;
   const reach = readChosenReach(notify, providerMuted === true ? "mentions" : "everything");
-  return reach === "everything" ? smallGroupFromMs : Infinity;
+  return reach === "everything" ? everyMessageFromMs : Infinity;
 }
 
 /**
- * Leaves out what may not come into the inbox any more. In a large group or channel something that
- * was read only takes the place of an open row that was read too, or that the person marked unread,
- * because that mark moves on with it. A chat with one person or a few always shows its newest
- * message.
+ * Leaves out what may not come into the inbox any more. In a channel, or a group that only brings
+ * mentions, something that was read only takes the place of an open row that was read too, or that
+ * the person marked unread, because that mark moves on with it. Any other chat always shows its
+ * newest message.
  */
 export function dropDoneMessages(
   store: StoreDb,
