@@ -115,7 +115,9 @@ struct ChatWindow {
 
     /// Whether the last message in sight is this one.
     func endsWith(_ message: KnownMessage) -> Bool {
-        readBubbles().first.map { isLike($0, message) } ?? false
+        guard let shown = readBubbles().first else { return false }
+        return isLike(shown, message)
+            || shown.contains { $0.isSentAt(message.sentAtMs) && $0.hasText(message.words) }
     }
 
     /// Whether the open conversation is the one that is meant: by its name or number, and by the

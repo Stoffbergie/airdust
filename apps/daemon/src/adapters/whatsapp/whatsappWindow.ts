@@ -33,8 +33,6 @@ const CLOSE_CHAT_AFTER_MS = 30_000;
 /** How often to look whether WhatsApp's window is free, and for how long. */
 export const FREE_INTERVAL_MS = 3000;
 export const FREE_WAIT_MS = 60_000;
-/** When something else arrived, or keys reach another message than the one that is meant. */
-const NOT_NEWEST = "whatsapp_not_newest";
 const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked", "whatsapp_uncovered"]);
 
 /** Whether WhatsApp's window cannot be used at this moment, while it may be a little later. */
@@ -112,11 +110,9 @@ async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<str
 
 async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
   if (isForKeys(task, chat) && (await canTypeOutOfSight())) {
-    const answer = await runByKeys(task, chat);
-    const isPastNewest = answer["reason"] === NOT_NEWEST && answer["isLeft"] !== true;
-    if (task.kind !== "answer" || !isPastNewest) return answer;
+    return runByKeys(task, chat);
   }
-  if (task.kind === "change") return { reason: "whatsapp_not_offered", mayBeSent: false };
+  if (task.kind === "change") return { reason: "whatsapp_in_use", mayBeSent: false };
   return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
 }
 

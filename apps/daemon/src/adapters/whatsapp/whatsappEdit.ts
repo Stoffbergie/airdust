@@ -1,8 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { WrittenText } from "@airdust/contracts";
-
 import type { StoredChatBlock } from "../../store/chatQuotes.ts";
 import { ChatBodyBuilder } from "../chatBody.ts";
 import type { OpenedChatMessage } from "../chatDriver.ts";
@@ -14,7 +12,12 @@ import type { WhatsAppSession } from "./whatsappFolder.ts";
 import { appendWhatsAppText } from "./whatsappText.ts";
 import { canTypeOutOfSight, hasWindowAccess } from "./whatsappWindow.ts";
 import { refuse, runOnceFree } from "./whatsappWindowChanges.ts";
-import { describeWindowChat, type PlaceInWhatsApp, readPlace } from "./whatsappWindowChat.ts";
+import {
+  describeWindowChat,
+  type PlaceInWhatsApp,
+  readPlace,
+  type WindowChat,
+} from "./whatsappWindowChat.ts";
 import { toWhatsAppText } from "./whatsappWritten.ts";
 
 /** WhatsApp takes a change for a quarter of an hour. */
@@ -66,31 +69,58 @@ function readStored({ session, place, messageId }: OwnNewest): ParsedChatMessage
   }
 }
 
-/** Waits until WhatsApp has stored the new text, as it can also refuse it after that was sent. */
-async function waitForText(message: OwnNewest, text: string): Promise<ParsedChatMessage> {
+/** Waits until WhatsApp has stored the new text. Finds nothing when that takes too long. */
+async function waitForText(
+  message: OwnNewest,
+  text: string,
+): Promise<ParsedChatMessage | undefined> {
   const wanted = JSON.stringify(parseBlocks(text));
   const deadline = Date.now() + LOOK_FOR_MS;
   for (;;) {
     const stored = readStored(message);
     if (stored !== undefined && JSON.stringify(listOwnBlocks(stored)) === wanted) return stored;
-    if (Date.now() >= deadline) throw refuse("whatsapp_not_taken");
+    if (Date.now() >= deadline) return undefined;
     await NodeTimersPromises.setTimeout(LOOK_INTERVAL_MS);
   }
 }
 
-async function changeText(message: OwnNewest, written: WrittenText): Promise<ParsedChatMessage> {
-  const { session, place, messageId, mayChange } = message;
+/** Describes the chat while the message is still the newest and says what it did when opened. */
+function describeUnchanged(message: OwnNewest, opened: ParsedChatMessage): WindowChat {
+  if (!message.mayChange()) throw refuse("stopped");
+  const now = findMessage(message);
+  if (JSON.stringify(listOwnBlocks(now)) !== JSON.stringify(listOwnBlocks(opened))) {
+    throw new ChatEditRefusal({ message: "It was changed somewhere else." });
+  }
+  return describeWindowChat(message.session, message.place);
+}
+
+/** Changes the text. Finds nothing when WhatsApp took it and does not show it yet. */
+async function changeText(
+  message: OwnNewest,
+  opened: ParsedChatMessage,
+  texts: { readonly original: string; readonly text: string },
+): Promise<ParsedChatMessage | undefined> {
   if (!(await hasWindowAccess())) throw refuse("whatsapp_no_access");
   if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
   if (!(await canTypeOutOfSight())) throw refuseLossyEdit("WhatsApp");
-  const text = toWhatsAppText(written);
-  const { reason, mayBeSent, isLeft } = await runOnceFree(
-    () => (mayChange() ? describeWindowChat(session, place) : undefined),
-    { kind: "change", messageId, text },
-  );
+  const stop: { error?: unknown } = {};
+  const describeChat = () => {
+    try {
+      return describeUnchanged(message, opened);
+    } catch (error) {
+      stop.error = error;
+      return undefined;
+    }
+  };
+  const { messageId } = message;
+  const answer = await runOnceFree(describeChat, { kind: "change", messageId, ...texts });
+  if (stop.error !== undefined) throw stop.error;
+  const { reason, mayBeSent, isLeft } = answer;
   if (isLeft === true) throw refuse("whatsapp_left");
   if (reason !== undefined && !mayBeSent) throw refuse(reason);
-  return waitForText(message, text);
+  const stored = await waitForText(message, texts.text);
+  if (stored === undefined && reason !== undefined) throw refuse(reason);
+  return stored;
 }
 
 /** Reads the newest message of a chat to edit it, as WhatsApp changes only that one by a key. */
@@ -101,5 +131,9 @@ export function openWhatsAppMessage(message: OwnNewest): OpenedChatMessage {
   }
   const text = found.files.length === 0 ? toEditable(found) : undefined;
   if (text === undefined) throw refuseLossyEdit("WhatsApp");
-  return { text, send: (written) => changeText(message, written) };
+  const original = toWhatsAppText(text.written);
+  return {
+    text,
+    send: (written) => changeText(message, found, { original, text: toWhatsAppText(written) }),
+  };
 }

@@ -22,6 +22,8 @@ export type WindowTask =
       readonly kind: "change";
       /** The newest message of the chat, which the person sent. */
       readonly messageId: string;
+      /** What it says until then, with the signs for its looks. */
+      readonly original: string;
       readonly text: string;
     }
   | {

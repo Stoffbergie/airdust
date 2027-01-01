@@ -24,6 +24,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_not_prepared: "This Mac could not prepare it. Check whether the disk is full.",
   whatsapp_not_taken: "WhatsApp did not take it.",
   whatsapp_not_typed: "WhatsApp did not take the text.",
+  whatsapp_other_message: "WhatsApp did not pick the message that was meant.",
   whatsapp_read_only: "Nobody can write in this chat now.",
   whatsapp_open_namesake:
     "The chat open in WhatsApp shares its name with another one. Open a different chat there first.",

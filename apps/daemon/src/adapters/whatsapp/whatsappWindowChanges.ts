@@ -71,8 +71,9 @@ export async function runOnceFree(
   const deadline = Date.now() + FREE_WAIT_MS;
   for (;;) {
     const answer = await runInWindow(describeChat, task);
-    const { reason, mayBeSent } = answer;
-    const canWait = reason !== undefined && !mayBeSent && isFreeLater(reason);
+    const { reason, mayBeSent, isLeft } = answer;
+    const isUntouched = !mayBeSent && isLeft !== true;
+    const canWait = reason !== undefined && isUntouched && isFreeLater(reason);
     if (!canWait || Date.now() >= deadline) return answer;
     await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
   }

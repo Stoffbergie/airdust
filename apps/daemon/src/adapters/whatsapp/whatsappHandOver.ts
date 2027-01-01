@@ -58,6 +58,8 @@ function withKnownType(file: FileToSend): FileToSend {
 const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
 /** Why a message is not handed over again when an earlier try turns out to have arrived. */
 const ARRIVED = "arrived";
+/** When a newer message may have come in between, which the next try sees. */
+const OTHER_MESSAGE = "whatsapp_other_message";
 /** While nobody can tell whether WhatsApp has it, so it may not be handed over again. */
 const NOT_LOOKED: OutboxDeliveryOutcome = { status: "uncertain", reason: CANNOT_LOOK };
 
@@ -231,7 +233,8 @@ function canTryAgain(
   message: OutgoingMessage,
   { reason = "", mayBeSent, isLeft = false }: WindowAnswer,
 ): boolean {
-  return !mayBeSent && isFreeLater(reason) && !isPreviewLeft(message, isLeft);
+  const canPass = isFreeLater(reason) || reason === OTHER_MESSAGE;
+  return !mayBeSent && canPass && !isPreviewLeft(message, isLeft);
 }
 
 /** Takes back the note that WhatsApp got a message, when no try left anything there. */

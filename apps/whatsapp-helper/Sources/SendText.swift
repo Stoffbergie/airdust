@@ -38,7 +38,7 @@ private func empty(_ window: ChatWindow, of app: WhatsApp) -> Bool {
 enum Purpose {
     case new
     case answer(KnownMessage)
-    case change(KnownMessage)
+    case change(KnownMessage, from: String)
 }
 
 /// Goes back to an empty box without a quote, by the key that closes either.
@@ -66,25 +66,31 @@ func clearLeft(_ text: String, in app: WhatsApp) {
     _ = becomesTrue(1) { shown.again().composer?.hasSendButton != true }
 }
 
+/// Whether the quote above the box has the words of a message, after who wrote it.
+private func isQuote(_ quote: String, of message: KnownMessage) -> Bool {
+    let hasLetters = message.words.contains { $0.isLetter || $0.isNumber }
+    let shown = hasLetters ? toComparable(quote) : clean(quote)
+    guard message.words.count > comparedInQuote else { return shown.hasSuffix(message.words) }
+    return shown.contains(message.words.prefix(comparedInQuote))
+}
+
 /// Has the box answer or change the newest message, by the arrow keys WhatsApp has for that, and
 /// proves that it took the right one.
 private func prepare(_ purpose: Purpose, in window: ChatWindow, of app: WhatsApp) throws {
     switch purpose {
     case .new: return
     case .answer(let message):
-        guard window.again().endsWith(message) else { throw Refusal("whatsapp_not_newest") }
+        guard window.again().endsWith(message) else { throw Refusal("whatsapp_other_message") }
         _ = try app.assure(
             in: window.window, { app.press(.left) }, { window.again().composer?.quote != nil })
-        let quote = toComparable(window.again().composer?.quote ?? "")
-        let start = String(message.words.prefix(comparedInQuote))
-        if !quote.contains(start) { throw Refusal("whatsapp_not_newest") }
-    case .change(let message):
-        guard window.again().endsWith(message) else { throw Refusal("whatsapp_not_newest") }
+        if !isQuote(window.again().composer?.quote ?? "", of: message) { throw Refusal("whatsapp_other_message") }
+    case .change(let message, let original):
+        guard window.again().endsWith(message) else { throw Refusal("whatsapp_other_message") }
         _ = try app.assure(in: window.window, { app.press(.up) }, { window.again().isChanging })
         let isRight = becomesTrue(1) {
-            toComparable(window.again().composer?.text ?? "") == message.words
+            toComparable(window.again().composer?.text ?? "") == original
         }
-        if !isRight { throw Refusal("whatsapp_not_newest") }
+        if !isRight { throw Refusal("whatsapp_other_message") }
     }
 }
 
@@ -110,6 +116,13 @@ private func findEmptyBox(in app: WhatsApp) throws -> ChatWindow {
         throw Refusal("whatsapp_draft")
     }
     return found
+}
+
+/// Whether nothing of the person would be lost by writing in the box.
+private func holdsNothingElse(_ box: Element, for purpose: Purpose) -> Bool {
+    guard let words = box.readWritten() else { return false }
+    if case .change(_, let original) = purpose { return toComparable(words) == original }
+    return clean(words).isEmpty
 }
 
 /// Writes a text in the box, and proves that it stands there.
@@ -144,14 +157,21 @@ func send(
     let window = try findEmptyBox(in: app)
     guard opened.isStillShown(in: window) else { throw Refusal("whatsapp_in_use") }
     try app.requireFree()
+    var hasWritten = false
     defer {
-        if !progress.mayBeSent { progress.isLeft = !takeBack(text, from: window, of: opened, in: app) }
+        if !progress.mayBeSent {
+            progress.isLeft =
+                hasWritten
+                ? !takeBack(text, from: window, of: opened, in: app) : !leave(window, of: app)
+        }
     }
     _ = try focusBox(in: window, of: app)
     try prepare(purpose, in: window, of: app)
     let box = try focusBox(in: window, of: app)
-    let isUntouched = clean(box.text(kAXValueAttribute)).isEmpty
-    if case .change = purpose {} else if !isUntouched { throw Refusal("whatsapp_draft") }
+    guard holdsNothingElse(box, for: purpose), isPrepared(purpose, in: window.again()) else {
+        throw Refusal("whatsapp_draft")
+    }
+    hasWritten = true
     try write(text, in: box, of: window)
     try app.requireFree()
     let now = window.again()

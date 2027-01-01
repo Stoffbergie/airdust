@@ -9,6 +9,8 @@ struct Task: Decodable {
     let text: String?
     /// The message that an answer quotes, or that a change is for.
     let messageId: String?
+    /// The text a changed message has until then.
+    let original: String?
     /// Whether an earlier try can have left the text in WhatsApp's box.
     let mayBeLeft: Bool?
 }
@@ -33,8 +35,9 @@ struct Answer: Encodable {
 private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
     if task.kind == .text { return .new }
     guard let message = chat.messages.first, message.id == task.messageId, !message.words.isEmpty
-    else { throw Refusal("whatsapp_not_newest") }
-    return task.kind == .change ? .change(message) : .answer(message)
+    else { throw Refusal("whatsapp_other_message") }
+    if task.kind == .answer { return .answer(message) }
+    return .change(message, from: toComparable(task.original ?? ""))
 }
 
 private func run(_ task: Task, progress: inout Progress) throws {
