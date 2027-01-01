@@ -1,6 +1,6 @@
 import type { PersonStatus } from "../../store/peoplePresence.ts";
 import { replaceShortcodes, shortcodeToEmoji } from "../emojiShortcodes.ts";
-import { decodeEntities } from "../mail/htmlText.ts";
+import { decodeEntities } from "../formats/htmlText.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import { asRecord, asString, requestSlackUser } from "./slackHttp.ts";
 

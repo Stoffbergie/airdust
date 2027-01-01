@@ -1,16 +1,16 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 
-import { findAttachmentSidecar } from "./attachmentSidecar.ts";
-import { decodeEntities, htmlToParagraphs, withoutComments } from "./htmlText.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import { decodeEntities, htmlToParagraphs, withoutComments } from "../formats/htmlText.ts";
 import {
   contentIdKey,
   decodeText,
   decodeTransfer,
   splitMultipart,
   unflowText,
-} from "./mimeDecoding.ts";
+} from "../formats/mimeDecoding.ts";
+import { findAttachmentSidecar } from "./attachmentSidecar.ts";
+import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 import {
   type MimeHeaders,
   type ParameterHeader,

@@ -1,9 +1,9 @@
 import { formatMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
 // @effect-diagnostics globalDate:off
 import { readMailAttachmentBytes, readShownMessage } from "../adapters/mail/attachmentReader.ts";
 import type { ParsedEmlxAttachment, ParsedEmlxMessage } from "../adapters/mail/emlxParser.ts";
-import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import type { StoreDb } from "../store/StoreDb.ts";

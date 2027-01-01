@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatBodyBlock } from "@airdust/contracts";
 
-import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
+import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
 import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
