@@ -1,12 +1,9 @@
-import {
-  type ChromiumCookieKeys,
-  type ChromiumCookieRow,
-  decryptChromiumCookieValue,
-} from "./tokenCrypto.ts";
+import { type ChromiumCookieKeys, decryptChromiumCookieValue } from "../chromiumCookies.ts";
+import { isSharePointHost } from "../formats/sharePointLinks.ts";
+import { type ChromiumCookieRow } from "./tokenCrypto.ts";
 
 /** SharePoint gives the first to browsers and the second to its own apps. The first is preferred. */
 const SIGN_IN_NAMES = ["FedAuth", "SPOIDCRL"];
-const SHAREPOINT_HOST = /^[a-z0-9-]+\.sharepoint\.com$/;
 /** It always starts with the same bytes. Chromium puts a hash of the host before it. */
 const COOKIE_VALUE = /77u\/PD94[A-Za-z0-9+/]+={0,2}$/;
 
@@ -24,11 +21,6 @@ export interface SharePointOwner {
   readonly accountId: string;
   readonly tenantId: string;
   readonly upn: string;
-}
-
-/** Whether this is a host of SharePoint itself, where one company keeps its files. */
-export function isSharePointHost(host: string): boolean {
-  return SHAREPOINT_HOST.test(host);
 }
 
 function readSignIn(

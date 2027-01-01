@@ -11,14 +11,14 @@ import {
 } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { logCall, logCallFailure, logCallNote } from "../adapters/teams/calls/callLog.ts";
-import { aimAtMeeting, aimAtPerson, type CallTarget } from "../adapters/teams/calls/callTarget.ts";
-import { readMeeting } from "../adapters/teams/calls/meeting.ts";
-import { type Callee, canCallPerson, OutgoingCall } from "../adapters/teams/calls/OutgoingCall.ts";
-import { readPersonPictureUrl } from "../store/personPictures.ts";
+import type { DaemonRpcContext } from "../../../server/DaemonRpcHandlers.ts";
+import { requireActiveAccountId } from "../../../server/rpcHelpers.ts";
+import { readPersonPictureUrl } from "../../../store/personPictures.ts";
 import { callHost } from "./CallHost.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { requireActiveAccountId } from "./rpcHelpers.ts";
+import { logCall, logCallFailure, logCallNote } from "./callLog.ts";
+import { aimAtMeeting, aimAtPerson, type CallTarget } from "./callTarget.ts";
+import { readMeeting } from "./meeting.ts";
+import { type Callee, canCallPerson, OutgoingCall } from "./OutgoingCall.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 

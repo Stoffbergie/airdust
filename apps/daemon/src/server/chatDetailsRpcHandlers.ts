@@ -11,7 +11,6 @@ import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails } from "../store/ChatQueries.ts";
 import { queryLinkedTeamsChat, queryTeamsChatWith } from "../store/LinkedChatQuery.ts";
 import { queryMessageEvents } from "../store/MessageEvents.ts";
-import { CALL_RPC_HANDLERS } from "./callRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { OWN_PRESENCE_RPC_HANDLERS } from "./ownPresenceRpcHandlers.ts";
 import { previewPage } from "./pagePreview.ts";
@@ -29,7 +28,6 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
       ? null
       : { title: page.title, hasPicture: page.pictureUrl !== undefined };
   },
-  ...CALL_RPC_HANDLERS,
   ...OWN_PRESENCE_RPC_HANDLERS,
   "calendar.listMessageEvents": (ctx, p) => queryMessageEvents(ctx.store.db, str(p, "channelId")),
   "chat.getDetails": (ctx, p) =>

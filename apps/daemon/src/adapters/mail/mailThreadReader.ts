@@ -1,9 +1,10 @@
 import type { MailThreads } from "../mailThreads.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
 import { hasLaterMail } from "./laterMail.ts";
-import { readCopiesOfThreads } from "./mailConversation.ts";
-import { queryMailThreadDetail } from "./MailDetailQuery.ts";
+import { readConversationOfAllAccounts, readCopiesOfThreads } from "./mailConversation.ts";
+import { queryMailThreadDetail, queryMailThreadMessages } from "./MailDetailQuery.ts";
 import { queryMailedPeople } from "./mailedPeople.ts";
+import { isOfEarlierIndex } from "./mailIndexGeneration.ts";
 import { listThreadEntries, queryShownThread, queryThreadMessages } from "./MailThreadMessages.ts";
 import { hasUnsubscribeLink } from "./scopedMailLinks.ts";
 import { readMailThread } from "./ScopedMailThread.ts";
@@ -12,6 +13,7 @@ import { shareEnvelopeIndex } from "./sharedEnvelopeIndex.ts";
 export const mailThreadReader: MailThreads = {
   findFolderMail,
   readDetail: queryMailThreadDetail,
+  readDetailMessages: queryMailThreadMessages,
   readShown: queryShownThread,
   readMessages: queryThreadMessages,
   listEntries: listThreadEntries,
@@ -19,6 +21,8 @@ export const mailThreadReader: MailThreads = {
   hasLaterMail,
   hasUnsubscribeLink,
   readCopies: readCopiesOfThreads,
+  readInAllAccounts: readConversationOfAllAccounts,
+  isOfEarlierIndex,
   shareReads: shareEnvelopeIndex,
   listPeopleWrittenTo: queryMailedPeople,
 };

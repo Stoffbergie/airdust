@@ -6,8 +6,8 @@ import { optStr, str } from "../../server/rpcHelpers.ts";
 import { queryOwnMailAddresses } from "../../store/ownMail.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailTargetFolder } from "../mailApp.ts";
 import type { ThreadPerson } from "./mailFolders.ts";
-import type { MailTargetFolder } from "./MailWritebackQueue.ts";
 import { findMoveFolder, GMAIL_REFUSAL, nameMoveFolder, readMoveFolders } from "./moveFolders.ts";
 
 interface MailThreadPlace {

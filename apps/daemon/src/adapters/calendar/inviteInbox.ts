@@ -1,12 +1,12 @@
 import { toWallClock } from "../../store/calendarDaySlices.ts";
 import { findStoredEvent } from "../../store/CalendarQueries.ts";
+import { dropOccurrenceMark } from "../../store/changedOccurrence.ts";
 import { toPlainDescription } from "../../store/eventDescription.ts";
 import { loadMeetingOverlay } from "../../store/MeetingOverlay.ts";
 import { formatHour, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
 
-const CHANGED_OCCURRENCE_MARK = "/RID=";
 const SNIPPET_LENGTH = 140;
 
 interface PendingInviteRow {
@@ -21,11 +21,6 @@ interface PendingInviteRow {
   readonly start_at: number;
   readonly is_all_day: number;
   readonly organizer_name: string;
-}
-
-/** The calendar gives a changed occurrence its own mark at the end of the shared event id. */
-export function dropOccurrenceMark(id: string): string {
-  return id.split(CHANGED_OCCURRENCE_MARK)[0] ?? id;
 }
 
 /**

@@ -3,18 +3,16 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import type { ChatSourceId } from "@airdust/contracts";
-
-import { listConnectedChatAccountIds } from "../adapters/chatAccountHealth.ts";
-import { buildChatContainerId } from "../adapters/chatContainerStore.ts";
-import { addChatLine, noteChatLineNews } from "../adapters/chatLines.ts";
-import { findReachableChatConversation } from "../adapters/chatOpenedConversations.ts";
-import { areChatRequestsPaused, noteChatProblem } from "../adapters/chatReach.ts";
-import { readChatAgain } from "../adapters/chatReading.ts";
-import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { listenToTeams } from "../adapters/teams/teamsNews.ts";
-import { isTeamsSessionUnlocked } from "../adapters/teams/tokenStore.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
+import type { AppNewsOptions } from "../appModule.ts";
+import { listConnectedChatAccountIds } from "../chatAccountHealth.ts";
+import { buildChatContainerId } from "../chatContainerStore.ts";
+import { addChatLine, noteChatLineNews } from "../chatLines.ts";
+import { findReachableChatConversation } from "../chatOpenedConversations.ts";
+import { areChatRequestsPaused, noteChatProblem } from "../chatReach.ts";
+import { readChatAgain } from "../chatReading.ts";
+import { reportSyncError } from "../syncAllProviders.ts";
+import { listenToTeams } from "./teamsNews.ts";
+import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
 /** This file next to the store switches it on. Taking it away switches it off. */
 const SWITCH_FILE = "live-teams";
@@ -28,14 +26,6 @@ const LOOK_AGAIN_MS = 300;
 const LAST_LOOK_MS = 2000;
 /** For what only the list of conversations tells, such as a chat that was read on a phone. */
 const READ_LIST_AFTER_MS = 10_000;
-
-interface TeamsNewsOptions {
-  readonly store: StoreDb;
-  /** Whether someone looks or can be told. */
-  readonly wantsNewsAtOnce: () => boolean;
-  readonly refreshChat: (sources: ReadonlyArray<ChatSourceId>) => Promise<void>;
-  readonly onChatChanged: () => void;
-}
 
 /** The connection of one account, or when it is tried again. */
 interface AccountLine {
@@ -51,8 +41,8 @@ interface AccountLine {
  * Hears from Teams at once when a conversation has news, while someone looks or can be told. The
  * passes leave out an account whose line told nothing, and ask it now and then anyway.
  */
-export class TeamsNews {
-  private readonly options: TeamsNewsOptions;
+class TeamsNews {
+  private readonly options: AppNewsOptions;
   private readonly lines = new Map<string, AccountLine>();
   private readonly reading = new Set<string>();
   private readonly toldWhileReading = new Set<string>();
@@ -62,7 +52,7 @@ export class TeamsNews {
   private timer: ReturnType<typeof setInterval> | undefined;
   private checkedAtMs = Date.now();
 
-  constructor(options: TeamsNewsOptions) {
+  constructor(options: AppNewsOptions) {
     this.options = options;
   }
 
@@ -214,4 +204,11 @@ export class TeamsNews {
       return;
     }
   }
+}
+
+/** Opens a line to every account while someone looks or can be told. Returns what ends that. */
+export function hearTeamsNews(options: AppNewsOptions): () => void {
+  const news = new TeamsNews(options);
+  news.start();
+  return () => news.stop();
 }

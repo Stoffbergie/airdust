@@ -5,7 +5,6 @@ import {
   noteChatProblem,
 } from "../adapters/chatReach.ts";
 import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
-import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
@@ -14,6 +13,7 @@ import {
   releaseOrHold,
   type WaitedRow,
 } from "./answeredMeanwhile.ts";
+import { isSignInComing } from "./queueAgain.ts";
 import { holdUnansweredMail, type MailAnswer } from "./waitingMail.ts";
 import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
 
@@ -179,7 +179,7 @@ export class ConversationLooks {
 
   /** Decides on a message of which the conversation could not be read back far enough. */
   private judgeGap(row: WaitedRow, completeFromMs: number | undefined): Look {
-    if (isTeamsSignInComing(row.account_id)) return "later";
+    if (isSignInComing(row.account_id)) return "later";
     if (isRefusedAnyway(this.options.store, row.account_id)) return "read";
     return completeFromMs === undefined ? "later" : "refused";
   }
@@ -220,7 +220,7 @@ export class ConversationLooks {
       ? this.options.checkMail() === "answered"
       : hasChatAccountAnswered(accountId) &&
         !isChatAccountPaused(accountId) &&
-        !isTeamsSignInComing(accountId);
+        !isSignInComing(accountId);
     const known = this.failing.get(id);
     if (!isAnswering || known?.updatedAt !== updatedAt) {
       this.failing.set(id, { updatedAt, sinceMs: performance.now() });

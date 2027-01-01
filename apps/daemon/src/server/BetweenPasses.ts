@@ -11,8 +11,7 @@ import type { Connectivity } from "./Connectivity.ts";
 import { LocalNews } from "./LocalNews.ts";
 import { listLocalSources, type LocalReaders } from "./localSources.ts";
 import { MeetingWatch } from "./MeetingWatch.ts";
-import { TeamsNews } from "./TeamsNews.ts";
-import { keepTeamsSignedIn } from "./teamsSignInLook.ts";
+import { keepAppsSignedIn } from "./signInRenewal.ts";
 
 /** How often an app is asked that says in one small answer which chats have news. */
 const LOOK_FOR_NEWS_EVERY_MS = 5000;
@@ -25,7 +24,7 @@ interface BetweenPassesOptions {
   readonly runOutboxTick: () => Promise<void>;
 }
 
-interface SourceReaders extends Omit<LocalReaders, "readWhatsApp"> {
+interface SourceReaders extends Omit<LocalReaders, "readChats"> {
   /** Reads these chat apps again, or all of them. */
   readonly refreshChat: (sources?: ReadonlyArray<ChatSourceId>) => Promise<void>;
   /** Whether every pass counts. */
@@ -39,10 +38,10 @@ interface SourceReaders extends Omit<LocalReaders, "readWhatsApp"> {
 /** What has to be on time by itself, as passes are rare while nobody looks. */
 export class BetweenPasses {
   private readonly options: BetweenPassesOptions;
-  private stopKeepingTeams: (() => void) | undefined;
+  private stopKeepingSignIns: (() => void) | undefined;
+  private stopsHearing: ReadonlyArray<(() => void) | undefined> = [];
   private localNews: LocalNews | undefined;
   private meetings: MeetingWatch | undefined;
-  private teamsNews: TeamsNews | undefined;
   private newsTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: BetweenPassesOptions) {
@@ -51,15 +50,16 @@ export class BetweenPasses {
 
   start(readers: SourceReaders): void {
     const { refreshChat, isWatched, canBeTold, isWindowOpen, onChatChanged } = readers;
-    this.stopKeepingTeams = keepTeamsSignedIn({ ...this.options, refreshChat });
-    const readWhatsApp = () => refreshChat(["whatsapp"]);
-    this.localNews = new LocalNews(listLocalSources({ ...readers, readWhatsApp }), isWatched);
+    this.stopKeepingSignIns = keepAppsSignedIn({ ...this.options, refreshChat });
+    const readChats = (source: ChatSourceId) => refreshChat([source]);
+    this.localNews = new LocalNews(listLocalSources({ ...readers, readChats }), isWatched);
     this.meetings = new MeetingWatch({ ...this.options, isWindowOpen });
     this.meetings.start();
     const { store } = this.options;
     const wantsNewsAtOnce = () => isWindowOpen() || canBeTold();
-    this.teamsNews = new TeamsNews({ store, wantsNewsAtOnce, refreshChat, onChatChanged });
-    this.teamsNews.start();
+    this.stopsHearing = listChatApps().map(({ hearNews }) =>
+      hearNews?.({ store, wantsNewsAtOnce, refreshChat, onChatChanged }),
+    );
     this.newsTimer = setInterval(() => {
       const isWanted = isWindowOpen() || (canBeTold() && this.hearsAllNews());
       if (isWanted) void this.lookForNews(onChatChanged);
@@ -78,10 +78,10 @@ export class BetweenPasses {
   }
 
   stop(): void {
-    this.stopKeepingTeams?.();
+    this.stopKeepingSignIns?.();
     this.localNews?.stop();
     this.meetings?.stop();
-    this.teamsNews?.stop();
+    for (const stop of this.stopsHearing) stop?.();
     clearInterval(this.newsTimer);
   }
 

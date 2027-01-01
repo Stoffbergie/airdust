@@ -1,7 +1,13 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import type { ChatAppModule } from "./appModule.ts";
-import { registerChatApp, registerMacApp } from "./appModules.ts";
+import {
+  registerCalendarApp,
+  registerChatApp,
+  registerMacApp,
+  registerMailApp,
+} from "./appModules.ts";
+import { calendarModule } from "./calendar/calendarModule.ts";
 import { mailModule } from "./mail/mailModule.ts";
 import { notesModule } from "./notes/notesModule.ts";
 import { registerReaders } from "./registerReaders.ts";
@@ -21,7 +27,8 @@ const CHAT_APPS: Record<ChatSourceId, ChatAppModule> = {
 export function registerApps(): void {
   registerReaders();
   for (const app of Object.values(CHAT_APPS)) registerChatApp(app);
-  registerMacApp(mailModule);
+  registerCalendarApp(calendarModule);
+  registerMailApp(mailModule);
   registerMacApp(notesModule);
   registerMacApp(remindersModule);
 }

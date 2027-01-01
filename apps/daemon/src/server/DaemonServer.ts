@@ -3,8 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
-import { findAppFilesAt } from "../adapters/appModules.ts";
-import { callHost } from "./CallHost.ts";
+import { findAppFilesAt, findCalls } from "../adapters/appModules.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { extractParams, handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
@@ -179,7 +178,7 @@ export class DaemonServer {
     if (!this.verifyUiRequestBoundary(req, res, false, qTok)) return;
     const callId = parsedUrl.searchParams.get("callId");
     if (callId !== null) {
-      callHost.open(req, res, callId);
+      findCalls()?.open(req, res, callId);
       return;
     }
     this.windowEvents.add(req, res, this.runtime.revisionForWindow());
@@ -301,7 +300,7 @@ export class DaemonServer {
   }
 
   async stop(): Promise<void> {
-    await callHost.stop();
+    await findCalls()?.stop();
     await this.runtime.sayGoodbye();
     this.runtime.stopLiveSync();
     this.windowEvents.stop();

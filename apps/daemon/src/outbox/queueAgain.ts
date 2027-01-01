@@ -1,4 +1,4 @@
-import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { tryAgainAfterLimit, tryAgainSoon } from "./quietTries.ts";
@@ -13,9 +13,14 @@ export function readLimitMs({ reason, retryAfterMs }: FailedOutcome): number | u
   return reason === "error:rate_limited" ? (retryAfterMs ?? LIMIT_PAUSE_MS) : undefined;
 }
 
+/** Whether an account cannot be used only until its sign-in is renewed. */
+export function isSignInComing(accountId: string): boolean {
+  return findChatAppOf(accountId)?.signIn.isComing?.(accountId) ?? false;
+}
+
 /** Whether a message did not go out only because of the connection, or a sign-in being renewed. */
 function canPassByItself({ accountId }: ClaimedOutboxRow, reason: string): boolean {
-  if (reason === "error:signed_out") return isTeamsSignInComing(accountId);
+  if (reason === "error:signed_out") return isSignInComing(accountId);
   return reason === NEVER_CONNECTED;
 }
 

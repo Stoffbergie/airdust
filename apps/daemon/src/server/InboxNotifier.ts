@@ -3,10 +3,10 @@ import type { ItemInView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 import { INBOX_LINK, type ItemPlace, writeItemLink } from "@airdust/shared/itemLink";
 
+import { findChatAppOf } from "../adapters/appModules.ts";
 import { changeMacNotes } from "../adapters/macNotes.ts";
 import type { MacNote } from "../adapters/macNotifier.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { canSendTexts } from "../adapters/whatsapp/whatsappWays.ts";
 import { findDraftInBox } from "../store/draftPlace.ts";
 import { type InboxNews, queryInboxNews, queryInviteIds } from "../store/InboxNewsQuery.ts";
 import { isCallMessage } from "../store/incomingCalls.ts";
@@ -87,10 +87,10 @@ function describeInvite(item: InboxNews): MacNote {
   };
 }
 
-/** WhatsApp messages need more than sending turned on: a way to send that the person allowed. */
+/** Some apps need more than sending turned on: a way to send that the person allowed. */
 function canAnswer(item: InboxNews, isSendingOn: boolean): boolean {
   if (item.kind !== "channel" || !isSendingOn) return false;
-  return item.source !== "whatsapp" || canSendTexts();
+  return findChatAppOf(item.source)?.canSendTexts?.() !== false;
 }
 
 function describeActions(

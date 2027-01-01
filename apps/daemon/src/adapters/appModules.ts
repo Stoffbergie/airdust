@@ -1,16 +1,22 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import type {
+  AppCalls,
   AppFiles,
+  AppMeetings,
   AppRpcHandler,
   ChatAppModule,
   MacAppId,
   MacAppModule,
 } from "./appModule.ts";
+import type { CalendarApp } from "./calendarApp.ts";
+import type { MailApp } from "./mailApp.ts";
 import type { MailReader } from "./mailReading.ts";
 
 const chatApps = new Map<string, ChatAppModule>();
 const macApps = new Map<MacAppId, MacAppModule>();
+let calendarApp: CalendarApp | undefined;
+let mailApp: MailApp | undefined;
 let mailReader: MailReader | undefined;
 
 /** Makes a chat app known to the daemon. Only `registerApps` calls this. */
@@ -50,6 +56,27 @@ export function getMacApp(id: MacAppId): MacAppModule {
   return app;
 }
 
+/** Makes the calendar known to the daemon. Only `registerApps` calls this. */
+export function registerCalendarApp(app: CalendarApp): void {
+  calendarApp = app;
+}
+
+export function getCalendarApp(): CalendarApp {
+  if (calendarApp === undefined) throw new Error("No app is registered for calendar");
+  return calendarApp;
+}
+
+/** Makes Mail known to the daemon, as one of the apps on this Mac. Only `registerApps` calls this. */
+export function registerMailApp(app: MailApp): void {
+  registerMacApp(app);
+  mailApp = app;
+}
+
+export function getMailApp(): MailApp {
+  if (mailApp === undefined) throw new Error("No app is registered for mail");
+  return mailApp;
+}
+
 /** Makes known how mail is read. Only `registerReaders` calls this. */
 export function registerMailReader(reader: MailReader): void {
   mailReader = reader;
@@ -62,9 +89,31 @@ export function getMailReader(): MailReader {
 
 /** Finds which app answers a request of the window. */
 export function findAppRpcHandler(method: string): AppRpcHandler | undefined {
-  return listMacApps().find(({ rpcHandlers }) => Object.hasOwn(rpcHandlers, method))?.rpcHandlers[
-    method
-  ];
+  const apps = [...listMacApps(), ...listChatApps(), getCalendarApp()];
+  const app = apps.find(({ rpcHandlers }) => rpcHandlers && Object.hasOwn(rpcHandlers, method));
+  return app?.rpcHandlers?.[method];
+}
+
+/** Finds the app that meetings with a call are held in. */
+export function findMeetings(): AppMeetings | undefined {
+  return listChatApps().find(({ meetings }) => meetings !== undefined)?.meetings;
+}
+
+/** Finds the app whose calls can be taken in Airdust. */
+export function findCalls(): AppCalls | undefined {
+  return listChatApps().find(({ calls }) => calls !== undefined)?.calls;
+}
+
+/** Reads the name an app stores for an emoji, or nothing when no app gives them names. */
+export function readReactionKey(key: string): string | undefined {
+  const app = listChatApps().find(({ reactions }) => reactions.readKey !== undefined);
+  return app?.reactions.readKey?.(key);
+}
+
+/** Says in words why an app did not send something, or nothing when none of them explains it. */
+export function findUnsentReason(code: string): string | undefined {
+  const app = listChatApps().find(({ unsentReasons }) => unsentReasons?.[code] !== undefined);
+  return app?.unsentReasons?.[code];
 }
 
 /** Finds the app that keeps the files sent to an address. */

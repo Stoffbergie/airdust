@@ -5,8 +5,8 @@ import type { CalendarAttendeeView } from "@airdust/contracts";
 import { toComparedTitle } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl, unwrapLink } from "@airdust/shared/calendarLinks";
 
-import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
+import { dropOccurrenceMark } from "./changedOccurrence.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { readKept } from "./keptReads.ts";
 import { readKeptPeople } from "./knownPeople.ts";

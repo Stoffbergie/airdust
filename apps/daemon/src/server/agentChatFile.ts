@@ -1,9 +1,10 @@
 // @effect-diagnostics globalDate:off globalTimers:off
+import type { AppFilesOnMac } from "../adapters/appModule.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import { waitForFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { isFileRefusedError } from "../adapters/chatProblem.ts";
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
-import { fetchWhatsAppFile, isWhatsAppMedia } from "../adapters/whatsapp/whatsappFiles.ts";
 import { type KeptFilePlace, openKeptFile, readKeptFile } from "../store/keptFiles.ts";
 import type { FileProblem } from "../store/scopedAttachments.ts";
 import { createCollector, readWithinLimit } from "./chatFileReading.ts";
@@ -19,10 +20,10 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** An assistant waits for half a minute at most, and part of that can be gone by now. */
 const FETCH_TIMEOUT_MS = 20_000;
 
-async function readFromWhatsApp(url: string): Promise<Buffer> {
+async function readFromMac(files: AppFilesOnMac, url: string): Promise<Buffer> {
   const range = `bytes=0-${String(MAX_FILE_BYTES)}`;
   const { signal } = new AbortController();
-  const response = await fetchWhatsAppFile(url, { range, signal });
+  const response = await files.fetch(url, { range, signal });
   return Buffer.from(await response.arrayBuffer());
 }
 
@@ -72,7 +73,8 @@ export async function readAgentChatFile(
 ): Promise<Buffer | FileProblem> {
   const { url } = file;
   if (url === undefined) return { problem: "refused" };
-  if (isWhatsAppMedia(url)) return readFromWhatsApp(url);
+  const filesOnMac = findChatAppOf(file.accountId)?.filesOnMac;
+  if (filesOnMac?.has(url) === true) return readFromMac(filesOnMac, url);
   const place = toPlace(part, file);
   const keptSinceMs = file.mayChange === true ? Date.now() - UNCHANGED_FOR_MS : 0;
   const kept = await readKept(place, keptSinceMs);

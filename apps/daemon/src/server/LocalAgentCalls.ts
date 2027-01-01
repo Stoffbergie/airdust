@@ -1,9 +1,9 @@
 // @effect-diagnostics globalTimers:off globalDate:off
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { openChatWithNumber } from "../adapters/whatsapp/chatWithNumber.ts";
+import { findChatAppOf, getMailApp } from "../adapters/appModules.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
+import { signMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import type { LastRead } from "../store/accountReadState.ts";
@@ -60,8 +60,13 @@ function resolveScopedDb(
     searchLane: host.searchLane,
     lastRead: (account: GrantableAccount) => host.lastRead(account),
     readFile: async (file: AttachmentPlace) => readAgentFile(host, file),
-    openChatWithNumber: (accountId: string, digits: string) =>
-      openChatWithNumber(store, accountId, digits),
+    openChatWithNumber: async (accountId: string, digits: string) => {
+      const app = findChatAppOf(accountId);
+      if (app?.openChatWithNumber === undefined) {
+        throw new KnownFailure("This app does not know people by their phone number");
+      }
+      return app.openChatWithNumber(store, accountId, digits);
+    },
   };
   return createScopedDb(scopedHost, {
     connectionId: row.id,
@@ -69,7 +74,7 @@ function resolveScopedDb(
     sign: (accountId) => signMail(host, accountId, true),
     findFiles: (ids) => uploads.find(row.id, ids),
     readSignature: (accountId) =>
-      host.mode === "live" ? readMailSignature(accountId)?.text : undefined,
+      host.mode === "live" ? getMailApp().readSignature(accountId)?.text : undefined,
   });
 }
 

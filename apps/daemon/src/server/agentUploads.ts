@@ -3,8 +3,8 @@ import type * as NodeHttp from "node:http";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { guessMimeType } from "../adapters/formats/mimeTypeByName.ts";
 import { sniffRasterImage } from "../adapters/rasterImage.ts";
-import { guessMimeType } from "../adapters/teams/teamsMedia.ts";
 import {
   isStillKept,
   MAX_ATTACHMENT_BYTES,

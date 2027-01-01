@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import type { ChatSourceId } from "@airdust/contracts";
 
+import { getCalendarApp } from "../adapters/appModules.ts";
+import type { CalendarReading } from "../adapters/calendarApp.ts";
 import { expectFirstChatListing } from "../adapters/chatOpenedConversations.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import {
@@ -21,7 +23,6 @@ import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncS
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 import { BetweenPasses } from "./BetweenPasses.ts";
-import { CalendarSync } from "./CalendarSync.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { Notifiers } from "./Notifiers.ts";
 import { type PassNeed, readPassNeed } from "./passNeed.ts";
@@ -43,7 +44,7 @@ interface LiveSyncEngineOptions {
 
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
-  readonly calendar: CalendarSync;
+  readonly calendar: CalendarReading;
   readonly notifiers: Notifiers;
   private readonly options: LiveSyncEngineOptions;
   readonly health = new SyncHealth();
@@ -74,10 +75,9 @@ export class LiveSyncEngine {
     this.persistedFirstSync = hasFinishedFirstSync(options.store);
     this.hadInitialSyncAtLaunch = this.persistedFirstSync;
     this.providerFirstSyncDone = this.persistedFirstSync;
-    this.calendar = new CalendarSync({
-      store: options.store,
+    this.calendar = getCalendarApp().startReading({
+      ...options,
       health: this.health,
-      onChanged: options.onChanged,
       onPassFinished: () => {
         this.maybePersistFirstSync();
         this.notifyWhenProblemsChange();

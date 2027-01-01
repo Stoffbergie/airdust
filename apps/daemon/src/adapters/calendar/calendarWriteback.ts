@@ -1,4 +1,4 @@
-import type { CalendarEventMutationInput, MeetingAnswer } from "@airdust/contracts";
+import type { CalendarEventMutationInput } from "@airdust/contracts";
 import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 
 import { dropAttachedItems, moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
@@ -7,26 +7,26 @@ import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { noteOwnCalendarMove } from "../../store/timeAway.ts";
+import type {
+  CalendarWriter,
+  InviteAnswer,
+  ReadBack,
+  SavedEvent,
+  CalendarWindow,
+} from "../calendarApp.ts";
+import { resolveCalendarHelperPath } from "../calendarHelperPath.ts";
 import {
   type EventKitCommand,
   type EventKitWritePayload,
   type EventKitWriteResult,
-  resolveCalendarHelperPath,
   runEventKitCommandAsync,
 } from "./eventKitBridge.ts";
-import type { CalendarWindow } from "./eventKitSync.ts";
 
 /** Runs one command against EventKit. Tests pass their own. */
 export type EventKitWriteExecutor = (
   op: EventKitCommand,
   payload: EventKitWritePayload,
 ) => Promise<EventKitWriteResult>;
-
-/** Reads the days of a change back from Apple Calendar, whether it was accepted or refused. */
-export type ReadBack = (
-  eventId: string | undefined,
-  spans: ReadonlyArray<CalendarWindow>,
-) => Promise<void>;
 
 const NATIVE_ACCOUNT_PREFIX = "calendar:";
 const LOCAL_EVENT_PREFIX = "ev-local-";
@@ -47,19 +47,6 @@ function throwRefusal({ ok, error }: EventKitWriteResult): void {
   throw toFailure(FAILURE_MESSAGES[error ?? ""], "Apple Calendar did not accept this change", {
     cause: error,
   });
-}
-
-/** An event after it was saved. */
-export interface SavedEvent {
-  /** Which one it now is, when Apple Calendar already shows it. */
-  readonly eventId?: string | undefined;
-  readonly icalUid?: string | undefined;
-}
-
-export interface InviteAnswer {
-  readonly eventId: string;
-  readonly answer: MeetingAnswer;
-  readonly isForSeries: boolean;
 }
 
 interface StoredEvent {
@@ -189,7 +176,7 @@ function moveLocalItems(store: StoreDb, eventId: string, icalUid: string | undef
  * Changes Apple Calendar first and then reads the result back. When Apple Calendar does not accept
  * a change nothing is kept, so what Airdust shows is always what the calendar holds.
  */
-export class CalendarWriteback {
+export class CalendarWriteback implements CalendarWriter {
   private readonly store: StoreDb;
   private readonly readBack: ReadBack;
   private readonly execute: EventKitWriteExecutor;

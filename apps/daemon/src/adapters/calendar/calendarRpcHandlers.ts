@@ -2,28 +2,37 @@ import * as Schema from "effect/Schema";
 
 import { CalendarAttachedItem, type RsvpStatus } from "@airdust/contracts";
 
-import { askForCalendarAccess } from "../adapters/calendar/eventKitBridge.ts";
-import { searchPlaces } from "../adapters/places/applePlaces.ts";
-import { queryAttachedItems, setAttachedItems } from "../store/CalendarAttachedItems.ts";
-import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
-import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
+import { askOrganizer, takeBackAsk } from "../../server/askOrganizer.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { findRelated } from "../../server/findRelated.ts";
+import {
+  buildCalendarMutation,
+  optStr,
+  refuse,
+  requireEvent,
+  str,
+} from "../../server/rpcHelpers.ts";
+import { queryAttachedItems, setAttachedItems } from "../../store/CalendarAttachedItems.ts";
+import { queryRsvpHorizon } from "../../store/CalendarHorizonQuery.ts";
+import { queryCalendarPlaces } from "../../store/CalendarPlacesQuery.ts";
 import {
   queryCalendarEventById,
   queryVisibleCalendarEvents,
   resolveDayWindow,
-} from "../store/CalendarViewQuery.ts";
+} from "../../store/CalendarViewQuery.ts";
 import {
   deleteLocalCalendarEvent,
   setCalendarRsvp,
   upsertLocalCalendarEvent,
-} from "../store/ChatCalendarMutations.ts";
-import { cancelPendingCreateBySendId, replacePendingLocalCreate } from "../store/meetingQueue.ts";
-import { getCalendarDisableGen, setSourceEnabled } from "../store/SourceSwitches.ts";
-import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { findRelated } from "./findRelated.ts";
+} from "../../store/ChatCalendarMutations.ts";
+import {
+  cancelPendingCreateBySendId,
+  replacePendingLocalCreate,
+} from "../../store/meetingQueue.ts";
+import { getCalendarDisableGen, setSourceEnabled } from "../../store/SourceSwitches.ts";
+import { searchPlaces } from "../places/applePlaces.ts";
+import { askForCalendarAccess } from "./eventKitBridge.ts";
 import { MEETING_RPC_HANDLERS } from "./meetingRpcHandlers.ts";
-import { buildCalendarMutation, optStr, refuse, requireEvent, str } from "./rpcHelpers.ts";
 
 const decodeAttachedItems = Schema.decodeUnknownSync(Schema.Array(CalendarAttachedItem));
 

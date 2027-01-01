@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { MeetingPerson } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
-import { writeCalendarInvite } from "../adapters/calendar/calendarInvite.ts";
+import { writeCalendarInvite } from "../adapters/formats/calendarInvite.ts";
 import { findStoredEvent } from "../store/CalendarQueries.ts";
 import { toPlainDescription } from "../store/eventDescription.ts";
 import { findMailMeeting, isAmong, type MailMeeting } from "../store/MailMeetings.ts";

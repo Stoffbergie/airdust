@@ -8,9 +8,9 @@ import {
   toSeriesUid,
 } from "../../store/meetingPayload.ts";
 import { DAY_MS } from "../../store/queryRows.ts";
+import { isOtherCall, readCallKey } from "../formats/callKey.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
-import { isOtherCall, readCallKey } from "./teamsCallKey.ts";
 import { isTeamsApiError } from "./teamsHttp.ts";
 
 const PAGE_SIZE = 200;

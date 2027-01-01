@@ -1,11 +1,10 @@
 import { formatMailAddresses } from "@airdust/shared/mailAddresses";
 
+import { getMailReader } from "../adapters/appModules.ts";
 import { htmlToParagraphs } from "../adapters/formats/htmlText.ts";
 // @effect-diagnostics globalDate:off
-import { readMailAttachmentBytes, readShownMessage } from "../adapters/mail/attachmentReader.ts";
-import type { ParsedEmlxAttachment, ParsedEmlxMessage } from "../adapters/mail/emlxParser.ts";
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
+import { decodeMimeHeaderWord } from "../adapters/formats/mimeHeaderWords.ts";
+import type { MailContent, MailContentFile } from "../adapters/mailReading.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { headerAddresses } from "./mailParties.ts";
 import { type OutgoingFile, readOutgoingFiles, saveOutgoingFile } from "./outgoingFiles.ts";
@@ -35,7 +34,7 @@ export interface InlineImage {
 interface ForwardedMail {
   readonly subject: string;
   readonly original: OriginalMail;
-  readonly attachments: ReadonlyArray<ParsedEmlxAttachment>;
+  readonly attachments: ReadonlyArray<MailContentFile>;
 }
 
 function formatSentDate(header: string | undefined): string | undefined {
@@ -51,19 +50,16 @@ function formatSentDate(header: string | undefined): string | undefined {
   });
 }
 
-function readBody(
-  parsed: ParsedEmlxMessage,
-  keptImages?: ReadonlyMap<string, string>,
-): OriginalMail {
+function readBody(parsed: MailContent, keptImages?: ReadonlyMap<string, string>): OriginalMail {
   const text = parsed.textBody || htmlToParagraphs(parsed.htmlBody).join("\n");
-  const html = sanitizeMailHtml(parsed.htmlBody, keptImages);
+  const html = getMailReader().messages.cleanHtml(parsed.htmlBody, keptImages);
   const hasContent = html.includes("<img") || htmlToParagraphs(html).length > 0;
   return { text, html: hasContent ? html : renderPlainText(text) };
 }
 
 /** Quotes a received message for a reply, or returns nothing when there is no text to quote. */
 function quoteOriginalMail(store: StoreDb, itemId: string): OriginalMail | undefined {
-  const parsed = readShownMessage(store, itemId);
+  const parsed = getMailReader().messages.readContent(store, itemId);
   if (parsed === undefined) return undefined;
   const { headers } = parsed;
   const from = headerAddresses(headers, "from")[0];
@@ -83,12 +79,12 @@ function quoteOriginalMail(store: StoreDb, itemId: string): OriginalMail | undef
 function readInlineImages(
   store: StoreDb,
   itemId: string,
-  attachments: ReadonlyArray<ParsedEmlxAttachment>,
+  attachments: ReadonlyArray<MailContentFile>,
 ): Array<InlineImage & { readonly partId: string }> {
   return attachments.flatMap(({ contentId, mimeType, partId }) => {
     if (contentId === undefined || !/^[^<>\s]+$/.test(contentId)) return [];
     if (!mimeType.startsWith("image/")) return [];
-    const image = readMailAttachmentBytes(store, itemId, partId);
+    const image = getMailReader().messages.readAttachment(store, itemId, partId);
     if (image === undefined) return [];
     const base64 = image.bytes.toString("base64");
     return [{ contentId, partId, name: image.filename, mimeType, base64 }];
@@ -103,7 +99,7 @@ function nameImage(contentId: string): Array<[string, string]> {
 
 /** Writes out a received message for forwarding, or returns nothing when it is not on this Mac. */
 export function readForwardedMail(store: StoreDb, itemId: string): ForwardedMail | undefined {
-  const parsed = readShownMessage(store, itemId);
+  const parsed = getMailReader().messages.readContent(store, itemId);
   if (parsed === undefined) return undefined;
   const { headers } = parsed;
   const hasText = `${parsed.textBody}${parsed.htmlBody}`.trim() !== "";

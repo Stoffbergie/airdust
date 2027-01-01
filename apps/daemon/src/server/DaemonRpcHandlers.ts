@@ -1,11 +1,9 @@
 import type { ChatSourceId } from "@airdust/contracts";
 
 import { findAppRpcHandler } from "../adapters/appModules.ts";
-import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
-import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
+import type { CalendarWriter, CalendarWindow } from "../adapters/calendarApp.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
-import type { MailTriageWriteback } from "../adapters/mail/MailTriageWriteback.ts";
-import type { QuietMail } from "../adapters/mail/QuietMail.ts";
+import type { MailInBackground, MailTriage } from "../adapters/mailApp.ts";
 import { APP_BUILD } from "../appBuild.ts";
 import type { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import { recordRun } from "../feedback/traceRecorder.ts";
@@ -17,7 +15,6 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { type AccessRequests, listAccessRequests } from "./AccessRequests.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
-import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import type { CallNotifier } from "./CallNotifier.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
@@ -55,13 +52,13 @@ export interface DaemonRpcContext {
     | undefined;
   readonly connectivity: Connectivity;
   readonly feedback: FeedbackDesk;
-  readonly mailTriage?: MailTriageWriteback | undefined;
-  readonly quietMail?: QuietMail | undefined;
+  readonly mailTriage?: MailTriage | undefined;
+  readonly quietMail?: MailInBackground | undefined;
   readonly notifier?: InboxNotifier | undefined;
   readonly replies?: ReplyNotifier | undefined;
   readonly calls?: CallNotifier | undefined;
   readonly voice?: VoiceWriter | undefined;
-  readonly calendarWriteback?: CalendarWriteback | undefined;
+  readonly calendarWriteback?: CalendarWriter | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onSendNow?: (() => void) | undefined;
   readonly onKeptDataChanged?: (() => void) | undefined;
@@ -99,7 +96,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...DRAFT_RPC_HANDLERS,
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
-  ...CALENDAR_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
   ...COMPOSER_RPC_HANDLERS,
 };

@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
+import { registerApps } from "../adapters/registerApps.ts";
 import { applyInboxUndo } from "../server/rpcHelpers.ts";
 import { connectNewAgent, setAgentRevoked } from "../store/AgentSourceMutations.ts";
 import { createLocalAgentDraft, stageApproveAgentDraft } from "../store/DraftMutations.ts";
@@ -24,11 +24,6 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-const NOOP_RUNNER: MailScriptRunner = {
-  runAppleScript: () => Promise.resolve({ ok: false, reason: "not_darwin" }),
-  dispose: () => undefined,
-};
-
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
@@ -37,6 +32,8 @@ afterEach(() => {
     }
   }
 });
+
+registerApps();
 
 describe("Single outbox dispatcher invariants", () => {
   it("never flushes historical staged_no_send rows when allowSend flips on", async () => {
@@ -78,7 +75,6 @@ describe("Single outbox dispatcher invariants", () => {
       const fixtureBlocked = await dispatchPendingOutbox(store, {
         mode: "local-fixtures",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         nowMs: Date.now() + 10_000,
         mailSender: (req) => {
           sentIds.push(req.outboxId);
@@ -90,7 +86,6 @@ describe("Single outbox dispatcher invariants", () => {
       const dispatched = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         nowMs: Date.now() + 10_000,
         mailSender: (req) => {
           sentIds.push(req.outboxId);
@@ -159,7 +154,6 @@ describe("Single outbox dispatcher invariants", () => {
       const run1 = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "uncertain", reason: "timed_out" });
@@ -172,7 +166,6 @@ describe("Single outbox dispatcher invariants", () => {
       const run2 = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "confirmed", providerRef: "never" });
@@ -205,7 +198,6 @@ describe("Single outbox dispatcher invariants", () => {
       const run3 = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "confirmed", providerRef: "never" });
@@ -292,7 +284,6 @@ describe("Single outbox dispatcher invariants", () => {
       const res = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: (req) => {
           sentOrder.push(req.outboxId);
           updateSafetyPolicy(store, "live", { allowSend: false });
@@ -325,7 +316,6 @@ describe("Single outbox dispatcher invariants", () => {
       const attRes = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: () => Promise.resolve({ status: "confirmed", providerRef: "never" }),
       });
       expect(attRes.failed).toBe(1);
@@ -348,7 +338,6 @@ describe("Single outbox dispatcher invariants", () => {
       const localRes = await dispatchPendingOutbox(store, {
         mode: "live",
         dataDir: dir,
-        runner: NOOP_RUNNER,
         mailSender: (req) => Promise.resolve({ status: "confirmed", providerRef: req.messageId }),
       });
       expect(localRes.confirmed).toBe(1);

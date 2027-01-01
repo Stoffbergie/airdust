@@ -1,14 +1,6 @@
 import type { MeetingAnswer } from "@airdust/contracts";
 
-/** What someone answered to an invite that went out by mail. */
-export interface CalendarReply {
-  readonly inviteUid: string;
-  /** The version of the event it answers, when it says so. */
-  readonly sequence: number | undefined;
-  readonly answeredAt: number | undefined;
-  readonly email: string;
-  readonly answer: MeetingAnswer;
-}
+import type { CalendarReply } from "../calendarApp.ts";
 
 const ANSWERS: Readonly<Record<string, MeetingAnswer>> = {
   ACCEPTED: "accepted",

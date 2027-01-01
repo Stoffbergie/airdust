@@ -1,8 +1,9 @@
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { classifyChatProblem, isNotFound } from "../chatProblem.ts";
 import { readPictureResponse } from "../pictureResponse.ts";
+import { TemporaryPictureError } from "../temporaryPictureError.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
-import { fetchTeamsBotPicture, TemporaryPictureError } from "./teamsBotPicture.ts";
+import { fetchTeamsBotPicture } from "./teamsBotPicture.ts";
 
 const PERSON_MRI = /^8:/;
 const BOT_MRI = /^28:/;

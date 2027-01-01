@@ -2,7 +2,7 @@
 import type { WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
-import { canQuoteInWhatsApp } from "../adapters/whatsapp/whatsappWays.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import { readDraftReaction, stageReaction } from "../outbox/agentReaction.ts";
 import { rememberWhatIsAnswered } from "../outbox/answeredMeanwhile.ts";
 import { requireChatLength } from "../outbox/chatLength.ts";
@@ -106,7 +106,7 @@ export function stageChatDraft(
     readPlainText(row.closing_text);
   const body = [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n");
   const isQuoted =
-    row.account_id.startsWith("whatsapp:") && body.trim() !== "" && canQuoteInWhatsApp();
+    body.trim() !== "" && findChatAppOf(row.account_id)?.canQuoteForAgent?.() === true;
   const { outboxId, state } = stageChatMessage(store, {
     channelId: row.channel_id ?? "",
     parentId,

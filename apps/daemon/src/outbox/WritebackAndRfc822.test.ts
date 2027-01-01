@@ -11,15 +11,15 @@ import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts
 import { messageSpecifier, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { planMailWriteback, runMailWriteback } from "../adapters/mail/mailWriteback.ts";
-import { upsertLocalCalendarEvent } from "../store/CalendarMutations.ts";
-import { sqlGet } from "../store/queryRows.ts";
-import { StoreDb } from "../store/StoreDb.ts";
 import {
   FAILED_BEFORE_SEND_ERROR,
   SENDER_REJECTED_ERROR,
   sendMailViaAppleMail,
-} from "./mailSendAdapter.ts";
+} from "../adapters/mail/mailSendAdapter.ts";
+import { planMailWriteback, runMailWriteback } from "../adapters/mail/mailWriteback.ts";
+import { upsertLocalCalendarEvent } from "../store/CalendarMutations.ts";
+import { sqlGet } from "../store/queryRows.ts";
+import { StoreDb } from "../store/StoreDb.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
 
 const tempDirs: Array<string> = [];

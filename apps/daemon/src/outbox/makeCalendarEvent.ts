@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
+import type { CalendarWriter } from "../adapters/calendarApp.ts";
 import { moveAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { deleteLocalCalendarEvent } from "../store/CalendarMutations.ts";
 import { findStoredEvent } from "../store/CalendarQueries.ts";
@@ -28,7 +28,7 @@ import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts"
 import { findRefusal } from "./sendPermission.ts";
 
 /** The changes to Apple Calendar that go with an invite. */
-export type MeetingCalendar = Pick<CalendarWriteback, "save" | "remove" | "answer">;
+export type MeetingCalendar = Pick<CalendarWriter, "save" | "remove" | "answer">;
 
 const isCreate = Schema.is(CreatePayload);
 

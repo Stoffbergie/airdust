@@ -1,9 +1,9 @@
-import { ensureTeamsSession } from "../adapters/teams/teamsApi.ts";
-import { fetchTeamsBusyTimes } from "../adapters/teams/teamsBusyTimes.ts";
-import { parseTeamsAccountId } from "../adapters/teams/tokenCrypto.ts";
-import { sqlGet } from "../store/queryRows.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { str } from "../../server/rpcHelpers.ts";
+import { sqlGet } from "../../store/queryRows.ts";
+import { ensureTeamsSession } from "./teamsApi.ts";
+import { fetchTeamsBusyTimes } from "./teamsBusyTimes.ts";
+import { parseTeamsAccountId } from "./tokenCrypto.ts";
 
 const MAX_PEOPLE_ASKED = 20;
 

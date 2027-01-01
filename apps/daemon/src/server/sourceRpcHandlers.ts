@@ -14,7 +14,6 @@ import { sqlGet } from "../store/queryRows.ts";
 import { setSourceEnabled, setSourcePartEnabled } from "../store/SourceSwitches.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
-import { WHATSAPP_RPC_HANDLERS } from "./whatsappRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -42,7 +41,6 @@ function readAwaitedSource(p: Record<string, unknown>): "teams" | "slack" {
 
 /** What Settings changes about the sources and their accounts, registered on `DaemonRpcHandlers`. */
 export const SOURCE_RPC_HANDLERS: Record<string, RpcHandler> = {
-  ...WHATSAPP_RPC_HANDLERS,
   "sources.saveConfig": (ctx, p) => {
     const { sourceId, patch } = parseSourceConfigPatch(p);
     const previous = querySourceConfigs(ctx.store.db);

@@ -14,6 +14,7 @@ import {
 } from "../../store/meetingPayload.ts";
 import { DAY_MS, parseJsonSafe, sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { isOtherCall, readCallKey } from "../formats/callKey.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import {
   ensureTeamsSession,
@@ -30,7 +31,6 @@ import {
   type TeamsCalendarEvent,
   toMidnight,
 } from "./teamsCalendar.ts";
-import { isOtherCall, readCallKey } from "./teamsCallKey.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 

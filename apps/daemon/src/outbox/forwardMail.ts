@@ -4,10 +4,9 @@ import * as NodeCrypto from "node:crypto";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
-import type { ParsedEmlxAttachment } from "../adapters/mail/emlxParser.ts";
-import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import { decodeMimeHeaderWord } from "../adapters/formats/mimeHeaderWords.ts";
+import type { MailContentFile } from "../adapters/mailReading.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readForwardedMail, saveOriginalMail } from "./originalMail.ts";
 import { type OutgoingFile, saveOutgoingFile } from "./outgoingFiles.ts";
@@ -19,13 +18,13 @@ function copyAttachments(
   store: StoreDb,
   dataDir: string,
   itemId: string,
-  attachments: ReadonlyArray<ParsedEmlxAttachment>,
+  attachments: ReadonlyArray<MailContentFile>,
 ): { readonly files: Array<OutgoingFile>; readonly missingFiles: Array<string> } {
   const files: Array<OutgoingFile> = [];
   const missingFiles: Array<string> = [];
   for (const attachment of attachments) {
     const name = decodeMimeHeaderWord(attachment.filename);
-    const content = readMailAttachmentBytes(store, itemId, attachment.partId);
+    const content = getMailReader().messages.readAttachment(store, itemId, attachment.partId);
     if (content === undefined) missingFiles.push(name);
     else files.push(saveOutgoingFile(dataDir, { ...content, name }));
   }
@@ -48,7 +47,7 @@ export function prepareForward(
   dataDir: string,
   { inboxId, itemId, openedItemId }: ForwardRequest,
 ) {
-  const detail = queryMailThreadDetail(store.db, inboxId);
+  const detail = getMailReader().threads.readDetail(store.db, inboxId);
   const opened = detail?.messages.find(({ id }) => rowIdOfShownMessage(id) === openedItemId);
   const isOneMail = openedItemId === inboxId || inboxId.startsWith("folder-row-");
   const openedMailId = isOneMail ? undefined : openedItemId;

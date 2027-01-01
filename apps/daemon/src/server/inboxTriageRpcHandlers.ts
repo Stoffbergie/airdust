@@ -1,7 +1,7 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { listMacApps } from "../adapters/appModules.ts";
+import { getMailApp, listMacApps } from "../adapters/appModules.ts";
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
 import {
   forgetOwedReadOfRow,
@@ -9,12 +9,7 @@ import {
   oweReadOfPutAwayRow,
 } from "../adapters/chatOwedReads.ts";
 import { markPassedMessageRead } from "../adapters/chatReadMarks.ts";
-import { requireTargetFolder } from "../adapters/mail/mailFolderMove.ts";
-import {
-  dropWaitingMailMove,
-  type MailTargetFolder,
-  takeRefusedMailMoves,
-} from "../adapters/mail/MailWritebackQueue.ts";
+import type { MailTargetFolder } from "../adapters/mailApp.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
@@ -84,7 +79,7 @@ function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): Inb
     const previous = setInboxItemState(ctx.store, place);
     if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
     const outcome = recordMailMove(ctx, place.id, place.state);
-    if (outcome === "local") dropWaitingMailMove(ctx.store, place.id);
+    if (outcome === "local") getMailApp().filing.dropWaitingMove(ctx.store, place.id);
     if (place.state !== "snoozed") oweReadOfPutAwayRow(ctx.store, place.id);
     return outcome;
   });
@@ -180,8 +175,9 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       snoozedUntil: wakeAt,
     });
   },
-  "inbox.moveToFolder": (ctx, p) => moveToFolder(ctx, str(p, "id"), requireTargetFolder(ctx, p)),
-  "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
+  "inbox.moveToFolder": (ctx, p) =>
+    moveToFolder(ctx, str(p, "id"), getMailApp().filing.requireTargetFolder(ctx, p)),
+  "inbox.takeRefusedMoves": (ctx) => getMailApp().filing.takeRefusedMoves(ctx.store),
   "inbox.takeMailAccess": (ctx) => ctx.mailTriage?.takeAccessNews() ?? null,
   "inbox.markRead": (ctx, p) =>
     markInboxItem(ctx, {

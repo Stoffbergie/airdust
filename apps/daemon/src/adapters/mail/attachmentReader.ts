@@ -6,7 +6,7 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 import { shownMessageId } from "../../store/mailIdentity.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import type { MailAttachment } from "../mailReading.ts";
+import type { MailAttachment, MailFile } from "../mailReading.ts";
 import type { StoredMailFile } from "../mailThreads.ts";
 import {
   decodeAttachmentBytes,
@@ -116,4 +116,9 @@ export function readMailAttachmentBytes(
   } catch {
     return undefined;
   }
+}
+
+/** Describes a file in a message, to be decoded only when it is read. */
+export function toMailFile(file: ParsedEmlxAttachment): MailFile {
+  return { ...file, read: () => decodeAttachmentBytes(file) };
 }

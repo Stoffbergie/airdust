@@ -4,6 +4,7 @@ import { saveThreadsRead } from "./slackDeepReads.ts";
 import { fetchSlackEmojiPicture } from "./slackEmoji.ts";
 import { SLACK_OWN_PRESENCE } from "./slackOwnPresence.ts";
 import { detectSlackInstallFlavor, listSlackSignInFolders } from "./slackProfile.ts";
+import { sendSlackOutboxRow } from "./slackSend.ts";
 import {
   doesSlackKeyFit,
   readStoredSlackSignInTag,
@@ -47,6 +48,10 @@ export const slackModule: ChatAppModule = {
   listJobs: (store) => listSlackJobs(store),
   sync: (store, onChanged) => syncLiveSlackAsync(store, onChanged),
   lookForNews: lookForSlackNews,
+  outbox: {
+    gapMs: 1000,
+    deliver: (store, message, findRefusal) => sendSlackOutboxRow(store, message, findRefusal),
+  },
   ownPresence: SLACK_OWN_PRESENCE,
   requireLength: ({ written }) => {
     if (written !== undefined) requireSlackLength(written);

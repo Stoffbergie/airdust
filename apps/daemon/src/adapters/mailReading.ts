@@ -79,6 +79,28 @@ export interface MailBody {
   readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
 }
 
+/** A file in the text of a message, which `readAttachment` reads. */
+export interface MailContentFile {
+  readonly partId: string;
+  readonly filename: string;
+  readonly mimeType: string;
+  /** What a picture in the text goes by. */
+  readonly contentId?: string | undefined;
+  readonly isDownloaded: boolean;
+}
+
+/** Everything the file of a message says. */
+export interface MailContent {
+  /** By their names in small letters. */
+  readonly headers: ReadonlyMap<string, string>;
+  readonly textBody: string;
+  readonly htmlBody: string;
+  readonly isPartial: boolean;
+  /** Whether the file says that there is text which Apple Mail has not downloaded. */
+  readonly isTextOmitted: boolean;
+  readonly attachments: ReadonlyArray<MailContentFile>;
+}
+
 /** An attachment as it is saved. */
 export interface MailAttachment {
   readonly filename: string;
@@ -106,15 +128,20 @@ export interface MailFile {
 export interface MailMessages {
   readonly findByShownId: (shownId: string) => MailEnvelopeRecord | undefined;
   readonly findByRowId: (rowId: number) => MailEnvelopeRecord | undefined;
-  readonly findByMessageId: (messageId: string) => ReadonlyArray<MailEnvelopeRecord>;
+  /** Looks outside the trash, junk and drafts, unless told otherwise. */
+  readonly findByMessageId: (
+    messageId: string,
+    options?: { readonly inEveryFolder: true },
+  ) => ReadonlyArray<MailEnvelopeRecord>;
   /** Whether Apple Mail has the message in the trash or as junk. */
   readonly isFiledOutOfSight: (shownId: string) => boolean;
   readonly readBody: (env: MailEnvelopeRecord) => MailBody;
-  /** Reads the text in the file of a stored message, when it still is that message. */
-  readonly readFileText: (
-    path: string,
-    messageId: string,
-  ) => { readonly textBody: string; readonly htmlBody: string } | undefined;
+  /** Reads the file of a stored message, when it still is that message. */
+  readonly readFile: (path: string, messageId: string) => MailContent | undefined;
+  /** Reads the file of a message in an account that is on, or nothing when that cannot be read. */
+  readonly readContent: (store: StoreDb, shownId: string) => MailContent | undefined;
+  /** Makes the HTML of a message safe to show. `keptImages` has what its pictures become. */
+  readonly cleanHtml: (html: string, keptImages?: ReadonlyMap<string, string>) => string;
   /** The attachments of a stored message, without opening its file. */
   readonly listStoredAttachments: (
     db: StoreDb["db"],

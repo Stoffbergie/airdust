@@ -5,6 +5,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 import { type ChatBodyOptions, chatBodyToText } from "../chatBody.ts";
 import { listReactors, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { shortcodeToEmoji } from "../emojiShortcodes.ts";
+import { slackTsToMs } from "../formats/slackTime.ts";
 import { readSlackSender } from "./slackAppSender.ts";
 import {
   isSlackForEveryone,
@@ -151,11 +152,6 @@ function readIsAlsoInChannel(msg: Record<string, unknown>): true | undefined {
 
 function readClientMessageId(msg: Record<string, unknown>): string | undefined {
   return asString(msg["client_msg_id"]) || undefined;
-}
-
-/** Reads the time a Slack `ts` names, in milliseconds. */
-export function slackTsToMs(ts: string): number {
-  return Math.floor(Number(ts) * 1000);
 }
 
 /** Names a moment the way Slack does. */

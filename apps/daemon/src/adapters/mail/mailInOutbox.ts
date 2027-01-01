@@ -1,7 +1,7 @@
-import { indent, lines } from "../adapters/mail/appleScriptText.ts";
-import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
-import { messageIdForms } from "../store/mailIdentity.ts";
+import { messageIdForms } from "../../store/mailIdentity.ts";
+import { indent, lines } from "./appleScriptText.ts";
+import type { MailScriptRunner } from "./mailScripting.ts";
+import { runScriptWithMailOpen } from "./openMail.ts";
 
 const LIST_TIMEOUT_MS = 60_000;
 

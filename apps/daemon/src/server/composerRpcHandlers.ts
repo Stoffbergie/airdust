@@ -2,7 +2,6 @@ import { openOrCreateChat } from "../adapters/chatOpenOrCreate.ts";
 import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
 import { canReactWith } from "../adapters/reactionKeys.ts";
-import { listTeamsReactionEmoji } from "../adapters/teams/teamsReactions.ts";
 import { listMostUsedEmoji, listUsedEmoji } from "../store/mostUsedEmoji.ts";
 import { queryNewChatDirectory, queryPeopleToMention } from "../store/NewChatQuery.ts";
 import { queryNewMessageHints } from "../store/NewMessageHintsQuery.ts";
@@ -31,7 +30,6 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
     return listMostUsedEmoji(ctx.store.db, accountId, (emoji) => canReactWith(accountId, emoji));
   },
   "chat.listUsedEmoji": (ctx, p) => listUsedEmoji(ctx.store.db, str(p, "accountId")),
-  "chat.listTeamsReactionEmoji": () => listTeamsReactionEmoji(),
   "chat.listNewChatOptions": (ctx) => queryNewChatDirectory(ctx.store.db),
   "chat.listPeopleToMention": (ctx, p) =>
     queryPeopleToMention(ctx.store.db, str(p, "channelId"), {

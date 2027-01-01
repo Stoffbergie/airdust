@@ -1,6 +1,7 @@
 import type { StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailChange, MailWritebackAction } from "../mailApp.ts";
 import {
   accountSpecifier,
   indent,
@@ -15,7 +16,6 @@ import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
 import { readMailCursor } from "./mailCursors.ts";
 import { lookupMailScriptTargets, type MailScriptTarget } from "./mailEnvelopeLookup.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
-import type { MailChange, MailWritebackAction } from "./MailWritebackQueue.ts";
 import { runScriptWithMailOpen } from "./openMail.ts";
 
 /** Outcome of asking Apple Mail to apply one triage change. */

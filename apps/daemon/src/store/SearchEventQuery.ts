@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarTone, SearchHitView } from "@airdust/contracts";
 
-import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
+import { dropOccurrenceMark } from "./changedOccurrence.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { readKept } from "./keptReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";

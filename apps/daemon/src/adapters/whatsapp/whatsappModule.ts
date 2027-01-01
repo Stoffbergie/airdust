@@ -2,6 +2,7 @@ import { readPlainText } from "@airdust/shared/writtenText";
 
 import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
 import { toShownEmoji } from "../emojiLook.ts";
+import { openChatWithNumber } from "./chatWithNumber.ts";
 import {
   isWhatsAppUnlocked,
   listWhatsAppJobs,
@@ -9,7 +10,13 @@ import {
   syncLiveWhatsApp,
   unlockWhatsApp,
 } from "./syncWhatsapp.ts";
-import { hasWhatsAppChats } from "./whatsappFolder.ts";
+import { fetchWhatsAppFile, isWhatsAppMedia } from "./whatsappFiles.ts";
+import { hasWhatsAppChats, whatsAppChatsPath } from "./whatsappFolder.ts";
+import { describePhone } from "./whatsappIds.ts";
+import { WHATSAPP_REASONS } from "./whatsappReasons.ts";
+import { WHATSAPP_RPC_HANDLERS } from "./whatsappRpcHandlers.ts";
+import { sendWhatsAppOutboxRow } from "./whatsappSend.ts";
+import { canQuoteInWhatsApp, canSendTexts } from "./whatsappWays.ts";
 import { requireWhatsAppLength } from "./whatsappWritten.ts";
 
 const OFFER_ID = "whatsapp:local:detected";
@@ -34,7 +41,16 @@ export const whatsappModule: ChatAppModule = {
     withdrawnOfferId: OFFER_ID,
   },
   listJobs: listWhatsAppJobs,
+  listDatabases: () => [whatsAppChatsPath()],
+  rpcHandlers: WHATSAPP_RPC_HANDLERS,
+  canSendTexts,
+  canQuoteForAgent: canQuoteInWhatsApp,
+  unsentReasons: WHATSAPP_REASONS,
+  openChatWithNumber,
+  describeUnnamed: describePhone,
+  filesOnMac: { has: isWhatsAppMedia, fetch: fetchWhatsAppFile },
   sync: syncLiveWhatsApp,
+  outbox: { gapMs: 0, deliver: sendWhatsAppOutboxRow },
   requireLength: ({ body, written }) => requireWhatsAppLength(written ?? readPlainText(body)),
   reactions: { canUse: () => true, toShown: toShownEmoji },
 };

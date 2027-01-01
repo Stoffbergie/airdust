@@ -1,4 +1,4 @@
-import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { getMailApp } from "../adapters/appModules.ts";
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
 import { takeHeldMailToEdit } from "../outbox/heldMail.ts";
 import {
@@ -80,7 +80,7 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
   "outbox.send": async (ctx, p) => {
     const outboxId = str(p, "outboxId");
-    const result = await sendOutboxItem(ctx.store, outboxId, hasSentCopy);
+    const result = await sendOutboxItem(ctx.store, outboxId, getMailApp().hasSentCopy);
     await ctx.connectivity.check();
     ctx.onOutboxStaged?.();
     const isWaiting = waitsForNetwork(ctx.store, outboxId);
@@ -88,7 +88,7 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx, { ...result, isWaiting });
   },
   "outbox.edit": (ctx, p) =>
-    mutate(ctx, takeHeldMailToEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
+    mutate(ctx, takeHeldMailToEdit(ctx.store, str(p, "outboxId"), getMailApp().hasSentCopy)),
   "outbox.restore": (ctx, p) => {
     const result = restoreOutboxItem(ctx.store, str(p, "outboxId"));
     ctx.onOutboxStaged?.();

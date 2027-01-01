@@ -1,10 +1,6 @@
 // @effect-diagnostics globalTimers:off globalDate:off
-import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
-import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
-import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
-import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
-import { MailTriageWriteback } from "../adapters/mail/MailTriageWriteback.ts";
-import { QuietMail } from "../adapters/mail/QuietMail.ts";
+import { getCalendarApp, getMailApp } from "../adapters/appModules.ts";
+import type { MailWriter } from "../adapters/mailApp.ts";
 import { FeedbackDesk } from "../feedback/FeedbackDesk.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
@@ -22,14 +18,7 @@ const SWEEP_MARGIN_MS = 50;
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
-  private readonly mailRunner = new MailScriptingWorker();
-  private readonly mailAnswerCheck = new MailAnswerCheck({
-    runner: this.mailRunner,
-    isMailWaiting: () => !this.closed && hasQueuedMail(this.store),
-    onChange: () => void this.runOutboxTick(),
-  });
-  readonly mailTriage: MailTriageWriteback;
-  readonly quietMail: QuietMail | undefined;
+  readonly mail: MailWriter;
   readonly feedback: FeedbackDesk;
   private readonly looks: ConversationLooks;
   private readonly doubts: DoubtSettler;
@@ -65,29 +54,23 @@ export class WritebackCoordinator {
       isOffline: () => args.connectivity.isOffline(),
       onChanged: args.onNotify,
     });
-    this.mailTriage = new MailTriageWriteback({
+    this.mail = getMailApp().makeWriter({
       store: args.store,
       mode: args.mode,
-      runner: this.mailRunner,
-      onNotify: args.onNotify,
+      isMailWaiting: () => !this.closed && hasQueuedMail(args.store),
+      onAnswer: () => void this.runOutboxTick(),
+      onChanged: args.onNotify,
     });
-    if (args.mode === "live") {
-      this.quietMail = new QuietMail({
-        store: args.store,
-        runner: this.mailRunner,
-        onChanged: args.onNotify,
-      });
-    }
     this.looks = new ConversationLooks({
       store: args.store,
       isOffline: () => args.connectivity.isOffline(),
-      checkMail: this.mailAnswerCheck.check,
-      isMailCaughtUp: () => args.connectivity.isMailCaughtUp(this.mailAnswerCheck.answeredSinceMs),
+      checkMail: this.mail.answers.check,
+      isMailCaughtUp: () => args.connectivity.isMailCaughtUp(this.mail.answers.answeredSinceMs),
       onChanged: this.goOn,
     });
     this.doubts = new DoubtSettler({
       store: args.store,
-      runner: this.mailRunner,
+      mail: this.mail,
       isOffline: () => args.connectivity.isOffline(),
       onChanged: this.goOn,
     });
@@ -102,10 +85,10 @@ export class WritebackCoordinator {
   private readonly readTools = () => ({
     mode: this.mode,
     dataDir: this.dataDir,
-    runner: this.mailRunner,
-    hasSentCopy,
+    mail: this.mail,
+    hasSentCopy: getMailApp().hasSentCopy,
     heldChatSources: this.heldChatSources,
-    checkMail: this.mailAnswerCheck.check,
+    checkMail: this.mail.answers.check,
     isOffline: () => this.connectivity.isOffline(),
     calendar: this.calendar,
   });
@@ -114,11 +97,6 @@ export class WritebackCoordinator {
     this.tellNews();
     void this.runOutboxTick();
   };
-
-  /** Mail may have been closed during a time offline, and only fetches mail while it is open. */
-  askMailAgain(): void {
-    this.mailAnswerCheck.askAgain();
-  }
 
   /** Sends what is due. Slow messages go on by themselves, so no other app or account waits. */
   async runOutboxTick(): Promise<void> {
@@ -133,7 +111,7 @@ export class WritebackCoordinator {
   private async sendDue(): Promise<void> {
     const { revision } = this.store;
     this.connectivity.checkLink();
-    if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
+    if (this.connectivity.isOffline() && !this.mail.answers.isQuiet) {
       stopWaitingForMail(this.store);
     }
     this.looks.start();
@@ -156,7 +134,7 @@ export class WritebackCoordinator {
 
   private tellNews(): void {
     if (this.closed) return;
-    refreshInviteInbox(this.store, Date.now());
+    getCalendarApp().refreshInvites(this.store, Date.now());
     this.onNotify();
     try {
       removeUnusedFiles(this.store, this.dataDir);
@@ -205,12 +183,10 @@ export class WritebackCoordinator {
     this.queues.stop();
     this.looks.stop();
     this.doubts.stop();
-    this.mailTriage.dispose();
-    this.quietMail?.dispose();
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
       this.outboxTimer = undefined;
     }
-    this.mailRunner.dispose();
+    this.mail.dispose();
   }
 }

@@ -4,28 +4,7 @@ import { setAbsentInboxItemState, setInboxItemState } from "../../store/InboxMut
 import type { StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-
-/** Supported native Apple Mail triage writeback operations. */
-export type MailWritebackAction =
-  | "markRead"
-  | "markUnread"
-  | "flag"
-  | "unflag"
-  | "trash"
-  | "archive"
-  | "folder";
-
-/** The folder of its own account that a conversation goes to, made first when it is new. */
-export interface MailTargetFolder {
-  readonly name: string;
-  readonly path: ReadonlyArray<string>;
-  readonly isNew: boolean;
-}
-
-/** A change for Apple Mail to make. Only a move to a folder names one. */
-export type MailChange =
-  | { readonly action: Exclude<MailWritebackAction, "folder"> }
-  | { readonly action: "folder"; readonly folder: MailTargetFolder };
+import type { MailChange, MailTargetFolder, MailWritebackAction } from "../mailApp.ts";
 
 type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 

@@ -5,8 +5,8 @@ import {
   withoutAddresses,
 } from "@airdust/shared/mailAddresses";
 
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
+import { getMailReader } from "../adapters/appModules.ts";
+import { decodeMimeHeaderWord } from "../adapters/formats/mimeHeaderWords.ts";
 import type { MailAuthor } from "../store/ownMail.ts";
 
 const GROUP_LABEL = /(?<=^|[,;])(?:"(?:\\.|[^"\\])*"|[^"\\,;:<>@()])+:/;
@@ -114,7 +114,7 @@ export function isFormForMe(
 ): boolean {
   try {
     const path = mail.locateFile();
-    const headers = path && readMessageFile(path, mail.messageId)?.headers;
+    const headers = path && getMailReader().messages.readFile(path, mail.messageId)?.headers;
     const parties = headers && readMailParties(headers, mail.senderEmail);
     return parties ? findAskedFor(parties, [...own], mail.author).length > 0 : false;
   } catch {

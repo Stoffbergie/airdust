@@ -1,8 +1,8 @@
 import type { ChatPersonView, ChatSourceId } from "@airdust/contracts";
 import { nameCallSignIn } from "@airdust/shared/accountKey";
 
+import { getChatApp } from "../adapters/appModules.ts";
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
-import { canCallPerson } from "../adapters/teams/calls/OutgoingCall.ts";
 import { parseJsonSafe } from "./queryRows.ts";
 
 /** The chat with someone, as Teams or Slack knows it. */
@@ -20,13 +20,18 @@ interface CallablePerson {
   readonly email: string;
 }
 
+/** Whether Airdust itself can call someone. */
+function canCallInAirdust({ source, personKey }: CallablePerson): boolean {
+  return getChatApp(source).calls?.canCall(personKey) === true;
+}
+
 /** Where Teams or Slack starts a call with someone, when there is a way to say who. */
 function buildCallUrl(
   person: CallablePerson,
   dm: DirectMessageRow | undefined,
 ): string | undefined {
   if (person.source === "teams") {
-    const callee = person.email || (canCallPerson(person.personKey) ? person.personKey : "");
+    const callee = person.email || (canCallInAirdust(person) ? person.personKey : "");
     if (callee === "") return undefined;
     return `https://teams.microsoft.com/l/call/0/0?users=${encodeURIComponent(callee)}`;
   }
@@ -42,10 +47,10 @@ export function describePersonCall(
   person: CallablePerson,
   dm: DirectMessageRow | undefined,
 ): Pick<ChatPersonView, "callUrl" | "callAccountId" | "callSignIn"> {
-  const { account_id: id, source, account_address: address, personKey } = person;
+  const { account_id: id, source, account_address: address } = person;
   return {
     callUrl: buildCallUrl(person, dm),
-    callAccountId: source === "teams" && canCallPerson(personKey) ? id : undefined,
+    callAccountId: canCallInAirdust(person) ? id : undefined,
     callSignIn: nameCallSignIn({ id, source, address }),
   };
 }

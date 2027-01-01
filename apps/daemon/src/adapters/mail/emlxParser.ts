@@ -9,8 +9,8 @@ import {
   splitMultipart,
   unflowText,
 } from "../formats/mimeDecoding.ts";
+import { decodeMimeHeaderWord } from "../formats/mimeHeaderWords.ts";
 import { findAttachmentSidecar } from "./attachmentSidecar.ts";
-import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 import {
   type MimeHeaders,
   type ParameterHeader,

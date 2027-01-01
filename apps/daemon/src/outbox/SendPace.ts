@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off
-import { findAppQueue } from "./appQueues.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import type { OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
 
@@ -48,7 +48,8 @@ export class SendPace {
       }
       const waitMs = readWaitMs(this.nextTurnAt, accountId);
       if (waitMs <= 0) {
-        this.nextTurnAt.set(accountId, Date.now() + findAppQueue(accountId).gapMs);
+        const gapMs = findChatAppOf(accountId)?.outbox.gapMs ?? 0;
+        this.nextTurnAt.set(accountId, Date.now() + gapMs);
         return undefined;
       }
       await sleep(waitMs);

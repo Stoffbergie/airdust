@@ -1,12 +1,8 @@
 import { isSameShownMessage, messageMarkOf } from "@airdust/shared/mailMessageId";
 
-import { readConversationOfAllAccounts } from "../adapters/mail/mailConversation.ts";
-import {
-  readMailByMessageId,
-  readShownFolderMessage,
-} from "../adapters/mail/mailFolderEnvelope.ts";
-import { toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import { getMailReader } from "../adapters/appModules.ts";
 import type { MailEnvelopeRecord } from "../adapters/mailReading.ts";
+import { toStoredMailFile } from "../adapters/mailThreads.ts";
 import type { StoredMailFile, MailCopies } from "../adapters/mailThreads.ts";
 import { isChatWithSelf } from "../store/chatWithSelf.ts";
 import { isSameMail, shownFolderMessageId } from "../store/mailIdentity.ts";
@@ -46,8 +42,9 @@ export function readConversation(
     accountId,
     threadId ?? "",
   );
-  const unstored = stored.length === 0 ? readShownFolderMessage(answeredItemId) : undefined;
-  return readConversationOfAllAccounts(
+  const unstored =
+    stored.length === 0 ? getMailReader().messages.findByShownId(answeredItemId) : undefined;
+  return getMailReader().threads.readInAllAccounts(
     unstored?.accountId === accountId ? [toStoredMailFile(unstored)] : stored,
     copies,
   );
@@ -55,7 +52,9 @@ export function readConversation(
 
 /** Lists the marks a mail has in every account and folder it is in, also in the trash. */
 function listMarks(mail: MailEnvelopeRecord): ReadonlyArray<string> {
-  const copies = readMailByMessageId(mail.rfcMessageId, { inEveryFolder: true });
+  const copies = getMailReader().messages.findByMessageId(mail.rfcMessageId, {
+    inEveryFolder: true,
+  });
   return [mail, ...copies.filter((copy) => isSameMail(copy, mail))].map((copy) =>
     messageMarkOf(shownFolderMessageId(copy)),
   );

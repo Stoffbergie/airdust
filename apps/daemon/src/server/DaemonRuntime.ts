@@ -127,7 +127,7 @@ export class DaemonRuntime {
   }
 
   private catchUp(): void {
-    this.writeback.askMailAgain();
+    this.writeback.mail.answers.askAgain();
     this.writeback.feedback.sendInBackground();
     this.liveSync?.catchUp();
   }
@@ -139,7 +139,7 @@ export class DaemonRuntime {
     this.writeback.feedback.sendInBackground();
     if (!this.liveSync.start()) return;
     this.writers?.voice.start();
-    this.writeback.quietMail?.start();
+    this.writeback.mail.background?.start();
     this.connectivity.ownPresence.start();
   }
 
@@ -203,7 +203,7 @@ export class DaemonRuntime {
   }
 
   private notifyListeners(): void {
-    this.writeback.quietMail?.followAccounts();
+    this.writeback.mail.background?.followAccounts();
     this.raiseRevisionForNews();
     this.sendRevision();
   }
@@ -268,8 +268,8 @@ export class DaemonRuntime {
             .finally(() => this.announceChatConnected()),
         connectivity: this.connectivity,
         feedback: this.writeback.feedback,
-        mailTriage: this.writeback.mailTriage,
-        quietMail: this.writeback.quietMail,
+        mailTriage: this.writeback.mail.triage,
+        quietMail: this.writeback.mail.background,
         notifier: this.liveSync?.notifiers.inbox,
         replies: this.liveSync?.notifiers.replies,
         calls: this.liveSync?.notifiers.calls,
