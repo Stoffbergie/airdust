@@ -7,6 +7,7 @@ import type { MessageText } from "../outbox/writtenContent.ts";
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
 import type { OwnIdentity, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
+import type { PersonPicture } from "../store/personPictures.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import type { ChatSourceJobs } from "./chatSourceSync.ts";
@@ -64,6 +65,15 @@ export interface OwnPresenceApp {
   readonly readIdentity: (accountId: string) => Promise<OwnIdentity>;
 }
 
+/** Which emoji can be a reaction in an app. */
+export interface AppReactions {
+  readonly canUse: (emoji: string) => boolean;
+  /** Writes an emoji the way messages show it, or nothing when it cannot be a reaction. */
+  readonly toShown: (sign: string) => string | undefined;
+  /** Whether an emoji a company made goes before a standard one with the same name. */
+  readonly isOwnEmojiFirst?: boolean | undefined;
+}
+
 /**
  * Everything the rest of the daemon may ask of one chat app. An optional part that is missing is
  * something the app cannot do. Account and chat ids of an app start with its `id`.
@@ -79,6 +89,13 @@ export interface ChatAppModule {
   readonly ownPresence?: OwnPresenceApp | undefined;
   /** Refuses a text that is too long for the app. */
   readonly requireLength?: ((text: MessageText) => void) | undefined;
+  readonly reactions: AppReactions;
+  /** Reads the picture of an emoji somebody made, for an app where that needs no sign-in. */
+  readonly fetchPublicEmojiPicture?:
+    | ((url: string, signal?: AbortSignal) => Promise<PersonPicture | undefined>)
+    | undefined;
+  /** Runs after old messages of a conversation were removed from Airdust. */
+  readonly noteTrimmed?: ((store: StoreDb, containerId: string) => void) | undefined;
 }
 
 /** Answers one request of the window. */

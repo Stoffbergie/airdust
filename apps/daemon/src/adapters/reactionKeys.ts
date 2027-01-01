@@ -1,27 +1,12 @@
 import { findUsedReaction, type ReactionName, readChatReactions } from "../store/chatReactions.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { toShownEmoji } from "./emojiLook.ts";
-import { emojiToShortcode, shortcodeToEmoji } from "./emojiShortcodes.ts";
-import { teamsEmojiToReactionKey, teamsReactionKeyToEmoji } from "./teams/teamsReactions.ts";
+import { findChatAppOf } from "./appModules.ts";
+import { shortcodeToEmoji } from "./emojiShortcodes.ts";
 
 /** Whether a used emoji can be a reaction in an account, also before that account is signed in. */
 export function canReactWith(accountId: string, emoji: string): boolean {
-  const isOwn = /^:[^:\s]+:$/.test(emoji);
-  if (accountId.startsWith("teams:")) return isOwn || teamsEmojiToReactionKey(emoji) !== undefined;
-  if (accountId.startsWith("slack:")) return emojiToShortcode(emoji) !== undefined;
-  return true;
-}
-
-/** Writes a sign the way messages show it, as ❤ is also typed without asking for its colour. */
-function toShownSign(accountId: string, sign: string): string | undefined {
-  if (accountId.startsWith("teams:")) {
-    const key = teamsEmojiToReactionKey(sign);
-    return key === undefined ? undefined : teamsReactionKeyToEmoji(key);
-  }
-  if (accountId.startsWith("whatsapp:")) return toShownEmoji(sign);
-  const shortcode = emojiToShortcode(sign);
-  return shortcode === undefined ? undefined : shortcodeToEmoji(shortcode);
+  return findChatAppOf(accountId)?.reactions.canUse(emoji) ?? true;
 }
 
 /**
@@ -35,16 +20,19 @@ export function findReactionEmoji(
   given: string,
 ): ReactionName | undefined {
   const { accountId, itemId } = message;
+  const reactions = findChatAppOf(accountId)?.reactions;
   const name = given.replace(/^:|:$/g, "");
   const isOwn = listOwnEmoji(store.db, accountId).names.includes(name);
-  if (isOwn && accountId.startsWith("teams:") && given === `:${name}:`) return { emoji: given };
+  if (isOwn && reactions?.isOwnEmojiFirst === true && given === `:${name}:`) {
+    return { emoji: given };
+  }
   const named = shortcodeToEmoji(name);
   const shown = readChatReactions(store, itemId).find(
     ({ emoji }) => emoji === given || emoji === named,
   );
   if (shown !== undefined) return { emoji: shown.emoji, key: shown.key };
   const isStandard = !named.startsWith(":");
-  const sign = toShownSign(accountId, isStandard ? named : name);
+  const sign = reactions?.toShown(isStandard ? named : name);
   if (sign !== undefined) return { emoji: sign };
   if (isOwn) return { emoji: named };
   return findUsedReaction(store, itemId, named);

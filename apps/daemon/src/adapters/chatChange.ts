@@ -3,6 +3,7 @@ import { KnownFailure, toFailure } from "@airdust/shared/knownFailure";
 import { sqlGet } from "../store/queryRows.ts";
 import { DELETED_FLAG, hasQuotedThreads } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { findChatAppOf } from "./appModules.ts";
 import { isChatContainerActive } from "./chatContainerStore.ts";
 import { isChatEditRefusal } from "./chatEditRefusal.ts";
 import {
@@ -18,8 +19,6 @@ import {
 import { areChatRequestsPaused } from "./chatReach.ts";
 import { findUsableConversation } from "./chatReading.ts";
 import { classifyChatSendError, isChatUnsentError } from "./chatSendFailure.ts";
-import { isSlackSessionUnlocked } from "./slack/slackSessionReader.ts";
-import { isTeamsSessionUnlocked } from "./teams/tokenStore.ts";
 
 /** What a change to a message that Teams or Slack already has is called when it goes wrong. */
 export interface ChatChangeWords {
@@ -50,9 +49,7 @@ export function describeNotDone({ notDone }: ChatChangeWords, reason: string): s
 function describeUnreachableConversation(containerId: string): string {
   if (areChatRequestsPaused(containerId)) return REASONS.unreachable;
   if (findReachableChatConversation(containerId) !== undefined) return REASONS.rate_limited;
-  const isUnlocked = containerId.startsWith("teams:")
-    ? isTeamsSessionUnlocked()
-    : isSlackSessionUnlocked();
+  const isUnlocked = findChatAppOf(containerId)?.signIn.isUnlocked() === true;
   return isUnlocked ? REASONS.unreachable : REASONS.denied;
 }
 

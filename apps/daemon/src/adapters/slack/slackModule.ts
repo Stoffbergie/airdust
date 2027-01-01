@@ -1,4 +1,7 @@
 import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
+import { emojiToShortcode, shortcodeToEmoji } from "../emojiShortcodes.ts";
+import { saveThreadsRead } from "./slackDeepReads.ts";
+import { fetchSlackEmojiPicture } from "./slackEmoji.ts";
 import { SLACK_OWN_PRESENCE } from "./slackOwnPresence.ts";
 import { detectSlackInstallFlavor } from "./slackProfile.ts";
 import {
@@ -20,6 +23,11 @@ function findSlackOnThisMac(): AppOnThisMac | undefined {
   };
 }
 
+function toShownSlackEmoji(sign: string): string | undefined {
+  const shortcode = emojiToShortcode(sign);
+  return shortcode === undefined ? undefined : shortcodeToEmoji(shortcode);
+}
+
 export const slackModule: ChatAppModule = {
   id: "slack",
   signIn: {
@@ -35,4 +43,10 @@ export const slackModule: ChatAppModule = {
   requireLength: ({ written }) => {
     if (written !== undefined) requireSlackLength(written);
   },
+  reactions: {
+    canUse: (emoji) => emojiToShortcode(emoji) !== undefined,
+    toShown: toShownSlackEmoji,
+  },
+  fetchPublicEmojiPicture: fetchSlackEmojiPicture,
+  noteTrimmed: saveThreadsRead,
 };

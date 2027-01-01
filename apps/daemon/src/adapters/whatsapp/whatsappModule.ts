@@ -1,6 +1,7 @@
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import type { AppOnThisMac, ChatAppModule } from "../appModule.ts";
+import { toShownEmoji } from "../emojiLook.ts";
 import {
   isWhatsAppUnlocked,
   listWhatsAppJobs,
@@ -35,4 +36,5 @@ export const whatsappModule: ChatAppModule = {
   listJobs: listWhatsAppJobs,
   sync: syncLiveWhatsApp,
   requireLength: ({ body, written }) => requireWhatsAppLength(written ?? readPlainText(body)),
+  reactions: { canUse: () => true, toShown: toShownEmoji },
 };
