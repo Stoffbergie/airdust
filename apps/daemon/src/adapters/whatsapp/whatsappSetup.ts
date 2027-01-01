@@ -48,5 +48,6 @@ export async function readWhatsAppSetup(): Promise<WhatsAppSetupView> {
 
 /** Opens the page of WhatsApp in the App Store, where the person gets it. */
 export async function openWhatsAppInStore(): Promise<void> {
-  await readProgram("/usr/bin/open", [STORE_PAGE], OPEN_TIMEOUT_MS);
+  const answer = await readProgram("/usr/bin/open", [STORE_PAGE], OPEN_TIMEOUT_MS);
+  if (answer === undefined) throw new Error("The App Store did not open");
 }

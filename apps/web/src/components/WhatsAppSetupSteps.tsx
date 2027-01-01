@@ -1,11 +1,15 @@
 import { Check } from "lucide-react";
+import { useRef } from "react";
 
 import type { WhatsAppSetupView } from "@airdust/contracts";
 
+import { isDesktopHost, relaunchDesktopApp } from "../lib/desktopHost.ts";
 import {
   findNextStep,
+  isStepDone,
   needsDiskAccess,
   openForStep,
+  WHATSAPP_SETUP_STEPS,
   type WhatsAppSetupStep,
 } from "../lib/whatsappSetup.ts";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -19,7 +23,6 @@ interface StepWords {
   readonly path?: ReadonlyArray<string>;
 }
 
-const STEPS: ReadonlyArray<WhatsAppSetupStep> = ["install", "link", "allow"];
 const WORDS: Readonly<Record<WhatsAppSetupStep, StepWords>> = {
   install: {
     name: "Get WhatsApp",
@@ -61,7 +64,14 @@ function StepMark({ place, isDone }: { readonly place: number; readonly isDone: 
 }
 
 /** What to do for the step whose turn it is, and that Airdust sees by itself when it is done. */
-function StepHelp({ words }: { readonly words: StepWords }) {
+function StepHelp({
+  words,
+  isReopenNeeded,
+}: {
+  readonly words: StepWords;
+  /** MacOS gives some access only to an app that starts again. */
+  readonly isReopenNeeded: boolean;
+}) {
   return (
     <>
       <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{words.detail}</p>
@@ -81,6 +91,16 @@ function StepHelp({ words }: { readonly words: StepWords }) {
         />
         {words.waiting}
       </p>
+      {isReopenNeeded && isDesktopHost() && (
+        <ActionButton
+          tone="soft"
+          size="sm"
+          className="mt-2.5"
+          onClick={() => void relaunchDesktopApp()}
+        >
+          Quit &amp; Reopen
+        </ActionButton>
+      )}
     </>
   );
 }
@@ -88,13 +108,23 @@ function StepHelp({ words }: { readonly words: StepWords }) {
 /** The steps that set WhatsApp up, with the next one open. Each is ticked off once it is done. */
 export function WhatsAppSetupSteps({ view }: { readonly view: WhatsAppSetupView }) {
   const next = findNextStep(view);
-  const nextPlace = next === undefined ? STEPS.length : STEPS.indexOf(next);
+  const wasPressedRef = useRef(false);
+  const focusAfterPress = (button: HTMLButtonElement | null) => {
+    if (!wasPressedRef.current || document.activeElement !== document.body) return;
+    wasPressedRef.current = button === null;
+    button?.focus();
+  };
+  const open = (step: WhatsAppSetupStep) => {
+    wasPressedRef.current = true;
+    void openForStep(step, view);
+  };
   return (
     <ol>
-      {STEPS.map((step, index) => {
+      {WHATSAPP_SETUP_STEPS.map((step, index) => {
         const isNext = step === next;
-        const isDone = index < nextPlace;
-        const words = needsDiskAccess(step, view) ? DISK_ACCESS : WORDS[step];
+        const isDone = isStepDone(step, view);
+        const isReopenNeeded = needsDiskAccess(step, view);
+        const words = isReopenNeeded ? DISK_ACCESS : WORDS[step];
         return (
           <li
             key={step}
@@ -106,10 +136,10 @@ export function WhatsAppSetupSteps({ view }: { readonly view: WhatsAppSetupView 
               <span className={`font-medium ${isNext || isDone ? "text-ink" : "text-ink-muted"}`}>
                 {words.name}
               </span>
-              {isNext && <StepHelp words={words} />}
+              {isNext && <StepHelp words={words} isReopenNeeded={isReopenNeeded} />}
             </div>
             {isNext && (
-              <ActionButton onClick={() => void openForStep(step, view)}>
+              <ActionButton ref={focusAfterPress} onClick={() => open(step)}>
                 {words.action}
               </ActionButton>
             )}

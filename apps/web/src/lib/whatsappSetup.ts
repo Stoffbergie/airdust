@@ -12,13 +12,16 @@ const LOOK_AGAIN_MS = 1500;
 let isCodeShown = false;
 
 /** What the person does to have WhatsApp in Airdust, in this order. */
-export type WhatsAppSetupStep = "install" | "link" | "allow";
+export const WHATSAPP_SETUP_STEPS = ["install", "link", "allow"] as const;
+export type WhatsAppSetupStep = (typeof WHATSAPP_SETUP_STEPS)[number];
+
+export function isStepDone(step: WhatsAppSetupStep, view: WhatsAppSetupView): boolean {
+  return { install: view.isInstalled, link: view.isLinked, allow: view.mayUseWindow }[step];
+}
 
 /** The first thing that is still to be done, or nothing once all is there. */
 export function findNextStep(view: WhatsAppSetupView): WhatsAppSetupStep | undefined {
-  if (!view.isInstalled) return "install";
-  if (!view.isLinked) return "link";
-  return view.mayUseWindow ? undefined : "allow";
+  return WHATSAPP_SETUP_STEPS.find((step) => !isStepDone(step, view));
 }
 
 /** Whether Airdust has to be let in first, as it cannot see whether a phone is linked. */
@@ -79,8 +82,12 @@ function useSetupView(): WhatsAppSetupView | undefined {
   useEffect(() => {
     if (isDone) return;
     let isOver = false;
+    let isLooking = false;
     const look = async () => {
+      if (isLooking) return;
+      isLooking = true;
       const next = await readSetup();
+      isLooking = false;
       if (!isOver && next !== undefined) setView(next);
     };
     void look();
@@ -102,16 +109,20 @@ export function useWhatsAppSetup(onDone: () => void): {
   readonly isMissing: boolean;
 } {
   const view = useSetupView();
-  const isMissing = view !== undefined && findNextStep(view) !== undefined;
+  const isKnown = view !== undefined;
+  const isMissing = isKnown && findNextStep(view) !== undefined;
   const wasMissingRef = useRef(false);
   const finish = useEffectEvent(onDone);
   useEffect(() => {
-    if (isMissing) wasMissingRef.current = true;
-    else if (wasMissingRef.current) {
-      wasMissingRef.current = false;
-      putWhatsAppAway();
-      finish();
+    if (!isKnown) return;
+    if (isMissing) {
+      wasMissingRef.current = true;
+      return;
     }
-  }, [isMissing]);
+    putWhatsAppAway();
+    if (!wasMissingRef.current) return;
+    wasMissingRef.current = false;
+    finish();
+  }, [isKnown, isMissing]);
   return { view, isMissing };
 }
