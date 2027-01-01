@@ -45,6 +45,6 @@ Every choice below is grounded in measured results from Maildust, Teamdust, and 
 ## Deliberately Rejected Alternatives
 
 - **Rewriting `airdustd` in Rust on day one:** Costs months of proven Mail/Teams adapter knowledge for ~30–40 MB of idle RSS. Keep Rust at the ultra-hot CLI/MCP pipe boundary first and measure `daemon.idleRssMb` in CI.
-- **Dynamic third-party UI plugin marketplace:** Arbitrary UI plugins break sub-ms budgets and visual cohesion. Hardcode the four layout archetypes and expose a typed `SourceAdapter` contract instead.
+- **Dynamic third-party UI plugin marketplace:** Arbitrary UI plugins break sub-ms budgets and visual cohesion. Hardcode the four layout archetypes and keep each app a module inside the daemon instead.
 - **Reading `Calendar.sqlitedb` directly:** Unlike Apple Mail's Envelope Index, macOS provides official `EventKit` for Calendar; a tiny Swift helper avoids brittle CoreData reverse-engineering.
 - **Shared `ELECTRON_RUN_AS_NODE=1` helper:** Known macOS TCC privilege-escalation vector when paired with Full Disk Access. Replaced by `RunAsNode` disabled + signed Node SEA under `SMAppService`.
