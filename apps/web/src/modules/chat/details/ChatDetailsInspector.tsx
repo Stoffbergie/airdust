@@ -17,7 +17,6 @@ import { SharedFiles } from "./SharedFiles.tsx";
 import { SharedLinks } from "./SharedLinks.tsx";
 import { SharedPhotos } from "./SharedPhotos.tsx";
 import { ShowAllButton } from "./ShowAllButton.tsx";
-import { useSteadyShared } from "./useSteadyShared.ts";
 
 interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
@@ -100,7 +99,6 @@ function People(
 /** Who or what a conversation is with, what was sent in it, and what comes into the inbox. */
 export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
   const { details, onLookAt } = props;
-  const { photos, files } = useSteadyShared(details);
   const paneRef = useRef<HTMLDivElement>(null);
   const notifyLookedAtRef = useRef(false);
   const personLookedAtRef = useRef<string | undefined>(undefined);
@@ -135,8 +133,13 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
           />
           <KeptTone receivers={[details.channelId]} revision={props.revision} />
           <SharedLinks channelId={details.channelId} messages={props.messages} />
-          <SharedPhotos photos={photos} onShowMessage={props.onShowMessage} />
-          <SharedFiles files={files} onShowMessage={props.onShowMessage} />
+          <SharedPhotos
+            channelId={details.channelId}
+            revision={props.revision}
+            photos={details.sharedPhotos}
+            onShowMessage={props.onShowMessage}
+          />
+          <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />
           <ChatNotifyChoice
             channelId={details.channelId}
             notify={details.notify}

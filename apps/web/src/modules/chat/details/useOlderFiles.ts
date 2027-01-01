@@ -11,7 +11,7 @@ import type { ChatEntry } from "../../../workspace/workspaceTypes.ts";
  */
 export function useOlderFiles(
   channelId: string,
-  messages: ReadonlyArray<ChatEntry>,
+  messages: ReadonlyArray<Pick<ChatEntry, "id" | "attachments">>,
   revision: number,
 ): void {
   const messageId = messages.findLast((msg) =>

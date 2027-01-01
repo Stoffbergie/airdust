@@ -3,8 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { sqlGet } from "../../../../store/queryRows.ts";
-import { findChatAppOf } from "../../../appModules.ts";
-import { ChatBodyBuilder, chatBodyToText } from "../../messages/chatBody.ts";
+import { findTopicReader } from "../../../appModules.ts";
+import { ChatBodyBuilder, chatBodyToSearchText, chatBodyToText } from "../../messages/chatBody.ts";
 import { readPersonNames } from "../people/storedChatPeople.ts";
 import { buildChatContainerId } from "./chatContainerStore.ts";
 
@@ -24,9 +24,9 @@ function readChatName(db: DatabaseSync, chatId: string): string | undefined {
 export function readTopic(db: DatabaseSync, chat: ChatWithTopic): ReadonlyArray<ChatBodyBlock> {
   const { id: chatId, account_id: accountId, topic } = chat;
   if (topic === "") return [];
-  const app = findChatAppOf(accountId);
-  if (app?.readTopic !== undefined) {
-    return app.readTopic({
+  const readAppTopic = findTopicReader(accountId);
+  if (readAppTopic !== undefined) {
+    return readAppTopic({
       accountId,
       text: topic,
       findPersonName: (key) => readPersonNames(db, { accountId, chatId }, [key]).get(key),
@@ -38,7 +38,12 @@ export function readTopic(db: DatabaseSync, chat: ChatWithTopic): ReadonlyArray<
   return body.build();
 }
 
-/** Reads the same as plain text, for where it is searched or stands in one line. */
+/** Reads the same as plain text, for where it stands in one line. */
 export function readTopicText(db: DatabaseSync, chat: ChatWithTopic): string {
   return chatBodyToText(readTopic(db, chat));
+}
+
+/** Reads what a conversation can be found by in its topic, which is also where its links lead. */
+export function readTopicSearchText(db: DatabaseSync, chat: ChatWithTopic): string {
+  return chatBodyToSearchText(readTopic(db, chat));
 }

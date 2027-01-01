@@ -392,7 +392,6 @@ const SharedFileView = Schema.Struct({
   parentId: Schema.optional(Schema.String),
   /** Who sent it and when, such as `Thabo, 09:39`. */
   sent: Schema.String,
-  sentAtMs: Schema.Number,
 });
 
 /** A web address that was sent in a conversation. */
@@ -415,7 +414,7 @@ export const ChannelDetailsView = Schema.Struct({
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   notify: ChatNotifyView,
-  /** The latest pictures there is a small version of. */
+  /** The latest pictures there is a small version of, or of which that is still looked up. */
   sharedPhotos: Schema.Array(SharedFileView),
   sharedFiles: Schema.Array(SharedFileView),
   /** People who wrote here, latest first. */

@@ -7,7 +7,7 @@ import { readTeamName } from "@airdust/shared/chat/chatPlace";
 import { readKept } from "../../store/keptReads.ts";
 import { formatBytesLabel, sqlAll } from "../../store/queryRows.ts";
 import { CHAT_SOURCES_SQL } from "../chat/store/chatSourcesSql.ts";
-import { readTopicText } from "../chat/store/list/chatTopic.ts";
+import { readTopicSearchText, readTopicText } from "../chat/store/list/chatTopic.ts";
 import { mergeFoundCopies } from "../chat/store/list/repeatedChats.ts";
 import {
   shownFolderIdOfStored,
@@ -55,21 +55,20 @@ export function searchChannels(
      WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel' AND is_included = 1
      ORDER BY name, workspace_name`,
     ...accountIds,
-  ).map(({ account_id, ...channel }) => ({
-    ...channel,
-    topic: readTopicText(ctx.db, { ...channel, account_id }),
-  }));
+  ).map((row) => ({ ...row, topicWords: readTopicSearchText(ctx.db, row) }));
   const matches = (text: string) => matchesEveryTerm(foldText(text), ctx.foldedTerms);
   const named = channels.filter((row) => matches(row.name));
-  const byTopic = channels.filter((row) => matches(`${row.name}\n${row.topic}`));
+  const byTopic = channels.filter((row) => matches(`${row.name}\n${row.topicWords}`));
   const byTeam = channels.filter((row) =>
-    matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
+    matches(`${row.name}\n${row.topicWords}\n${row.workspaceName}`),
   );
   const found = [...new Set([...named, ...byTopic, ...byTeam])];
-  return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id).slice(
-    0,
-    limitNames(ctx, NAMES_SHOWN.channels),
-  );
+  return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id)
+    .slice(0, limitNames(ctx, NAMES_SHOWN.channels))
+    .map(({ account_id, topicWords: _, ...channel }) => ({
+      ...channel,
+      topic: readTopicText(ctx.db, { ...channel, account_id }),
+    }));
 }
 
 /** Team names that more than one organisation has, so they only tell a team apart with both. */

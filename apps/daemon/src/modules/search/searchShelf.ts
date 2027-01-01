@@ -11,7 +11,7 @@ import { type CalendarRowSql, listAllCalendarRows } from "../calendar/store/Cale
 import { dropOccurrenceMark } from "../calendar/store/changedOccurrence.ts";
 import { toPlainDescription } from "../calendar/store/eventDescription.ts";
 import { readNextOverlayExpiryMs } from "../calendar/store/MeetingOverlay.ts";
-import { readTopicText } from "../chat/store/list/chatTopic.ts";
+import { readTopicSearchText } from "../chat/store/list/chatTopic.ts";
 import { readRepeatedChats, type RepeatedChats } from "../chat/store/list/repeatedChats.ts";
 import { readKeptPeople } from "../people/store/knownPeople.ts";
 import { type FindPictureUrl, readPictureUrls } from "../people/store/personPictures.ts";
@@ -221,7 +221,7 @@ function readChats(db: DatabaseSync): Array<ShelvedChat> {
     id: chat.id,
     accountId: chat.account_id,
     name: foldText(chat.name),
-    topic: foldText(readTopicText(db, chat)),
+    topic: foldText(readTopicSearchText(db, chat)),
     workspace: chat.kind === "channel" ? foldText(chat.workspace_name) : "",
   }));
 }

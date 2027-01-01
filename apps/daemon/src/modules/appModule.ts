@@ -185,7 +185,7 @@ export interface AppFilesOnMac {
 /** Answers one request of the window. */
 export type AppRpcHandler = (ctx: DaemonRpcContext, params: Record<string, unknown>) => unknown;
 
-/** What a conversation is for, as the app wrote it down. */
+/** What a conversation is for, as its app wrote it down. */
 export interface AppTopic {
   readonly accountId: string;
   readonly text: string;
@@ -193,6 +193,9 @@ export interface AppTopic {
   /** Finds a chat of the same account by the id its app has for it. */
   readonly findChatName: (externalId: string) => string | undefined;
 }
+
+/** Reads what a conversation is for, in an app that does not write that as plain text. */
+export type TopicReader = (topic: AppTopic) => ReadonlyArray<ChatBodyBlock>;
 
 /**
  * Everything the rest of the daemon may ask of one chat app. An optional part that is missing is
@@ -211,8 +214,6 @@ export interface ChatAppModule {
   readonly hearNews?: ((options: AppNewsOptions) => () => void) | undefined;
   /** The databases on this Mac that the app writes to, for one that is read from those. */
   readonly listDatabases?: (() => ReadonlyArray<string>) | undefined;
-  /** Reads what a conversation is for, where that is not plain text. */
-  readonly readTopic?: ((topic: AppTopic) => ReadonlyArray<ChatBodyBlock>) | undefined;
   readonly ownPresence?: OwnPresenceApp | undefined;
   readonly meetings?: AppMeetings | undefined;
   readonly calls?: AppCalls | undefined;
