@@ -15,3 +15,4 @@ apps/site/.wrangler/
 apps/calendar-helper/.build/
 apps/notifier/.build/
 apps/voice-helper/.build/
+apps/whatsapp-helper/.build/

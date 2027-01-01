@@ -45,6 +45,7 @@ function buildResourcePaths() {
       daemonBinaryPath: resolveResource("daemon", "airdustd"),
       calendarHelperPath: resolveResource("calendar-helper", "airdust-calendar-helper"),
       voiceHelperPath: resolveResource("voice-helper", "airdust-voice-helper"),
+      whatsappHelperPath: resolveResource("whatsapp-helper", "airdust-whatsapp-helper"),
       notifierPath: resolveResource("notifier/Airdust.app/Contents/MacOS/airdust-notifier"),
     };
   }
@@ -59,6 +60,7 @@ function buildResourcePaths() {
       "airdust-calendar-helper",
     ),
     voiceHelperPath: resolveResource("voice-helper/.build/release/airdust-voice-helper"),
+    whatsappHelperPath: resolveResource("whatsapp-helper/.build/release/airdust-whatsapp-helper"),
     notifierPath: resolveResource("notifier/.build/release/airdust-notifier"),
   };
 }

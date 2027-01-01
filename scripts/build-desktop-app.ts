@@ -63,6 +63,10 @@ function buildExtraResources(artifacts: {
       from: NodePath.join(repoRoot, "apps/voice-helper/.build/release/airdust-voice-helper"),
       to: "voice-helper/airdust-voice-helper",
     },
+    {
+      from: NodePath.join(repoRoot, "apps/whatsapp-helper/.build/release/airdust-whatsapp-helper"),
+      to: "whatsapp-helper/airdust-whatsapp-helper",
+    },
     { from: stagedNotifierApp, to: "notifier/Airdust.app" },
     { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
     { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },
