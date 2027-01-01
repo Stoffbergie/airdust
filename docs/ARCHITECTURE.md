@@ -105,6 +105,8 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
   - **No time to undo.** What is sent leaves at once and shows as sent. Only what waits for a connection can still be taken back.
   - **Doubt is never shown.** A row is `uncertain` when nobody knows whether it arrived. To people and connections that is sent, while `DoubtSettler` looks for it quietly: by client message id in the chat, by Message-ID in Mail's Outbox and in Sent, and in the calendar.
   - **Three tries.** What certainly did not arrive goes out again by itself, three times in total (`quietTries.ts`), and then says "Not sent" with Try again. A clear refusal says so at once. Waiting for a connection uses up no try. WhatsApp and a mail in doubt are never sent again by themselves, and neither is what nobody can tell.
+  - **A queue for every app** (`OutboxQueues.ts`). Within one, each account goes on by itself, with its files next to its other messages, so a slow app, account or upload holds up nothing else. `appQueues.ts` says how fast an account of each app may send. When an app asks to wait, only that account does, and no try is used up. A send takes its turn right before the request that others see (`SendPace.ts`), after files are up, so two never start together. Reading messages never waits for the queue. A message that a later one in the same chat has passed is not sent by itself any more, so a chat keeps its order.
+  - **Order.** Messages of one conversation go out as they were written. The next one waits behind one that is in doubt, up to 30 seconds for each try.
 
 ## 4. Security & Account-Scoped Access Boundary
 

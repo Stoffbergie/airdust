@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
-import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { IS_OVERTAKEN_SQL } from "./outboxLanes.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
 import { isMail } from "./waitingMail.ts";
 
@@ -29,6 +30,9 @@ const PASSING_FAILURES = new Set([
 ]);
 
 const TRIES_SQL = `coalesce(payload_json ->> '$.tries', 0)`;
+
+/** SQL for when the app first turned a message down because it got too much at once. */
+const LIMITED_AT_SQL = `coalesce(payload_json ->> '$.limitedAt', ?1)`;
 
 /** SQL for the payload of a message that was tried once more. */
 export const COUNT_TRY_SQL = `json_set(payload_json, '$.tries', ${TRIES_SQL} + 1)`;
@@ -61,6 +65,31 @@ export function tryAgainSoon(
   return true;
 }
 
+/**
+ * Queues a message again that its app turned down because it got too much at once, for when the app
+ * takes more. That uses up no try, but it does not go on for ever.
+ */
+export function tryAgainAfterLimit(
+  store: StoreDb,
+  { id }: Pick<ClaimedOutboxRow, "id">,
+  { waitMs, sendingStops }: { readonly waitMs: number; readonly sendingStops: number },
+): boolean {
+  if (store.sendingStops !== sendingStops) return false;
+  const now = Date.now();
+  const queued = store.db
+    .prepare(
+      `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, updated_at = ?1,
+         send_at = ?1 + ?2,
+         payload_json = json_set(payload_json, '$.limitedAt', ${LIMITED_AT_SQL})
+       WHERE id = ?3 AND state = 'dispatching'
+         AND ?1 + ?2 - ${LIMITED_AT_SQL} < ${String(TRY_AGAIN_WITHIN_MS)}`,
+    )
+    .run(now, waitMs, id);
+  if (queued.changes === 0) return false;
+  store.bumpRevision();
+  return true;
+}
+
 /** A message that nobody knows of whether it arrived. */
 export interface DoubtfulRow {
   readonly id: string;
@@ -88,11 +117,15 @@ export function readLastTryAt({ payload, updated_at: updatedAt }: DoubtfulRow): 
   return typeof triedAt === "number" ? triedAt : updatedAt;
 }
 
+const isOvertaken = (store: StoreDb, outboxId: string): boolean =>
+  sqlGet(store.db, `SELECT 1 FROM outbox WHERE id = ? AND ${IS_OVERTAKEN_SQL}`, outboxId) !==
+  undefined;
+
 /**
  * WhatsApp can still send what it was given later, and a mail that Mail was given can be out
  * without a copy in Sent, so there only the person sends it again. A mail that Mail certainly did
  * not take is tried again by `tryAgainSoon`. Once the person decided about a message in doubt,
- * Airdust only looks for it.
+ * Airdust only looks for it. One that a later message in the same chat passed would come too late.
  */
 function canGoAgain(store: StoreDb, row: DoubtfulRow, nowMs: number): boolean {
   const { tries, mayHaveBeenSent } = row.payload;
@@ -103,7 +136,8 @@ function canGoAgain(store: StoreDb, row: DoubtfulRow, nowMs: number): boolean {
     !row.account_id.startsWith("whatsapp:") &&
     mayHaveBeenSent !== 1 &&
     Number(tries ?? 0) < MAX_TRIES &&
-    nowMs - readLastTryAt(row) < TRY_AGAIN_WITHIN_MS
+    nowMs - readLastTryAt(row) < TRY_AGAIN_WITHIN_MS &&
+    !isOvertaken(store, row.id)
   );
 }
 

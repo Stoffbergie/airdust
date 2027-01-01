@@ -10,8 +10,7 @@ import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
 import { DoubtSettler } from "../outbox/DoubtSettler.ts";
 import type { MeetingCalendar } from "../outbox/makeCalendarEvent.ts";
-import { dispatchPendingOutbox } from "../outbox/outboxDispatcher.ts";
-import type { OutboxLane } from "../outbox/outboxLanes.ts";
+import { OutboxQueues } from "../outbox/OutboxQueues.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { nextSendAt } from "../outbox/sendTimes.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
@@ -20,7 +19,6 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
 
 const SWEEP_MARGIN_MS = 50;
-const LANES = ["with_files", "whatsapp", "without_files"] as const;
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
@@ -38,11 +36,7 @@ export class WritebackCoordinator {
   /** Changes Apple Calendar for an invite that goes out by mail. */
   calendar: MeetingCalendar | undefined;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly lanes: Record<OutboxLane, { isBusy: boolean; isAskedAgain: boolean }> = {
-    with_files: { isBusy: false, isAskedAgain: false },
-    whatsapp: { isBusy: false, isAskedAgain: false },
-    without_files: { isBusy: false, isAskedAgain: false },
-  };
+  private readonly queues: OutboxQueues;
   private closed = false;
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
@@ -97,7 +91,24 @@ export class WritebackCoordinator {
       isOffline: () => args.connectivity.isOffline(),
       onChanged: this.goOn,
     });
+    this.queues = new OutboxQueues({
+      store: args.store,
+      readTools: this.readTools,
+      onProgress: (revisionBefore) => this.tellChanges(revisionBefore),
+      onLaneDone: () => this.planAhead(),
+    });
   }
+
+  private readonly readTools = () => ({
+    mode: this.mode,
+    dataDir: this.dataDir,
+    runner: this.mailRunner,
+    hasSentCopy,
+    heldChatSources: this.heldChatSources,
+    checkMail: this.mailAnswerCheck.check,
+    isOffline: () => this.connectivity.isOffline(),
+    calendar: this.calendar,
+  });
 
   private readonly goOn = (): void => {
     this.tellNews();
@@ -109,55 +120,34 @@ export class WritebackCoordinator {
     this.mailAnswerCheck.askAgain();
   }
 
-  /** Sends what is due. Slow messages go on by themselves, so no other chat waits. */
+  /** Sends what is due. Slow messages go on by themselves, so no other app or account waits. */
   async runOutboxTick(): Promise<void> {
-    await Promise.all(LANES.map((name) => this.runLane(name)));
+    if (this.closed || this.mode !== "live") return;
+    try {
+      await this.sendDue();
+    } catch (err) {
+      process.stderr.write(`[airdustd] could not look at what is queued: ${String(err)}\n`);
+    }
   }
 
-  private async runLane(name: OutboxLane): Promise<void> {
-    if (this.closed || this.mode !== "live") return;
-    const lane = this.lanes[name];
-    if (lane.isBusy) {
-      lane.isAskedAgain = true;
-      return;
+  private async sendDue(): Promise<void> {
+    const { revision } = this.store;
+    this.connectivity.checkLink();
+    if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
+      stopWaitingForMail(this.store);
     }
-    lane.isBusy = true;
-    lane.isAskedAgain = false;
-    try {
-      this.connectivity.checkLink();
-      let reported = this.store.revision;
-      if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
-        stopWaitingForMail(this.store);
-      }
-      this.looks.start();
-      if (this.store.allowSend) {
-        const { hasMore } = await dispatchPendingOutbox(this.store, {
-          mode: this.mode,
-          dataDir: this.dataDir,
-          runner: this.mailRunner,
-          hasSentCopy,
-          heldChatSources: this.heldChatSources,
-          checkMail: this.mailAnswerCheck.check,
-          isOffline: () => this.connectivity.isOffline(),
-          calendar: this.calendar,
-          lane: name,
-          onSettled: () => {
-            this.tellChanges(reported);
-            reported = this.store.revision;
-            for (const other of LANES) if (other !== name) void this.runLane(other);
-          },
-        });
-        lane.isAskedAgain ||= hasMore;
-      }
-      this.tellChanges(reported);
-      this.doubts.start();
-    } catch {
-      void 0;
-    } finally {
-      lane.isBusy = false;
-      if (lane.isAskedAgain) void this.runLane(name);
-      else this.scheduleOutboxSweep(Date.now() - SWEEP_MARGIN_MS);
-    }
+    this.looks.start();
+    const sending = this.queues.run();
+    this.tellChanges(revision);
+    this.planAhead();
+    await sending;
+  }
+
+  /** Looks for what is in doubt, and comes back when the next message is due. */
+  private planAhead(): void {
+    if (this.closed) return;
+    this.doubts.start();
+    this.scheduleOutboxSweep(Date.now() - SWEEP_MARGIN_MS);
   }
 
   private tellChanges(revisionBefore: number): void {
@@ -212,6 +202,7 @@ export class WritebackCoordinator {
   dispose(): void {
     this.feedback.stop();
     this.closed = true;
+    this.queues.stop();
     this.looks.stop();
     this.doubts.stop();
     this.mailTriage.dispose();

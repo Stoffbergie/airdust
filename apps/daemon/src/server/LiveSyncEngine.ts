@@ -244,7 +244,7 @@ export class LiveSyncEngine {
     this.pace.notePass([providerSync, calendarRefresh]);
     await providerSync;
     if (!this.stopped && this.fullDiskAccess !== "denied") this.betweenPasses.followLocalNews();
-    if (!this.stopped) await this.options.runOutboxTick();
+    if (!this.stopped) void this.options.runOutboxTick();
     await chatRefresh;
     if (this.stopped) return;
     await this.trimChats();

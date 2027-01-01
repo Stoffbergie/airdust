@@ -1,8 +1,17 @@
 import { isTeamsSignInComing } from "../adapters/teams/teamsSignInRenewal.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
-import { tryAgainSoon } from "./quietTries.ts";
+import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
+import { tryAgainAfterLimit, tryAgainSoon } from "./quietTries.ts";
 import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
+
+const LIMIT_PAUSE_MS = 30_000;
+
+type FailedOutcome = Extract<OutboxDeliveryOutcome, { readonly status: "failed" }>;
+
+/** How long an app wants to get nothing more from an account, when it got too much at once. */
+export function readLimitMs({ reason, retryAfterMs }: FailedOutcome): number | undefined {
+  return reason === "error:rate_limited" ? (retryAfterMs ?? LIMIT_PAUSE_MS) : undefined;
+}
 
 /** Whether a message did not go out only because of the connection, or a sign-in being renewed. */
 function canPassByItself({ accountId }: ClaimedOutboxRow, reason: string): boolean {
@@ -18,8 +27,13 @@ function canPassByItself({ accountId }: ClaimedOutboxRow, reason: string): boole
 export function queueAgain(
   store: StoreDb,
   row: ClaimedOutboxRow,
-  failure: { readonly reason: string; readonly sendingStops: number },
+  failure: FailedOutcome & { readonly sendingStops: number },
 ): "unreached" | "soon" | undefined {
+  const waitMs = readLimitMs(failure);
+  if (waitMs !== undefined) {
+    const { sendingStops } = failure;
+    return tryAgainAfterLimit(store, row, { waitMs, sendingStops }) ? "soon" : undefined;
+  }
   if (!canPassByItself(row, failure.reason)) {
     return tryAgainSoon(store, row, failure) ? "soon" : undefined;
   }

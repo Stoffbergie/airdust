@@ -190,7 +190,8 @@ export async function sendMeetingAgain(
   const result = store.db
     .prepare(
       `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?,
-         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent', '$.tries')
+         updated_at = ?, payload_json = json_remove(payload_json, '$.sentByAgent', '$.tries',
+           '$.limitedAt', '$.wasInOutbox')
        WHERE ${MEETING_FILTER} AND state IN ('staged_no_send', 'failed')`,
     )
     .run(now, now, outboxId);

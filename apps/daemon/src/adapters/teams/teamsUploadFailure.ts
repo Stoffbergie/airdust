@@ -1,11 +1,10 @@
 import type { OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
-import { classifyChatProblem } from "../chatProblem.ts";
-import { classifyChatSendError } from "../chatSendFailure.ts";
+import { classifyChatProblem, readRetryAfterMs } from "../chatProblem.ts";
+import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import { isOneDriveError } from "./oneDrive.ts";
 
 const ONEDRIVE_REASONS = {
   signed_out: "onedrive_signed_out",
-  rate_limited: "rate_limited",
   refused: "upload_refused",
   not_shared: "file_not_shared",
 } as const;
@@ -13,6 +12,7 @@ const ONEDRIVE_REASONS = {
 /** Files go before the message that names them, so a failure here never leaves a message. */
 export function describeUploadFailure(err: unknown): OutboxDeliveryOutcome {
   if (isOneDriveError(err)) {
+    if (err.problem === "rate_limited") return classifyChatSendStatus(429, err.retryAfterMs);
     const isOutage = err.problem === "refused" && (err.status ?? 0) >= 500;
     if (isOutage) return { status: "failed", reason: "error:upload_failed" };
     return { status: "failed", reason: `error:${ONEDRIVE_REASONS[err.problem]}` };
@@ -20,6 +20,9 @@ export function describeUploadFailure(err: unknown): OutboxDeliveryOutcome {
   const outcome = classifyChatSendError(err);
   if (outcome.status === "failed") return outcome;
   const problem = classifyChatProblem(err);
-  const isAboutAccount = problem === "signed_out" || problem === "rate_limited";
-  return { status: "failed", reason: `error:${isAboutAccount ? problem : "upload_failed"}` };
+  if (problem === "rate_limited") return classifyChatSendStatus(429, readRetryAfterMs(err));
+  return {
+    status: "failed",
+    reason: problem === "signed_out" ? "error:signed_out" : "error:upload_failed",
+  };
 }

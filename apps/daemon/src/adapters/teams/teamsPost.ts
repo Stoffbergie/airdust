@@ -92,6 +92,8 @@ export async function postTeamsMessage(
   } catch (err) {
     if (refusal !== undefined) return { status: "failed", reason: refusal };
     if (!isUnderWay) return classifyUnsentError(err);
-    return isTeamsApiError(err) ? classifyChatSendStatus(err.status) : classifyChatSendError(err);
+    return isTeamsApiError(err)
+      ? classifyChatSendStatus(err.status, err.retryAfterMs)
+      : classifyChatSendError(err);
   }
 }

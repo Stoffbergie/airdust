@@ -3,7 +3,7 @@ import {
   cancelQueuedReactions,
   readQueuedReaction,
 } from "../outbox/agentReaction.ts";
-import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+import type { OutboxDeliveryOutcome, PacedOutboxRow } from "../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../outbox/sendPermission.ts";
 import {
   type ReactionName,
@@ -20,10 +20,11 @@ import {
   toChatChangeError,
   toNotAllowedError,
 } from "./chatChange.ts";
-import { classifyChatProblem } from "./chatProblem.ts";
+import { classifyChatProblem, readRetryAfterMs } from "./chatProblem.ts";
 import { toConversationRef } from "./chatReading.ts";
 import {
   classifyChatSendError,
+  classifyChatSendStatus,
   classifyUnsentError,
   isChatUnsentError,
 } from "./chatSendFailure.ts";
@@ -237,17 +238,22 @@ export async function toggleOwnReaction(
   }
 }
 
-/** Tells why a reaction did not get there. Trying again is safe, so none is left in doubt. */
-function describeUnsentReaction(err: unknown): OutboxDeliveryOutcome {
+/**
+ * Tells why a reaction did not get there. Adding it once more is safe, so one that got no answer
+ * counts as not there. One that the app does not take is not tried again.
+ */
+function describeUnsentReaction(err: unknown, isOn: boolean): OutboxDeliveryOutcome {
   const reason = err instanceof Error ? err.message : WORDS.notDone;
   const cause = err instanceof Error ? err.cause : undefined;
-  if (classifyChatProblem(cause) === "signed_out") {
-    return { status: "failed", reason: "error:signed_out" };
-  }
+  const problem = classifyChatProblem(cause);
+  if (problem === "signed_out") return { status: "failed", reason: "error:signed_out" };
+  if (problem === "rate_limited") return classifyChatSendStatus(429, readRetryAfterMs(cause));
   const outcome = isChatUnsentError(cause)
     ? classifyUnsentError(cause.cause)
     : classifyChatSendError(cause);
-  return outcome.status === "failed" ? outcome : { status: "failed", reason };
+  if (outcome.status === "failed") return outcome;
+  const gotNoAnswer = cause !== undefined && problem === "unreachable";
+  return { status: "failed", reason: isOn && gotNoAnswer ? "error:not_arrived" : reason };
 }
 
 /**
@@ -273,7 +279,7 @@ async function sendAgentReaction(
     return { status: "confirmed", providerRef: "reaction:changed" };
   } catch (err) {
     return refusal === undefined
-      ? describeUnsentReaction(err)
+      ? describeUnsentReaction(err, reaction.isOn)
       : { status: "failed", reason: refusal };
   }
 }
@@ -281,9 +287,11 @@ async function sendAgentReaction(
 /** Sends the reaction in the outbox. Nothing when a message goes out instead. */
 export function sendQueuedReaction(
   store: StoreDb,
-  { payload }: ClaimedOutboxRow,
+  { payload, takeTurn }: PacedOutboxRow,
   findRefusal: SendCheck,
 ): Promise<OutboxDeliveryOutcome> | undefined {
   const reaction = readQueuedReaction(payload);
-  return reaction && sendAgentReaction(store, reaction, findRefusal);
+  if (reaction === undefined) return undefined;
+  const send = async () => (await takeTurn?.()) ?? sendAgentReaction(store, reaction, findRefusal);
+  return send();
 }
