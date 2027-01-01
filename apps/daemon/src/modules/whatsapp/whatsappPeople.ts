@@ -28,6 +28,8 @@ export interface WhatsAppPeople {
   /** One id for one person, whichever of the two WhatsApp wrote down. */
   readonly idOf: (jid: string) => string;
   readonly nameOf: (id: string) => string;
+  /** Someone's number, grouped the way WhatsApp writes it, when a chat or group shows it so. */
+  readonly findWrittenNumber: (id: string) => string | undefined;
   /** Whether someone is in one of the address books, or is the person themselves. */
   readonly isSaved: (id: string) => boolean;
   /** The name of someone when it was added to those WhatsApp has in its chats. */
@@ -225,6 +227,7 @@ export function readWhatsAppPeople(
       return addedNames.includes(name) ? name : undefined;
     },
     isSaved: (id) => id === session.selfId || findSavedName(id) !== undefined,
+    findWrittenNumber: (id) => listWrittenNames(db, listIds(id)).find((name) => !isRealName(name)),
     idOf: (jid) => {
       const id = toWhatsAppId(jid);
       return id === session.selfHiddenId ? session.selfId : (phoneIdByHiddenId.get(id) ?? id);

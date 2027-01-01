@@ -20,20 +20,27 @@ private func focusSearch(in app: WhatsApp) throws -> Element {
     return box
 }
 
-/// Finds a conversation with WhatsApp's own search, while nothing of it is in sight.
-private func search(for chat: Chat, in app: WhatsApp) throws -> Part {
+/// Has WhatsApp search for some words, and lists what it found that can be the conversation.
+private func search(for chat: Chat, by words: String, in app: WhatsApp) throws -> [Part] {
     let box = try focusSearch(in: app)
-    let words = chat.phone.isEmpty ? clean(chat.names.first ?? "") : chat.phone
     app.type(words)
-    let isTyped = becomesTrue(1) { clean(box.text(kAXValueAttribute)) == words }
-    guard isTyped else { throw Refusal("whatsapp_chat_not_found") }
+    guard becomesTrue(1, { clean(box.text(kAXValueAttribute)) == words }) else { return [] }
     let found = until(searchSeconds) { () -> [Part]? in
-        let rows = ChatWindow(of: app)?.matches(for: chat) ?? []
+        let rows = ChatWindow(of: app)?.matches(for: chat, foundBy: words) ?? []
         return rows.isEmpty ? nil : rows
     }
-    guard let found else { throw Refusal("whatsapp_chat_not_found") }
-    guard found.count == 1 else { throw Refusal("whatsapp_same_name") }
-    return found[0]
+    return found ?? []
+}
+
+/// Finds a conversation with WhatsApp's own search, while nothing of it is in sight.
+private func find(_ chat: Chat, in app: WhatsApp) throws -> Part {
+    for words in chat.searches.map(clean) {
+        let found = try search(for: chat, by: words, in: app)
+        if found.count > 1 { throw Refusal("whatsapp_same_name") }
+        if let row = found.first { return row }
+        try closeSearch(in: app)
+    }
+    throw Refusal("whatsapp_chat_not_found")
 }
 
 /// Opens a conversation that was found. WhatsApp has to be awake for that, as it hears no click
@@ -92,7 +99,7 @@ func open(_ chat: Chat, in app: WhatsApp) throws -> OpenedChat {
     try closeChat(in: app)
     try closeSearch(in: app)
     do {
-        let row = try search(for: chat, in: app)
+        let row = try find(chat, in: app)
         try openFound(row, in: window.window, of: app)
         let hasDraftAt = Date(timeIntervalSinceNow: draftSeconds)
         try closeSearch(in: app)

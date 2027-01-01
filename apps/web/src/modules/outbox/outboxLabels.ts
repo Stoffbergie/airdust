@@ -115,6 +115,11 @@ function describeWaiting(
   return isOffline ? "You’re offline" : undefined;
 }
 
+/** What went wrong comes first, and what helps after it, which only the detail has room for. */
+function readFirstSentence(text: string): string {
+  return text.split(". ")[0]?.replace(/\.$/, "") ?? text;
+}
+
 function describeStatus(item: OutboxItemView, isOffline: boolean, detailed: boolean): string {
   const special =
     describeWaiting(item, isOffline, detailed) ?? describeSpecialReason(item, detailed);
@@ -127,7 +132,8 @@ function describeStatus(item: OutboxItemView, isOffline: boolean, detailed: bool
   if (item.source === "mail") {
     return describeHeldMail(item.state, item.reason) ?? "Mail could not send this";
   }
-  return item.reason ?? "Could not send";
+  const reason = item.reason ?? "Could not send";
+  return detailed ? reason : readFirstSentence(reason);
 }
 
 /** The event has ended, is gone, or was changed by the person meanwhile. */

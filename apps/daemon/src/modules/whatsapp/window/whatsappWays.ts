@@ -14,6 +14,8 @@ export interface WindowWay {
   readonly describeChat: () => WindowChat;
   /** What sends a text instead while the window cannot be used. */
   readonly otherwise?: ShortcutWay | undefined;
+  /** What sends an answer without its quote when the window cannot find the chat. */
+  readonly withoutQuote?: ShortcutWay | undefined;
 }
 
 export type SendWay = ShortcutWay | WindowWay;
@@ -41,11 +43,10 @@ export interface SendMeans {
 export async function findSendMeans(parts: MessageParts): Promise<SendMeans | string> {
   const { hasText, hasFiles, isAnswer } = parts;
   if (!hasText && !hasFiles) return "empty_message_body";
-  const isForShortcut = hasText && !isAnswer;
   const [mayUseWindow, isOutOfSight, shortcutId] = await Promise.all([
     hasWindowAccess(),
     canTypeOutOfSight(),
-    isForShortcut ? findSendShortcut() : undefined,
+    hasText ? findSendShortcut() : undefined,
   ]);
   if ((hasFiles || isAnswer) && !mayUseWindow) return "whatsapp_no_access";
   if (!mayUseWindow && shortcutId === undefined) return "whatsapp_no_access";
@@ -77,11 +78,17 @@ export function canSendTexts(): boolean {
 export function pickWay(
   { session, to }: { readonly session: WhatsAppSession; readonly to: string },
   place: PlaceInWhatsApp,
-  message: SendMeans & { readonly isPlainText: boolean; readonly wasHandedOver: boolean },
+  message: SendMeans & {
+    readonly isText: boolean;
+    readonly isAnswer: boolean;
+    readonly wasHandedOver: boolean;
+  },
 ): SendWay {
-  const { mayUseWindow, isOutOfSight, shortcutId, isPlainText, wasHandedOver } = message;
-  const isForShortcut = isPlainText && (!wasHandedOver || !mayUseWindow);
+  const { mayUseWindow, isOutOfSight, shortcutId, isText, isAnswer, wasHandedOver } = message;
+  const describeChat = () => describeWindowChat(session, place);
+  const isForShortcut = isText && (!wasHandedOver || !mayUseWindow);
   const shortcut = shortcutId !== undefined && isForShortcut ? { shortcutId, to } : undefined;
+  if (isAnswer) return { describeChat, withoutQuote: shortcut };
   if (shortcut !== undefined && !(mayUseWindow && isOutOfSight)) return shortcut;
-  return { describeChat: () => describeWindowChat(session, place), otherwise: shortcut };
+  return { describeChat, otherwise: shortcut };
 }

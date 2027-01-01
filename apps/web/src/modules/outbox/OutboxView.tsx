@@ -83,7 +83,7 @@ function OutboxRow(props: {
         {nameOutboxItem(item)}
       </span>
       <span className="min-w-0 flex-1 truncate text-[14px] text-ink-secondary">{preview}</span>
-      <span className="inline-flex max-w-[150px] shrink-0 items-center gap-1.5 text-[12.5px] text-ink-muted tabular-nums">
+      <span className="inline-flex max-w-[200px] shrink-0 items-center gap-1.5 text-[12.5px] text-ink-muted tabular-nums">
         {problem && !isOffline && (
           <span className="h-2 w-2 shrink-0 rounded-full bg-flag" aria-hidden="true" />
         )}

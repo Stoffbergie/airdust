@@ -25,11 +25,19 @@ private let quickReactions = 6
 struct Chat: Decodable {
     let names: [String]
     let phone: String
+    /// What WhatsApp's search can find it by, the surest first.
+    let searches: [String]
     let isSelf: Bool
     let hasNamesake: Bool
     let longerNames: [String]
     /// Newest first.
     let messages: [KnownMessage]
+}
+
+/// Whether WhatsApp shows someone by this number, which it reads out in groups of digits.
+private func isNumber(_ shown: String, _ phone: String) -> Bool {
+    !phone.isEmpty && shown.allSatisfy { $0.isNumber || " +,()-.".contains($0) }
+        && shown.filter(\.isNumber) == phone
 }
 
 /// The box a message is written in, with what stands around it.
@@ -132,12 +140,15 @@ struct ChatWindow {
     func isShowing(_ chat: Chat, foundAs foundLabel: String? = nil) -> Bool {
         guard !title.isEmpty else { return false }
         let names = chat.names.map(clean)
+        let isExact = isNumber(title, chat.phone)
         let isNamed =
-            names.contains(title) || (!chat.phone.isEmpty && title.filter(\.isNumber) == chat.phone)
+            isExact || names.contains(title)
             || (chat.isSelf && title.hasPrefix(names.first ?? title))
         let isLikeOwn = chat.isSelf && title.hasSuffix(")") && title.contains("(")
         guard isNamed || isLikeOwn || foundLabel == title else { return false }
-        if chat.messages.allSatisfy({ $0.words.isEmpty }) { return isNamed && !chat.hasNamesake }
+        if chat.messages.allSatisfy({ $0.words.isEmpty }) {
+            return isExact || (isNamed && !chat.hasNamesake)
+        }
         let shown = readBubbles()
         let known = shown.map { readings in chat.messages.contains { isLike(readings, $0) } }
         let certain = findAnchors(shown, chat.messages).filter {
@@ -145,15 +156,18 @@ struct ChatWindow {
         }
         let isTold =
             isNamed
-            ? !chat.hasNamesake || certain.count >= telling
+            ? isExact || !chat.hasNamesake || certain.count >= telling
             : !certain.isEmpty || (foundLabel == title && !known.contains(false))
         let knownCount = known.filter { $0 }.count
         return isTold && !shown.isEmpty && knownCount * 2 >= min(shown.count, chat.messages.count)
     }
 
-    /// The conversations a search came up with that can be the one that is meant. WhatsApp can have
-    /// a name of its own for someone, so the only one it found by their number counts too.
-    func matches(for chat: Chat) -> [Part] {
+    /// The conversations a search came up with that can be the one that is meant. Someone who is not
+    /// saved stands there by their number, which nobody else has. WhatsApp can also have a name of
+    /// its own for someone, so the only one it found by their number counts too.
+    func matches(for chat: Chat, foundBy words: String) -> [Part] {
+        let exact = foundChats.filter { isNumber($0.label, chat.phone) }
+        if !exact.isEmpty { return exact }
         let name = clean(chat.names.first ?? "")
         let ends = chat.isSelf ? [",", " ("] : [","]
         let longerNames = chat.longerNames.map(clean)
@@ -162,6 +176,6 @@ struct ChatWindow {
             let isOther = longerNames.contains { row.label.hasPrefix($0) }
             return ends.contains { row.label.hasPrefix(name + $0) } && !isOther
         }
-        return named.isEmpty && !chat.phone.isEmpty ? foundChats : named
+        return named.isEmpty && words == chat.phone ? foundChats : named
     }
 }

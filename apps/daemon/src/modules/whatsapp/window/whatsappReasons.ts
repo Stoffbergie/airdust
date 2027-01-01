@@ -2,15 +2,16 @@
 export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   stopped: "This chat is turned off in Settings.",
   whatsapp_busy: "WhatsApp is in the middle of something else.",
-  whatsapp_chat_not_found: "The chat could not be found in WhatsApp.",
+  whatsapp_chat_not_found: "Not found in WhatsApp. Open the chat there once, then try again.",
   whatsapp_closed: "WhatsApp could not be opened.",
-  whatsapp_draft: "There is an unfinished message in this chat in WhatsApp.",
+  whatsapp_draft: "Unfinished message there. Send or clear it in WhatsApp, then try again.",
   whatsapp_file_refused: "WhatsApp did not take the file.",
-  whatsapp_in_use: "You were using WhatsApp at that moment.",
+  whatsapp_in_use: "You were using WhatsApp. Try again when you are done there.",
   whatsapp_left: "The new text may still be in the message box of WhatsApp.",
-  whatsapp_locked: "The screen of your Mac was locked.",
+  whatsapp_locked: "Your Mac was locked. Try again now.",
   whatsapp_message_not_found: "The message could not be found in WhatsApp.",
-  whatsapp_no_access: "Allow Accessibility access for WhatsApp in Settings first.",
+  whatsapp_no_access:
+    "WhatsApp needs access. Allow Accessibility for it in Settings, then try again.",
   whatsapp_no_answer: "WhatsApp did not answer in time.",
   whatsapp_page_not_loaded: "WhatsApp Web did not load.",
   whatsapp_page_other_number: "Another phone was linked.",
@@ -28,9 +29,10 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_read_only: "Nobody can write in this chat now.",
   whatsapp_open_namesake:
     "The chat open in WhatsApp shares its name with another one. Open a different chat there first.",
-  whatsapp_same_name: "Several chats in WhatsApp have this name.",
+  whatsapp_same_name: "Several chats have this name. Send this one in WhatsApp itself.",
   whatsapp_signed_out: "WhatsApp is not signed in to this account.",
-  whatsapp_uncovered: "WhatsApp could not be used out of sight at that moment.",
+  whatsapp_uncovered:
+    "WhatsApp could not stay hidden. Make the window in front larger, then try again.",
   whatsapp_unreadable: "WhatsApp cannot be read right now.",
   whatsapp_window_changed: "The window of WhatsApp was not as expected.",
 };

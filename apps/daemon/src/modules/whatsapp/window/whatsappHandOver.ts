@@ -25,6 +25,7 @@ import {
 import { runSendShortcut } from "./whatsappShortcut.ts";
 import type { SendWay, ShortcutWay, WindowWay } from "./whatsappWays.ts";
 import { FREE_INTERVAL_MS, FREE_WAIT_MS, isFreeLater, runInWindow } from "./whatsappWindow.ts";
+import type { WindowChat } from "./whatsappWindowChat.ts";
 import type { WindowAnswer, WindowTask } from "./whatsappWindowTask.ts";
 
 /** A message is there within a moment, so only what takes longer is looked for with more rest. */
@@ -60,6 +61,7 @@ const SETTLED = { status: "uncertain", reason: "not_seen" } as const;
 const ARRIVED = "arrived";
 /** When a newer message may have come in between, which the next try sees. */
 const OTHER_MESSAGE = "whatsapp_other_message";
+const CHAT_NOT_FOUND = "whatsapp_chat_not_found";
 /** While nobody can tell whether WhatsApp has it, so it may not be handed over again. */
 const NOT_LOOKED: OutboxDeliveryOutcome = { status: "uncertain", reason: CANNOT_LOOK };
 
@@ -78,6 +80,8 @@ interface OutgoingMessage {
   readonly file?: FileToSend | undefined;
   /** The message it answers. */
   readonly answersId?: string | undefined;
+  /** Whether it goes out without that one quoted. */
+  readonly mayLackQuote?: boolean;
   /** Whether WhatsApp may have it already, from an earlier try. */
   readonly wasHandedOver: boolean;
   /** Whether that went where Airdust could not look for it. */
@@ -190,7 +194,7 @@ interface HandOverSteps {
   /** Finds out whether it may go to the chat as WhatsApp lists that now. */
   readonly findRefusal: (chat: SeenChat) => string | undefined;
   /** Called when everything is ready. Notes that WhatsApp is about to get it, and may say no. */
-  readonly start: (chat: SeenChat) => boolean;
+  readonly start: (message: OutgoingMessage, chat: SeenChat) => boolean;
 }
 
 /** Finds out why a message whose turn has come may not go out, or notes that it does. */
@@ -201,7 +205,7 @@ function findStop(
 ): string | undefined {
   if (chat === undefined) return "error:whatsapp_unreadable";
   if (findSent(message, chat) !== undefined) return ARRIVED;
-  return findRefusal(chat) ?? (start(chat) ? undefined : SETTLED.reason);
+  return findRefusal(chat) ?? (start(message, chat) ? undefined : SETTLED.reason);
 }
 
 /** Whether the person can still send the file, or another one that looks the same to Airdust. */
@@ -237,6 +241,19 @@ function canTryAgain(
   return !mayBeSent && canPass && !isPreviewLeft(message, isLeft);
 }
 
+/**
+ * Finds what sends a text that the window did not. An answer loses its quote that way, so that is
+ * only for the newest message, which it still stands under.
+ */
+function findOtherWay(
+  { answersId }: OutgoingMessage,
+  { otherwise, withoutQuote }: WindowWay,
+  { reason, chat }: { readonly reason: string; readonly chat: WindowChat | undefined },
+): ShortcutWay | undefined {
+  const isOnNewest = chat?.messages[0]?.id === answersId;
+  return reason === CHAT_NOT_FOUND && isOnNewest ? (withoutQuote ?? otherwise) : otherwise;
+}
+
 /** Takes back the note that WhatsApp got a message, when no try left anything there. */
 function forgetUnsent({ store, outboxId, wasHandedOver }: OutgoingMessage, isLeft: boolean): void {
   if (!wasHandedOver && !isLeft) forgetHandedOver(store, outboxId);
@@ -250,18 +267,21 @@ function forgetUnsent({ store, outboxId, wasHandedOver }: OutgoingMessage, isLef
 async function runWhenFree(
   message: OutgoingMessage,
   path: string,
-  { describeChat, otherwise, ...steps }: HandOverSteps & WindowWay,
+  way: WindowWay,
+  steps: HandOverSteps,
 ): Promise<WindowAnswer> {
   const deadline = Date.now() + FREE_WAIT_MS;
   let isLeft = false;
   let waitsFor: string | undefined;
   for (;;) {
     const stop: { reason?: string | undefined } = {};
+    let chat: WindowChat | undefined;
     const task = toTask(message, path, message.wasHandedOver || isLeft);
     const answer = await runInWindow(async () => {
       const isTooLate = waitsFor !== undefined && Date.now() >= deadline;
       stop.reason = isTooLate ? waitsFor : findStop(message, await lookInChat(message), steps);
-      return stop.reason === undefined ? describeChat() : undefined;
+      chat = stop.reason === undefined ? way.describeChat() : undefined;
+      return chat;
     }, task);
     if (stop.reason !== undefined) {
       return { reason: stop.reason, mayBeSent: false, isLeft };
@@ -270,9 +290,10 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
+    const otherwise = findOtherWay(message, way, { reason, chat });
     if (otherwise !== undefined && !mayBeSent && !isLeft) {
       forgetUnsent(message, isLeft);
-      return sendByShortcut(message, otherwise, steps);
+      return sendByShortcut({ ...message, mayLackQuote: true }, otherwise, steps);
     }
     if (Date.now() >= deadline || !canTryAgain(message, { reason, mayBeSent, isLeft })) {
       return { reason: waitsFor, mayBeSent, isLeft };
@@ -288,7 +309,7 @@ async function passOn(
   steps: HandOverSteps,
 ): Promise<WindowAnswer> {
   if ("shortcutId" in way) return sendByShortcut(message, way, steps);
-  return withNamedFile(message.file, (path) => runWhenFree(message, path, { ...way, ...steps }));
+  return withNamedFile(message.file, (path) => runWhenFree(message, path, way, steps));
 }
 
 /**
@@ -339,8 +360,8 @@ export async function handOver(
   const refusal = findAnyRefusal(chat);
   if (refusal !== undefined) return { status: "failed", reason: refusal };
   let isStarted: boolean | undefined;
-  const start = ({ newest: inChat, isInSight }: SeenChat) => {
-    isStarted = rememberHandedOver(store, outboxId, { ...message, inChat, isInSight });
+  const start = (sent: OutgoingMessage, { newest: inChat, isInSight }: SeenChat) => {
+    isStarted = rememberHandedOver(store, outboxId, { ...sent, inChat, isInSight });
     return isStarted;
   };
   const steps = { findRefusal: findAnyRefusal, start };
