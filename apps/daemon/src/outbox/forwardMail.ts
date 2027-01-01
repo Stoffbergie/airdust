@@ -6,8 +6,8 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import type { ParsedEmlxAttachment } from "../adapters/mail/emlxParser.ts";
+import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readForwardedMail, saveOriginalMail } from "./originalMail.ts";
 import { type OutgoingFile, saveOutgoingFile } from "./outgoingFiles.ts";

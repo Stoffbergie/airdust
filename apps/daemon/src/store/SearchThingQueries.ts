@@ -1,8 +1,8 @@
 import type { ChatSourceId, SearchResultView, SourceKind } from "@airdust/contracts";
 
-import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { readFirstName } from "./ChatListQuery.ts";
 import { describeEvent } from "./describeEvent.ts";
+import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import { buildVisibleItemCondition, resolveSearchTargetId } from "./SearchEntityQueries.ts";

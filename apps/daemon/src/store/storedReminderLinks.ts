@@ -9,7 +9,7 @@ import {
   shownFolderMessageId,
   shownMessageId,
   type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
+} from "./mailIdentity.ts";
 import { resolveItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";

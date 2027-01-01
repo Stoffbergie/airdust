@@ -3,12 +3,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailPerson, MailThreadMessage } from "@airdust/contracts";
 import { nameMailbox } from "@airdust/shared/automaticMail";
 
-import type { MailConversation } from "../adapters/mail/mailConversation.ts";
-import type { MailRecipients } from "../adapters/mail/mailFolderEnvelope.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { isFormForMe } from "../outbox/mailParties.ts";
+import { isFormForMe } from "../../outbox/mailParties.ts";
+import { type MailAuthor, queryOwnMailAddresses, resolveMailAuthor } from "../../store/ownMail.ts";
 import type { HydratedMailBody } from "./MailBodyHydrator.ts";
-import { type MailAuthor, queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
+import type { MailConversation } from "./mailConversation.ts";
+import type { MailRecipients } from "./mailFolderEnvelope.ts";
+import { personMeta } from "./mailSyncHelpers.ts";
 
 /** Whose mail a message is, and who Apple Mail's index says it went to. */
 export interface MailCorrespondence {

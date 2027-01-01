@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import type { StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { DAY_MS, sqlAll } from "../../store/queryRows.ts";
 import {
   isInMailboxes,
@@ -12,7 +13,6 @@ import {
 } from "./envelopeReader.ts";
 import type { CatalogMailbox } from "./mailboxCatalog.ts";
 import { type MessageStates, readMessageStates } from "./mailGlance.ts";
-import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { readInParts } from "./readInParts.ts";
 
 /** The messages of a read, and what tells later which of them changed. */

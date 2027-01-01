@@ -2,6 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
+import {
+  identityOfCurrent,
+  messageIdForms,
+  shownFolderMessageId,
+} from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -14,7 +19,6 @@ import {
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { identityOfCurrent, messageIdForms, shownFolderMessageId } from "./mailIdentity.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 

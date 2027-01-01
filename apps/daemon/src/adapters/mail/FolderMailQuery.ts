@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
-import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
-import { toStoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
+import { inGeneration, readCurrentGeneration } from "./mailIndexGeneration.ts";
+import { makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
 import type { MailThreadKey } from "./MailThreadMessages.ts";
 import { readDeletedCheck } from "./SearchMailQuery.ts";
+import { toStoredMailFile } from "./storedMailFiles.ts";
 
 /** A mail Airdust did not store itself, with the conversation it is in. */
 export interface FolderMail extends MailThreadKey {

@@ -1,5 +1,4 @@
 import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
-import { settleFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { inSteps } from "../storeSteps.ts";
@@ -21,6 +20,7 @@ import {
   resolveStartCutoffMs,
   syncMailInboxRow,
 } from "./mailTriageSync.ts";
+import { settleFinishedMailMoves } from "./MailWritebackQueue.ts";
 import { listParts } from "./readInParts.ts";
 
 type Conversation = readonly [inboxId: string, messages: ReadonlyArray<MailEnvelopeRecord>];

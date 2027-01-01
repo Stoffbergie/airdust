@@ -3,10 +3,10 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailedPerson } from "@airdust/contracts";
 import { isUnreadAddress, nameMailbox } from "@airdust/shared/automaticMail";
 
-import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { listPeopleWrittenTo } from "../adapters/mail/peopleWrittenTo.ts";
-import { queryOwnMailAddresses } from "./ownMail.ts";
-import { sqlAll } from "./queryRows.ts";
+import { queryOwnMailAddresses } from "../../store/ownMail.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import { listPeopleWrittenTo } from "./peopleWrittenTo.ts";
 
 /** Whether a mail to this address is only read by a program. */
 function isMachineAddress(email: string): boolean {

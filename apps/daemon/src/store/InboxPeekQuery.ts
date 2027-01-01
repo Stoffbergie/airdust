@@ -3,12 +3,12 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatMessageView, HoverPeekView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
 import { JOIN_OWN_ANSWER_SQL, SHOWN_THREAD_SQL } from "./inboxSelect.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
+import { shownMessageId } from "./mailIdentity.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { describeDue } from "./reminderDue.ts";
 

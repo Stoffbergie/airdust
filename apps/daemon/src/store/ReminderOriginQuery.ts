@@ -9,21 +9,21 @@ import {
   readMailByMessageId,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
+import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { queryItemAttachments, readLiveBody } from "../adapters/mail/MailThreadMessages.ts";
+import { readDeletedCheck } from "../adapters/mail/SearchMailQuery.ts";
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import {
   messageIdForms,
   shownFolderMessageId,
   shownMessageId,
   type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
-import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
-import { queryItemAttachments, readLiveBody } from "./MailThreadMessages.ts";
+} from "./mailIdentity.ts";
 import { findNamedItemId, resolveItemId } from "./OpenedItemQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { findMessageLink, type LinkedMessage } from "./reminderLinks.ts";
 import { buildVisibleItemCondition, resolveSearchTargetId } from "./SearchEntityQueries.ts";
-import { readDeletedCheck } from "./SearchMailQuery.ts";
 import { IS_SWITCHED_ON_SQL } from "./SnapshotExtrasQuery.ts";
 import type { ReminderLink } from "./storedReminderLinks.ts";
 

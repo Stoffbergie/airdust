@@ -1,10 +1,10 @@
 import type { MailMoveFolder } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import type { MailTargetFolder } from "../../store/MailWritebackQueue.ts";
 import { type CatalogMailbox, isContainerMailbox, isGmailAccount } from "./mailboxCatalog.ts";
 import { parseMailboxUrlForScript } from "./mailEnvelopeLookup.ts";
 import { type AccountMailboxes, readAccountMailboxes, type ThreadPerson } from "./mailFolders.ts";
+import type { MailTargetFolder } from "./MailWritebackQueue.ts";
 
 const MAX_NAME_LENGTH = 120;
 

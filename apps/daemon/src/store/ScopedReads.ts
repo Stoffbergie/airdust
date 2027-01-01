@@ -3,8 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { findFolderMail } from "./FolderMailQuery.ts";
+import { findFolderMail } from "../adapters/mail/FolderMailQuery.ts";
+import { readMailThread } from "../adapters/mail/ScopedMailThread.ts";
+import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
@@ -20,7 +21,6 @@ import {
   type ReadRequest,
   type ScopedItem,
 } from "./ScopedItem.ts";
-import { readMailThread } from "./ScopedMailThread.ts";
 import { queryNoteBody } from "./SnapshotExtrasQuery.ts";
 
 interface ItemRow extends StoredMailIdentity {

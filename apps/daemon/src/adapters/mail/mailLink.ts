@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { isNumberedMessageId, messageIdForms } from "../adapters/mail/mailIdentity.ts";
-import { bareMessageId } from "../adapters/mail/storedMailFiles.ts";
-import { sqlAll } from "./queryRows.ts";
+import { isNumberedMessageId, messageIdForms } from "../../store/mailIdentity.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import { bareMessageId } from "./storedMailFiles.ts";
 
 const CHUNK_SIZE = 200;
 
