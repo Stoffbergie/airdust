@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodePath from "node:path";
 
-import { storeChatMessages } from "../../apps/daemon/src/adapters/chatMessageStore.ts";
+import { storeChatMessages } from "../../apps/daemon/src/modules/chat/store/messages/chatMessageStore.ts";
 import { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { NOW_MS } from "./measurements.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";

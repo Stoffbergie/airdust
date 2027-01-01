@@ -1,11 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
-import { isAccessCall } from "./accessCalls.ts";
-import { receiveAgentFile } from "./agentUploads.ts";
+import { isAccessCall } from "../modules/agents/accessCalls.ts";
+import { receiveAgentFile } from "../modules/agents/agentUploads.ts";
+import { answerWithNews, HEARD, noteNewsHeard, WAIT } from "../modules/agents/waitForNews.ts";
 import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readBearerToken, readJsonBody, sendJson } from "./httpHelpers.ts";
-import { answerWithNews, HEARD, noteNewsHeard, WAIT } from "./waitForNews.ts";
 
 /**
  * What needs nothing read: what a connection may do, and what it does with a message it wrote.

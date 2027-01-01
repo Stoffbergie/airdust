@@ -83,7 +83,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
             {
               name: "node:sqlite",
               message:
-                "Keep SQLite access inside apps/daemon/src/store/ (what reads an app, or what is stored of it, belongs inside that app's folder).",
+                "Keep SQLite access inside apps/daemon/src/store/ or the store/ folder of a module.",
             },
           ],
         },
@@ -98,7 +98,7 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
     },
   },
   {
-    files: ["apps/daemon/src/localAccess/**/*.ts"],
+    files: ["apps/daemon/src/modules/agents/localAccess/**/*.ts"],
     rules: {
       "eslint/no-restricted-imports": [
         "error",
@@ -124,15 +124,18 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
   {
     files: [
       "apps/daemon/src/store/**/*.ts",
-      "apps/daemon/src/adapters/calendar/calendarDatabases.ts",
-      "apps/daemon/src/adapters/mail/**/*.ts",
-      "apps/daemon/src/adapters/teams/teamsCookies.ts",
-      "apps/daemon/src/adapters/slack/slackProfile.ts",
-      "apps/daemon/src/adapters/notes/noteAttachments.ts",
-      "apps/daemon/src/adapters/notes/noteStoreReader.ts",
-      "apps/daemon/src/adapters/reminders/reminddReader.ts",
-      "apps/daemon/src/adapters/whatsapp/whatsappDatabase.ts",
-      "apps/daemon/src/adapters/devFixtures/**/*.ts",
+      "apps/daemon/src/modules/*/store/**/*.ts",
+      "apps/daemon/src/modules/agents/scoped/**/*.ts",
+      "apps/daemon/src/modules/search/**/*.ts",
+      "apps/daemon/src/modules/calendar/calendarDatabases.ts",
+      "apps/daemon/src/modules/mail/**/*.ts",
+      "apps/daemon/src/modules/teams/signIn/teamsCookies.ts",
+      "apps/daemon/src/modules/slack/signIn/slackProfile.ts",
+      "apps/daemon/src/modules/notes/noteAttachments.ts",
+      "apps/daemon/src/modules/notes/noteStoreReader.ts",
+      "apps/daemon/src/modules/reminders/reminddReader.ts",
+      "apps/daemon/src/modules/whatsapp/whatsappDatabase.ts",
+      "apps/daemon/src/madeUpData/**/*.ts",
     ],
     rules: {
       "eslint/no-restricted-imports": "off",

@@ -1,0 +1,30 @@
+import { type LobbyCall, openCallLobby } from "../../modules/calls/lobby/callLobby.ts";
+import { Icon } from "../icons/icon.tsx";
+
+interface JoinCallButtonProps {
+  readonly call: LobbyCall;
+  readonly label?: string | undefined;
+  /** Quieter words after the label, such as `in 4 min`. */
+  readonly note?: string | undefined;
+  /** Filled once the call is about to start or runs. */
+  readonly isDue?: boolean | undefined;
+}
+
+/** Opens the last look before the video call of a meeting. */
+export function JoinCallButton({ call, label = "Join", note, isDue = false }: JoinCallButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => openCallLobby(call)}
+      className={`airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-[14px] font-semibold whitespace-nowrap tabular-nums ${
+        isDue
+          ? "bg-accent text-accent-fg hover:bg-accent-deep"
+          : "bg-soft text-ink hover:bg-soft-strong"
+      }`}
+    >
+      <Icon name="video" />
+      {label}
+      {note !== undefined && <span className="font-normal">{note}</span>}
+    </button>
+  );
+}

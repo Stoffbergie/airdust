@@ -15,19 +15,19 @@ Airdust encodes its style guide in deterministic tooling instead of prose. Every
 
 Place code by layer ownership and follow directory casing (enforced by `airdust/file-naming-convention`, `airdust/no-generic-filenames`, and `eslint/no-restricted-imports`):
 
-| Path                                | Owns                                              | Naming                           | Forbidden                                   |
-| ----------------------------------- | ------------------------------------------------- | -------------------------------- | ------------------------------------------- |
-| `packages/contracts/src/`           | Wire schemas & RPC contracts only                 | `camelCase.ts`                   | `node:*`, `effect/Effect`, `@airdust/*`     |
-| `packages/shared/src/`              | Runtime-pure helpers, explicit subpath exports    | `camelCase.ts`                   | `node:*`, barrel `index.ts`                 |
-| `packages/client-runtime/src/`      | Shared client socket/WS transport & state helpers | `camelCase.ts`                   | `node:*`, barrel `index.ts`, daemon imports |
-| `apps/daemon/src/store/`            | Single WAL SQLite store (`StoreDb`, `ScopedDb`)   | `PascalCase.ts`                  | Leaking raw DB handle to `localAccess/`     |
-| `apps/daemon/src/localAccess/`      | ScopeGuard, MAC tokens, handles, CLI/MCP handlers | `PascalCase.ts` / `camelCase.ts` | `node:sqlite`, unscoped `StoreDb`           |
-| `apps/daemon/src/adapters/<app>/`   | One app, reached through its `<app>Module.ts`     | `PascalCase.ts` / `camelCase.ts` | Use from outside (`no-app-internals`)       |
-| `apps/daemon/src/adapters/formats/` | Readers for file formats that several apps use    | `camelCase.ts`                   | Imports from an app's folder                |
-| `apps/web/src/components/`          | Feature views (1 exported component per file)     | `PascalCase.tsx`                 | `node:*`, daemon imports, raw colors        |
-| `apps/web/src/components/ui/`       | Reusable low-level UI primitives                  | `kebab-case.tsx`                 | Feature/business state                      |
-| `apps/web/src/lib/`                 | Pure web helpers & custom React hooks             | `camelCase.ts`                   | Generic `utils.ts` / `helpers.ts`           |
-| `apps/desktop/src/`                 | Thin Electron shell, preload, IPC, updates        | `camelCase.ts` / `PascalCase.ts` | Renderer UI logic                           |
+| Path                                              | Owns                                                              | Naming                            | Forbidden                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------- | ------------------------------------------- |
+| `packages/contracts/src/`                         | Wire schemas & RPC contracts only                                 | `camelCase.ts`                    | `node:*`, `effect/Effect`, `@airdust/*`     |
+| `packages/shared/src/`                            | Runtime-pure helpers, explicit subpath exports                    | `camelCase.ts`                    | `node:*`, barrel `index.ts`                 |
+| `packages/client-runtime/src/`                    | Shared client socket/WS transport & state helpers                 | `camelCase.ts`                    | `node:*`, barrel `index.ts`, daemon imports |
+| `apps/daemon/src/store/` and `store/` in a module | Single WAL SQLite store (`StoreDb`)                               | `PascalCase.ts` / `camelCase.ts`  | Leaking raw DB handle to `localAccess/`     |
+| `apps/daemon/src/modules/agents/localAccess/`     | ScopeGuard, MAC tokens, handles, CLI/MCP handlers                 | `PascalCase.ts` / `camelCase.ts`  | `node:sqlite`, unscoped `StoreDb`           |
+| `apps/daemon/src/modules/<app>/`                  | One app, reached through its `<app>Module.ts`                     | `PascalCase.ts` / `camelCase.ts`  | Use from outside (`no-app-internals`)       |
+| `apps/daemon/src/formats/`                        | Readers for file formats that several apps use                    | `camelCase.ts`                    | Imports from an app's folder                |
+| `apps/web/src/modules/`, `window/`, `workspace/`  | Views and their hooks, by subject (1 exported component per file) | `PascalCase.tsx` / `camelCase.ts` | `node:*`, daemon imports, raw colors        |
+| `apps/web/src/ui/`                                | Reusable low-level UI primitives                                  | `kebab-case.tsx`                  | Feature/business state                      |
+| `apps/web/src/ui/behaviour/`                      | Hooks any module uses: focus, scroll, motion, clock               | `camelCase.ts`                    | Generic `utils.ts` / `helpers.ts`           |
+| `apps/desktop/src/`                               | Thin Electron shell, preload, IPC, updates                        | `camelCase.ts` / `PascalCase.ts`  | Renderer UI logic                           |
 
 Never create generic junk-drawer modules (`utils.ts`, `helpers.ts`, `misc.ts`, `common.ts`, `shared.ts`). Name every module after its domain responsibility (`accountKey.ts`, `scopeGuard.ts`, `inboxFeed.ts`).
 
@@ -41,7 +41,7 @@ Never create generic junk-drawer modules (`utils.ts`, `helpers.ts`, `misc.ts`, `
 | Control-flow nesting depth           | `<= 4`                                           | `airdust/max-nesting-depth`       |
 | Parameters per function              | `<= 4` (use a named options object beyond 4)     | `eslint/max-params`               |
 | Value imports per module             | `<= 15` (`ignoreTypeImports: true`)              | `import/max-dependencies`         |
-| Exported components per feature file | `<= 1` (`apps/web/src/components/*.tsx`)         | `airdust/max-exported-components` |
+| Exported components per feature file | `<= 1` (all but `ui/` in `apps/web/src/`)        | `airdust/max-exported-components` |
 
 ## Code Quality Rules
 

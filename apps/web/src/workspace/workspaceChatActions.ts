@@ -1,0 +1,192 @@
+import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
+import type { WrittenText } from "@airdust/contracts";
+import { CHAT_SOURCE_NAMES } from "@airdust/shared/accounts/chatSources";
+
+import { requestChatSignIn } from "../modules/accounts/connect/chatSignInRequests.ts";
+import {
+  chatDraftKey,
+  markSharedChatSend,
+  rememberChatDraftKey,
+  takeBackChatMessage,
+} from "../modules/chat/messages/chatDelivery.ts";
+import { isChatStored } from "../modules/chat/messages/storedTexts.ts";
+import { tellSent } from "../modules/mail/reply/heldMailActions.ts";
+import { toSentText } from "../modules/writing/drafts/draftText.ts";
+import type { SendReply } from "../modules/writing/editor/sendReply.ts";
+import { endTold, tell } from "../window/headerNotices.ts";
+import { describeFailure, showFailure, showFailureNotice, UNFORESEEN } from "../window/notices.ts";
+import type { WorkspaceActionContext } from "./workspaceActions.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
+
+/** A message for a conversation or a thread. */
+export interface StageChatMessageInput {
+  /** Names the text, so that sending it again after a lost answer does not post it twice. */
+  readonly sendId?: string | undefined;
+  readonly channelId: string;
+  readonly parentId?: string | undefined;
+  /** The message it answers with a quote. */
+  readonly answersId?: string | undefined;
+  readonly body: string;
+  readonly written?: WrittenText | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+  /** True for text that was not written in the box of the chat, so that Undo leaves the box alone. */
+  readonly isShared?: boolean | undefined;
+  /** Keeps restored text separate from any unsent draft already in the chat box on Undo. */
+  readonly keepSeparate?: boolean | undefined;
+  /** Called when the daemon definitively rejected the send (not a lost reply). */
+  readonly onRefused?: (() => void) | undefined;
+  /** Called with why it was not sent. Whoever takes this also shows it. */
+  readonly onFailed?: ((reason: string) => void) | undefined;
+}
+
+/** Sends what was written for a conversation or a thread from there. */
+export function sendTextTo(
+  place: Pick<StageChatMessageInput, "channelId" | "parentId">,
+  onSend: (input: StageChatMessageInput) => Promise<boolean>,
+): SendReply {
+  return (text, options) =>
+    onSend({
+      ...place,
+      sendId: options?.sendId,
+      answersId: options?.answersId,
+      attachments: options?.attachments,
+      keepSeparate: options?.keepSeparate,
+      onFailed: options?.onFailed,
+      ...toSentText(text, "plain"),
+    });
+}
+
+/** Connects an app for the card that lists its accounts, and says how that went. */
+async function connectChatApp(
+  ctx: WorkspaceActionContext,
+  source: "teams" | "slack",
+): Promise<boolean> {
+  const noticeId = `connect-${source}`;
+  const outcome = await requestChatSignIn(source, undefined);
+  await ctx.refreshSnapshot();
+  if (outcome.kind === "signed_in") {
+    endTold(noticeId);
+    return true;
+  }
+  const text =
+    outcome.kind === "failed"
+      ? outcome.reason
+      : `Sign in to ${CHAT_SOURCE_NAMES[source]} on this Mac, then connect again`;
+  showFailureNotice({ text }, noticeId);
+  return false;
+}
+
+const NOT_SENT = "Could not send the message";
+const DETACHED_SEND_ERRORS = new Set([
+  "This was discarded in the outbox, so it is not sent. Send it again if you want it to go out",
+  "An earlier version of this may have been sent already. This text is not sent yet",
+]);
+
+interface StagedChat {
+  readonly outboxId?: string;
+  readonly state?: string;
+  readonly isWaiting?: boolean;
+}
+
+function trackStagedBox(
+  res: { readonly outboxId?: string; readonly state?: string },
+  options: { readonly isShared: boolean; readonly defaultKey: string; readonly boxKey: string },
+): void {
+  if (res.outboxId === undefined) return;
+  if (options.isShared) markSharedChatSend(res.outboxId);
+  else if (res.state !== "confirmed" && options.boxKey !== options.defaultKey) {
+    rememberChatDraftKey(res.outboxId, options.boxKey);
+  }
+}
+
+function announceStagedChat(
+  res: StagedChat,
+  options: {
+    readonly isShared: boolean;
+    readonly keepSeparate: boolean;
+    readonly defaultKey: string;
+    readonly boxKey: string;
+    readonly isThread: boolean;
+  },
+): void {
+  const { isShared, keepSeparate, defaultKey, boxKey, isThread } = options;
+  const { outboxId, state } = res;
+  trackStagedBox(res, options);
+  const isWrittenInChat = !isShared && boxKey === defaultKey;
+  if (isWrittenInChat) return;
+  if (state === "pending_undo" && outboxId !== undefined) {
+    tellSent(isThread ? "Thread reply sent" : "Message sent", res.isWaiting, () =>
+      takeBackChatMessage(outboxId, isShared ? undefined : defaultKey, {
+        useRememberedBox: !isShared,
+        keepSeparate,
+      }),
+    );
+    return;
+  }
+  tell(
+    state === "staged_no_send"
+      ? "Sending is off, so this message was not sent"
+      : "This message has been sent already",
+  );
+}
+
+async function isStoredWithoutAnswer(
+  err: unknown,
+  message: StageChatMessageInput,
+): Promise<boolean> {
+  if (!(err instanceof Error) || err.message !== DAEMON_UNREACHABLE_MESSAGE) return false;
+  return isChatStored(message).catch(() => false);
+}
+
+function tellNotSent(
+  err: unknown,
+  { onRefused, onFailed }: Pick<StageChatMessageInput, "onRefused" | "onFailed">,
+): void {
+  if (err instanceof Error && DETACHED_SEND_ERRORS.has(err.message)) onRefused?.();
+  if (onFailed === undefined) showFailure(err, NOT_SENT);
+  else onFailed(describeFailure(err, UNFORESEEN).text);
+}
+
+/** Chat message staging, reaction toggle, and explicit session unlock actions. */
+export function createChatActions(ctx: WorkspaceActionContext) {
+  return {
+    /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
+    stageChatMessage: async (input: StageChatMessageInput, draftKey?: string): Promise<boolean> => {
+      const { isShared = false, keepSeparate = false, ...rest } = input;
+      const { onRefused, onFailed, ...message } = rest;
+      const defaultKey = chatDraftKey(message.channelId, message.parentId);
+      const boxKey = draftKey ?? defaultKey;
+      try {
+        const res = await callDaemonRpc<StagedChat>("chat.stageMessage", {
+          ...message,
+          ...(isShared && { isShared: true }),
+          ...(keepSeparate && { keepSeparate: true }),
+        });
+        announceStagedChat(res, {
+          isShared,
+          keepSeparate,
+          defaultKey,
+          boxKey,
+          isThread: message.parentId !== undefined,
+        });
+        void ctx.refreshSnapshot();
+        return true;
+      } catch (err) {
+        if (await isStoredWithoutAnswer(err, message)) return true;
+        tellNotSent(err, { onRefused, onFailed });
+        return false;
+      }
+    },
+    toggleChatReaction: (itemId: string, emoji: string) => {
+      void (async () => {
+        try {
+          await callDaemonRpc("chat.toggleReaction", { itemId, emoji });
+        } catch (err) {
+          showFailure(err, "The reaction could not be changed");
+        }
+      })();
+    },
+    unlockTeamsSession: () => connectChatApp(ctx, "teams"),
+    unlockSlackSession: () => connectChatApp(ctx, "slack"),
+  };
+}

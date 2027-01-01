@@ -2,10 +2,10 @@
 import * as NodeTest from "node:test";
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { Connectivity } from "../../apps/daemon/src/server/Connectivity.ts";
 import { DEFAULT_LIVE_SYNC_INTERVAL_MS } from "../../apps/daemon/src/server/DaemonRuntime.ts";
-import { LiveSyncEngine } from "../../apps/daemon/src/server/LiveSyncEngine.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
+import { Connectivity } from "../../apps/daemon/src/sync/Connectivity.ts";
+import { LiveSyncEngine } from "../../apps/daemon/src/sync/LiveSyncEngine.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";
 
 const QUIET_TIME_MS = 30 * 60_000;

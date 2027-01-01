@@ -4,7 +4,7 @@ import * as NodeSea from "node:sea";
 import * as Schema from "effect/Schema";
 
 import { AccountId, ActionGroup, SendPolicy, SourceKind } from "@airdust/contracts";
-import { toAccountIndexKey } from "@airdust/shared/accountKey";
+import { toAccountIndexKey } from "@airdust/shared/accounts/accountKey";
 
 import { DaemonServer } from "./server/DaemonServer.ts";
 import { waitForPreviousDaemonExit } from "./server/instanceLock.ts";

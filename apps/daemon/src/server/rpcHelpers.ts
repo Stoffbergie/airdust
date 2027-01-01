@@ -10,22 +10,25 @@ import {
   type MailFolderKind,
   NewCalendarRepeat,
 } from "@airdust/contracts";
-import { readAgentIcon } from "@airdust/shared/agentIcon";
-import { KnownFailure } from "@airdust/shared/knownFailure";
+import { readAgentIcon } from "@airdust/shared/agents/agentIcon";
+import { KnownFailure } from "@airdust/shared/app/knownFailure";
 
-import { getMailReader } from "../adapters/appModules.ts";
-import { waitsForNetwork } from "../outbox/sendTimes.ts";
-import { queryCalendarEvent } from "../store/CalendarQueries.ts";
-import { CHAT_INBOX_PREFIX } from "../store/chatsWithoutRow.ts";
-import type { ChatClock } from "../store/chatTimeLabels.ts";
-import { reopenUnsentDraft } from "../store/draftApprovals.ts";
-import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
-import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
+import { reopenUnsentDraft } from "../modules/agents/store/drafts/draftApprovals.ts";
+import { getMailReader } from "../modules/appModules.ts";
+import { queryCalendarEvent } from "../modules/calendar/store/CalendarQueries.ts";
+import { CHAT_INBOX_PREFIX } from "../modules/chat/store/list/chatsWithoutRow.ts";
+import type { ChatClock } from "../modules/chat/store/messages/chatTimeLabels.ts";
+import {
+  setAbsentInboxItemState,
+  type setInboxItemState,
+} from "../modules/inbox/store/InboxMutations.ts";
+import { queryInboxItemsByStates } from "../modules/inbox/store/InboxQueries.ts";
+import { waitsForNetwork } from "../modules/outbox/sendTimes.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 
-export { refuse } from "@airdust/shared/knownFailure";
+export { refuse } from "@airdust/shared/app/knownFailure";
 
 const ALLOWED_SOURCE_IDS = new Set<string>([
   "mail",

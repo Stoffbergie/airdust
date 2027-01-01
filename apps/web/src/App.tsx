@@ -1,17 +1,17 @@
-import { AppOverlays } from "./components/AppOverlays.tsx";
-import { CalendarSection } from "./components/CalendarSection.tsx";
-import { EventFormProvider } from "./components/event/EventFormProvider.tsx";
-import { InboxSection } from "./components/InboxSection.tsx";
-import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
-import { OfflineSectionPane } from "./components/OfflineSectionPane.tsx";
-import { RemindersSection } from "./components/RemindersSection.tsx";
-import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
-import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
-import { isDesktopHost } from "./lib/desktopHost.ts";
-import { MeetingsNowContext } from "./lib/meetingCall.ts";
-import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
-import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
-import { isInboxListShown, readNoteReminders } from "./lib/workspaceSlices.ts";
+import { EventFormProvider } from "./modules/calendar/eventForm/EventFormProvider.tsx";
+import { MeetingsNowContext } from "./modules/calendar/meeting/meetingCall.ts";
+import { CalendarSection } from "./modules/calendar/views/CalendarSection.tsx";
+import { InboxSection } from "./modules/inbox/InboxSection.tsx";
+import { NotesLibraryView } from "./modules/notes/list/NotesLibraryView.tsx";
+import { OfflineSectionPane } from "./modules/outbox/OfflineSectionPane.tsx";
+import { RemindersSection } from "./modules/reminders/RemindersSection.tsx";
+import { AppOverlays } from "./window/AppOverlays.tsx";
+import { isDesktopHost } from "./window/desktopHost.ts";
+import { WorkspaceSidebar } from "./window/sidebar/WorkspaceSidebar.tsx";
+import { WorkspaceNotice } from "./window/WorkspaceNotice.tsx";
+import { useAirdustWorkspace } from "./workspace/useAirdustWorkspace.ts";
+import { describeConnectionProblem } from "./workspace/workspaceProblem.ts";
+import { isInboxListShown, readNoteReminders } from "./workspace/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 

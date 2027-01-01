@@ -11,7 +11,7 @@ export default defineConfig({
     target: "node26",
     outDir: "dist",
     emptyOutDir: false,
-    ssr: NodePath.resolve(import.meta.dirname, "src/store/searchLaneWorker.ts"),
+    ssr: NodePath.resolve(import.meta.dirname, "src/modules/search/searchLaneWorker.ts"),
     rollupOptions: {
       output: {
         entryFileNames: "searchLaneWorker.mjs",

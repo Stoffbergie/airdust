@@ -65,8 +65,7 @@ export const maxExportedComponents = defineRule({
     const relPath = toRepoRelative(context.filename);
     if (
       isTestFile(relPath) ||
-      !relPath.startsWith("apps/web/src/components/") ||
-      relPath.startsWith("apps/web/src/components/ui/") ||
+      !/^apps\/web\/src\/(?:modules|window|workspace)\//.test(relPath) ||
       !relPath.endsWith(".tsx")
     ) {
       return {};
@@ -106,7 +105,7 @@ export const maxExportedComponents = defineRule({
           value: exportedComponents.size,
           limit: STYLE_LIMITS.maxExportedComponents,
           growHint:
-            "Keep one exported feature component per file in apps/web/src/components/; move extra components into their own PascalCase files.",
+            "Keep one exported feature component per file in apps/web/src/modules/; move extra components into their own PascalCase files.",
           subject: `Component file "${relPath}"`,
           unit: "exported components",
         });

@@ -1,15 +1,15 @@
 // @effect-diagnostics globalDate:off
-import { FeedbackDesk } from "../../apps/daemon/src/feedback/FeedbackDesk.ts";
-import { AccessRequests } from "../../apps/daemon/src/server/AccessRequests.ts";
-import { Connectivity } from "../../apps/daemon/src/server/Connectivity.ts";
+import { AccessRequests } from "../../apps/daemon/src/modules/agents/AccessRequests.ts";
+import { FeedbackDesk } from "../../apps/daemon/src/modules/feedback/FeedbackDesk.ts";
+import { OwnPresence } from "../../apps/daemon/src/modules/presence/OwnPresence.ts";
+import { SearchLane } from "../../apps/daemon/src/modules/search/SearchLane.ts";
 import {
   type DaemonRpcContext,
   dispatchDaemonRpc,
 } from "../../apps/daemon/src/server/DaemonRpcHandlers.ts";
-import { OwnPresence } from "../../apps/daemon/src/server/OwnPresence.ts";
-import { SearchLane } from "../../apps/daemon/src/store/SearchLane.ts";
 import { SnapshotParts } from "../../apps/daemon/src/store/SnapshotParts.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
+import { Connectivity } from "../../apps/daemon/src/sync/Connectivity.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";
 import { countWork } from "./workCounter.ts";
 

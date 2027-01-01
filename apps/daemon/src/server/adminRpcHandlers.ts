@@ -1,24 +1,25 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodePath from "node:path";
 
-import { setAgentIcon } from "../store/AgentIcons.ts";
+import { SOURCE_RPC_HANDLERS } from "../modules/accounts/sourceRpcHandlers.ts";
+import { updateSafetyPolicy } from "../modules/accounts/store/SafetyPolicy.ts";
+import { approveAccessRequests } from "../modules/agents/accessRequestAnswers.ts";
+import { retryAgentKey, startAgentsOver } from "../modules/agents/agentKey.ts";
+import { describeAgentSetup } from "../modules/agents/agentSetup.ts";
+import { copyForAgent } from "../modules/agents/copyForAgent.ts";
+import { setAgentIcon } from "../modules/agents/store/AgentIcons.ts";
 import {
   changeAgent,
   connectNewAgent,
   removeAgent,
   setAgentRevoked,
-} from "../store/AgentSourceMutations.ts";
-import { markOnboardingCompleted } from "../store/OnboardingState.ts";
-import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
-import { approveAccessRequests } from "./accessRequestAnswers.ts";
-import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
-import { describeAgentSetup } from "./agentSetup.ts";
-import { copyForAgent } from "./copyForAgent.ts";
+} from "../modules/agents/store/AgentSourceMutations.ts";
+import { FEEDBACK_RPC_HANDLERS } from "../modules/feedback/feedbackRpcHandlers.ts";
+import { markOnboardingCompleted } from "../modules/firstRun/store/OnboardingState.ts";
+import { NOTIFICATION_RPC_HANDLERS } from "../modules/notifications/notificationRpcHandlers.ts";
+import { OUTBOX_RPC_HANDLERS } from "../modules/outbox/outboxRpcHandlers.ts";
+import { ownPace } from "../sync/OwnPace.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { FEEDBACK_RPC_HANDLERS } from "./feedbackRpcHandlers.ts";
-import { NOTIFICATION_RPC_HANDLERS } from "./notificationRpcHandlers.ts";
-import { OUTBOX_RPC_HANDLERS } from "./outboxRpcHandlers.ts";
-import { ownPace } from "./OwnPace.ts";
 import {
   decodeAgentChange,
   readChosenIcon,
@@ -26,7 +27,6 @@ import {
   readStringList,
   str,
 } from "./rpcHelpers.ts";
-import { SOURCE_RPC_HANDLERS } from "./sourceRpcHandlers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 

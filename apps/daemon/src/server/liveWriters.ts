@@ -1,7 +1,7 @@
-import { getCalendarApp, listMacApps } from "../adapters/appModules.ts";
-import type { CalendarWriter, ReadBack } from "../adapters/calendarApp.ts";
+import { getCalendarApp, listMacApps } from "../modules/appModules.ts";
+import type { CalendarWriter, ReadBack } from "../modules/calendarApp.ts";
+import { VoiceWriter } from "../modules/voice/VoiceWriter.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { VoiceWriter } from "./VoiceWriter.ts";
 
 /** What writes to the calendar and the other apps of this Mac, and writes out voice messages. */
 export interface LiveWriters {

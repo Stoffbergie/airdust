@@ -6,7 +6,11 @@
   },
   "workspaces": {
     "apps/daemon": {
-      "entry": ["src/bin.ts", "src/store/searchLaneWorker.ts", "vite.searchWorker.config.ts"],
+      "entry": [
+        "src/bin.ts",
+        "src/modules/search/searchLaneWorker.ts",
+        "vite.searchWorker.config.ts"
+      ],
       "project": ["src/**/*.ts"]
     },
     "apps/desktop": {

@@ -59,7 +59,7 @@ function collectSubpathViolations(packageDir: string): Array<string> {
   }
   const moduleFiles = walkSourceFiles(NodePath.join(fullDir, "src"), [".ts"])
     .filter((file) => !file.endsWith(".test.ts"))
-    .map((file) => `./${NodePath.basename(file, ".ts")}`)
+    .map((file) => `./${NodePath.relative(NodePath.join(fullDir, "src"), file).slice(0, -3)}`)
     .sort();
   if (JSON.stringify(exportKeys) !== JSON.stringify(moduleFiles)) {
     violations.push(

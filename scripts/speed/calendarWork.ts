@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
-import type { AppliedEvent } from "../../apps/daemon/src/adapters/calendar/eventKitRows.ts";
-import { applyEventKitRead } from "../../apps/daemon/src/adapters/calendar/eventKitSync.ts";
+import type { AppliedEvent } from "../../apps/daemon/src/modules/calendar/eventKitRows.ts";
+import { applyEventKitRead } from "../../apps/daemon/src/modules/calendar/eventKitSync.ts";
 import type { StoreDb } from "../../apps/daemon/src/store/StoreDb.ts";
 import { describeQuietPass, describeStoring, NOW_MS } from "./measurements.ts";
 import type { SpeedMeasurements } from "./speedLimits.ts";

@@ -8,7 +8,7 @@ import { runCommand } from "./signing.ts";
 const LOG_PREFIX = "build:desktop";
 const repoRoot = NodePath.join(import.meta.dirname, "../..");
 const daemonDir = NodePath.join(repoRoot, "apps/daemon");
-const calendarHelperDir = NodePath.join(repoRoot, "apps/calendar-helper");
+const calendarHelperDir = NodePath.join(repoRoot, "helpers/calendar");
 
 function buildDaemonSeaBinary(): string {
   const entry = NodePath.join(daemonDir, "dist/bin.mjs");
@@ -92,9 +92,9 @@ export async function buildNativeArtifacts(): Promise<{
       NodePath.join(repoRoot, "apps/cli/Cargo.toml"),
     ]),
     buildSwift("build Swift EventKit calendar helper", calendarHelperDir),
-    buildSwift("build Swift voice helper", NodePath.join(repoRoot, "apps/voice-helper")),
-    buildSwift("build Swift WhatsApp helper", NodePath.join(repoRoot, "apps/whatsapp-helper")),
-    buildSwift("build Swift notifier", NodePath.join(repoRoot, "apps/notifier")),
+    buildSwift("build Swift voice helper", NodePath.join(repoRoot, "helpers/voice")),
+    buildSwift("build Swift WhatsApp helper", NodePath.join(repoRoot, "helpers/whatsapp")),
+    buildSwift("build Swift notifier", NodePath.join(repoRoot, "helpers/notifier")),
   ] as const;
   await Promise.allSettled(builds);
   const [daemonBin] = await Promise.all(builds);

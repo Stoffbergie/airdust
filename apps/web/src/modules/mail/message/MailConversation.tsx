@@ -1,0 +1,67 @@
+import { useMemo } from "react";
+
+import type { MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
+
+import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
+import { MailStagedReplies, type StagedReplyActions } from "../reply/MailStagedReplies.tsx";
+import { MailMessage } from "./MailMessage.tsx";
+import { OpeningMail } from "./OpeningMail.tsx";
+import { useConversationScroll } from "./useConversationScroll.ts";
+
+const NO_REPLIES: MailThreadDetail["stagedReplies"] = [];
+
+/** Everyone's mails and the replies on their way, oldest first, opened at the newest. */
+export function MailConversation(props: {
+  readonly item: InboxItem;
+  readonly detail: MailThreadDetail | undefined;
+  readonly subject: string;
+  readonly opened: MailThreadMessage | undefined;
+  /** Changes with every pick from a list, so that picking the same mail shows it again. */
+  readonly pick: string;
+  readonly replyActions: StagedReplyActions;
+  readonly onRetryLoad: (() => void) | undefined;
+}) {
+  const { item, detail } = props;
+  const messages = detail?.messages ?? [];
+  const replies = detail?.stagedReplies ?? NO_REPLIES;
+  const ownEntries = useMemo(
+    () =>
+      replies.map(({ id, outboxState }) => ({
+        id,
+        isLeaving: outboxState === "pending_undo",
+      })),
+    [replies],
+  );
+  const { viewportRef, contentRef, onScroll } = useConversationScroll({
+    pick: props.pick,
+    pickedId: props.opened?.id,
+    lastMessageId: messages.at(-1)?.id,
+    ownEntries,
+  });
+  return (
+    <div ref={viewportRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={contentRef} className="flex flex-col gap-7 px-6 pt-3 pb-8">
+        {messages.length === 0 && (
+          <OpeningMail item={item} isLoading={detail === undefined} onRetry={props.onRetryLoad} />
+        )}
+        {messages.map((message, index) => (
+          <MailMessage
+            key={message.id}
+            inboxId={item.id}
+            message={message}
+            isFollowUp={index > 0}
+            accountId={item.accountId}
+            accountAddress={detail?.accountAddress ?? item.account}
+            viewportRef={viewportRef}
+          />
+        ))}
+        <MailStagedReplies
+          inboxId={item.id}
+          threadSubject={props.subject}
+          replies={replies}
+          actions={props.replyActions}
+        />
+      </div>
+    </div>
+  );
+}

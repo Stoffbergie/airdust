@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { ensureLocalProviderFixtures } from "../../apps/daemon/src/adapters/devFixtures/fixtureBuilder.ts";
+import { ensureLocalProviderFixtures } from "../../apps/daemon/src/madeUpData/fixtureBuilder.ts";
 
 const FIRST_ROW_ID = 5000;
 const SENDERS = 60;

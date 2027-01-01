@@ -1,0 +1,50 @@
+import { Icon } from "../../ui/icons/icon.tsx";
+import { IconTooltip } from "../../ui/popups/icon-tooltip.tsx";
+import { closeFeedback, openFeedback } from "./feedbackActions.ts";
+import { useFeedback } from "./feedbackState.ts";
+
+const ACTIVE_CLASS = "airdust-sidebar-active text-[var(--sidebar-ink-active)]";
+
+/** Opens the panel to tell what is wrong or could be better. A dot says a report has news. */
+export function FeedbackButton({ isWide = false }: { readonly isWide?: boolean }) {
+  const { page, isOpening, reports } = useFeedback();
+  const isOpen = page !== null || isOpening;
+  const hasNews = reports.some((report) => report.isNews);
+  const label = hasNews ? "Feedback, there is news about your report" : "Feedback";
+  const dot = hasNews && (
+    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+  );
+  const button = {
+    type: "button",
+    "data-feedback": true,
+    "data-fold": "feedback",
+    "aria-label": label,
+    "aria-expanded": page !== null,
+    onClick: () => (page === null ? openFeedback() : closeFeedback()),
+  } as const;
+  if (isWide) {
+    return (
+      <button
+        {...button}
+        className={`airdust-sidebar-item flex h-[31px] w-full cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] font-medium tracking-[-0.01em] hover:bg-[var(--sidebar-hover)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-ink)]"}`}
+      >
+        <span className="inline-flex items-center gap-2.5">
+          <Icon name="megaphone" filled={isOpen} />
+          <span className="airdust-fold-in">Feedback</span>
+        </span>
+        {dot}
+      </button>
+    );
+  }
+  return (
+    <IconTooltip label="Feedback" side="right" disabled={isOpen}>
+      <button
+        {...button}
+        className={`airdust-press airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] hover:text-[var(--sidebar-ink-active)] ${isOpen ? ACTIVE_CLASS : "text-[var(--sidebar-muted)]"}`}
+      >
+        <Icon name="megaphone" filled={isOpen} />
+        {hasNews && <span className="absolute top-1 right-1 flex">{dot}</span>}
+      </button>
+    </IconTooltip>
+  );
+}

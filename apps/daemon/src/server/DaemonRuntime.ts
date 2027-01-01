@@ -1,25 +1,25 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodePath from "node:path";
 
-import { registerApps } from "../adapters/registerApps.ts";
-import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
-import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
-import type { LastRead } from "../store/accountReadState.ts";
-import type { GrantableAccount } from "../store/AgentConnectionQueries.ts";
-import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
-import { SearchLane } from "../store/SearchLane.ts";
+import type { LastRead } from "../modules/accounts/store/accountReadState.ts";
+import { holdQueuedMessages, loadSafetyPolicy } from "../modules/accounts/store/SafetyPolicy.ts";
+import { openAgentKey } from "../modules/agents/agentKey.ts";
+import type { HandedFile } from "../modules/agents/agentUploads.ts";
+import type { LocalAccessResult } from "../modules/agents/localAccess/ScopeGuard.ts";
+import { LocalAgentCalls } from "../modules/agents/LocalAgentCalls.ts";
+import type { GrantableAccount } from "../modules/agents/store/AgentConnectionQueries.ts";
+import type { OutgoingFile } from "../modules/outbox/outgoingFiles.ts";
+import { WritebackCoordinator } from "../modules/outbox/WritebackCoordinator.ts";
+import { registerApps } from "../modules/registerApps.ts";
+import { SearchLane } from "../modules/search/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
-import { openAgentKey } from "./agentKey.ts";
-import type { HandedFile } from "./agentUploads.ts";
+import { Connectivity } from "../sync/Connectivity.ts";
+import { LiveSyncEngine } from "../sync/LiveSyncEngine.ts";
+import { syncFixtureProviders } from "../sync/syncAllProviders.ts";
 import { clearUpAtStart } from "./clearUpAtStart.ts";
-import { Connectivity } from "./Connectivity.ts";
 import { dispatchDaemonRpc, finishRunningReads } from "./DaemonRpcHandlers.ts";
-import { LiveSyncEngine } from "./LiveSyncEngine.ts";
 import { type LiveWriters, makeLiveWriters } from "./liveWriters.ts";
-import { LocalAgentCalls } from "./LocalAgentCalls.ts";
-import { WritebackCoordinator } from "./WritebackCoordinator.ts";
 
 /** Options for bootstrapping the local `airdustd` runtime. */
 export interface DaemonRuntimeOptions {
