@@ -11,7 +11,7 @@ import {
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { useOpenedConversation, useOpenThread } from "../lib/useConversationReading.ts";
-import { findDmPartnerId, useDmPartner, useIsDmPartnerCurrent } from "../lib/useDmPartner.ts";
+import { findDmPartnerId, useDmPartner } from "../lib/useDmPartner.ts";
 import { useCoverWatch } from "../lib/useIsCovered.ts";
 import { useMessageActions } from "../lib/useMessageActions.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -115,14 +115,12 @@ function ConversationHeader(props: {
 }) {
   const { heading, triage, conversation, onOpenSearch } = props.view;
   const partner = useDmPartner(conversation, heading, props.view.revision);
-  const isPartnerCurrent = useIsDmPartnerCurrent(conversation, heading, props.view.revision);
   const isMuted = conversation.details?.notify.reach === "nothing";
   return (
     <ChatHeaderBar
       heading={heading}
       page={conversation.channelId}
       partner={partner}
-      isPartnerCurrent={isPartnerCurrent}
       isMuted={isMuted}
       onShowPerson={() => props.pane.show("details")}
     >

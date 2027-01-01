@@ -1,7 +1,7 @@
 import type { ChatPersonView } from "@airdust/contracts";
 
 import type { ChatHeading } from "./chatHeading.ts";
-import { useChatPerson, useIsChatPersonCurrent } from "./useChatPerson.ts";
+import { useChatPerson } from "./useChatPerson.ts";
 import type { OpenConversation } from "./useOpenChat.ts";
 
 /**
@@ -49,14 +49,4 @@ export function useDmPartner(
     isOpen: personId !== undefined,
     revision,
   });
-}
-
-/** Whether what is known of the other person is as new as the chat list. */
-export function useIsDmPartnerCurrent(
-  conversation: Pick<OpenConversation, "channelId" | "messages" | "details">,
-  heading: ChatHeading | undefined,
-  revision: number,
-): boolean {
-  const personId = findDmPartnerId(conversation, heading) ?? "";
-  return useIsChatPersonCurrent(conversation.channelId, personId, revision);
 }

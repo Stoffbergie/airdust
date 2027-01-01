@@ -73,6 +73,8 @@ export const DirectMessageView = Schema.Struct({
   isUnsavedPerson: Schema.optional(Schema.Boolean),
   /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
   presence: ChatPresence,
+  /** When they were first seen like that, to tell which of two states is newer. */
+  presenceSinceMs: Schema.optional(Schema.Number),
 });
 export type DirectMessageView = typeof DirectMessageView.Type;
 
@@ -320,6 +322,8 @@ export const ChatPersonView = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   presence: ChatPresence,
+  /** When they were first seen like that, to tell which of two states is newer. */
+  presenceSinceMs: Schema.optional(Schema.Number),
   /** Since when they are not there, as `14:20`, `yesterday` or `23 Dec`, when that is known. */
   awaySince: Schema.optional(Schema.String),
   /** Until when what they are doing lasts, as `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */

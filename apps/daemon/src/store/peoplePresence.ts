@@ -40,6 +40,8 @@ interface SeenPresence extends Omit<SeenPerson, "lastActiveMs"> {
   /** What they would show if they were not out of office. */
   readonly meanwhile: PersonPresence;
   readonly atMs: number;
+  /** When they were first seen like this. */
+  readonly sinceMs: number;
   readonly awaySinceMs?: number | undefined;
 }
 
@@ -73,6 +75,11 @@ function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined
   return isAway(before.meanwhile) ? before.awaySinceMs : Date.now();
 }
 
+function findStateSinceMs(before: SeenPresence | undefined, presence: PersonPresence): number {
+  const isSame = before !== undefined && !isTooOld(before) && before.presence === presence;
+  return isSame ? before.sinceMs : Date.now();
+}
+
 /**
  * Remembers how someone was seen just now, in whichever chat that was, and since when they are
  * away: when the provider says they were last active, unless that is yet to come, or else when they
@@ -89,8 +96,10 @@ export function rememberPersonPresence(
   const isKnown = lastActiveMs !== undefined && lastActiveMs <= Date.now();
   const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(before);
   const awaySinceMs = isAway(presence) ? leftMs : undefined;
+  const shown = addOutOfOffice(person);
   seenByPerson.set(key, {
-    presence: addOutOfOffice(person),
+    presence: shown,
+    sinceMs: findStateSinceMs(before, shown),
     meanwhile: presence,
     atMs: Date.now(),
     awaySinceMs,
@@ -158,6 +167,7 @@ function findUntilMs(
 /** What to show about someone who was seen a moment ago. */
 interface ShownPresence {
   readonly presence: PersonPresence;
+  readonly presenceSinceMs: number;
   readonly awaySince: string | undefined;
   readonly until: string | undefined;
   readonly outOfOffice: ChatPersonView["outOfOffice"];
@@ -207,6 +217,7 @@ export function readShownPresence(
   const untilMs = findUntilMs(accountId, personId, seen, clock.nowMs);
   return {
     presence,
+    presenceSinceMs: seen.sinceMs,
     awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
     until: untilMs === undefined ? undefined : formatChatMessageTime(untilMs, clock),
     outOfOffice: describeOutOfOffice(seen, clock),

@@ -20,13 +20,9 @@ const HEADING_NAME =
 type PersonState = Pick<ChatPersonView, "presence" | "awaySince" | "until" | "outOfOffice">;
 
 /** What is known of the other person says more than the list, unless the list is newer. */
-function findShownState(
-  face: ChatFace,
-  partner: ChatPersonView | null,
-  isPartnerCurrent: boolean,
-): PersonState {
+function findShownState(face: ChatFace, partner: ChatPersonView | null): PersonState {
   if (partner === null || partner.presence === "unknown") return face;
-  const isListNewer = !isPartnerCurrent && face.presence !== "unknown";
+  const isListNewer = (face.presenceSinceMs ?? 0) > (partner.presenceSinceMs ?? 0);
   return isListNewer && face.presence !== partner.presence ? face : partner;
 }
 
@@ -127,8 +123,6 @@ export function ChatHeaderBar(props: {
   readonly page: string;
   /** The other person of a one-to-one chat, once they are known. */
   readonly partner: ChatPersonView | null;
-  /** Whether they were read at least as late as the chat list. */
-  readonly isPartnerCurrent: boolean;
   /** While nothing of it comes into the inbox. */
   readonly isMuted: boolean;
   /** Shows the details of the other person of a one-to-one chat. */
@@ -139,7 +133,7 @@ export function ChatHeaderBar(props: {
   const { heading, partner } = props;
   const face = findFace(heading, partner);
   const personFace = face?.isGroup === false ? face : undefined;
-  const shown = personFace && findShownState(personFace, partner, props.isPartnerCurrent);
+  const shown = personFace && findShownState(personFace, partner);
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6 @max-[440px]:pr-3 @max-[440px]:pl-4">
       {heading !== undefined && (

@@ -237,6 +237,7 @@ function describeOther(
     presence: isBot
       ? "unknown"
       : (seen?.presence ?? ((row.presence ?? "unknown") as ChatPersonView["presence"])),
+    presenceSinceMs: seen?.presenceSinceMs,
     awaySince: seen?.awaySince,
     until: seen?.until,
     outOfOffice: seen?.outOfOffice,

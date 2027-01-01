@@ -14,7 +14,7 @@ import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { COMES_TO_INBOX_SQL } from "./chatNotify.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { IS_GROUP_SQL } from "./groupChat.ts";
-import { readPersonPresence } from "./peoplePresence.ts";
+import { readPresenceObservation } from "./peoplePresence.ts";
 import { type FindPictureUrl, findPicturesFor } from "./personPictures.ts";
 import { filterByIds, sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
@@ -239,10 +239,13 @@ type DirectMessageSqlRow = ListedChatRow & {
   readonly person_kind: string | null;
 };
 
-function readDmPresence(row: DirectMessageSqlRow): DirectMessageView["presence"] {
-  if (row.is_bot === 1 || isBotPersonKey(row.value_norm ?? "")) return "unknown";
-  const livePresence = readPersonPresence(row.account_id, row.value_norm);
-  return livePresence ?? ((row.presence ?? "unknown") as DirectMessageView["presence"]);
+function readDmPresence(
+  row: DirectMessageSqlRow,
+): Pick<DirectMessageView, "presence" | "presenceSinceMs"> {
+  if (row.is_bot === 1 || isBotPersonKey(row.value_norm ?? "")) return { presence: "unknown" };
+  const seen = readPresenceObservation(row.account_id, row.value_norm);
+  if (seen !== undefined) return { presence: seen.presence, presenceSinceMs: seen.sinceMs };
+  return { presence: (row.presence ?? "unknown") as DirectMessageView["presence"] };
 }
 
 function toDirectMessageView(
@@ -272,7 +275,7 @@ function toDirectMessageView(
     unread: row.unread_count,
     ...readChatFlags(row),
     isUnsavedPerson: row.person_kind === UNSAVED_PERSON_KIND || undefined,
-    presence: readDmPresence(row),
+    ...readDmPresence(row),
   };
 }
 

@@ -719,6 +719,10 @@
     transition: none;
   }
 
+  [data-theme="deep"] .airdust-sidebar-item {
+    --out-of-office: #fde047;
+  }
+
   .airdust-sidebar-active {
     background: var(--sidebar-active);
     color: var(--sidebar-ink-active);
