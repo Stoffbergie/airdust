@@ -32,7 +32,7 @@ fn describe_act(can_send: bool) -> Value {
         "withdraw",
     ];
     let mut description =
-        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. edit changes a draft of yours that still waits. Nobody is invited before that"
+        "Write a message, react to a chat message, or write or change an event in a calendar, for the person to approve. Write in the tone that look and open show for that person or chat. edit changes a draft of yours that still waits. Nobody is invited before that"
             .to_string();
     if can_send {
         kinds.extend(["send", "send_new", "send_react", "send_event"]);
@@ -61,6 +61,7 @@ fn describe_act(can_send: bool) -> Value {
             },
             "subject": plain,
             "account": plain,
+            "tone": text("Only when Airdust asked for it: who they are to the person and how they would talk to them, in the person's own words"),
             "emoji": text("For react: 👍, or a name like :tada:"),
             "remove": { "type": "boolean", "description": "Take the reaction back, also one the person put there" },
             "start": text("Only for events, as are end and place. Like 2026-12-08T14:00 in the person's time zone or 2026-12-08T14:00+02:00. Only days for a whole-day event"),
@@ -209,8 +210,8 @@ const EVENT_FIELDS: [&str; 7] = [
 
 fn find_act(arguments: &Value) -> Result<Call, String> {
     let (method, target, used): (_, _, &[&str]) = match arguments["do"].as_str() {
-        Some("reply") => ("drafts.reply", "id", &["text", "files"]),
-        Some("send") => ("replies.send", "id", &["text", "files"]),
+        Some("reply") => ("drafts.reply", "id", &["text", "files", "tone"]),
+        Some("send") => ("replies.send", "id", &["text", "files", "tone"]),
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
         Some("event") => ("drafts.event", "to", &EVENT_FIELDS),
@@ -230,12 +231,12 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         Some("new") => (
             "drafts.message",
             "to",
-            &["text", "files", "subject", "account"],
+            &["text", "files", "subject", "account", "tone"],
         ),
         Some("send_new") => (
             "messages.send",
             "to",
-            &["text", "files", "subject", "account"],
+            &["text", "files", "subject", "account", "tone"],
         ),
         Some("react") => ("drafts.reaction", "id", &["emoji", "remove"]),
         Some("send_react") => ("reactions.send", "id", &["emoji", "remove"]),
@@ -247,7 +248,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         }
     };
     let unused: Vec<_> = [
-        "account", "subject", "files", "start", "end", "place", "teams", "version",
+        "account", "subject", "files", "start", "end", "place", "teams", "version", "tone",
     ]
     .into_iter()
     .filter(|name| !arguments[name].is_null() && !used.contains(name))

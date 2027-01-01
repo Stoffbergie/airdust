@@ -240,6 +240,19 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
   return { ok: true, id, accountId: mail.accountId, to: targets.reply, subject, text };
 }
 
+/** Who an answer to a mail goes to first. */
+export function findMailReceiver(
+  store: StoreDb,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): (MailAddress & { readonly accountId: string }) | undefined {
+  const mail = findMailToAnswer(store, accountIds, id);
+  const answered = mail && readAnsweredMessage(store, mail);
+  const targets = answered && queryReplyTargets(store, answered);
+  const [first] = parseMailAddresses(targets?.reply ?? "").addresses;
+  return mail && first && { ...first, accountId: mail.accountId };
+}
+
 /**
  * Leaves a reply waiting for the person, on behalf of a connection. The connection chooses the
  * message and the words. The account and who gets it follow from the message, and nothing goes out.

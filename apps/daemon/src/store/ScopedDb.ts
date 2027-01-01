@@ -1,10 +1,13 @@
 import type { AgentLevel, AgentRights } from "@airdust/contracts";
-import { levelInAccount, levelOf, withoutLooseRights } from "@airdust/shared/agentRights";
 
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import { type AccountReadState, describeReadState, type LastRead } from "./accountReadState.ts";
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
-import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
+import {
+  type GrantableAccount,
+  limitRights,
+  queryGrantableAccounts,
+} from "./AgentConnectionQueries.ts";
 import { type FindFiles, openScopedMessages, type ScopedMessages } from "./ownMessages.ts";
 import {
   type AttachmentRequest,
@@ -27,6 +30,7 @@ import {
   type SearchRequest,
 } from "./scopedSearch.ts";
 import { listByState, type ListedState } from "./scopedStates.ts";
+import { openScopedWriting, type ScopedWriting } from "./scopedWriting.ts";
 import type { SearchedPeople } from "./searchConditions.ts";
 import type { SearchLane } from "./SearchLane.ts";
 import { resolveId, shortenId } from "./shortIds.ts";
@@ -63,6 +67,8 @@ export interface ScopedDb {
   /** Finds or opens the WhatsApp chat with a phone number, and gives its id. */
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
   readonly calendar: ScopedCalendar;
+  /** How the person writes to somebody. */
+  readonly writing: ScopedWriting;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
 }
@@ -74,19 +80,6 @@ interface ScopedDbHost {
   /** Reads a file of a message that may be read, from what is on this Mac. */
   readonly readFile: ReadFile;
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
-}
-
-/**
- * Keeps the rights that count in these accounts. In a calendar that became read only that is only
- * reading, whatever was given before.
- */
-function limitRights(rights: AgentRights, accounts: ReadonlyArray<GrantableAccount>): AgentRights {
-  const writableIds = accounts.filter(({ readOnly }) => !readOnly).map(({ id }) => id);
-  return withoutLooseRights({
-    ...rights,
-    read: accounts.map(({ id }) => id),
-    draft: writableIds.filter((id) => rights.draft.includes(id)),
-  });
 }
 
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
@@ -105,13 +98,13 @@ export function createScopedDb(
     grant.rights.read.includes(id),
   );
   const accountIds = accounts.map((account) => account.id);
-  const rights = limitRights(grant.rights, accounts);
+  const { rights, level, levelIn } = limitRights(grant.rights, accounts);
   return {
     connectionId: grant.connectionId,
     accounts,
-    level: levelOf(rights),
+    level,
     canSend: store.allowSend,
-    levelIn: (accountId) => levelInAccount(rights, accountId),
+    levelIn,
     readState: (account) => describeReadState(store.db, account.id, host.lastRead(account)),
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     shortenId: (kind, id) => shortenId(store, kind, id),
@@ -146,6 +139,7 @@ export function createScopedDb(
       ),
     openChatWithNumber: (accountId, digits) => host.openChatWithNumber(accountId, digits),
     calendar: openScopedCalendar(store, accountIds),
+    writing: openScopedWriting(store, accountIds),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }

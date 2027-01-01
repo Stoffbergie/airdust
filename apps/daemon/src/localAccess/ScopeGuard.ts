@@ -3,26 +3,20 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 
 import type { AgentUse } from "../store/AgentActivity.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import {
-  ArgumentError,
-  readId,
-  readPage,
-  readRequest,
-  refuseUnknownArguments,
-} from "./callArguments.ts";
-import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
+import { ArgumentError, readPage, readRequest, refuseUnknownArguments } from "./callArguments.ts";
+import { describeList, describeRead } from "./describeUse.ts";
 import { editDraft, OWN_OPERATIONS } from "./draftEdit.ts";
 import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
 import { look, writeRights } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
+import { draftMessage, sendMessage } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
+import { draftReply, sendReply } from "./reply.ts";
 import { search } from "./search.ts";
 import { describeSendingIn } from "./sendingNotes.ts";
-import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 interface LocalAccessFailure {
   readonly ok: false;
@@ -90,32 +84,6 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
 };
 
-const DRAFT_PROBLEMS = {
-  notFound: { ok: false, code: "notFound", message: "Nothing with that id can be answered" },
-  unknownMessage: {
-    ok: false,
-    code: "notFound",
-    message:
-      "This id does not say which message you mean. For mail, search again and use its new id. In a channel, use the id of a message that somebody else wrote. In the chat the person has with themselves, they have to write something first",
-  },
-  notAllowedHere: {
-    ok: false,
-    code: "forbidden",
-    message: "You may only read this account. Ask for more with request_access (airdust ask)",
-  },
-  alreadyWaiting: invalid(
-    "Your draft for this conversation is still waiting for the person to look at it. Change that one with edit",
-  ),
-  alreadyAnswered: invalid(
-    "This message has an answer already or is not the last one of its conversation, so an answer is only possible as a draft",
-  ),
-  noRecipient: invalid("This mail has no address to answer"),
-  incomplete: invalid(
-    "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft",
-  ),
-  tooLong: invalid("This is too long for one message in that chat"),
-} as const;
-
 /** What `whoami` says a connection may do besides sending. */
 const ACCESS_NOTES = {
   read: "read only",
@@ -123,57 +91,15 @@ const ACCESS_NOTES = {
   write: "read, write drafts",
 } as const;
 
-const SEND_PROBLEMS = {
-  ...DRAFT_PROBLEMS,
-  notAllowedHere: {
-    ok: false,
-    code: "forbidden",
-    message:
-      "You may not send from this account. Leave a draft, or ask with request_access (airdust ask)",
-  },
-  sendingOff: SENDING_OFF,
-} as const;
-
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
-  "replies.send": (scoped, params) => {
-    const message = readWrittenMessage(scoped, params);
-    const outcome = scoped.messages.sendReply(readId(params, "the message to answer"), message);
-    if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
-    const { id, accountId, to, subject } = outcome;
-    const data = {
-      id,
-      accountId,
-      to,
-      subject,
-      ...scoped.messages.describeText(outcome),
-      files: nameFiles(message),
-      state: GOES_OUT_SOON,
-    };
-    return { ok: true, data, use: describeReply(outcome) };
-  },
+  "replies.send": sendReply,
   "messages.send": sendMessage,
   "reactions.send": sendReaction,
   ...EVENT_SENDS,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
-  "drafts.reply": (scoped, params) => {
-    const message = readWrittenMessage(scoped, params);
-    const outcome = scoped.messages.draftReply(readId(params, "the message to answer"), message);
-    if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
-    const { id, accountId, to, subject } = outcome;
-    const state = "waiting for the person to approve it";
-    const data = {
-      id,
-      accountId,
-      to,
-      subject,
-      ...scoped.messages.describeText(outcome),
-      files: nameFiles(message),
-      state,
-    };
-    return { ok: true, data, use: describeDraft(outcome) };
-  },
+  "drafts.reply": draftReply,
   "drafts.message": draftMessage,
   "drafts.reaction": draftReaction,
   "drafts.edit": editDraft,
@@ -204,15 +130,15 @@ const KNOWN_ARGUMENTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   readAttachment: ["id", "name", "offset"],
   "chats.list": ["limit", "offset"],
   "calendar.list": ["from", "to", "busy", "limit", "offset"],
-  "drafts.reply": ["id", "text", "files"],
-  "drafts.message": ["to", "subject", "text", "account", "files"],
+  "drafts.reply": ["id", "text", "files", "tone"],
+  "drafts.message": ["to", "subject", "text", "account", "files", "tone"],
   "drafts.reaction": ["id", "emoji", "remove"],
   "drafts.event": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
   "drafts.eventChange": ["id", "subject", "text", "start", "end", "place"],
   "drafts.edit": ["id", "text", "files", "subject", "start", "end", "place", "version"],
   "events.send": ["to", "subject", "text", "account", "start", "end", "place", "teams"],
-  "replies.send": ["id", "text", "files"],
-  "messages.send": ["to", "subject", "text", "account", "files"],
+  "replies.send": ["id", "text", "files", "tone"],
+  "messages.send": ["to", "subject", "text", "account", "files", "tone"],
   "reactions.send": ["id", "emoji", "remove"],
   "messages.status": ["id"],
   "messages.withdraw": ["id"],
