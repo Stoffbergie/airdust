@@ -1,5 +1,6 @@
 import { WaitingDraftsContext } from "../lib/chatDrafts.ts";
 import { describeConversationActions } from "../lib/conversationActions.ts";
+import { useFailedMailRows } from "../lib/sentMailRow.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import {
   readNoteReminders,
@@ -99,6 +100,7 @@ function renderMeetingsNow(ws: Workspace) {
 /** The Inbox: its list, and beside it the open item. */
 export function InboxSection({ ws }: { readonly ws: Workspace }) {
   const zeroFacts = buildZeroFacts(ws);
+  useFailedMailRows(ws);
   return (
     <WaitingDraftsContext value={describeDrafts(ws)}>
       <InboxWorkspaceView
@@ -168,7 +170,6 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onForwardMail={(inboxId, itemId) =>
           void ws.forwardMail({ inboxId, itemId, openedItemId: ws.inspectedHistoryId ?? undefined })
         }
-        onSendMailNow={(outboxId, inboxId) => void ws.sendMailNow(outboxId, inboxId)}
         onSendHeldMail={(outboxId, inboxId) =>
           void ws.sendHeldMail({ outboxId, inboxId, isInView: true })
         }

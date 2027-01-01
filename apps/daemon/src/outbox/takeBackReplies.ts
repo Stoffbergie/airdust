@@ -2,8 +2,8 @@
 import { returnToDraft } from "../store/draftApprovals.ts";
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { SENDS_AT_SQL } from "./sendGrace.ts";
 import { findRefusal } from "./sendPermission.ts";
+import { SENDS_AT_SQL } from "./sendTimes.ts";
 import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
 
 interface UnsentReplyRow {

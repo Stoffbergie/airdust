@@ -85,9 +85,7 @@ export function MeetingAnswers(props: {
     );
   }
   const lastAnswer = isLive ? findLastAnswer(control) : undefined;
-  const isLocked =
-    isLive &&
-    (control.isBusy || lastAnswer?.state === "sending" || lastAnswer?.state === "uncertain");
+  const isLocked = isLive && (control.isBusy || lastAnswer?.state === "sending");
   const isPendingSend = lastAnswer?.state === "waiting" || lastAnswer?.state === "sending";
   const meeting = isLive ? control.meeting : undefined;
   const knownStatus = meeting?.isAnswerUnknown === true ? undefined : rsvpStatus;

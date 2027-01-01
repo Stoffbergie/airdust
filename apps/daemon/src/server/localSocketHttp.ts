@@ -7,8 +7,8 @@ import type { DaemonRuntime } from "./DaemonRuntime.ts";
 import { readBearerToken, readJsonBody, sendJson } from "./httpHelpers.ts";
 
 /**
- * What needs nothing read: what a connection may do, and what it does with a message it wrote. Its
- * minute to take one back does not wait.
+ * What needs nothing read: what a connection may do, and what it does with a message it wrote.
+ * Taking one back does not wait.
  */
 const CALLS_WITHOUT_READING: ReadonlySet<string> = new Set([
   "rights",

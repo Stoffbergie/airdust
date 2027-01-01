@@ -7,7 +7,7 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 - **The Meaning Rule.** Everything stays neutral unless colour carries meaning: amber is a flag/star or an agent that waits for your answer (also while its row is open), red is an error, a destructive confirm word or a call that is being recorded, a dot is a person's presence (paired with words where space allows), a muted tint identifies a person, and the colour of links is for links, mentions and the arrow at a quoted message. Unread, open, picked, and active states use weight and neutral steps only, never colour.
 - **The Thread Line Rule.** A single 1px strong hairline (`border-l border-hairline-strong`) draws every parent-to-child relationship: team -> channels, post -> replies, root -> thread pane, quoted words. Never thicker than 1px, never coloured, never on a filled or rounded box. The one box is a message inside another: see "Conversations". In the search window the line curves from a chat into each message found in it, and is 1.5px so that the curve reads.
 - **The Silent Health Rule.** Healthy states draw nothing. No permanent green "Up to date" dots, no "Available" pills, no decorative status badges. A single quiet notice bar appears only when an actionable failure requires the user (missing permission, sign-in expired, send problem) and vanishes once resolved.
-- **A notice stands on the thing it is about.** Undo and what went wrong show on that row, message, file or event. What has no such place is plain words beside the buttons in the header of the page on screen (`HeaderWords`), and stays with that page. Nothing ever floats over the window or along its edge: no popup, no toast, no bar.
+- **A notice stands on the thing it is about.** Undo and what went wrong show on that row, message, file or event. A message shows as sent from the moment it is written. Only one that waits for a connection or was not sent says so, on the message itself. What has no such place is plain words beside the buttons in the header of the page on screen (`HeaderWords`), and stays with that page. Nothing ever floats over the window or along its edge: no popup, no toast, no bar.
 - **Guide, or offer Report.** A failure Airdust knows is a `KnownFailure`: it says what to do and is never called an error. Any other says plainly what did not happen, never the raw error, and offers Report, which fills in the feedback and waits. Report text holds no names and no message text.
 - **The Raised Rule.** Anything that opens over the page has no outline: menus, hover cards, pickers, tooltips, the message toolbar, dialogs and drawers. It sits on a lighter surface with a soft shadow (`airdust-raised`, or `airdust-pop` with rounded corners). In dark every surface, line and quiet text inside it is one step lighter than on the page.
 - **The Fill Rule.** Nothing on the page is drawn with an outline: mentions, cards, chips, buttons and choices are a soft fill, and what is chosen has a stronger one. The reply box is a fill as well, with its whole row of tools always in view. Dividers and the ring of the keyboard focus stay.
@@ -48,7 +48,7 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 - **An app that needs something says so in the list** in amber, "Sign in" or "No access". One that is off or was never connected is muted. One that is well says nothing.
 - **Every app page has the same order:** its accounts, what comes in, the app itself, then what Airdust can change, which stays within reach while the app is off.
 - **A switch lives in one place.** What is about one app is on the page of that app. What is about all of them, like sending, is on a page above.
-- **A choice that gives up a safeguard** is amber with a warning sign for as long as it is on, and pointing at it says what is given up, as Instant under Time to undo does.
+- **A choice that gives up a safeguard** is amber with a warning sign for as long as it is on, and pointing at it says what is given up.
 - **Rows that belong together share one soft fill** with a name above it. A row says under its name what the switch does when the name does not.
 - **A choice that can be seen is a picture:** the themes, the inbox list and the app icon.
 
@@ -84,6 +84,15 @@ New mail only comes in while Apple Mail runs, so Airdust keeps it running out of
 - **How Mail runs is read from macOS** and never kept as a setting, so Maildust and Airdust cannot undo each other. While Maildust runs, the restart that gives back memory is left to it.
 - **Nothing here makes macOS ask for a permission.** The windows of a quiet Mail are only closed when Airdust may control Mail already.
 - The start without a Dock icon uses an option macOS does not document. Without it Mail starts hidden, with its Dock icon.
+
+### Setting WhatsApp up
+
+WhatsApp needs its own app, a linked phone and access to its window. Where one of them is missing, Settings shows the three steps in place of the button that adds it.
+
+- **All steps stay in view.** The next one is open, with what to do and one button. What is done gets a tick.
+- **Airdust sees by itself** when a step is done, and adds WhatsApp after the last one.
+- **Only what is missing is asked.** Somebody who has all three sees the button alone.
+- **WhatsApp comes in front once,** when the person presses "Show the code". It goes out of sight again at the end.
 
 ### WhatsApp in the background
 

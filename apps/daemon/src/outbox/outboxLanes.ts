@@ -36,8 +36,12 @@ const followsPartSql = (row: string, states: string) => `(${row}.payload_json ->
 const MOVING_STATES = `'pending_undo', 'dispatching'`;
 const STUCK_STATES = `'failed', 'uncertain', 'staged_no_send'`;
 
-/** Whether a message can only go out once the person did something about a part before it. */
+/** Whether a message cannot go out yet because of a part before it. */
 export const isBehindStuckPartSql = (row: string) => followsPartSql(row, STUCK_STATES);
+
+/** Whether a message can only go out once the person did something about a part before it. */
+export const isBehindUnsentPartSql = (row: string) =>
+  followsPartSql(row, `'failed', 'staged_no_send'`);
 
 /**
  * Has a chat message wait for the ones written before it in the same conversation. Those that still

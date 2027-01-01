@@ -7,7 +7,6 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock } from "@airdust/shared/inboxTime";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
-import { tell } from "../headerNotices.ts";
 import { showFailure, showFailureNotice } from "../notices.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
 import { changeAtOnce, forgetRefusal } from "./eventChanges.ts";
@@ -144,20 +143,8 @@ function takeAway(
     return Promise.resolve(false);
   }
   const sent = view.meeting?.lastSend;
-  if (event.isUnsent === true && sent !== undefined) {
-    if (sent.state === "uncertain") {
-      tell("Airdust cannot tell whether this was sent yet. Check Teams or try again.");
-      return Promise.resolve(false);
-    }
-    return takeBackSend(sent.outboxId);
-  }
-  if (view.isMeeting && !event.isCancelled) {
-    if (sent?.kind === "cancel" && sent.state === "uncertain") {
-      tell("Airdust cannot tell whether this was cancelled yet. Check again first.");
-      return Promise.resolve(false);
-    }
-    return cancelMeeting(event.id);
-  }
+  if (event.isUnsent === true && sent !== undefined) return takeBackSend(sent.outboxId);
+  if (view.isMeeting && !event.isCancelled) return cancelMeeting(event.id);
   return isAllDayLike(event) ? onDeleteEvent(event.id) : deleteAtOnce(event);
 }
 

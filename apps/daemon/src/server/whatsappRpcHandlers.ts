@@ -1,6 +1,7 @@
-import type { WhatsAppSendingView } from "@airdust/contracts";
+import type { WhatsAppSendingView, WhatsAppSetupView } from "@airdust/contracts";
 
 import { hideWhatsApp, readWhatsAppState, showWhatsApp } from "../adapters/whatsapp/whatsappApp.ts";
+import { openWhatsAppInStore, readWhatsAppSetup } from "../adapters/whatsapp/whatsappSetup.ts";
 import { findSendShortcut, offerSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
 import { hasWindowAccess } from "../adapters/whatsapp/whatsappWindow.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -19,9 +20,21 @@ async function readSending(ctx: DaemonRpcContext): Promise<WhatsAppSendingView> 
   return { hasShortcut: shortcutId !== undefined, mayUseWindow, app };
 }
 
+const ALL_SET_UP: WhatsAppSetupView = {
+  isInstalled: true,
+  mayRead: true,
+  isLinked: true,
+  mayUseWindow: true,
+};
+
 /** What sending with WhatsApp needs on this Mac, registered on `DaemonRpcHandlers`. */
 export const WHATSAPP_RPC_HANDLERS: Record<string, RpcHandler> = {
   "whatsapp.readSending": readSending,
+  "whatsapp.readSetup": (ctx) => (ctx.mode === "live" ? readWhatsAppSetup() : ALL_SET_UP),
+  "whatsapp.openInStore": async (ctx) => {
+    if (ctx.mode === "live") await openWhatsAppInStore();
+    return { ok: true };
+  },
   "whatsapp.offerShortcut": async (ctx) => {
     if (ctx.mode === "live") await offerSendShortcut();
     return { ok: true };

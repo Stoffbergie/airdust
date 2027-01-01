@@ -323,16 +323,16 @@ fn usage() -> String {
          message <to> <text> [subject] [account]\n                    \
          Write a new mail or chat message that waits for your approval. <to> is a\n                    \
          chat, mail addresses, or for WhatsApp a phone number like +27821234567\n  \
-         reply <id> <text> Send a reply to a mail or chat, if this token may, after the time to stop it\n  \
+         reply <id> <text> Send a reply to a mail or chat, if this token may\n  \
          send <to> <text> [subject] [account]\n                    \
-         Send a new mail or chat message to anyone, if this token may, after the time to stop it\n  \
+         Send a new mail or chat message to anyone, if this token may\n  \
          attach <file>     Hand over a file, and get the id to send it with\n  \
          react <id> <emoji> [--remove]\n                    \
          React to one chat message, or take a reaction back, once you approve it\n  \
          send-react <id> <emoji> [--remove]\n                    \
-         The same without asking, if this token may, after the time to stop it\n  \
+         The same without asking, if this token may\n  \
          status <id>       Show what became of a message you wrote\n  \
-         withdraw <id>     Take back a draft, or what you sent before the time to stop it is over\n  \
+         withdraw <id>     Take back a draft, or what you sent that still waits for a connection\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
          inbox, search, read, chats and calendar give one page. --limit <number> says how much, and\n\

@@ -85,7 +85,8 @@ export async function sendHeldChat(
       )
       .run(now, now, outboxId);
     store.db
-      .prepare(`UPDATE items SET created_at = ? WHERE id = (SELECT op_id FROM outbox WHERE id = ?)`)
+      .prepare(`UPDATE items SET created_at = ?, flags_mask = flags_mask & ~64
+         WHERE id = (SELECT op_id FROM outbox WHERE id = ?)`)
       .run(now, outboxId);
   });
   store.bumpRevision();

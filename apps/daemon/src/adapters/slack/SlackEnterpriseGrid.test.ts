@@ -402,7 +402,6 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         chatSender: (row) =>
           sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });

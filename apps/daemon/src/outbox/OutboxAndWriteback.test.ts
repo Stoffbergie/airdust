@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("Single outbox dispatcher invariants", () => {
-  it("never flushes historical staged_no_send rows when allowSend flips on, and respects undoGraceMs", async () => {
+  it("never flushes historical staged_no_send rows when allowSend flips on", async () => {
     const dir = makeTempDir("airdust-outbox-");
     const store = new StoreDb({ dbPath: NodePath.join(dir, "store.sqlite"), allowSend: false });
     try {
@@ -70,30 +70,16 @@ describe("Single outbox dispatcher invariants", () => {
         accountAddress: "dirk@tidewell.co",
         to: "annelie@tidewell.co",
         subject: "Staged while on",
-        body: "Ready after grace period",
+        body: "Ready at once",
       });
       expect(newPending.state).toBe("pending_undo");
 
       const sentIds: Array<string> = [];
-      const tooEarly = await dispatchPendingOutbox(store, {
-        mode: "live",
-        dataDir: dir,
-        runner: NOOP_RUNNER,
-        nowMs: Date.now(),
-        undoGraceMs: 60_000,
-        mailSender: (req) => {
-          sentIds.push(req.outboxId);
-          return Promise.resolve({ status: "confirmed", providerRef: req.messageId });
-        },
-      });
-      expect(tooEarly.claimed).toBe(0);
-
       const fixtureBlocked = await dispatchPendingOutbox(store, {
         mode: "local-fixtures",
         dataDir: dir,
         runner: NOOP_RUNNER,
         nowMs: Date.now() + 10_000,
-        undoGraceMs: 0,
         mailSender: (req) => {
           sentIds.push(req.outboxId);
           return Promise.resolve({ status: "confirmed", providerRef: req.messageId });
@@ -106,7 +92,6 @@ describe("Single outbox dispatcher invariants", () => {
         dataDir: dir,
         runner: NOOP_RUNNER,
         nowMs: Date.now() + 10_000,
-        undoGraceMs: 5_000,
         mailSender: (req) => {
           sentIds.push(req.outboxId);
           return Promise.resolve({ status: "confirmed", providerRef: req.messageId });
@@ -175,7 +160,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "uncertain", reason: "timed_out" });
@@ -189,7 +173,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "confirmed", providerRef: "never" });
@@ -223,7 +206,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: () => {
           calls += 1;
           return Promise.resolve({ status: "confirmed", providerRef: "never" });
@@ -311,7 +293,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: (req) => {
           sentOrder.push(req.outboxId);
           updateSafetyPolicy(store, "live", { allowSend: false });
@@ -345,7 +326,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: () => Promise.resolve({ status: "confirmed", providerRef: "never" }),
       });
       expect(attRes.failed).toBe(1);
@@ -369,7 +349,6 @@ describe("Single outbox dispatcher invariants", () => {
         mode: "live",
         dataDir: dir,
         runner: NOOP_RUNNER,
-        undoGraceMs: 0,
         mailSender: (req) => Promise.resolve({ status: "confirmed", providerRef: req.messageId }),
       });
       expect(localRes.confirmed).toBe(1);

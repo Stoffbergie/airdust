@@ -98,7 +98,6 @@ interface InboxWorkspaceViewProps {
   readonly onForwardMail: (inboxId: string, itemId?: string) => void;
   readonly onOpenSnoozeFor: (id: string) => void;
   readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
-  readonly onSendMailNow: (outboxId: string, inboxId: string) => void;
   readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
@@ -128,7 +127,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
         hasMoreAccounts: props.hasMoreMailAccounts,
         contacts: props.contacts,
         onCancelOutbox: props.onCancelOutbox,
-        onSendNow: props.onSendMailNow,
         onSendHeldMail: props.onSendHeldMail,
         onEditHeldMail: props.onEditHeldMail,
         onEnableSend: props.onEnableSend,

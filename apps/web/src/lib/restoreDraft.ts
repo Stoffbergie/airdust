@@ -57,9 +57,8 @@ function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
 
 function restoreEmail(mail: PreparedEmail): SavedEmail {
   const saved = readEmails().find((entry) => entry.id === mail.id) ?? toEmailDraft(mail);
-  const email = { ...saved, mayHaveBeenSent: mail.mayHaveBeenSent ?? saved.mayHaveBeenSent };
-  saveEmail(email);
-  return email;
+  saveEmail(saved);
+  return saved;
 }
 
 interface DraftAnswer {
@@ -180,7 +179,6 @@ function mergeSameReply(key: string, current: SavedReply, cancelled: SavedReply)
     ...joinDraftTexts([cancelled, current], "markdown"),
     attachments: [...cancelled.attachments, ...current.attachments],
     outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
-    mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,
     isSuggested: undefined,
   });
 }
@@ -216,11 +214,7 @@ export function restoreCancelledMail(
   const current = readReply(key);
   const isActive = isStarted(current) || current.movedFromNew === true;
   const isStillThere = cancelled.id !== undefined && cancelled.id === current.id;
-  if (isStillThere && isActive) {
-    const mayHaveBeenSent = cancelled.mayHaveBeenSent ?? current.mayHaveBeenSent;
-    saveReply(key, { ...current, mayHaveBeenSent });
-    return undefined;
-  }
+  if (isStillThere && isActive) return undefined;
   if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
   if (!isActive) saveReply(key, { ...cancelled, setAside: setAsideOnInactive(current, cancelled) });
   else if (isSameReply(current, cancelled)) mergeSameReply(key, current, cancelled);

@@ -121,7 +121,7 @@ function requireSender(store: StoreDb, event: CalendarEventView): string {
   const isBusy = last?.state === "pending_undo" || last?.state === "dispatching";
   if (isBusy) throw new KnownFailure("The last change is still being sent");
   if (last?.state === "uncertain") {
-    throw new KnownFailure("The last mail about this may have gone out. Check that first.");
+    throw new KnownFailure("The last change was sent a moment ago. Try again in a minute");
   }
   return mailAccountId;
 }

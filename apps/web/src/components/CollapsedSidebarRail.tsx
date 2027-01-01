@@ -11,6 +11,7 @@ import type {
 import { FeedbackButton } from "./feedback/FeedbackButton.tsx";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
+import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { Icon } from "./ui/icon.tsx";
@@ -240,6 +241,7 @@ export function CollapsedSidebarRail(props: {
       <div className="airdust-no-drag airdust-folded-width flex shrink-0 flex-col items-center gap-1 pt-2">
         {props.networkSign}
         {props.status}
+        <SidebarUpdateButton />
         <FeedbackButton />
         <SidebarSettingsButton
           problem={props.problem}

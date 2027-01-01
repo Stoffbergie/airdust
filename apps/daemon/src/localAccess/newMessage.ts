@@ -8,8 +8,7 @@ import type { Operation } from "./ScopeGuard.ts";
 import { nameFiles, readWrittenMessage } from "./writtenMessage.ts";
 
 /** What becomes of what a connection sends without asking. */
-export const GOES_OUT_SOON =
-  "goes out when the time the person keeps to stop it is over, one minute at most";
+export const GOES_OUT_SOON = "goes out now, or as soon as there is a connection";
 
 const PROBLEMS = {
   notFound:
@@ -21,7 +20,7 @@ const PROBLEMS = {
     "Your message there is still waiting for the person to look at it. Change that one with edit",
   alreadySent:
     "You sent exactly this there today, or the person stopped it. Nothing was sent again",
-  answerGoingOut: "Your answer there goes out within a minute. Send this after it",
+  answerGoingOut: "Your answer there is going out. Send this after it",
   noSubject: "Give the subject of the mail",
   subjectInChat: "A chat message has no subject. Leave subject out",
   tooLong: "This is too long for one message in that chat",
@@ -115,7 +114,7 @@ export const draftMessage: Operation = async (scoped, params) => {
   };
 };
 
-/** Sends a new mail or chat message without asking, after the time to stop it. */
+/** Sends a new mail or chat message without asking. */
 export const sendMessage: Operation = async (scoped, params) => {
   const written = readMessage(scoped, params);
   if (!scoped.canSend) return SENDING_OFF;

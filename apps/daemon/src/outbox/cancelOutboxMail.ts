@@ -74,13 +74,11 @@ export function describeMail(
     readonly id: string;
     readonly kind: string;
     readonly payload: Record<string, unknown>;
-    readonly mayHaveBeenSent?: boolean;
   },
 ) {
-  const { id, kind, payload, mayHaveBeenSent = false } = entry;
-  const held = mayHaveBeenSent ? { mayHaveBeenSent } : {};
+  const { id, kind, payload } = entry;
   const text = (key: string) => readText(payload, key);
-  if (kind === "mail_reply") return { ...describeReply(store, payload), outboxIds: [id], ...held };
+  if (kind === "mail_reply") return { ...describeReply(store, payload), outboxIds: [id] };
   if (kind !== "mail_new") return undefined;
   return {
     kind: "new",
@@ -96,7 +94,6 @@ export function describeMail(
     missingFiles: payload["attachmentNames"] ?? [],
     original: parseOutgoingFiles([payload["original"]])[0],
     ...readSigned(payload),
-    ...held,
   };
 }
 

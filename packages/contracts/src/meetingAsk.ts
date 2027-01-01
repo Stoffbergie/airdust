@@ -16,6 +16,6 @@ export const MeetingAskView = Schema.Struct({
   /** The time that was asked for. */
   startAt: Schema.Number,
   /** `waiting` can still be taken back. `held` was not sent, because sending is off. */
-  state: Schema.Literals(["waiting", "sending", "sent", "held", "failed", "uncertain"]),
+  state: Schema.Literals(["waiting", "sending", "sent", "held", "failed"]),
 });
 export type MeetingAskView = typeof MeetingAskView.Type;

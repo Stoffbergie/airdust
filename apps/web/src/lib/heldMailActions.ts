@@ -2,7 +2,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
 import { tell } from "./headerNotices.ts";
-import { showFailure, tellQueued } from "./notices.ts";
+import { showFailure } from "./notices.ts";
 import {
   forgetMailDraftKey,
   isReminderCompleted,
@@ -11,7 +11,6 @@ import {
   resolveMailDraftKey,
 } from "./reminderDraftKey.ts";
 import { openUnsentReminderReply, relocateMailIfOrphaned } from "./reminderHeldMail.ts";
-import { endReplyUndo, keepReplyUndo } from "./replyUndo.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
 import type { LocalDraftEntry } from "./savedDraftEntries.ts";
 import type { CancelledMail, SavedEmail } from "./savedDrafts.ts";
@@ -30,9 +29,9 @@ export const WAITS_AS_DRAFT = "Not sent. It waits in your inbox as a draft";
 
 /** Says how a cancel went, unless that shows by itself. */
 export function describeCancel(res: CancelledSend, isInView: boolean): string | undefined {
-  if (res.isHeld === true) return "Not sent again. It may have been sent before";
-  if (res.cancelled !== true) return "Message is already sending or sent";
-  return isInView ? undefined : "Cancelled queued send";
+  if (res.isHeld === true) return "Not sent again";
+  if (res.cancelled !== true) return "This message was already sent";
+  return isInView ? undefined : "Not sent";
 }
 
 /** A mail in the outbox, as it is acted on. */
@@ -50,7 +49,6 @@ export type HeldState = Exclude<UnsentMailView["state"], "waiting">;
 export const SEND_LABELS: Record<HeldState, string> = {
   staged_no_send: "Send",
   failed: "Try again",
-  uncertain: "Send again",
 };
 
 const SEND_FAILURES: Record<string, string> = {
@@ -73,13 +71,20 @@ const SEND_FAILURES: Record<string, string> = {
   "error:attachments_unsupported": "Its attachments were not saved. Edit it and attach them again.",
 };
 
-export const MAY_HAVE_BEEN_SENT =
-  "This may have been sent already. Look in Sent before sending it again.";
-
 export const WAITING_FOR_MAIL =
   "Waiting for Apple Mail. If macOS asks whether Airdust may control Mail, choose Allow.";
 
 export const WAITING_FOR_NETWORK = "Goes out when you’re online";
+
+/** Says that something was sent, or that it waits for a connection, with a way back until then. */
+export function tellSent(
+  text: string,
+  isWaiting: boolean | undefined,
+  onCancel: () => unknown,
+): void {
+  if (isWaiting !== true) tell(text);
+  else tell(WAITING_FOR_NETWORK, { action: { label: "Cancel", onAction: onCancel } });
+}
 
 /** Why a queued reply waits although there is a connection. It can be sent without that. */
 export const LOOKING_FOR_ANSWERS = "looking_for_answers";
@@ -98,9 +103,6 @@ const WAITING: Record<string, string> = {
 export function describeHeldMail(state: string | undefined, reason?: string): string | undefined {
   if (UNTRIED_STATES.has(state ?? "")) return WAITING[reason ?? ""];
   const known = SEND_FAILURES[reason ?? ""];
-  if (state === "uncertain") {
-    return known === undefined ? MAY_HAVE_BEEN_SENT : `${known} ${MAY_HAVE_BEEN_SENT}`;
-  }
   if (state !== "failed") return undefined;
   if (known !== undefined) return known;
   const isSentence = reason !== undefined && reason.includes(" ");
@@ -171,14 +173,11 @@ async function takeOutToEdit(
   outboxId: string,
   options?: { readonly useRememberedBox?: boolean },
 ): Promise<TakenOutMail | undefined> {
-  const { mail, mayHaveBeenSent, reopenedDraftInboxId } = await callDaemonRpc<{
+  const { mail, reopenedDraftInboxId } = await callDaemonRpc<{
     readonly mail?: CancelledMail;
-    readonly mayHaveBeenSent: boolean;
     readonly reopenedDraftInboxId?: string;
   }>("outbox.edit", { outboxId });
-  endReplyUndo(outboxId);
   if (mail === undefined) {
-    if (mayHaveBeenSent) tell(MAY_HAVE_BEEN_SENT);
     return reopenedDraftInboxId === undefined
       ? undefined
       : { kind: "draft", inboxId: reopenedDraftInboxId };
@@ -237,7 +236,7 @@ async function openReminderReplyAndTell(
   }
 }
 
-/** Actions on mail that was held back, failed or may not have arrived. */
+/** Actions on mail that was held back or failed. */
 export function createHeldMailActions(
   ctx: WorkspaceActionContext,
   reloadMail: (inboxId: string) => Promise<void>,
@@ -253,24 +252,12 @@ export function createHeldMailActions(
       try {
         const res = await callDaemonRpc<{
           readonly state: string;
-          readonly sendsAt?: number;
+          readonly isWaiting?: boolean;
         }>("outbox.send", { outboxId });
-        const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
-        const undo = () => void cancelQueued({ ...mail, isInView: false });
         if (res.state === "confirmed") tell("This was already sent");
-        else if (mail.isInView) keepReplyUndo(outboxId, { text, sendsAt: res.sendsAt, undo });
-        else tellQueued(text, res.sendsAt, { label: "Cancel", onAction: undo });
+        else if (!mail.isInView) tellSent("Sent", res.isWaiting, () => cancelQueued(mail));
       } catch (err) {
         showFailure(err, "Could not send this message");
-      }
-      await refresh(inboxId);
-    },
-    sendMailNow: async (outboxId: string, inboxId: string): Promise<void> => {
-      try {
-        await callDaemonRpc("outbox.sendNow", { outboxId });
-        endReplyUndo(outboxId);
-      } catch (err) {
-        showFailure(err, "Could not send this message now");
       }
       await refresh(inboxId);
     },

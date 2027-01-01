@@ -11,6 +11,7 @@ import { FeedbackButton } from "./feedback/FeedbackButton.tsx";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarAccountsList } from "./SidebarAccountsList.tsx";
 import { SidebarHeaderBar } from "./SidebarHeaderBar.tsx";
+import { SidebarUpdateButton } from "./SidebarUpdateButton.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { SectionNavIcon } from "./ui/source-icons.tsx";
 
@@ -187,6 +188,7 @@ export function SidebarRail(props: SidebarRailProps) {
         <div className="airdust-open-width shrink-0 pt-2 empty:hidden">{props.networkSign}</div>
       )}
       <div className="airdust-open-width shrink-0 pt-2">
+        <SidebarUpdateButton isWide />
         <FeedbackButton isWide />
         {props.status}
       </div>

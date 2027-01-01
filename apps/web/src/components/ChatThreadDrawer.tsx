@@ -1,8 +1,7 @@
 import type { RefObject } from "react";
 
-import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import type { OwnLook } from "../lib/chatPersonContext.ts";
-import { formatReplyCount } from "../lib/chatReplyLabel.ts";
+import { isHiddenMessage, useWithDeletions } from "../lib/messageDeletions.ts";
 import type { ChatLoading } from "../lib/useChatLoader.ts";
 import { useOpenedThread } from "../lib/useConversationReading.ts";
 import { useLitCount } from "../lib/useLitCount.ts";
@@ -13,10 +12,9 @@ import { useWithSending } from "../lib/useWithSending.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { writeInBox } from "../lib/writeInBox.ts";
-import { ChatDividerLine } from "./ChatDividerLine.tsx";
-import { ChatLoadFailure } from "./ChatLoadFailure.tsx";
 import { ChatMessageBox } from "./ChatMessageBox.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
+import { ChatRepliesStart } from "./ChatRepliesStart.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
 
@@ -90,15 +88,18 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const { channelId, parentId, parentMessage, self, askedAtMs } = props;
   const replies = useWithSending(props.replies, { channelId, parentId, self, askedAtMs });
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
-  const messages = parentMessage ? [parentMessage, ...replies] : replies;
+  const parents = parentMessage ? [parentMessage] : [];
+  const messages = [...parents, ...replies];
+  const shownParents = useWithDeletions(parents, askedAtMs);
+  const shownReplies = useWithDeletions(replies, askedAtMs);
   useOlderFiles(channelId, messages, props.revision);
   const { isThreadedByQuotes, focusCount } = props;
   const box = useThreadBox({ channelId, parentId, messages, isThreadedByQuotes, focusCount });
   const litCount = useLitCount(props.focusedMessage);
   const missingNote = describeMissingReplies(props, loadStatus);
-  const hasFailed = props.loading.hasThreadFailed;
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
-  const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
+  const hiddenCount = shownReplies.filter(isHiddenMessage).length;
+  const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount) - hiddenCount;
   const repliesDay = describeRepliesDay(props, replyTotal > 0 && missingNote === undefined);
   const threadActions = useSteady<ChatMessageActions>({
     ...props.actions,
@@ -128,24 +129,21 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
       >
         {parentMessage !== undefined && (
           <ChatMessageList
-            messages={[parentMessage]}
+            messages={shownParents}
             focusedMessage={props.focusedMessage}
             litCount={litCount}
             actions={threadActions}
           />
         )}
-        {replyTotal > 0 && (
-          <ChatDividerLine label={formatReplyCount(replyTotal)} note={repliesDay.note} />
-        )}
-        {(hasFailed || missingNote !== undefined) && (
-          <p
-            className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${!hasFailed && missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
-          >
-            {hasFailed ? <ChatLoadFailure what="replies" loading={props.loading} /> : missingNote}
-          </p>
-        )}
+        <ChatRepliesStart
+          total={replyTotal}
+          day={repliesDay.note}
+          missingNote={missingNote}
+          isLate={missingNote === LOADING_NOTE}
+          loading={props.loading}
+        />
         <ChatMessageList
-          messages={replies}
+          messages={shownReplies}
           shownDay={repliesDay.shownDay}
           focusedMessage={props.focusedMessage}
           litCount={litCount}

@@ -177,22 +177,8 @@ function judgeChoice(planned: EventSpan, chosen: EventSpan, avoid: TimesToAvoid)
   return { verdict, freeStarts };
 }
 
-const isUncertainUnsent = (event: CalendarEventItem, meeting: MeetingView | undefined) =>
-  event.isUnsent === true && meeting?.lastSend?.state === "uncertain";
-
-const isUncertainCancel = (meeting: MeetingView | undefined) =>
-  meeting?.lastSend?.kind === "cancel" && meeting.lastSend.state === "uncertain";
-
-const canRemoveEvent = (
-  event: CalendarEventItem,
-  meeting: MeetingView | undefined,
-  canChange: boolean,
-  isReady: boolean,
-) =>
-  isReady &&
-  !isUncertainUnsent(event, meeting) &&
-  !isUncertainCancel(meeting) &&
-  (canChange || event.isUnsent === true);
+const canRemoveEvent = (event: CalendarEventItem, canChange: boolean, isReady: boolean) =>
+  isReady && (canChange || event.isUnsent === true);
 
 const isOpenEvent = (event: CalendarEventItem) => !event.isCancelled && event.isUnsent !== true;
 
@@ -200,23 +186,17 @@ const isSampleInvite = (event: CalendarEventItem) =>
   (event.accountId === "calendar:work" || event.accountId === "calendar:personal") &&
   event.inviteId !== undefined;
 
-const hasUncertainAnswer = (meeting: MeetingView | undefined) =>
-  meeting?.lastSend?.kind === "answer" && meeting.lastSend.state === "uncertain";
-
 const canAnswerEvent = (
   event: CalendarEventItem,
   meeting: MeetingView | undefined,
   allowSend: boolean,
-) =>
-  meeting?.canAnswer === true &&
-  !hasUncertainAnswer(meeting) &&
-  (allowSend || isSampleInvite(event));
+) => meeting?.canAnswer === true && (allowSend || isSampleInvite(event));
 
 /** Only Teams passes on another time. */
 const canAskForTime = (canAnswer: boolean, meeting: MeetingView | undefined) =>
   canAnswer && meeting?.teamsAccountId !== undefined;
 
-const ACTIVE_SEND_STATES = new Set(["waiting", "sending", "uncertain", "held"]);
+const ACTIVE_SEND_STATES = new Set(["waiting", "sending", "held"]);
 
 const hasActiveSend = (meeting: MeetingView | undefined) =>
   meeting?.lastSend !== undefined &&
@@ -265,7 +245,7 @@ function readPowers(
   return {
     hasGuests,
     canChange,
-    canRemove: canRemoveEvent(event, meeting, canChange, isReady),
+    canRemove: canRemoveEvent(event, canChange, isReady),
     canAnswer,
     /** Whether a change goes through Teams or the mail, because others hear about it. */
     isMeeting,

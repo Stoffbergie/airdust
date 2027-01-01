@@ -153,10 +153,8 @@ function PeekMessage({
           ))}
         </div>
         <PeekAttachments msg={msg} />
-        {msg.delivery !== undefined && (
-          <p className="text-[11.5px] text-ink-muted">
-            {msg.delivery.state === "uncertain" ? "May not have arrived" : "Not sent yet"}
-          </p>
+        {msg.delivery !== undefined && msg.delivery.state !== "sending" && (
+          <p className="text-[11.5px] text-ink-muted">Not sent yet</p>
         )}
       </div>
     </div>

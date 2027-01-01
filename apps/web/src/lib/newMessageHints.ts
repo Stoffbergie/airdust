@@ -63,8 +63,7 @@ export function useNewMessageHints(
       clearTimeout(timer);
     };
   }, [accountId, subject, chosen, inputKey, revision]);
-  const canMove =
-    email.original === undefined && email.mayHaveBeenSent !== true && subject.trim().length > 0;
+  const canMove = email.original === undefined && subject.trim().length > 0;
   const going = canMove && found?.inputKey === inputKey ? found.hints.going : undefined;
   return { going };
 }
@@ -99,11 +98,7 @@ export function moveToConversation(
   if (isEmptyEmail(email)) return true;
   const key = `mail:${inboxId}`;
   const isTaken = isTied(readReply(key)) || readReply(key).setAside !== undefined;
-  const isBlocked =
-    isTaken ||
-    isAttaching(email.id) ||
-    email.original !== undefined ||
-    email.mayHaveBeenSent === true;
+  const isBlocked = isTaken || isAttaching(email.id) || email.original !== undefined;
   if (isBlocked) {
     saveEmail(email);
     return false;

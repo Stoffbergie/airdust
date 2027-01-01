@@ -1,6 +1,6 @@
 import type { InboxTriageState } from "@airdust/contracts";
 
-import { isBehindStuckPartSql } from "../outbox/outboxLanes.ts";
+import { isBehindUnsentPartSql } from "../outbox/outboxLanes.ts";
 import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { LAST_TEXT_SQL } from "./ChatListQuery.ts";
 import { INBOX_PEER_COLUMNS_SQL } from "./peoplePresence.ts";
@@ -63,7 +63,7 @@ export const JOIN_OWN_ANSWER_SQL = `LEFT JOIN items m ON m.rowid = (
   ORDER BY own.created_at DESC LIMIT 1)`;
 
 const IS_BEHIND_STUCK_PART_SQL = `EXISTS (SELECT 1 FROM outbox
-  WHERE op_id = m.id AND state = 'pending_undo' AND ${isBehindStuckPartSql("outbox")})`;
+  WHERE op_id = m.id AND state = 'pending_undo' AND ${isBehindUnsentPartSql("outbox")})`;
 
 const ANSWER_LABEL_SQL = `CASE (${WITH_UNSENT_SQL} SELECT is_waiting FROM unsent WHERE unsent.row = m.rowid)
   WHEN 0 THEN 'Not sent: ' WHEN 1 THEN 'Waiting to send: '

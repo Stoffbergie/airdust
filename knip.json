@@ -11,7 +11,7 @@
     },
     "apps/desktop": {
       "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["electron-builder"]
+      "ignoreDependencies": ["electron-builder", "original-fs"]
     },
     "apps/site": {
       "entry": ["src/entry-ssg.tsx", "src/client/main.ts"],

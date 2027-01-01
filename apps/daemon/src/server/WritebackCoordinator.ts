@@ -13,7 +13,7 @@ import type { MeetingCalendar } from "../outbox/makeCalendarEvent.ts";
 import { dispatchPendingOutbox } from "../outbox/outboxDispatcher.ts";
 import type { OutboxLane } from "../outbox/outboxLanes.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
-import { nextSendAt } from "../outbox/sendGrace.ts";
+import { nextSendAt } from "../outbox/sendTimes.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -175,10 +175,15 @@ export class WritebackCoordinator {
     }
   }
 
+  /** Sends what was just queued right away, before the window asks for anything else. */
+  sendQueued(): void {
+    this.scheduleOutboxSweep();
+    setImmediate(() => void this.runOutboxTick());
+  }
+
   /**
-   * Sends the next message once it can no longer be undone, or has it wait while offline. Leaves
-   * out what was due before `dueAfterMs`, so that a message that stays queued is not tried on and
-   * on.
+   * Sends the next message when its time comes, or has it wait while offline. Leaves out what was
+   * due before `dueAfterMs`, so that a message that stays queued is not tried on and on.
    */
   scheduleOutboxSweep(dueAfterMs = 0): void {
     if (this.closed) return;

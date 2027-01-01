@@ -1,6 +1,7 @@
 import { useContext, useRef, useState } from "react";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import type { ShownMessage } from "../lib/messageDeletions.ts";
 import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import { useTidyMessage } from "../lib/useTidyMessage.ts";
@@ -41,7 +42,6 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
 function RowHeading(props: {
   readonly msg: ChatEntry;
   readonly time: string;
-  readonly isSending: boolean;
   readonly toolbarPadding: string;
 }) {
   const { msg } = props;
@@ -51,9 +51,7 @@ function RowHeading(props: {
       {msg.app !== undefined && (
         <span className="shrink-0 text-[12.5px] text-ink-muted">{msg.app.label}</span>
       )}
-      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
-        {props.isSending ? <span className="airdust-after-a-second">Sending</span> : props.time}
-      </span>
+      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">{props.time}</span>
       {msg.seen !== undefined && <ChatSeenMark seen={msg.seen} sentAt={msg.time} />}
       <InboxMark msg={msg} />
     </div>
@@ -131,7 +129,7 @@ function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
 
 /** One message, the same in a conversation, a thread and the inbox. */
 export function ChatMessageRow(props: {
-  readonly msg: ChatEntry;
+  readonly msg: ShownMessage;
   /** With its day, where nothing above it says that. */
   readonly time: string;
   /** False when it follows another message of the same person closely. */
@@ -142,11 +140,11 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
+  const isLeaving = msg.isLeaving === true;
   const { openThread, replyInThread, reply, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const { shown, wording } = useTidyMessage(msg);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
   const seenBehind = isGroupStart ? undefined : msg.seen;
   return (
@@ -162,12 +160,10 @@ export function ChatMessageRow(props: {
       )}
       <RowStart msg={msg} isGroupStart={isGroupStart} />
       <div className="min-w-0 flex-1">
-        {isSending && !isGroupStart && <span className="sr-only">Sending</span>}
         {isGroupStart && (
           <RowHeading
             msg={msg}
             time={props.time}
-            isSending={isSending}
             toolbarPadding={isDelivered ? BESIDE_TOOLBAR : ""}
           />
         )}
@@ -180,9 +176,10 @@ export function ChatMessageRow(props: {
           {seenBehind !== undefined && <ChatSeenMark seen={seenBehind} sentAt={msg.time} />}
         </div>
         <ChatDeliveryNote msg={msg} />
-        {changeableIn !== undefined && isAskingToDelete && (
+        {(changeableIn !== undefined || isLeaving) && isAskingToDelete && (
           <DeleteMessageQuestion
             itemId={msg.id}
+            isHidden={isLeaving}
             openedFromRef={menuButtonRef}
             onClose={() => setIsAskingToDelete(false)}
           />

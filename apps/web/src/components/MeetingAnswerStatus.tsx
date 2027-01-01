@@ -27,17 +27,15 @@ const PROBLEM_REASON: Readonly<Record<MeetingProblem, string>> = {
 };
 
 const RETRY_LABELS: Partial<Readonly<Record<MeetingSendView["state"], string>>> = {
-  held: "Send now",
-  uncertain: "Check and resend",
+  held: "Send",
   failed: "Try again",
 };
 
-const ERROR_STATES = new Set<MeetingSendView["state"]>(["failed", "held", "uncertain"]);
+const ERROR_STATES = new Set<MeetingSendView["state"]>(["failed", "held"]);
 const TAKE_BACK_LABELS: Partial<Readonly<Record<MeetingSendView["state"], string>>> = {
-  waiting: "Undo",
-  held: "Undo",
-  failed: "Undo",
-  uncertain: "Dismiss",
+  waiting: "Cancel",
+  held: "Cancel",
+  failed: "Dismiss",
 };
 const NO_RETRY_PROBLEMS = new Set<MeetingProblem>(["not_found", "over"]);
 
@@ -59,17 +57,8 @@ function formatQueuedAnswer(send: MeetingSendView): string {
 
 function describeSendStatus(send: MeetingSendView): string {
   const answer = formatQueuedAnswer(send);
-  if (send.state === "waiting") {
-    return send.problem === "offline"
-      ? `Waiting to send ${answer} while offline`
-      : `Sending ${answer}…`;
-  }
-  if (send.state === "sending") return `Sending ${answer}…`;
+  if (send.state === "waiting") return `Waiting to send ${answer}`;
   if (send.state === "held") return `Not sent ${answer}, sending is off`;
-  if (send.state === "uncertain") {
-    const target = send.isOnlyInCalendar === true ? "your calendar" : "Teams";
-    return `Could not confirm whether ${target} got ${answer}`;
-  }
   if (send.problem === undefined) return `Could not send ${answer}`;
   return `Could not send ${answer}: ${PROBLEM_REASON[send.problem]}`;
 }
@@ -85,7 +74,8 @@ function resolveRetryLabel(
 
 function summarizeStatus(control: MeetingAnswerControl): StatusSummary | undefined {
   const send = control.meeting?.lastSend;
-  const unsettled = send?.kind === "answer" && send.state !== "sent" ? send : undefined;
+  const isOnItsWay = send?.state === "sending" || send?.state === "sent";
+  const unsettled = send?.kind === "answer" && !isOnItsWay ? send : undefined;
   if (control.failure === undefined && unsettled === undefined) return undefined;
   const canAnswer = control.meeting?.canAnswer === true;
   return {
@@ -100,7 +90,7 @@ function summarizeStatus(control: MeetingAnswerControl): StatusSummary | undefin
   };
 }
 
-/** Inline status, undo, retry, and Calendar fallback while a live meeting answer is unsettled. */
+/** Says that a live answer waits or was not sent, with the ways out. */
 export function MeetingAnswerStatus(props: {
   readonly eventId: string;
   readonly isLive: boolean;

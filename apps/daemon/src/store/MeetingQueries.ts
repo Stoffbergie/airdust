@@ -13,7 +13,6 @@ import {
 import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
 import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
-import { isSentAtOnce } from "../outbox/sendGrace.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   CALENDAR_ANSWER_KIND,
@@ -51,7 +50,7 @@ const SEND_STATES: Record<string, MeetingSendState> = {
   confirmed: "sent",
   staged_no_send: "held",
   failed: "failed",
-  uncertain: "uncertain",
+  uncertain: "sent",
 };
 const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
   [MEETING_KINDS.answer]: "answer",
@@ -118,14 +117,14 @@ export function readNewEventProblem(
   return problem === "mail" && !isMade ? "refused" : problem;
 }
 
-function describeSend(db: DatabaseSync, row: MeetingOutboxRow): MeetingSendView {
+function describeSend(row: MeetingOutboxRow): MeetingSendView {
   const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
   const answer = isAnswer(payload) ? payload : undefined;
-  const isLeaving = row.state === "pending_undo" && isSentAtOnce(db, row.id);
+  const isLeaving = row.state === "pending_undo" && row.provider_ref === null;
   return {
     outboxId: row.id,
     kind: SENT_KINDS[row.kind] ?? "change",
-    state: isLeaving ? "sending" : (SEND_STATES[row.state] ?? "uncertain"),
+    state: isLeaving ? "sending" : (SEND_STATES[row.state] ?? "failed"),
     problem: readMeetingProblem(row),
     answer: answer?.answer,
     proposedStartAt: answer?.proposed?.startAt,
@@ -234,7 +233,7 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
     isAnswerForSeries: canAnswer && isAnswerForSeries(event),
     isAnswerUnknown: hasUnknownAnswer(event, lastSend),
     canChange: canSend && isOrganizer,
-    lastSend: lastSend && describeSend(db, lastSend),
+    lastSend: lastSend && describeSend(lastSend),
   };
 }
 

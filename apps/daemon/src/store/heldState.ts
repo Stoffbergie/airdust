@@ -18,9 +18,9 @@ const IS_REACTION_SQL = `payload_json ->> '$.reaction.isOn' IS NOT NULL`;
 
 /**
  * Settles what was on its way when Airdust stopped. A message may have arrived, so it is in doubt
- * until Airdust looked for it. A reaction goes out again after its time to be stopped, as a second
- * one changes nothing. Taking one back is left to the person, as somebody can have put it there
- * again since. So is one in WhatsApp, where it would replace what the person picked since.
+ * until Airdust looked for it. A reaction goes out again, as a second one changes nothing. Taking
+ * one back is left to the person, as somebody can have put it there again since. So is one in
+ * WhatsApp, where it would replace what the person picked since.
  */
 function settleInterrupted(db: DatabaseSync): void {
   db.prepare(
