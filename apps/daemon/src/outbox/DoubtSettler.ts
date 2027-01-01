@@ -236,15 +236,19 @@ export class DoubtSettler {
     return hasSentCopy(messageId, row.account_id) === false ? "missing" : "unclear";
   }
 
+  /**
+   * Only what became of these meetings counts as a change. Telling the window about something else
+   * changes the store as well, and would have this look again without end.
+   */
   private async lookAtMeetings(): Promise<void> {
     const { store, onChanged } = this.options;
-    const before = store.revision;
     const asked = readDoubtful(store, `state = 'uncertain' AND kind LIKE 'teams_meeting_%'`);
+    if (asked.length === 0) return;
     try {
       await this.meetings.run(store);
       if (!this.canGoOn()) return;
       tryMissingMeetingsAgain(store, new Set(asked.map(({ id }) => id)));
-      if (store.revision !== before) onChanged();
+      if (asked.some((row) => !isStillDoubtful(store, row))) onChanged();
     } catch (err) {
       process.stderr.write(`[airdustd] could not check sent meetings: ${String(err)}\n`);
     }
