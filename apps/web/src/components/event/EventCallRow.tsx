@@ -1,5 +1,3 @@
-import { Check, Link, MapPin, Video } from "lucide-react";
-
 import { findCallApp, isLink } from "@airdust/shared/calendarLinks";
 
 import { type EventPlace, nameLink } from "../../lib/event/eventForm.ts";
@@ -7,6 +5,7 @@ import { openLink } from "../../lib/openLink.ts";
 import { useCopied } from "../../lib/useCopied.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 
@@ -14,11 +13,7 @@ function CopyLink({ url }: { readonly url: string }) {
   const { copy, result, resultLabel } = useCopied(url);
   return (
     <SoftChoice onClick={() => void copy()}>
-      {result === "copied" ? (
-        <Check size={16} strokeWidth={2} aria-hidden="true" />
-      ) : (
-        <Link size={16} strokeWidth={1.7} aria-hidden="true" />
-      )}
+      {result === "copied" ? <Icon name="check" /> : <Icon name="link" />}
       <span role="status">{resultLabel ?? "Copy link"}</span>
     </SoftChoice>
   );
@@ -35,7 +30,7 @@ function CallChip({
     findCallApp(callUrl) === "teams" ? (
       <SourceBrandIcon kind="teams" size={18} />
     ) : (
-      <Video size={17} strokeWidth={1.7} aria-hidden="true" />
+      <Icon name="video" />
     );
   return (
     <>
@@ -82,7 +77,7 @@ export function EventCallRow(props: {
   const extraLink = isExtraLink ? props.linkUrl : undefined;
   if (callUrl === undefined && shownPlace === undefined && extraLink === undefined) return null;
   return (
-    <FieldRow icon={<MapPin size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="pin" size="large" />}>
       {callUrl !== undefined && <CallChip callUrl={callUrl} onOpenCall={onOpenCall} />}
       {shownPlace !== undefined && <PlaceChip place={shownPlace} />}
       {extraLink !== undefined && (
@@ -90,7 +85,7 @@ export function EventCallRow(props: {
           shape="thing"
           title={extraLink}
           onOpen={() => openLink(extraLink)}
-          picture={<Link size={16} strokeWidth={1.7} aria-hidden="true" />}
+          picture={<Icon name="link" />}
         >
           <span className="truncate">{nameLink(extraLink)}</span>
         </Chip>

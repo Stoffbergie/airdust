@@ -1,9 +1,9 @@
-import { X } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 
 import { toUnsentFileUrl } from "../lib/messageFiles.ts";
 import { removePicture } from "../lib/writtenEditing.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const PASTED_PICTURE = {
   name: "image.png",
@@ -69,7 +69,7 @@ export function PictureTools(props: { readonly boxRef: RefObject<HTMLDivElement 
           }}
           className="absolute grid size-[22px] cursor-pointer place-items-center rounded-full bg-black/60 text-white hover:bg-black/75"
         >
-          <X size={13} />
+          <Icon name="x" size="small" />
         </button>
       )}
       {openedId !== undefined && (

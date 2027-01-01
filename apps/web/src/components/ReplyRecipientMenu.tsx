@@ -1,5 +1,4 @@
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
@@ -12,6 +11,7 @@ import type { ReplyMode } from "../lib/savedDrafts.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const MAX_FACES = 3;
 
@@ -67,7 +67,7 @@ export function ReplyRecipientMenu(props: {
         className="airdust-press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 px-2.5 font-semibold text-ink outline-none hover:bg-soft-strong data-[open]:bg-soft-strong"
       >
         {props.label}
-        <ChevronDown size={13} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="chevron-down" size="small" />
       </MenuTrigger>
       <MenuContent
         side="top"
@@ -92,7 +92,7 @@ export function ReplyRecipientMenu(props: {
               <Faces people={choice.people} contacts={contacts} />
               <span className="min-w-0 flex-1 truncate">{choice.label}</span>
               {choice.mode === props.replyMode && (
-                <Check size={15} strokeWidth={2.2} className="mr-1 shrink-0" aria-hidden="true" />
+                <Icon name="check" size="small" className="mr-1" />
               )}
             </MenuRadioItem>
           ))}

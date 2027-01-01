@@ -1,5 +1,5 @@
+import { Icon } from "./icon.tsx";
 // @effect-diagnostics globalDate:off
-import { Bot } from "lucide-react";
 
 type SourceBrandKind =
   | "mail"
@@ -287,7 +287,11 @@ export function SourceBrandIcon({
     case "claude":
       return <SvgAssetIcon src="/icons/claude.svg" size={size} />;
     case "other":
-      return <Bot size={size} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />;
+      return (
+        <span className="inline-flex shrink-0" style={{ width: size, height: size }}>
+          <Icon name="agent" size="fit" />
+        </span>
+      );
     case "codex":
       return (
         <svg

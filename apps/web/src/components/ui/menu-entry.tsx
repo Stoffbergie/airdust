@@ -1,5 +1,6 @@
-import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { Icon } from "./icon.tsx";
 
 export { DISMISS_MENUS_EVENT } from "../../lib/dismissMenus.ts";
 
@@ -42,9 +43,7 @@ export function MenuItemContent({ entry }: { readonly entry: MenuItemEntry }) {
           {entry.note}
         </span>
       )}
-      {entry.isChosen === true && (
-        <Check size={15} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-ink" />
-      )}
+      {entry.isChosen === true && <Icon name="check" size="small" className="text-ink" />}
     </>
   );
 }

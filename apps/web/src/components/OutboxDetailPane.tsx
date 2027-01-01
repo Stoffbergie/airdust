@@ -1,4 +1,3 @@
-import { AlignLeft, ExternalLink, Paperclip, Pencil, Users } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
 import type { OutboxItemView } from "@airdust/contracts";
@@ -17,6 +16,7 @@ import {
 import { useOutboxEditor } from "../lib/useOutboxEditor.ts";
 import { ComposerTextBox } from "./ComposerTextBox.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
 interface OutboxDetailPaneProps {
@@ -41,7 +41,7 @@ function RecipientsRow({ item }: { readonly item: OutboxItemView }) {
   const single = people.length === 1 ? people[0] : undefined;
   return (
     <div className="flex items-start gap-3.5">
-      <Users size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+      <Icon name="users" className="mt-1 text-ink-muted" />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {people.length === 0 ? (
           <span className="text-[14px] font-medium text-ink">{fallbackTitle}</span>
@@ -76,7 +76,7 @@ function FilesRow({ fileNames }: { readonly fileNames: ReadonlyArray<string> }) 
   if (fileNames.length === 0) return null;
   return (
     <div className="flex items-start gap-3.5">
-      <Paperclip size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+      <Icon name="paperclip" className="mt-1 text-ink-muted" />
       <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
         {fileNames.map((name) => (
           <span
@@ -114,7 +114,7 @@ function OutboxDetailHeader(props: {
             onClick={props.onEditMail}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2 text-[12.5px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
           >
-            <Pencil size={14} strokeWidth={1.8} />
+            <Icon name="pen" size="small" />
             <span>Edit</span>
           </button>
         )}
@@ -126,7 +126,7 @@ function OutboxDetailHeader(props: {
             onClick={props.onOpenConversation}
             className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
           >
-            <ExternalLink size={16} strokeWidth={1.8} />
+            <Icon name="open" />
           </button>
         )}
       </div>
@@ -260,7 +260,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
             void commitEdit();
           }}
         >
-          <AlignLeft size={17} strokeWidth={1.85} className="mt-1 shrink-0 text-ink-muted" />
+          <Icon name="text-lines" className="mt-1 text-ink-muted" />
           {item.canChange ? (
             <div className="min-w-0 flex-1">
               <ComposerTextBox

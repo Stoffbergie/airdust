@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { addDays, addMonths, formatDateKeyDisplay, parseDateKey } from "../../lib/calendarDates.ts";
 import { listPickerDays, nextMonday } from "../../lib/event/timePicks.ts";
 import { IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"].map((letter, index) => ({
   letter,
@@ -61,10 +61,10 @@ export function DayPicker(props: {
       <header className="flex items-center pb-1.5 pl-2">
         <b className="flex-1 text-[15px] font-[650] text-ink">{`${monthName} ${String(year)}`}</b>
         <IconButton label="Month before" onClick={() => onChangeMonth(addMonths(monthKey, -1))}>
-          <ChevronLeft size={17} />
+          <Icon name="chevron-left" />
         </IconButton>
         <IconButton label="Month after" onClick={() => onChangeMonth(addMonths(monthKey, 1))}>
-          <ChevronRight size={17} />
+          <Icon name="chevron-right" />
         </IconButton>
       </header>
       <div ref={grid} role="group" onKeyDown={moveFocus} className="grid grid-cols-7">

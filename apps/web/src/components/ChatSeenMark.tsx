@@ -1,11 +1,11 @@
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
-import { Check, Eye } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ChatSeenView } from "@airdust/contracts";
 
 import { PeopleWithTimes } from "./PeopleWithTimes.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** Names people with when they saw the message, as far as that is known. */
 function listWithTimes(readers: ChatSeenView["by"]) {
@@ -57,11 +57,11 @@ export function ChatSeenMark({
 }) {
   const isSeen = seen.by.length > 0;
   const isGroup = seen.by.length + seen.others.length > 1;
-  const Icon = isSeen ? Eye : Check;
+  const sign = isSeen ? "eye" : "check";
   const label = isGroup ? describeReaders(seen) : describeSeen(seen, sentAt);
   const icon = (
     <span role="img" aria-label={label} className="flex h-[22px] items-center text-ink-muted">
-      <Icon size={14} strokeWidth={1.9} aria-hidden="true" />
+      <Icon name={sign} size="small" />
     </span>
   );
   return (

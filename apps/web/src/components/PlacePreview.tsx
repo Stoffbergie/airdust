@@ -1,10 +1,10 @@
-import { MapPin } from "lucide-react";
 import { useState } from "react";
 
 import { type MapLink, nameMapsApp } from "@airdust/shared/mapLinks";
 
 import { usePictureFailure } from "../lib/usePictureFailure.ts";
 import { LinkCard } from "./LinkCard.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** Only the one that fits the look of the app is shown, so only that one is loaded. */
 const MAPS = [
@@ -38,14 +38,11 @@ function PlaceMap({ mapUrl, className }: { readonly mapUrl: string; readonly cla
           className="h-full w-full object-cover"
         />
       )}
-      <MapPin
-        size={30}
-        strokeWidth={1.5}
-        aria-hidden="true"
-        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-full ${
-          isDrawn ? "fill-[#e5372b] text-white" : "text-ink-muted"
-        }`}
-      />
+      <span
+        className={`absolute top-1/2 left-1/2 h-[30px] w-[30px] -translate-x-1/2 -translate-y-full ${isDrawn ? "text-[#e5372b]" : "text-ink-muted"}`}
+      >
+        <Icon name="pin" size="fit" filled={isDrawn} />
+      </span>
       {isDrawn && (
         <span className="absolute right-1.5 bottom-1.5 rounded-[5px] bg-pane/80 px-1.5 text-[11px] leading-4 font-medium text-ink">
           Apple Maps

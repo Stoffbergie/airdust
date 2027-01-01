@@ -1,10 +1,9 @@
-import { UsersRound } from "lucide-react";
-
 import type { ChatFace } from "../../lib/chatHeading.ts";
 import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./avatar-badge.tsx";
 import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
 import { ChannelEmblem } from "./channel-emblem.tsx";
+import { Icon } from "./icon.tsx";
 
 type ChatAvatarSize = "sm" | "md" | "tile";
 
@@ -15,8 +14,6 @@ const GROUP_BOX: Record<ChatAvatarSize, string> = {
 };
 
 const MEMBER_SIZE = { sm: "2xs", md: "xs", tile: "md" } as const;
-
-const GROUP_ICON: Record<ChatAvatarSize, number> = { sm: 13, md: 15, tile: 22 };
 
 const UNKNOWN_MEMBER = { initials: "" };
 
@@ -32,7 +29,7 @@ function GroupPicture(props: {
       <span
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-avatar-blank text-ink-secondary ${GROUP_BOX[size]}`}
       >
-        <UsersRound size={GROUP_ICON[size]} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="users" size="fit" className="p-[23%]" />
       </span>
     );
   }

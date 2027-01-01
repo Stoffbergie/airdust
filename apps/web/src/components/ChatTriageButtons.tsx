@@ -1,8 +1,7 @@
-import { Archive, Mail, MailOpen, MoreVertical, Trash2 } from "lucide-react";
-
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
@@ -24,18 +23,14 @@ function listMoreEntries(item: InboxItem, triage: ChatTriage): ReadonlyArray<Men
       type: "item",
       id: "unread",
       label: unread ? "Mark as read" : "Mark as unread",
-      icon: unread ? (
-        <MailOpen size={16} strokeWidth={1.7} />
-      ) : (
-        <Mail size={16} strokeWidth={1.7} />
-      ),
+      icon: unread ? <Icon name="mail-open" /> : <Icon name="mail" />,
       onSelect: () => void triage.onSetUnread(id, !unread),
     },
     {
       type: "item",
       id: "archive",
       label: "Archive",
-      icon: <Archive size={16} strokeWidth={1.7} />,
+      icon: <Icon name="archive" />,
       onSelect: () => triage.onArchive(id),
     },
     { type: "separator", id: "sep-delete" },
@@ -43,7 +38,7 @@ function listMoreEntries(item: InboxItem, triage: ChatTriage): ReadonlyArray<Men
       type: "item",
       id: "delete",
       label: "Delete",
-      icon: <Trash2 size={16} strokeWidth={1.7} />,
+      icon: <Icon name="trash" />,
       danger: true,
       onSelect: () => triage.onDelete(id),
     },
@@ -76,7 +71,7 @@ export function ChatTriageButtons(props: {
             aria-label="More"
             className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink aria-expanded:bg-soft-strong"
           >
-            <MoreVertical size={17} strokeWidth={1.6} aria-hidden="true" />
+            <Icon name="more" />
           </button>
         }
       />

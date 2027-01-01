@@ -1,8 +1,8 @@
-import { ChevronRight } from "lucide-react";
 import { type RefObject, type UIEvent, useState } from "react";
 
 import type { SearchRow, SearchRowGroup } from "../../lib/search/searchRows.ts";
 import { HoverGlide } from "../ui/hover-glide.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { type SearchRowContext, SearchRowLine } from "./SearchRowLine.tsx";
 
 /** The element id of a line, for the field to point at the selected one. */
@@ -69,7 +69,7 @@ function MoreLine(props: {
       {props.heading}
       <span className="flex items-center gap-1 text-ink">
         All {props.count} by name
-        <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="chevron-right" size="small" />
       </span>
     </button>
   );

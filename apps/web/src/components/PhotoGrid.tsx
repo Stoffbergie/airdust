@@ -5,7 +5,13 @@ import type { AttachmentView } from "@airdust/contracts";
 import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
 import { handleFileResult } from "../lib/fileFailures.ts";
 import { openFile, saveFile } from "../lib/fileTransfers.ts";
-import { canShowWholePhoto, isOnlyInWindow, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
+import {
+  canShowWholePhoto,
+  groupFiles,
+  isOnlyInWindow,
+  toFileUrl,
+  toPhotoUrl,
+} from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
 const TILE = { width: 150, height: 112 };
@@ -21,6 +27,15 @@ function measureAlone({ width = 0, height = 0 }: PhotoSize) {
   if (width <= 0 || height <= 0) return { width: ALONE.unknownWidth, height: ALONE.unknownHeight };
   const scale = Math.min(1, ALONE.width / width, ALONE.height / height);
   return { width: width * scale, height: Math.max(ALONE.leastHeight, height * scale) };
+}
+
+/**
+ * Names a photo by its place among all photos of the message. Storing a message may change the id,
+ * the name and the size of its photos, but never their order.
+ */
+function toPhotoKey(photo: AttachmentView, files: ReadonlyArray<AttachmentView>): string {
+  const place = groupFiles(files, new Set()).photo.indexOf(photo);
+  return `photo ${String(place)}`;
 }
 
 /** Rows of three, or four in a square. */
@@ -51,9 +66,11 @@ function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => vo
 export function PhotoGrid(props: {
   readonly itemId: string;
   readonly photos: ReadonlyArray<AttachmentView>;
+  /** All files of the message, also a photo that could not be shown. */
+  readonly files: ReadonlyArray<AttachmentView>;
   readonly onNotShown: (fileId: string) => void;
 }) {
-  const { itemId, photos } = props;
+  const { itemId, photos, files } = props;
   const [loadedSizes, setLoadedSizes] = useState<Readonly<Record<string, PhotoSize>>>({});
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
@@ -62,7 +79,9 @@ export function PhotoGrid(props: {
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
   const isSizeKnown = first?.width !== undefined && first.height !== undefined;
-  const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[first.id] ?? {})) : TILE;
+  const tile = isAlone
+    ? measureAlone(isSizeKnown ? first : (loadedSizes[toPhotoKey(first, files)] ?? {}))
+    : TILE;
   const columns = countColumns(photos.length);
   const canSave = opened?.isDownloaded === true && !isOnlyInWindow(itemId);
 
@@ -90,7 +109,7 @@ export function PhotoGrid(props: {
     >
       {photos.map((photo) => (
         <button
-          key={photo.id}
+          key={toPhotoKey(photo, files)}
           type="button"
           aria-label={`Open photo ${photo.name}`}
           onClick={() => setOpenedId(photo.id)}
@@ -105,9 +124,10 @@ export function PhotoGrid(props: {
             onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
               if (naturalWidth <= 0 || naturalHeight <= 0) return;
               setLoadedSizes((prev) => {
-                const cur = prev[photo.id];
+                const key = toPhotoKey(photo, files);
+                const cur = prev[key];
                 if (cur?.width === naturalWidth && cur.height === naturalHeight) return prev;
-                return { ...prev, [photo.id]: { width: naturalWidth, height: naturalHeight } };
+                return { ...prev, [key]: { width: naturalWidth, height: naturalHeight } };
               });
             }}
             onError={() => handleTileError(photo)}

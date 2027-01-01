@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Icon } from "./icon.tsx";
 
 /** The words of a choice in a card, with a tick when it is the chosen one. */
 export function OptionText(props: {
@@ -10,7 +10,7 @@ export function OptionText(props: {
     <>
       <span className="flex w-full items-center justify-between gap-2 text-[13.5px] font-semibold text-ink">
         {props.title}
-        {props.isChosen && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
+        {props.isChosen && <Icon name="check" size="small" />}
       </span>
       <span className="mt-1 block text-[12px] leading-[17px] text-ink-secondary">
         {props.description}

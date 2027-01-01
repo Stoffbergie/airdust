@@ -1,4 +1,3 @@
-import { AlignLeft, UsersRound } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
@@ -6,8 +5,7 @@ import { type MentionedGroup, useChatGroup } from "../lib/useChatGroup.ts";
 import { ChatMemberFinder } from "./ChatMemberFinder.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
-
-const ICON = { size: 18, strokeWidth: 1.6 };
+import { Icon } from "./ui/icon.tsx";
 
 /** What a mentioned group is for and everyone in it, beside the conversation. */
 export function ChatGroupPane(props: {
@@ -35,7 +33,7 @@ export function ChatGroupPane(props: {
       <div ref={paneRef} className="relative flex-1 overflow-y-auto">
         <div data-pane-content className="flex flex-col gap-3.5 px-6 pt-[18px] pb-6">
           {group?.description !== undefined && (
-            <FieldRow icon={<AlignLeft {...ICON} />}>
+            <FieldRow icon={<Icon name="text-lines" size="large" />}>
               <p className="min-w-0 py-2 pl-1 text-[14px] leading-5 [overflow-wrap:anywhere] text-ink">
                 {group.description}
               </p>
@@ -49,7 +47,7 @@ export function ChatGroupPane(props: {
           )}
           {group?.total === 0 && <p className="text-[14px] text-ink-muted">No members to show</p>}
           {group && group.total > 0 && (
-            <FieldRow icon={<UsersRound {...ICON} />}>
+            <FieldRow icon={<Icon name="users" size="large" />}>
               <ChatMemberFinder
                 people={group.people}
                 isEveryone

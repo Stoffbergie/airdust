@@ -1,4 +1,3 @@
-import { ExternalLink, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import { isReadFromThisMac, toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
 import { useSoundLoudness } from "../lib/soundLoudness.ts";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 const BAR_COUNT = 28;
@@ -77,7 +77,7 @@ function VoiceFileActions(props: { readonly itemId: string; readonly sound: Atta
             })
           }
         >
-          <ExternalLink size={15} strokeWidth={1.75} />
+          <Icon name="open" size="small" />
         </IconButton>
       )}
       <SaveFileButton itemId={itemId} file={sound} />
@@ -164,9 +164,9 @@ export function VoiceMessage(props: {
         className="airdust-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg"
       >
         {isPlaying ? (
-          <Pause size={15} strokeWidth={0} fill="currentColor" />
+          <Icon name="pause" size="small" filled />
         ) : (
-          <Play size={15} strokeWidth={0} fill="currentColor" className="ml-0.5" />
+          <Icon name="play" size="small" filled className="ml-0.5" />
         )}
       </button>
       <VoiceBars waveform={waveform} atMs={atMs} durationMs={durationMs} onSeek={seek} />

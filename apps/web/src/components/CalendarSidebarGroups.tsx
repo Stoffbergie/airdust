@@ -1,4 +1,3 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -8,6 +7,7 @@ import {
 } from "../lib/calendarColors.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { CheckBox } from "./ui/check-box.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function countDuplicateNames(calAccounts: ReadonlyArray<AccountSummary>): Set<string> {
   const counts = new Map<string, number>();
@@ -86,9 +86,9 @@ function CalendarGroupRow(props: {
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
         >
           {props.expanded ? (
-            <ChevronDown size={13} className="shrink-0 text-ink-muted" />
+            <Icon name="chevron-down" size="small" className="text-ink-muted" />
           ) : (
-            <ChevronRight size={13} className="shrink-0 text-ink-muted" />
+            <Icon name="chevron-right" size="small" className="text-ink-muted" />
           )}
           <span className="truncate text-[12.5px] font-medium text-ink">{group.heading}</span>
           <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">

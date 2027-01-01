@@ -1,5 +1,4 @@
 import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
-import { Plug } from "lucide-react";
 
 import type { RequestGroup, WaitingRequest } from "../lib/accessRequests.ts";
 import type { AccountGroup } from "../lib/accountGroups.ts";
@@ -11,6 +10,7 @@ import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { AgentMark } from "./ui/agent-mark.tsx";
 import { AgentTile } from "./ui/agent-tile.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly access: string }) {
   return (
@@ -45,7 +45,7 @@ function AgentRow({ agent, access }: { readonly agent: AgentConnection; readonly
 function RequestMark({ waiting: { request, agent } }: { readonly waiting: WaitingRequest }) {
   if (agent !== undefined) return <AgentMark agent={agent} size={28} />;
   if (request.icon !== undefined) return <AgentTile icon={request.icon} size={28} />;
-  return <Plug size={19} strokeWidth={1.85} aria-hidden="true" />;
+  return <Icon name="plug" size="large" />;
 }
 
 const NAMES = new Intl.ListFormat("en-GB");

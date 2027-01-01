@@ -1,5 +1,6 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
-import { Check } from "lucide-react";
+
+import { Icon } from "./icon.tsx";
 
 interface CheckBoxProps {
   readonly checked: boolean;
@@ -31,7 +32,7 @@ export function CheckBox({
       className="inline-flex h-[17px] w-[17px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] bg-ink/20 text-accent-fg transition-colors duration-100 disabled:cursor-not-allowed data-[checked]:bg-accent"
     >
       <CheckboxIndicator className="inline-flex items-center justify-center">
-        <Check size={11} strokeWidth={3} aria-hidden="true" />
+        <Icon name="check" size="tiny" />
       </CheckboxIndicator>
     </Checkbox>
   );

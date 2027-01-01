@@ -1,20 +1,18 @@
-import { Contrast, Copy, Mail, Paperclip, Printer } from "lucide-react";
-
 import { duplicateFileDetail } from "../lib/printableFiles.ts";
 import type { MailPrint } from "../lib/useMailPrint.ts";
 import { CountStepper } from "./ui/count-stepper.tsx";
 import { FieldRow } from "./ui/field-row.tsx";
 import { FileName } from "./ui/file-name.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SoftChoice } from "./ui/soft-choice.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
-const ICON = { size: 18, strokeWidth: 1.9 };
 const MOST_COPIES = 99;
 
 function PrinterRow({ print }: { readonly print: MailPrint }) {
   const { printers, printer, change } = print;
   return (
-    <FieldRow icon={<Printer {...ICON} />}>
+    <FieldRow icon={<Icon name="printer" size="large" />}>
       {printers?.length === 0 && (
         <span className="text-[14px] text-ink-muted">No printer on this Mac</span>
       )}
@@ -35,7 +33,7 @@ function PrinterRow({ print }: { readonly print: MailPrint }) {
 function CopiesRow({ print }: { readonly print: MailPrint }) {
   const { copies, isTwoSided } = print.choices;
   return (
-    <FieldRow icon={<Copy {...ICON} />}>
+    <FieldRow icon={<Icon name="copy" size="large" />}>
       <CountStepper
         count={copies}
         most={MOST_COPIES}
@@ -65,7 +63,7 @@ function FilesRow({ print }: { readonly print: MailPrint }) {
     print.change({ fileKeys: next });
   };
   return (
-    <FieldRow icon={<Paperclip {...ICON} />}>
+    <FieldRow icon={<Icon name="paperclip" size="large" />}>
       {print.files.map((file) => {
         const detail = duplicateFileDetail(file, print.files);
         const label = detail === undefined ? file.name : `${file.name} (${detail})`;
@@ -97,7 +95,7 @@ export function MailPrintChoices({ print }: { readonly print: MailPrint }) {
       <PrinterRow print={print} />
       <CopiesRow print={print} />
       {print.mailCount > 1 && print.hasSingleMail && (
-        <FieldRow icon={<Mail {...ICON} />}>
+        <FieldRow icon={<Icon name="mail" size="large" />}>
           <SoftChoice isOn={!isWhole} onClick={() => print.change({ isWhole: false })}>
             This mail
           </SoftChoice>
@@ -107,7 +105,7 @@ export function MailPrintChoices({ print }: { readonly print: MailPrint }) {
         </FieldRow>
       )}
       {print.files.length > 0 && <FilesRow print={print} />}
-      <FieldRow icon={<Contrast {...ICON} />}>
+      <FieldRow icon={<Icon name="contrast" size="large" />}>
         <SoftChoice isOn={isColour} onClick={() => print.change({ isColour: true })}>
           Colour
         </SoftChoice>

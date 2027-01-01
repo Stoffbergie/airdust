@@ -1,4 +1,3 @@
-import { AtSign } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 
 import type { ChatSourceId } from "@airdust/contracts";
@@ -12,6 +11,7 @@ import { useRestoreButtonFocus } from "../lib/useRestoreButtonFocus.ts";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { SourcePartRows } from "./SourcePartRows.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 import { WhatsAppSendingRows } from "./WhatsAppSendingRows.tsx";
@@ -38,7 +38,7 @@ function DirectMessagesRow({ ws, source }: ChatRowsProps) {
     <SettingRow
       name={DIRECT_LABEL}
       detail="When off, they stay out of the inbox"
-      icon={<AtSign size={16} strokeWidth={1.7} aria-hidden="true" />}
+      icon={<Icon name="at" />}
     >
       <ToggleSwitch checked={dmsToggle.checked} onChange={dmsToggle.toggle} label={DIRECT_LABEL} />
     </SettingRow>

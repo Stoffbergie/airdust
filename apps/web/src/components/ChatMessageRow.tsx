@@ -1,7 +1,7 @@
-import { Bell, CornerUpRight } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
+import type { ShownMessage } from "../lib/messageDeletions.ts";
 import { startEdit } from "../lib/messageEdits.ts";
 import { useIsPointedAt } from "../lib/pointedMessage.ts";
 import { useTidyMessage } from "../lib/useTidyMessage.ts";
@@ -16,6 +16,7 @@ import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { ChatSeenMark } from "./ChatSeenMark.tsx";
 import { DeleteMessageQuestion } from "./DeleteMessageQuestion.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** Keeps a long name clear of the actions over the corner of its message. A narrow row has fewer. */
 const BESIDE_TOOLBAR =
@@ -30,11 +31,10 @@ function InboxMark({ msg }: { readonly msg: ChatEntry }) {
     ((reach === "posts" || reach === "mentions") && msg.highlighted);
   if (!comesIn || msg.isSelf) return null;
   return (
-    <Bell
-      size={13}
-      strokeWidth={2}
-      aria-hidden="true"
-      className="shrink-0 self-center text-ink-muted transition duration-200 starting:scale-60 starting:opacity-0"
+    <Icon
+      name="bell"
+      size="small"
+      className="self-center text-ink-muted transition duration-200 starting:scale-60 starting:opacity-0"
     />
   );
 }
@@ -81,7 +81,7 @@ function RowStart({
           <span
             className={`sticky top-2 flex items-center justify-center ${isGroupStart ? "h-9" : "h-[22px]"}`}
           >
-            <CornerUpRight size={isGroupStart ? 24 : 20} strokeWidth={2.4} aria-hidden="true" />
+            <Icon name="forward" size="large" />
           </span>
         </span>
       )}
@@ -132,7 +132,7 @@ function listRowActions(msg: ChatEntry, actions: ChatMessageActions) {
 
 /** One message, the same in a conversation, a thread and the inbox. */
 export function ChatMessageRow(props: {
-  readonly msg: ChatEntry;
+  readonly msg: ShownMessage;
   /** With its day, where nothing above it says that. */
   readonly time: string;
   /** False when it follows another message of the same person closely. */
@@ -143,6 +143,7 @@ export function ChatMessageRow(props: {
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
+  const isLeaving = msg.isLeaving === true;
   const { openThread, replyInThread, reply, react, changeableIn } = listRowActions(msg, actions);
   const [isAskingToDelete, setIsAskingToDelete] = useState(false);
   const { shown, wording } = useTidyMessage(msg);
@@ -181,9 +182,10 @@ export function ChatMessageRow(props: {
           {seenBehind !== undefined && <ChatSeenMark seen={seenBehind} sentAt={msg.time} />}
         </div>
         <ChatDeliveryNote msg={msg} />
-        {changeableIn !== undefined && isAskingToDelete && (
+        {(changeableIn !== undefined || isLeaving) && isAskingToDelete && (
           <DeleteMessageQuestion
             itemId={msg.id}
+            isHidden={isLeaving}
             openedFromRef={menuButtonRef}
             onClose={() => setIsAskingToDelete(false)}
           />

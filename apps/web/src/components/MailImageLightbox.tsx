@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { ArrowUpRight, Check, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTrans
 import { useOwnBackdrop } from "../lib/overlayScrim.ts";
 import { FileName } from "./ui/file-name.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { DISMISS_MENUS_EVENT } from "./ui/menu-entry.tsx";
 
 const PILL_BUTTON =
@@ -52,10 +52,10 @@ function describeLightboxSave(
 
 function LightboxSaveIcon(props: { readonly transfer: FileTransfer | undefined }) {
   if (props.transfer?.state === "running" && props.transfer.action === "save") {
-    return <X size={11.5} />;
+    return <Icon name="x" size="tiny" />;
   }
-  if (props.transfer?.state === "saved") return <Check size={11.5} />;
-  return <Download size={11.5} />;
+  if (props.transfer?.state === "saved") return <Icon name="check" size="tiny" />;
+  return <Icon name="download" size="tiny" />;
 }
 
 function LightboxSaveButton(props: {
@@ -184,7 +184,7 @@ export function MailImageLightbox(props: {
                 onClick={props.onOpenExternal}
                 className={`${PILL_BUTTON} disabled:cursor-not-allowed disabled:opacity-45`}
               >
-                <ArrowUpRight size={11.5} />
+                <Icon name="arrow-up-right" size="tiny" />
                 <span>Open</span>
               </button>
             )}
@@ -194,7 +194,7 @@ export function MailImageLightbox(props: {
               onClick={props.onClose}
               className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full hover:bg-white/20"
             >
-              <X size={12.5} />
+              <Icon name="x" size="tiny" />
             </button>
           </div>
         </div>

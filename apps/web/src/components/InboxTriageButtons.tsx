@@ -1,9 +1,8 @@
-import { Check, Clock, Flag, Inbox } from "lucide-react";
-
 import { isPutAway } from "../lib/inboxItems.ts";
 import { useMarkedItem } from "../lib/inboxMarks.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface InboxTriageButtonsProps {
   readonly item: InboxItem;
@@ -20,25 +19,25 @@ export function InboxTriageButtons(props: InboxTriageButtonsProps) {
     <>
       {isPutAway(item) ? (
         <IconButton label="Move to Inbox" onClick={() => props.onRestoreToInbox(item.id)}>
-          <Inbox size={17} strokeWidth={1.6} />
+          <Icon name="inbox" />
         </IconButton>
       ) : (
         <IconButton label="Settle" onClick={() => props.onSettle(item.id)}>
-          <Check size={17} strokeWidth={1.6} />
+          <Icon name="check" />
         </IconButton>
       )}
       <IconButton label="Snooze" onClick={props.onOpenSnooze}>
-        <Clock size={17} strokeWidth={1.6} />
+        <Icon name="clock" />
       </IconButton>
       {props.onToggleFlag !== undefined && (
         <IconButton
           label={item.flagged ? "Remove flag" : "Flag"}
           onClick={() => props.onToggleFlag?.(item.id)}
         >
-          <Flag
-            size={17}
-            strokeWidth={1.6}
-            className={item.flagged ? "fill-flag text-flag" : undefined}
+          <Icon
+            name="flag"
+            filled={item.flagged}
+            className={item.flagged ? "text-flag" : undefined}
           />
         </IconButton>
       )}

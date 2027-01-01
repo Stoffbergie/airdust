@@ -1,5 +1,3 @@
-import { ArrowDownToLine, ArrowUpRight, Check, X } from "lucide-react";
-
 import type { AttachmentView } from "@airdust/contracts";
 
 import {
@@ -19,6 +17,7 @@ import {
 import { withFileActions } from "../../lib/messageFiles.ts";
 import { FileName } from "./file-name.tsx";
 import { FileTypeIcon } from "./file-type-icon.tsx";
+import { Icon } from "./icon.tsx";
 
 const SIDE_BUTTON =
   "relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-ink-muted hover:text-ink";
@@ -102,7 +101,7 @@ function FileRowSideAction(props: {
         onClick={props.onCancel}
         className={SIDE_BUTTON}
       >
-        <X size={14} strokeWidth={1.75} />
+        <Icon name="x" size="small" />
       </button>
     );
   }
@@ -119,11 +118,7 @@ function FileRowSideAction(props: {
           isSaved ? `${SIDE_BUTTON} text-ok hover:text-ok` : `${SIDE_BUTTON} ${SHOWN_ON_HOVER}`
         }
       >
-        {isSaved ? (
-          <Check size={15} strokeWidth={2} />
-        ) : (
-          <ArrowDownToLine size={15} strokeWidth={1.75} />
-        )}
+        {isSaved ? <Icon name="check" size="small" /> : <Icon name="download" size="small" />}
       </button>
     );
   }
@@ -137,7 +132,7 @@ function FileRowSideAction(props: {
       onClick={props.onOpen}
       className={SIDE_BUTTON}
     >
-      <ArrowUpRight size={15} strokeWidth={1.75} />
+      <Icon name="arrow-up-right" size="small" />
     </button>
   );
 }

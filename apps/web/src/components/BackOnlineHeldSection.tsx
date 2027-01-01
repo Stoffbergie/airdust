@@ -1,4 +1,3 @@
-import { Clock, Paperclip } from "lucide-react";
 import { useState } from "react";
 
 import type { HeldReplyView, OutboxItemView } from "@airdust/contracts";
@@ -7,6 +6,7 @@ import { initialsOf } from "../lib/initials.ts";
 import { discardOutboxWithUndo, formatSyncedTime } from "../lib/networkActions.ts";
 import { sendFromOutbox } from "../lib/outboxLabels.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function firstName(sender: string): string {
   const clean = sender.trim();
@@ -31,7 +31,7 @@ function AttachmentChips(props: {
           key={file.name}
           className="inline-flex max-w-full items-center gap-2 rounded-[8px] bg-soft px-2.5 py-1.5 text-[13px] text-ink"
         >
-          <Paperclip size={14} className="shrink-0 text-ink-muted" />
+          <Icon name="paperclip" size="small" className="text-ink-muted" />
           <span className="min-w-0 font-medium [overflow-wrap:anywhere] break-words">
             {file.name}
           </span>
@@ -141,7 +141,7 @@ function HeldReplyCard(props: {
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-semibold text-ink">You</span>
             <span className="inline-flex items-center gap-1 text-[12.5px] text-ink-muted">
-              <Clock size={13} strokeWidth={2.1} aria-hidden="true" />
+              <Icon name="clock" size="small" />
               <span>Not sent</span>
             </span>
           </div>

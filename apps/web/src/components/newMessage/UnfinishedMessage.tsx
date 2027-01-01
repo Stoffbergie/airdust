@@ -1,8 +1,8 @@
-import { Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { hasWrittenAnything, readDraftRecipients } from "../../lib/newMessage/draftRecipients.ts";
 import { latestSavedEmail, type SavedEmail } from "../../lib/savedDrafts.ts";
+import { Icon } from "../ui/icon.tsx";
 
 /** Goes on with the message that was left last, where nobody would look for it otherwise. */
 export function UnfinishedMessage(props: { readonly onOpen: (draft: SavedEmail) => void }) {
@@ -18,7 +18,7 @@ export function UnfinishedMessage(props: { readonly onOpen: (draft: SavedEmail) 
         className="airdust-press flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-[14px] font-medium text-ink-secondary hover:bg-soft hover:text-ink"
       >
         <span className="inline-flex w-6 shrink-0 justify-center">
-          <Pencil size={15} strokeWidth={1.8} aria-hidden="true" />
+          <Icon name="pen" size="small" />
         </span>
         <span className="shrink-0">
           {names.length === 0 ? "Finish your message" : `Finish your message to ${names[0] ?? ""}`}

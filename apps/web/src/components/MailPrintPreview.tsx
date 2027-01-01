@@ -1,9 +1,9 @@
 // @effect-diagnostics globalTimers:off
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { countPages, fitMailsToPage, type MailFit, PAGE } from "../lib/printedMail.ts";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const SHOWN_WIDTH = 272;
 const SCALE = SHOWN_WIDTH / PAGE.width;
@@ -62,10 +62,10 @@ export function MailPrintPreview(props: {
         {count > 1 && (
           <>
             <IconButton label="Page before" onClick={() => show(Math.max(1, page - 1))}>
-              <ChevronLeft size={17} strokeWidth={2} />
+              <Icon name="chevron-left" />
             </IconButton>
             <IconButton label="Next page" onClick={() => show(Math.min(count, page + 1))}>
-              <ChevronRight size={17} strokeWidth={2} />
+              <Icon name="chevron-right" />
             </IconButton>
           </>
         )}

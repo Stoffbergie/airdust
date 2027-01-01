@@ -1,4 +1,3 @@
-import { Clock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { toDateKey } from "../../lib/calendarDates.ts";
@@ -14,6 +13,7 @@ import {
 } from "../../lib/event/formTimes.ts";
 import { listEndPicks, START_PICKS } from "../../lib/event/timePicks.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { PickerButton } from "../ui/picker-button.tsx";
 import { PopPanel } from "../ui/pop-panel.tsx";
 import { ToggleSwitch } from "../ui/toggle-switch.tsx";
@@ -161,7 +161,7 @@ export function EventWhenRow(props: WhenProps) {
   const endTime = formatMinute(toMinute(times.endAt, lastKey, useUtc));
 
   return (
-    <FieldRow icon={<Clock size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="clock" size="large" />}>
       <DayButton
         label="Day"
         dateKey={startKey}

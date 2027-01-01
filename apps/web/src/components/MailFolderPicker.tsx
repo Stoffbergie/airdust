@@ -1,4 +1,3 @@
-import { Folder, FolderPlus } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import {
@@ -7,9 +6,8 @@ import {
   findFolders,
   useMoveFolders,
 } from "../lib/moveFolders.ts";
+import { Icon } from "./ui/icon.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
-
-const ICON = { size: 17, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 function PickRow(props: {
   readonly id: string;
@@ -103,7 +101,7 @@ function FolderOptions(props: {
             id={optionId(index)}
             label={folder.name}
             note={describeFamiliar(folder)}
-            picture={<Folder {...ICON} />}
+            picture={<Icon name="folder" />}
             isActive={index === active}
             onPick={() => onPickFolder({ folderId: folder.id })}
           />
@@ -114,7 +112,7 @@ function FolderOptions(props: {
           <PickRow
             id={optionId(lastIndex)}
             label={name !== "" ? `New folder “${name}”` : "New folder"}
-            picture={<FolderPlus {...ICON} />}
+            picture={<Icon name="folder-plus" />}
             isActive={active === lastIndex}
             onPick={onMakeFolder}
           />

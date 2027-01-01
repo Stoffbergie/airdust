@@ -1,10 +1,9 @@
-import { Plug } from "lucide-react";
-
 import type { AgentIcon } from "@airdust/contracts";
 import { isSameIcon } from "@airdust/shared/agentIcon";
 
 import { AgentIconPicker } from "./AgentIconPicker.tsx";
 import { AgentTile } from "./ui/agent-tile.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function describeOrigin(icon: AgentIcon | undefined, asked: AgentIcon | undefined): string {
   if (icon === undefined) return "It has no icon";
@@ -24,7 +23,9 @@ export function RequestIcon(props: {
   return (
     <div className="flex items-center gap-3.5">
       {icon === undefined ? (
-        <Plug size={36} strokeWidth={1.7} className="-ml-1.5 text-ink" aria-hidden="true" />
+        <span className="-ml-1.5 h-9 w-9 shrink-0 text-ink">
+          <Icon name="plug" size="fit" />
+        </span>
       ) : (
         <AgentTile icon={icon} size={52} />
       )}

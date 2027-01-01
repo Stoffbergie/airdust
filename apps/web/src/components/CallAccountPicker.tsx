@@ -1,5 +1,3 @@
-import { CircleUserRound } from "lucide-react";
-
 import type { AccountSummary } from "@airdust/contracts";
 
 import { CallDevicePicker } from "./CallDevicePicker.tsx";
@@ -41,7 +39,7 @@ export function CallAccountPicker(props: {
   return (
     <CallDevicePicker
       label={props.chosen === undefined ? "Choose who to join as" : "Join as"}
-      Icon={CircleUserRound}
+      icon="user-circle"
       devices={{ choices, usual: undefined }}
       chosenId={props.chosen?.id}
       isWide

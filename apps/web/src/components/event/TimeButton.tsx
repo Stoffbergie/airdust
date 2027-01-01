@@ -1,31 +1,11 @@
-import { CalendarPlus } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import type { MessageTime } from "@airdust/shared/messageTimes";
 
 import { formatMinute, nameDay } from "../../lib/event/formTimes.ts";
+import { Icon } from "../ui/icon.tsx";
 
 const ICON = "ml-1 inline-block align-[-2px]";
-
-/** A filled calendar with a check, which differs from the one that adds at a glance. */
-function AddedIcon({ className }: { readonly className: string }) {
-  return (
-    <svg
-      width={15}
-      height={15}
-      viewBox="0 0 24 24"
-      fill="none"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M8 2.5v4M16 2.5v4" stroke="currentColor" strokeWidth={2.2} />
-      <rect x="2.5" y="4" width="19" height="17.5" rx="4" fill="currentColor" />
-      <path d="m8 13 2.900 2.900L16.200 10.500" stroke="var(--accent-fg)" strokeWidth={2.4} />
-    </svg>
-  );
-}
 
 /** The words of a message that say when something is, as a button in the text. */
 export function TimeButton({
@@ -51,14 +31,9 @@ export function TimeButton({
     >
       {children}
       {showsAdded ? (
-        <AddedIcon className={`${ICON} text-ink`} />
+        <Icon name="calendar-check" size="small" filled className={`${ICON} text-ink`} />
       ) : (
-        <CalendarPlus
-          size={15}
-          strokeWidth={1.9}
-          aria-hidden="true"
-          className={`${ICON} text-ink-muted`}
-        />
+        <Icon name="calendar-plus" size="small" className={`${ICON} text-ink-muted`} />
       )}
     </button>
   );

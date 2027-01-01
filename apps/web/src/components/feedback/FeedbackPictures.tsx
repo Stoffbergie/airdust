@@ -1,4 +1,3 @@
-import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import {
@@ -8,6 +7,7 @@ import {
   replacePicture,
 } from "../../lib/feedback/feedbackActions.ts";
 import { type DraftPicture, useFeedback } from "../../lib/feedback/feedbackState.ts";
+import { Icon } from "../ui/icon.tsx";
 import { HidePartsDialog } from "./HidePartsDialog.tsx";
 
 function PictureTile(props: {
@@ -36,7 +36,7 @@ function PictureTile(props: {
         onClick={() => removePicture(picture.id)}
         className="airdust-press absolute top-1.5 right-1.5 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/72 text-white hover:bg-black"
       >
-        <X size={11} strokeWidth={2.6} aria-hidden="true" />
+        <Icon name="x" size="tiny" />
       </button>
     </div>
   );
@@ -66,7 +66,7 @@ export function FeedbackPictures() {
           onClick={() => inputRef.current?.click()}
           className="airdust-press inline-flex h-[94px] w-[94px] flex-none cursor-pointer flex-col items-center justify-center gap-[7px] rounded-[10px] bg-ink/6 text-[12.5px] leading-4 font-medium text-ink-muted hover:text-ink"
         >
-          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+          <Icon name="plus" />
           Picture
         </button>
       )}

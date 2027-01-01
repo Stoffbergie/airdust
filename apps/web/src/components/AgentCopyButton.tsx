@@ -1,6 +1,5 @@
-import { Bot, Check } from "lucide-react";
-
 import { copyForAgent, useAgentCopyNote } from "../lib/agentCopy.ts";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 
 /** Copies something for an assistant, and says in its place how that went. */
@@ -21,16 +20,16 @@ export function AgentCopyButton({
       onClick={(event) => void copyForAgent(id, event.altKey ? "context" : undefined)}
       className={`${className} ${note === undefined ? "" : "!w-auto gap-1.5 px-2 text-[12.5px] font-medium whitespace-nowrap text-ink"}`}
     >
-      {note === undefined && <Bot size={17} strokeWidth={1.6} aria-hidden="true" />}
-      {note?.hasFailed === false && <Check size={15} strokeWidth={2} aria-hidden="true" />}
+      {note === undefined && <Icon name="agent" />}
+      {note?.hasFailed === false && <Icon name="check" size="small" />}
       <span role="status">{note?.label}</span>
     </button>
   );
 }
 
 /** Both ways to copy something for an assistant, for its menu. */
-export function listAgentCopyEntries(id: string, iconSize = 15): ReadonlyArray<MenuEntry> {
-  const icon = <Bot size={iconSize} strokeWidth={1.7} />;
+export function listAgentCopyEntries(id: string): ReadonlyArray<MenuEntry> {
+  const icon = <Icon name="agent" />;
   return [
     {
       type: "item",

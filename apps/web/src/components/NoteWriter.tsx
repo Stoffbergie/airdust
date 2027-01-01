@@ -1,4 +1,3 @@
-import { Trash2 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
@@ -17,6 +16,7 @@ import { NoteItemIcons } from "./NoteItemIcons.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
   "not-saved": "Not saved yet",
@@ -97,7 +97,7 @@ export function NoteWriter(props: NoteWriterProps) {
         }
         deletion={
           <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
-            <Trash2 size={17} strokeWidth={1.6} />
+            <Icon name="trash" />
           </IconButton>
         }
       />

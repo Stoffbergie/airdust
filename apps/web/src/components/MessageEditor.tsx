@@ -1,4 +1,3 @@
-import { Check, X } from "lucide-react";
 import { type KeyboardEvent, useContext, useEffect, useRef } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
@@ -80,14 +79,14 @@ export function MessageEditor(props: {
             />
             <ComposerTool
               label="Cancel"
-              icon={X}
+              icon="x"
               isActive={false}
               disabled={isSaving}
               onClick={() => endEdit(edit)}
             />
             <ComposerTool
               label="Save"
-              icon={Check}
+              icon="check"
               isActive={false}
               disabled={isSaving || !hasWords(edit.written)}
               onClick={() => void saveEdit(edit)}

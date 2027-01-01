@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { tintEvent } from "../../lib/calendarColors.ts";
@@ -14,6 +13,7 @@ import type { EventPerson } from "../../lib/event/eventForm.ts";
 import { formatMinute } from "../../lib/event/formTimes.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { EventBlock } from "./EventBlock.tsx";
 import { PersonFace } from "./PersonFace.tsx";
 
@@ -131,10 +131,10 @@ export function EventDayPanel(props: {
           {props.dayName}
         </h3>
         <IconButton label="Day before" onClick={() => props.onStep(-1)}>
-          <ChevronLeft size={17} />
+          <Icon name="chevron-left" />
         </IconButton>
         <IconButton label="Day after" onClick={() => props.onStep(1)}>
-          <ChevronRight size={17} />
+          <Icon name="chevron-right" />
         </IconButton>
       </header>
       <div className="relative mr-3.5 min-h-0 flex-1 overflow-clip [overflow-clip-margin:5px]">

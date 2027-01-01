@@ -1,4 +1,3 @@
-import { CalendarOff, ChevronRight, ClockPlus, type LucideIcon, Pencil, X } from "lucide-react";
 import { useState } from "react";
 
 import type { OwnPresenceView, OwnStatus } from "@airdust/contracts";
@@ -13,6 +12,7 @@ import {
   setOwnStatus,
 } from "../../lib/ownPresence.ts";
 import type { Clock } from "../../lib/useClock.ts";
+import { Icon, type IconName } from "../ui/icon.tsx";
 import { PresenceAccounts } from "./PresenceAccounts.tsx";
 import { draftFrom, type StatusDraft, StatusForm } from "./StatusForm.tsx";
 
@@ -21,21 +21,15 @@ const ROW_CLASS =
   "flex h-[38px] w-full cursor-pointer items-center gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-hover";
 
 function StatusAction(props: {
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
   readonly name: string;
   /** What it leads to. */
   readonly result: string;
   readonly onChoose: () => void;
 }) {
-  const Icon = props.icon;
   return (
     <button type="button" onClick={props.onChoose} className={ROW_CLASS}>
-      <Icon
-        size={17}
-        strokeWidth={1.7}
-        aria-hidden="true"
-        className="w-5 text-[var(--toolbar-icon)]"
-      />
+      <Icon name={props.icon} className="w-5 text-[var(--toolbar-icon)]" />
       <span className="flex-1">{props.name}</span>
       <span className="font-normal text-ink-muted tabular-nums">{props.result}</span>
     </button>
@@ -67,20 +61,20 @@ function CurrentStatus(props: {
       <div className="pt-2">
         {laterMs !== undefined && (
           <StatusAction
-            icon={ClockPlus}
+            icon="clock-plus"
             name="30 minutes longer"
             result={`until ${describeEnd(laterMs, clock)}`}
             onChoose={() => void setOwnStatus({ ...status, untilMs: laterMs })}
           />
         )}
         <StatusAction
-          icon={Pencil}
+          icon="pen"
           name="Change status"
           result="Words, emoji or time"
           onChoose={props.onEdit}
         />
         <StatusAction
-          icon={X}
+          icon="x"
           name="Clear status"
           result={props.isAway ? "Out of office again" : "Online again"}
           onChoose={() => void clearOwnStatus()}
@@ -120,14 +114,14 @@ function OutOfOfficeRow(props: {
   const { outOfOffice } = props.view;
   return (
     <button type="button" onClick={props.onOpen} className={ROW_CLASS}>
-      <CalendarOff size={17} strokeWidth={1.7} aria-hidden="true" className="w-5 text-[#a78bfa]" />
+      <Icon name="calendar-off" className="w-5 text-[#a78bfa]" />
       <span className="flex-1">Out of office</span>
       {outOfOffice !== undefined && (
         <span className="font-normal text-ink-muted">
           {`${describeDate(outOfOffice.fromMs, props.clock)} to ${describeDate(outOfOffice.backMs, props.clock)}`}
         </span>
       )}
-      <ChevronRight size={15} aria-hidden="true" className="text-ink-muted" />
+      <Icon name="chevron-right" size="small" className="text-ink-muted" />
     </button>
   );
 }

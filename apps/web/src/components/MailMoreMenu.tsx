@@ -1,4 +1,3 @@
-import { Folder, Link, Mail, MailOpen, MoreVertical, Printer, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { copyLink } from "../lib/copyLink.ts";
@@ -8,10 +7,9 @@ import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
 import { MailFolderPicker } from "./MailFolderPicker.tsx";
 import { MailPrintDialog } from "./MailPrintDialog.tsx";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
-
-const ICON = { size: 16, strokeWidth: 1.7 } as const;
 
 /** What can be done with a conversation of the inbox. A mail that is only listed has none of it. */
 export interface MailFiling {
@@ -38,18 +36,18 @@ function listEntries(options: {
   if (filing !== undefined) {
     add(filing.isUnread ? "read" : "unread", {
       label: filing.isUnread ? "Mark as read" : "Mark as unread",
-      icon: filing.isUnread ? <MailOpen {...ICON} /> : <Mail {...ICON} />,
+      icon: filing.isUnread ? <Icon name="mail-open" /> : <Icon name="mail" />,
       onSelect: filing.onToggleUnread,
     });
-    add("move", { label: "Move to…", icon: <Folder {...ICON} />, onSelect: onMove });
+    add("move", { label: "Move to…", icon: <Icon name="folder" />, onSelect: onMove });
   }
   if (onPrint !== undefined) {
-    add("print", { label: "Print…", icon: <Printer {...ICON} />, onSelect: onPrint });
+    add("print", { label: "Print…", icon: <Icon name="printer" />, onSelect: onPrint });
   }
   if (link !== undefined) {
     add("link", {
       label: "Copy link",
-      icon: <Link {...ICON} />,
+      icon: <Icon name="link" />,
       onSelect: () => void copyLink(link),
     });
   }
@@ -61,7 +59,7 @@ function listEntries(options: {
         type: "item",
         id: "delete",
         label: "Delete",
-        icon: <Trash2 {...ICON} />,
+        icon: <Icon name="trash" />,
         danger: true,
         onSelect: filing.onDelete,
       },
@@ -120,7 +118,7 @@ export function MailMoreMenu(props: {
             aria-label="More actions"
             className={props.buttonClass}
           >
-            <MoreVertical size={17} strokeWidth={1.6} aria-hidden="true" />
+            <Icon name="more" />
           </button>
         }
         items={entries}

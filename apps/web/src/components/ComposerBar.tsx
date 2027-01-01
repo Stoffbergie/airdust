@@ -1,4 +1,3 @@
-import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
 import { memo, type ReactNode, type RefObject } from "react";
 
 import { canUnderline } from "../lib/draftText.ts";
@@ -14,18 +13,19 @@ import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerMentionTool } from "./ComposerMentionTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon, type IconName } from "./ui/icon.tsx";
 import { WhatsAppSetupLink, type WhatsAppSetupOffer } from "./WhatsAppSetupLink.tsx";
 
 const FORMAT_TOOLS: ReadonlyArray<{
   readonly format: TextFormat;
   readonly label: string;
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
   readonly shortcut?: string;
 }> = [
-  { format: "bold", label: "Bold", icon: Bold, shortcut: "⌘B" },
-  { format: "italic", label: "Italic", icon: Italic, shortcut: "⌘I" },
-  { format: "underline", label: "Underline", icon: Underline, shortcut: "⌘U" },
-  { format: "list", label: "List", icon: List },
+  { format: "bold", label: "Bold", icon: "bold", shortcut: "⌘B" },
+  { format: "italic", label: "Italic", icon: "italic", shortcut: "⌘I" },
+  { format: "underline", label: "Underline", icon: "underline", shortcut: "⌘U" },
+  { format: "list", label: "List", icon: "list" },
 ];
 
 export interface ComposerBarProps {
@@ -69,7 +69,7 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
         aria-label={label}
         className="airdust-press inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:bg-ink/9 disabled:text-ink-muted"
       >
-        <ArrowUp size={17} strokeWidth={2.3} aria-hidden="true" />
+        <Icon name="arrow-up" />
       </button>
     </IconTooltip>
   );

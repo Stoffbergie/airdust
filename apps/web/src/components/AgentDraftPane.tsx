@@ -1,4 +1,3 @@
-import { Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { ApproveDraftInput, DraftApproval, DraftPatch } from "../lib/draftActions.ts";
@@ -10,6 +9,7 @@ import { DraftConversationEntry } from "./DraftConversationEntry.tsx";
 import { DraftEvent } from "./DraftEvent.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface AgentDraftPaneProps {
@@ -53,7 +53,7 @@ function DraftPaneHeader(props: {
               aria-label="Discard draft"
               className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
             >
-              <Trash2 size={17} strokeWidth={1.6} aria-hidden="true" />
+              <Icon name="trash" />
             </button>
           </IconTooltip>
         </span>

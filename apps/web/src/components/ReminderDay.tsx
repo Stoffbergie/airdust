@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ReminderTools } from "../lib/reminderTools.ts";
@@ -6,6 +5,7 @@ import { useClock } from "../lib/useClock.ts";
 import { useReminderDay } from "../lib/useReminderDay.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ReminderDayGrid } from "./ReminderDayGrid.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
 function DayButton(props: {
@@ -53,10 +53,10 @@ export function ReminderDay(props: {
               isDisabled={!day.canGoBack}
               onClick={() => day.goByDays(-1)}
             >
-              <ChevronLeft size={17} aria-hidden="true" />
+              <Icon name="chevron-left" />
             </DayButton>
             <DayButton label="Day after" isDisabled={!day.canGoOn} onClick={() => day.goByDays(1)}>
-              <ChevronRight size={17} aria-hidden="true" />
+              <Icon name="chevron-right" />
             </DayButton>
           </>
         )}

@@ -1,4 +1,3 @@
-import { ChevronRight, UserRound, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CHAT_KIND_LABELS, type ChatKind } from "../../lib/search/browseChats.ts";
@@ -8,6 +7,7 @@ import type { SearchRow } from "../../lib/search/searchRows.ts";
 import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { ChannelEmblem } from "../ui/channel-emblem.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { MatchedText } from "./MatchedText.tsx";
 import { SearchCommandGlyph } from "./SearchCommandGlyph.tsx";
 import { SearchPreviewKey } from "./SearchPreviewKey.tsx";
@@ -166,13 +166,12 @@ function CloseLine({
 
 function ChatKindSign({ chatKind }: { readonly chatKind: ChatKind }) {
   if (chatKind === "channels") return <ChannelEmblem size="sm" />;
-  const Sign = chatKind === "groups" ? UsersRound : UserRound;
   return (
     <span
       aria-hidden="true"
       className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-avatar-blank text-ink-secondary"
     >
-      <Sign size={13} strokeWidth={2.2} />
+      <Icon name={chatKind === "groups" ? "users" : "user"} size="small" />
     </span>
   );
 }
@@ -184,7 +183,7 @@ function BrowseLine({ row }: { readonly row: RowOf<"browse"> }) {
       <span className={TITLE_CLASS}>{CHAT_KIND_LABELS[row.chatKind]}</span>
       <span className={`flex items-center gap-2 ${END_CLASS}`}>
         {row.count}
-        <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="chevron-right" size="small" />
       </span>
     </>
   );

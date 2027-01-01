@@ -1,4 +1,3 @@
-import { MoreVertical } from "lucide-react";
 import { useState } from "react";
 
 import { findCallApp } from "@airdust/shared/calendarLinks";
@@ -10,6 +9,7 @@ import type { InboxItem, RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { ContextMenu } from "./ui/context-menu.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { JoinCallButton } from "./ui/join-call-button.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -62,7 +62,7 @@ function MeetingMoreMenu(props: {
         }}
         className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
       >
-        <MoreVertical size={16} strokeWidth={1.85} aria-hidden="true" />
+        <Icon name="more" />
       </button>
       {corner !== null && (
         <ContextMenu {...corner} ariaLabel="More" items={entries} onClose={() => setCorner(null)} />

@@ -1,25 +1,12 @@
-import {
-  Code,
-  Heading1,
-  Heading2,
-  Image,
-  Link2,
-  List,
-  ListOrdered,
-  type LucideIcon,
-  SquareCheck,
-  Table,
-  TextQuote,
-  Type,
-} from "lucide-react";
-
 import type { NoteBlockKind, NoteLinkTarget } from "@airdust/contracts";
+
+import type { IconName } from "../../components/ui/icon.tsx";
 
 /** Something to pick in a list next to the text. */
 export interface NoteChoice<Id extends string = string> {
   readonly id: Id;
   readonly label: string;
-  readonly icon: LucideIcon | NoteLinkTarget["source"];
+  readonly icon: IconName | { readonly app: NoteLinkTarget["source"] };
   /** What to type at the start of a line for the same thing, or what tells it from others. */
   readonly hint?: string;
   /** Draws a line above it. */
@@ -27,32 +14,32 @@ export interface NoteChoice<Id extends string = string> {
 }
 
 interface KindChoice extends NoteChoice<NoteBlockKind> {
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
 }
 
 /** What a line of text can be, with what to type for it. */
 const LINE_CHOICES: ReadonlyArray<KindChoice> = [
-  { id: "heading", label: "Heading", icon: Heading1, hint: "#" },
-  { id: "subheading", label: "Subheading", icon: Heading2, hint: "##" },
-  { id: "check", label: "Checklist", icon: SquareCheck, hint: "[]" },
-  { id: "bullet", label: "Bullets", icon: List, hint: "-" },
-  { id: "number", label: "Numbers", icon: ListOrdered, hint: "1." },
-  { id: "quote", label: "Quote", icon: TextQuote, hint: ">" },
-  { id: "code", label: "Code", icon: Code, hint: "```" },
+  { id: "heading", label: "Heading", icon: "heading-1", hint: "#" },
+  { id: "subheading", label: "Subheading", icon: "heading-2", hint: "##" },
+  { id: "check", label: "Checklist", icon: "reminders", hint: "[]" },
+  { id: "bullet", label: "Bullets", icon: "list", hint: "-" },
+  { id: "number", label: "Numbers", icon: "list-numbers", hint: "1." },
+  { id: "quote", label: "Quote", icon: "quote", hint: ">" },
+  { id: "code", label: "Code", icon: "code", hint: "```" },
 ];
 
 /** What selected lines can be turned into. */
 export const TURN_CHOICES: ReadonlyArray<KindChoice> = [
-  { id: "text", label: "Text", icon: Type },
+  { id: "text", label: "Text", icon: "text" },
   ...LINE_CHOICES,
 ];
 
 /** What a slash can add. */
 export const ADD_CHOICES: ReadonlyArray<NoteChoice<NoteBlockKind | "item">> = [
   ...LINE_CHOICES,
-  { id: "table", label: "Table", icon: Table, startsGroup: true },
-  { id: "picture", label: "Picture", icon: Image },
-  { id: "item", label: "Mail, chat or event", icon: Link2 },
+  { id: "table", label: "Table", icon: "table", startsGroup: true },
+  { id: "picture", label: "Picture", icon: "image" },
+  { id: "item", label: "Mail, chat or event", icon: "link" },
 ];
 
 /** Finds the choices with a word that starts with what was typed. */
