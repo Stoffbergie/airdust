@@ -18,6 +18,7 @@ export function ChatPersonPane(props: {
     <ChatSidePane
       title="Details"
       closeLabel="Close details"
+      focusCount={1}
       messageBoxRef={props.messageBoxRef}
       onClose={props.onClose}
     >

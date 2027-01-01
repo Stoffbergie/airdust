@@ -166,7 +166,7 @@ export async function refreshPeoplePresence(
   const onSeen: PresenceQuestion["onSeen"] = (person, seen) =>
     rememberPersonPresence(accountId, person, seen);
   await askPeoplePresence(driver, people, { isWanted: isStillWanted, onSeen });
-  learnActivity(store.db, accountId);
+  if (isStillWanted()) learnActivity(store.db, accountId);
   const isChanged = people.some(
     (person, index) => describePersonPresence(accountId, person) !== before[index],
   );

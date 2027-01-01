@@ -13,6 +13,7 @@ import {
 import { readLastActivityMs } from "./peopleActivity.ts";
 import { findBusyUntil } from "./peopleBusyTimes.ts";
 import { toPersonKey } from "./personPictures.ts";
+import { DAY_MS } from "./queryRows.ts";
 
 /** Whether the person on the other side of a one-to-one chat is there. */
 export type PersonPresence = Exclude<DirectMessageView["presence"], "unknown">;
@@ -163,15 +164,21 @@ interface ShownPresence {
   readonly statusText: string | undefined;
 }
 
-/** Someone who wrote or reacted was there, whatever the provider says about when they last were. */
+/**
+ * Someone who wrote or reacted was there, whatever the provider says about when they last were.
+ * Without a time of the provider only the last day counts: after that they were likely there
+ * since.
+ */
 function findAwaySince(
   db: DatabaseSync,
   accountId: string,
   personId: string,
-  awaySinceMs: number | undefined,
+  { meanwhile, awaySinceMs }: SeenPresence,
 ): number | undefined {
-  if (awaySinceMs === undefined) return undefined;
-  return Math.max(awaySinceMs, readLastActivityMs(db, accountId, personId) ?? 0);
+  if (!isAway(meanwhile)) return undefined;
+  const activityMs = readLastActivityMs(db, accountId, personId) ?? 0;
+  if (awaySinceMs !== undefined) return Math.max(awaySinceMs, activityMs);
+  return Date.now() - activityMs < DAY_MS ? activityMs : undefined;
 }
 
 function describeOutOfOffice(
@@ -196,7 +203,7 @@ export function readShownPresence(
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return undefined;
   const { presence } = seen;
-  const awaySinceMs = findAwaySince(db, accountId, personId, seen.awaySinceMs);
+  const awaySinceMs = findAwaySince(db, accountId, personId, seen);
   const untilMs = findUntilMs(accountId, personId, seen, clock.nowMs);
   return {
     presence,

@@ -4,6 +4,7 @@ import type { ChatPersonView } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
 import type { ChatFace, ChatHeading } from "../lib/chatHeading.ts";
+import { resolvePersonIdentity } from "../lib/chatPersonIdentity.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -16,9 +17,9 @@ const APP_NAME = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
 const HEADING_NAME =
   "min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink";
 
-/** What is known of the other person says more than the list, unless it is older. */
+/** What is known of the other person says more than the list, and was asked for at least as late. */
 function findShownState(face: ChatFace, partner: ChatPersonView | null) {
-  return partner?.presence === face.presence ? partner : face;
+  return partner === null || partner.presence === "unknown" ? face : partner;
 }
 
 /** Picture of the person or group. A channel has none and shows the app it is in. */
@@ -69,11 +70,12 @@ function PersonHeading(props: {
   );
 }
 
-/** Fills in how the other person is when only they are known, and the chat list does not say. */
-function addPartnerPresence(heading: ChatHeading, partner: ChatPersonView | null): ChatHeading {
-  const { face } = heading;
-  if (partner === null || face?.presence !== "unknown") return heading;
-  return { ...heading, face: { ...face, presence: partner.presence } };
+/** Shows the other person as they are known, also when the chat is not in the list. */
+function addPartner(heading: ChatHeading, partner: ChatPersonView | null): ChatHeading {
+  if (partner === null) return heading;
+  const look = resolvePersonIdentity(partner, { name: heading.name });
+  const face = heading.face ?? { ...look, isGroup: false, presence: "unknown" };
+  return { ...heading, face: { ...face, presence: findShownState(face, partner).presence } };
 }
 
 function PartnerState(props: {
@@ -123,7 +125,7 @@ export function ChatHeaderBar(props: {
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
-  const heading = props.heading && addPartnerPresence(props.heading, props.partner);
+  const heading = props.heading && addPartner(props.heading, props.partner);
   const face = heading?.face;
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6 @max-[440px]:pr-3 @max-[440px]:pl-4">

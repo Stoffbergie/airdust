@@ -7,8 +7,8 @@ const LET_GO_AFTER_PX = 12;
 let areCardsHeld = false;
 
 /**
- * Keeps cards closed until the pointer moves on from where it clicked, or a key is pressed. What
- * moves under a pointer that rests there, such as a message beside a pane that opens, was not
+ * Keeps cards closed until the pointer moves on from where it clicked, or something is pressed.
+ * What moves under a pointer that rests there, such as a message beside a pane that opens, was not
  * pointed at.
  */
 export function holdCardsUntilMoved(click: {
@@ -30,7 +30,9 @@ export function holdCardsUntilMoved(click: {
     if (Math.hypot(clientX - from.x, clientY - from.y) >= LET_GO_AFTER_PX) letGo();
   };
   window.addEventListener("pointermove", onMove, { signal: listening.signal });
-  window.addEventListener("keydown", letGo, { signal: listening.signal, capture: true });
+  for (const press of ["keydown", "pointerdown"]) {
+    window.addEventListener(press, letGo, { signal: listening.signal, capture: true });
+  }
 }
 
 /**

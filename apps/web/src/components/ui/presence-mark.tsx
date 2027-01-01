@@ -25,7 +25,7 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
     "outOfOffice",
     {
       tone: `border-out-of-office ${RING}`,
-      textTone: "text-out-of-office",
+      textTone: "text-out-of-office-fg",
       label: "Out of office",
     },
   ],
@@ -33,7 +33,7 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
     "outOfOfficeOnline",
     {
       tone: "bg-out-of-office",
-      textTone: "text-out-of-office",
+      textTone: "text-out-of-office-fg",
       label: "Online, out of office",
     },
   ],
@@ -66,7 +66,7 @@ function describeWithoutOffice(presence: string, shown: ShownPresence): string |
   return `${label} since ${awaySince}`;
 }
 
-function describeOutOfOffice({ until }: NonNullable<ShownPresence["outOfOffice"]>): string {
+function describeOutOfOffice({ until }: { readonly until?: string | undefined }): string {
   return until === undefined ? "Out of office" : `Out of office until ${until}`;
 }
 
@@ -98,9 +98,10 @@ const SAID_BY_DOT = new Set(["online", "idle", "offline"]);
 /** Whether and until when someone can be reached. Nothing for what their dot is enough for. */
 export function describeReach(shown: ShownPresence): string | undefined {
   const { presence, outOfOffice } = shown;
-  const isSaidByDot = SAID_BY_DOT.has(outOfOffice?.meanwhile ?? presence);
-  if (!isSaidByDot) return describePresence(shown);
-  return outOfOffice && describeOutOfOffice(outOfOffice);
+  if (presence === "outOfOffice" || presence === "outOfOfficeOnline") {
+    return describeOutOfOffice(outOfOffice ?? {});
+  }
+  return SAID_BY_DOT.has(presence) ? undefined : describePresence(shown);
 }
 
 /** Text and icon color class matching a known presence dot. */

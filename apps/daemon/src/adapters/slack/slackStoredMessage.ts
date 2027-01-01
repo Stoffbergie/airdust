@@ -1,6 +1,8 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { decodeLosslessBlob } from "../../store/blobCodec.ts";
+import { FROM_APP_FLAG } from "../../store/chatAuthorId.ts";
+import { noteActivity } from "../../store/peopleActivity.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
 import { readChatSearchText } from "../../store/voiceWords.ts";
@@ -92,6 +94,12 @@ export function saveStoredSlackBody(
       { blocks },
     ),
     richIr: { ...readStoredSlackBody(row), text, blocks },
+  });
+  noteActivity(store.db, row.accountId, {
+    senderSubjectId: row.senderSubjectId,
+    createdAtMs: row.createdAt,
+    app: (row.flagsMask & FROM_APP_FLAG) === 0 ? undefined : "app",
+    reactions: [],
   });
   refreshChatInboxRow(store, row.containerId);
   store.bumpRevision();

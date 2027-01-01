@@ -11,7 +11,7 @@ import {
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
 import { useOpenedConversation, useOpenThread } from "../lib/useConversationReading.ts";
-import { isOneToOneChat, useDmPartner } from "../lib/useDmPartner.ts";
+import { findDmPartnerId, useDmPartner } from "../lib/useDmPartner.ts";
 import { useCoverWatch } from "../lib/useIsCovered.ts";
 import { useMessageActions } from "../lib/useMessageActions.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -170,7 +170,7 @@ export function ConversationPane(props: ConversationPaneProps) {
     ownNames: heading && listOwnNames(heading),
     onShowPeople: (who) => pane.show(who === "everyone here" ? "details" : who),
     onShowPerson: (person) => {
-      const isPartner = isOneToOneChat(heading, details) && person.fallback.isSelf !== true;
+      const isPartner = person.personId === findDmPartnerId(conversation, heading);
       pane.show(isPartner ? "details" : person);
     },
     onStartChat: props.onStartChat,
