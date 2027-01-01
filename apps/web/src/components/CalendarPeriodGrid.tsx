@@ -1,10 +1,4 @@
-import { isAttended } from "@airdust/shared/calendarLayout";
-
-import {
-  calendarEventCardStyle,
-  isTentative,
-  resolveEventCalendarColor,
-} from "../lib/calendarColors.ts";
+import { resolveEventCalendarColor } from "../lib/calendarColors.ts";
 import {
   buildPeriodCols,
   type CalendarWeekCol,
@@ -76,54 +70,6 @@ function PeriodHeaderRow(props: {
                 />
               )}
             </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function PeriodAllDayStrip(props: {
-  readonly cols: ReadonlyArray<CalendarWeekCol>;
-  readonly allDayByDate: ReadonlyMap<string, ReadonlyArray<CalendarEventItem>>;
-  readonly accountsById: ReadonlyMap<string, AccountSummary>;
-  readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly gridColsClass: string;
-  readonly onOpenEventModal: (eventId: string) => void;
-}) {
-  return (
-    <div className="grid max-h-[120px] shrink-0 grid-cols-[58px_1fr] overflow-y-auto border-b border-hairline bg-surface-subtle/50">
-      <div className="flex items-start justify-end py-1.5 pr-2.5 text-[10.5px] text-ink-muted">
-        All day
-      </div>
-      <div
-        className={`grid ${props.gridColsClass} divide-x divide-hairline border-l border-hairline`}
-      >
-        {props.cols.map((col) => {
-          const items = props.allDayByDate.get(col.dateKey) ?? [];
-          return (
-            <div key={col.dateKey} className="flex min-w-0 flex-col gap-1 p-1.5">
-              {items.map((ev) => {
-                const color = resolveEventCalendarColor(
-                  ev,
-                  props.accountsById,
-                  props.hiddenAccountIds,
-                );
-                const attended = isAttended(ev);
-                const pending = isTentative(ev);
-                return (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => props.onOpenEventModal(ev.id)}
-                    style={calendarEventCardStyle(color, { past: ev.past, pending, attended })}
-                    className={`airdust-press truncate rounded-[5px] px-[7px] py-[3px] text-left text-[11px] font-medium ${attended ? "" : "line-through opacity-55"}`}
-                  >
-                    {ev.title}
-                  </button>
-                );
-              })}
-            </div>
           );
         })}
       </div>
@@ -235,7 +181,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
   });
   const firstDateKey = cols[0]?.dateKey ?? props.selectedDateKey;
   const gridColsClass = props.viewMode === "work-week" ? "grid-cols-5" : "grid-cols-7";
-  const { allDayByDate, timedByDate, hasAllDay, openingHour } = partitionPeriodEvents(
+  const { timedByDate, openingHour } = partitionPeriodEvents(
     props.events,
     new Set(cols.map((col) => col.dateKey)),
     props.useUtc,
@@ -264,16 +210,6 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
         gridColsClass={gridColsClass}
         onSelectDate={props.onSelectDate}
       />
-      {hasAllDay && (
-        <PeriodAllDayStrip
-          cols={cols}
-          allDayByDate={allDayByDate}
-          accountsById={props.accountsById}
-          hiddenAccountIds={props.hiddenAccountIds}
-          gridColsClass={gridColsClass}
-          onOpenEventModal={props.onOpenEventModal}
-        />
-      )}
       <div ref={scrollRef} className="flex-1 overflow-y-auto pt-3 pb-8">
         <div
           className="relative grid grid-cols-[58px_1fr]"
