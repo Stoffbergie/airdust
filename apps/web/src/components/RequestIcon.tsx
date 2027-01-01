@@ -23,7 +23,9 @@ export function RequestIcon(props: {
   return (
     <div className="flex items-center gap-3.5">
       {icon === undefined ? (
-        <Icon name="plug" size="large" className="-ml-1.5 text-ink" />
+        <span className="-ml-1.5 h-9 w-9 shrink-0 text-ink">
+          <Icon name="plug" size="fit" />
+        </span>
       ) : (
         <AgentTile icon={icon} size={52} />
       )}

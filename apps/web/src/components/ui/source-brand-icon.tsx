@@ -288,7 +288,7 @@ export function SourceBrandIcon({
       return <SvgAssetIcon src="/icons/claude.svg" size={size} />;
     case "other":
       return (
-        <span className="shrink-0" style={{ width: size, height: size }}>
+        <span className="inline-flex shrink-0" style={{ width: size, height: size }}>
           <Icon name="agent" size="fit" />
         </span>
       );

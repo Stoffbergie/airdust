@@ -82,7 +82,7 @@ export function ConnectAgentDialog(props: {
         </>
       }
     >
-      <FieldRow icon={<Icon name="loader" />}>
+      <FieldRow icon={<Icon name="agent" />}>
         <SoftChoices
           label="App"
           value={clientIcon}

@@ -11,7 +11,11 @@ function isWarningStatus(status: FirstRunSyncRow["status"]): boolean {
 
 function SyncStatusRing({ row }: { readonly row: FirstRunSyncRow }) {
   if (isWarningStatus(row.status)) {
-    return <Icon name="alert-circle" size="large" className="first-run-warn" />;
+    return (
+      <span className="first-run-warn h-[26px] w-[26px]">
+        <Icon name="alert-circle" size="fit" />
+      </span>
+    );
   }
   const isDone = row.status === "done";
   const pct = Math.min(92, Math.round((row.ringShare ?? row.ratio) * 100));

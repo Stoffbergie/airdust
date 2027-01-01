@@ -27,7 +27,11 @@ export function FileKindIcon({
   const kind = readFileKind(name);
   const page = PAGES[kind];
   if (page === undefined) {
-    return <Icon name={OUTLINES[kind] ?? "file"} />;
+    return (
+      <span className="inline-flex shrink-0 justify-center" style={{ width: size }}>
+        <Icon name={OUTLINES[kind] ?? "file"} />
+      </span>
+    );
   }
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" className="shrink-0" aria-hidden="true">
