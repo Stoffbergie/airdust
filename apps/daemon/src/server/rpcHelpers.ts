@@ -16,6 +16,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import { queryCalendarEvent } from "../store/CalendarQueries.ts";
+import { CHAT_INBOX_PREFIX } from "../store/chatsWithoutRow.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import { reopenUnsentDraft } from "../store/draftApprovals.ts";
 import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
@@ -216,10 +217,36 @@ export function listMailFolderRpc(
   });
 }
 
+/** Has an item that was put back count as new, while a chat from the settled ones keeps its time. */
+function setWakeTime(
+  store: StoreDb,
+  item: {
+    readonly id: string;
+    readonly previousState: string | undefined;
+    readonly nowMs: number;
+  },
+): void {
+  const { id, previousState, nowMs } = item;
+  const isNewAgain = previousState === undefined || previousState === "snoozed";
+  if (!id.startsWith(CHAT_INBOX_PREFIX) || isNewAgain) {
+    store.db
+      .prepare(`UPDATE local_triage_intent SET woke_at = ? WHERE inbox_id = ?`)
+      .run(nowMs, id);
+    return;
+  }
+  store.db
+    .prepare(
+      `UPDATE local_triage_intent SET woke_at = MAX(IFNULL(woke_at, 0),
+         (SELECT arrived_at FROM inbox_items WHERE id = inbox_id))
+       WHERE inbox_id = ?`,
+    )
+    .run(id);
+}
+
 /**
  * Puts an item back in the inbox. The mail of an approval is stopped when its `outboxId` is given,
  * and a draft whose mail is not sent waits again. Without such mail the item counts as new, like
- * one that woke from a snooze.
+ * one that woke from a snooze. A chat that was put away keeps its time.
  */
 export function applyInboxUndo(
   store: StoreDb,
@@ -246,15 +273,12 @@ export function applyInboxUndo(
       }
     }
     const target = { id, state: "open" } as const;
-    if (setState(store, target) === undefined && !setAbsentInboxItemState(store, target)) {
+    const previous = setState(store, target);
+    if (previous === undefined && !setAbsentInboxItemState(store, target)) {
       throw new KnownFailure("That item is no longer in Airdust");
     }
     reopenUnsentDraft(store, id);
-    if (outboxId === undefined) {
-      store.db
-        .prepare(`UPDATE local_triage_intent SET woke_at = ? WHERE inbox_id = ?`)
-        .run(nowMs, id);
-    }
+    if (outboxId === undefined) setWakeTime(store, { id, previousState: previous?.state, nowMs });
   });
 }
 

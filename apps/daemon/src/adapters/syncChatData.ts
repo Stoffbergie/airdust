@@ -6,6 +6,7 @@ import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { CHANNELS_SEED, MEMBERS_SEED, WORKSPACE_ACCOUNTS_SEED } from "./chatAccountsSeed.ts";
 import { updateChatContainerMeta } from "./chatContainerMeta.ts";
+import { buildChatInboxId } from "./chatInboxProjection.ts";
 import { CHAT_INBOX_SEED, CHAT_MESSAGES_SEED } from "./chatMessagesSeed.ts";
 
 const DAY_MS = 86_400_000;
@@ -195,10 +196,14 @@ function seedChatInboxRows(store: StoreDb, dayStart: number): void {
   const insInbox = store.db.prepare(
     `INSERT OR REPLACE INTO inbox_items(
        id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
-       sender, title, snippet, time_label, group_label, arrived_at, state, unread, flagged
-     ) VALUES (?, ?, ?, 'teams', 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       sender, initials, tint, avatar_url, title, snippet, time_label, group_label, arrived_at,
+       state, unread, flagged
+     ) VALUES (?, ?, ?, 'teams', 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const r of CHAT_INBOX_SEED) {
+    const message = CHAT_MESSAGES_SEED.find(({ id }) => id === r.messageId);
+    if (message === undefined) continue;
+    const inboxId = buildChatInboxId(message.ch);
     const triage = sqlGet<{
       readonly state: string;
       readonly unread_override: number | null;
@@ -206,21 +211,24 @@ function seedChatInboxRows(store: StoreDb, dayStart: number): void {
     }>(
       store.db,
       `SELECT state, unread_override, flagged_override FROM local_triage_intent WHERE inbox_id = ?`,
-      r.id,
+      inboxId,
     );
     insInbox.run(
-      r.id,
-      r.acc,
+      inboxId,
+      message.acc,
       r.label,
-      r.ch,
-      r.ch,
-      r.ch,
-      r.ch,
-      r.title,
-      r.title,
+      message.id,
+      message.ch,
+      message.ch,
+      message.sender,
+      message.init,
+      message.tint,
+      message.av,
+      `#${message.ch}`,
+      message.body.slice(0, 180),
       r.time,
       r.group,
-      dayStart + r.offsetMs,
+      dayStart + message.offsetMs,
       triage?.state ?? "open",
       triage?.unread_override ?? r.unread,
       triage?.flagged_override ?? 0,
