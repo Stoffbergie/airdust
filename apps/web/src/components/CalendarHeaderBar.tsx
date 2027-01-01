@@ -15,7 +15,7 @@ import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface CalendarHeaderBarProps {
   readonly list: ReturnType<typeof useCalendarList>;
-  /** Left out when Reminders is switched off. */
+  /** Left out when there are no reminders. */
   readonly todo?: ReturnType<typeof useTodoColumn> | undefined;
   readonly viewMode: CalendarViewMode;
   readonly selectedDateKey: string;

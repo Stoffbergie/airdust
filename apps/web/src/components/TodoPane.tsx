@@ -83,7 +83,7 @@ function ToDoRow(props: { readonly reminder: ReminderSummaryView; readonly tasks
   );
 }
 
-/** The line to type a new task in. What is being added stands under it until it is in the list. */
+/** The line to type a new task in. What is not added yet stands under it. */
 function NewTask({ newTask }: { readonly newTask: CalendarTasks["newTask"] }) {
   return (
     <div className="shrink-0 px-2">
@@ -96,15 +96,27 @@ function NewTask({ newTask }: { readonly newTask: CalendarTasks["newTask"] }) {
           placeholder="New task"
           onChange={(event) => newTask.setWords(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) newTask.add();
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) newTask.onAdd();
           }}
           className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-muted"
         />
       </div>
-      {newTask.adding.map((title) => (
-        <p key={title} className="truncate py-2 pr-2.5 pl-9 text-[13.5px] leading-6 text-ink-muted">
-          {title}
-        </p>
+      {newTask.unadded.map(([title, state]) => (
+        <div key={title} className="flex items-center gap-2 py-2 pr-2.5 pl-9">
+          <span className="min-w-0 flex-1 truncate text-[13.5px] leading-6 text-ink-muted">
+            {title}
+          </span>
+          {state === "refused" && (
+            <button
+              type="button"
+              aria-label={`Try again to add ${title}`}
+              onClick={() => newTask.onRetry(title)}
+              className="airdust-press h-6 shrink-0 cursor-pointer rounded-full bg-soft px-2.5 text-[12px] font-semibold text-ink-secondary hover:bg-soft-strong hover:text-ink"
+            >
+              Try again
+            </button>
+          )}
+        </div>
       ))}
     </div>
   );
