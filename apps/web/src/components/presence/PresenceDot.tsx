@@ -4,7 +4,7 @@ const TONES: Record<OwnPresenceAccount["shows"], string> = {
   online: "bg-[var(--ok)]",
   busy: "bg-danger",
   status: "bg-danger",
-  outOfOffice: "bg-[#a78bfa]",
+  outOfOffice: "bg-out-of-office",
   offline: "border-[1.5px] border-ink-faint",
 };
 

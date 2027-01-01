@@ -27,6 +27,7 @@ export function ChatAuthorCard(props: {
         isSelf: msg.isSelf,
       }}
       trigger={props.trigger}
+      opensDetailsOnClick={msg.authorId !== undefined}
     />
   );
 }

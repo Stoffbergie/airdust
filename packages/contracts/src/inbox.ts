@@ -17,6 +17,7 @@ export const ChatPresence = Schema.Literals([
   "backSoon",
   "idle",
   "outOfOffice",
+  "outOfOfficeOnline",
   "offline",
   "unknown",
 ]);

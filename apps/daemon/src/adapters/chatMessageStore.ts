@@ -5,6 +5,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 
 import { hasOutdatedReactions, showWaitingReaction } from "../store/chatReactions.ts";
 import { addOwnEmoji } from "../store/ownEmoji.ts";
+import { noteActivity } from "../store/peopleActivity.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG, SELF_FLAG } from "../store/shownInChannel.ts";
@@ -182,6 +183,7 @@ function storeChatMessage(
   });
   applyProviderFields(store, message, { itemId, revision, answeredId });
   replaceMessageFiles(store, target, message, { itemId, threadId });
+  noteActivity(store.db, target.accountId, message);
   addOwnEmoji(store.db, target.accountId, message.ownEmoji ?? []);
   const wasDeleted = stored !== undefined && (stored.flagsMask & DELETED_FLAG) !== 0;
   if (wasDeleted !== (message.isDeleted === true)) {

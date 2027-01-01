@@ -3,29 +3,69 @@ import type { ReactNode } from "react";
 import type { ChatPersonView } from "@airdust/contracts";
 import { CHAT_SOURCE_NAMES } from "@airdust/shared/chatSources";
 
-import type { ChatHeading } from "../lib/chatHeading.ts";
+import type { ChatFace, ChatHeading } from "../lib/chatHeading.ts";
 import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { Icon } from "./ui/icon.tsx";
-import { describeActivity, presenceLabel } from "./ui/presence-mark.tsx";
+import { describePresence, describeReach } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const APP_NAME = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
+
+const HEADING_NAME =
+  "min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink";
+
+/** What is known of the other person says more than the list, unless it is older. */
+function findShownState(face: ChatFace, partner: ChatPersonView | null) {
+  return partner?.presence === face.presence ? partner : face;
+}
 
 /** Picture of the person or group. A channel has none and shows the app it is in. */
 function HeadingPicture(props: { readonly heading: ChatHeading }) {
   const { face, source, workspaceName } = props.heading;
   const place = `${APP_NAME[source]}, ${workspaceName}`;
-  const presence = face === undefined || face.isGroup ? undefined : presenceLabel(face.presence);
-  const label = presence === undefined ? place : `${presence}, ${place}`;
   return (
-    <span role="img" aria-label={label} title={place} className="inline-flex shrink-0">
+    <span role="img" aria-label={place} title={place} className="inline-flex shrink-0">
       {face === undefined ? (
         <SourceBrandIcon kind={source} size={18} />
       ) : (
         <ChatFaceAvatar face={face} />
       )}
     </span>
+  );
+}
+
+/** Picture and name of the other person, which both open their details. */
+function PersonHeading(props: {
+  readonly heading: ChatHeading;
+  readonly face: ChatFace;
+  readonly partner: ChatPersonView | null;
+  readonly onShowPerson: () => void;
+}) {
+  const { heading, face, onShowPerson } = props;
+  const place = `${APP_NAME[heading.source]}, ${heading.workspaceName}`;
+  const state = describePresence(findShownState(face, props.partner));
+  return (
+    <>
+      <IconTooltip label={state ?? place} note={state === undefined ? undefined : place}>
+        <button
+          type="button"
+          aria-label={[`About ${heading.name}`, state, place].filter(Boolean).join(", ")}
+          onClick={onShowPerson}
+          className="-m-1 inline-flex shrink-0 cursor-pointer rounded-full p-1"
+        >
+          <span aria-hidden="true" className="pointer-events-none inline-flex">
+            <ChatFaceAvatar face={face} />
+          </span>
+        </button>
+      </IconTooltip>
+      <h2 className={`${HEADING_NAME} flex`}>
+        <button type="button" onClick={onShowPerson} className="min-w-0 cursor-pointer truncate">
+          {heading.name}
+        </button>
+      </h2>
+    </>
   );
 }
 
@@ -43,7 +83,7 @@ function PartnerState(props: {
   const { heading, partner } = props;
   const { face } = heading;
   if (face === undefined || face.isGroup) return null;
-  const words = describeActivity(partner?.presence === face.presence ? partner : face);
+  const words = describeReach(findShownState(face, partner));
   return (
     <>
       {words !== undefined && (
@@ -78,18 +118,30 @@ export function ChatHeaderBar(props: {
   readonly partner: ChatPersonView | null;
   /** While nothing of it comes into the inbox. */
   readonly isMuted: boolean;
+  /** Shows the details of the other person of a one-to-one chat. */
+  readonly onShowPerson: () => void;
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
   const heading = props.heading && addPartnerPresence(props.heading, props.partner);
+  const face = heading?.face;
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6 @max-[440px]:pr-3 @max-[440px]:pl-4">
       {heading !== undefined && (
         <>
-          <HeadingPicture heading={heading} />
-          <h2 className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
-            {heading.name}
-          </h2>
+          {face === undefined || face.isGroup ? (
+            <>
+              <HeadingPicture heading={heading} />
+              <h2 className={HEADING_NAME}>{heading.name}</h2>
+            </>
+          ) : (
+            <PersonHeading
+              heading={heading}
+              face={face}
+              partner={props.partner}
+              onShowPerson={props.onShowPerson}
+            />
+          )}
           {heading.isUnsavedPerson === true && (
             <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
           )}

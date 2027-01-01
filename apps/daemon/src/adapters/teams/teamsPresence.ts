@@ -15,7 +15,6 @@ const BUSY_WITH: ReadonlyMap<string, PersonPresence> = new Map([
 ]);
 
 function toPersonPresence(availability: string, activity: string): PersonPresence | undefined {
-  if (activity === "OutOfOffice") return "outOfOffice";
   switch (availability) {
     case "Available":
       return "online";
@@ -54,26 +53,27 @@ function readStatus(value: unknown): PersonStatus {
   return { text: isOver ? "" : text, untilMs };
 }
 
-/** Out of office goes before whatever else someone is doing, and its reply before no status. */
+/** Out of office says nothing about whether someone is there. Its reply goes before no status. */
 function readSeenPerson(value: unknown): SeenPerson | undefined {
   const raw = asRecord(value);
   const presence = toPersonPresence(asString(raw["availability"]), asString(raw["activity"]));
   const status = readStatus(raw["note"]);
   const { isOutOfOffice, outOfOfficeNote } = asRecord(raw["calendarData"]);
-  if (isOutOfOffice === true || presence === "outOfOffice") {
+  const lastActiveTime = readTeamsTime(raw["lastActiveTime"]);
+  const lastActiveMs = lastActiveTime > 0 ? lastActiveTime : undefined;
+  if (isOutOfOffice === true || raw["activity"] === "OutOfOffice") {
     const reply = asRecord(outOfOfficeNote);
     const untilMs = readEnd(reply);
     const replyText = htmlToParagraphs(asString(reply["message"])).join(" ");
     const hasStatus = status.text.length > 0;
     return {
-      presence: "outOfOffice",
-      untilMs,
+      presence: presence ?? "outOfOffice",
+      lastActiveMs,
+      outOfOffice: { untilMs },
       status: hasStatus ? status : { text: replyText, untilMs },
     };
   }
-  if (presence === undefined) return undefined;
-  const lastActiveMs = readTeamsTime(raw["lastActiveTime"]);
-  return { presence, status, lastActiveMs: lastActiveMs > 0 ? lastActiveMs : undefined };
+  return presence && { presence, status, lastActiveMs };
 }
 
 /** Asks Teams whether these people are there. Someone it says nothing about is left out. */

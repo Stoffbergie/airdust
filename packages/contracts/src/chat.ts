@@ -264,6 +264,14 @@ export const ChatMessageView = Schema.Struct({
 });
 export type ChatMessageView = typeof ChatMessageView.Type;
 
+/** That someone is out of office, which says nothing about whether they are there meanwhile. */
+const OutOfOfficeNote = Schema.Struct({
+  /** As `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */
+  until: Schema.optional(Schema.String),
+  /** What they would show without it. */
+  meanwhile: ChatPresence,
+});
+
 /** Person row inside the Channel Details inspector. */
 export const ChannelMemberView = Schema.Struct({
   id: Schema.String,
@@ -277,6 +285,7 @@ export const ChannelMemberView = Schema.Struct({
   awaySince: Schema.optional(Schema.String),
   /** Until when what they are doing lasts, as `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */
   until: Schema.optional(Schema.String),
+  outOfOffice: Schema.optional(OutOfOfficeNote),
   dmId: Schema.optional(Schema.String),
 });
 export type ChannelMemberView = typeof ChannelMemberView.Type;
@@ -315,6 +324,7 @@ export const ChatPersonView = Schema.Struct({
   awaySince: Schema.optional(Schema.String),
   /** Until when what they are doing lasts, as `10:15`, `tomorrow` or `Mon 4 Jan`, when known. */
   until: Schema.optional(Schema.String),
+  outOfOffice: Schema.optional(OutOfOfficeNote),
   /** What they wrote about themselves, such as `🎧 On the release`. */
   statusText: Schema.optional(Schema.String),
   /** Until when the user is free or busy today. Only their own calendars are known. */

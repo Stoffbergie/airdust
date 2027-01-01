@@ -1,5 +1,7 @@
 // @effect-diagnostics globalDate:off
-import type { DirectMessageView } from "@airdust/contracts";
+import type { DatabaseSync } from "node:sqlite";
+
+import type { ChatPersonView, DirectMessageView } from "@airdust/contracts";
 
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import {
@@ -8,6 +10,7 @@ import {
   formatChatSince,
   formatChatUntil,
 } from "./chatTimeLabels.ts";
+import { readLastActivityMs } from "./peopleActivity.ts";
 import { findBusyUntil } from "./peopleBusyTimes.ts";
 import { toPersonKey } from "./personPictures.ts";
 
@@ -22,16 +25,19 @@ export interface PersonStatus {
 
 /** What the provider says about whether someone is there. */
 export interface SeenPerson {
+  /** Out of office only when nothing says whether they are there meanwhile. */
   readonly presence: PersonPresence;
   /** When they were last active, if it says. */
   readonly lastActiveMs?: number | undefined;
-  /** Until when that state lasts, if it says. */
-  readonly untilMs?: number | undefined;
+  /** Set while they are out of office, with until when if it says. */
+  readonly outOfOffice?: { readonly untilMs?: number | undefined } | undefined;
   /** Left out when it was not asked for. */
   readonly status?: PersonStatus | undefined;
 }
 
 interface SeenPresence extends Omit<SeenPerson, "lastActiveMs"> {
+  /** What they would show if they were not out of office. */
+  readonly meanwhile: PersonPresence;
   readonly atMs: number;
   readonly awaySinceMs?: number | undefined;
 }
@@ -53,10 +59,17 @@ function isAway(presence: PersonPresence): boolean {
   return presence === "backSoon" || presence === "idle" || presence === "offline";
 }
 
+/** Out of office shows in the dot, except when someone is busy, because that says more. */
+function addOutOfOffice({ presence, outOfOffice }: SeenPerson): PersonPresence {
+  if (outOfOffice === undefined) return presence;
+  if (presence === "online") return "outOfOfficeOnline";
+  return isAway(presence) ? "outOfOffice" : presence;
+}
+
 /** Goes by when they were seen leaving. Someone who was away already may have left at any time. */
 function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined {
   if (before === undefined || isTooOld(before)) return undefined;
-  return isAway(before.presence) ? before.awaySinceMs : Date.now();
+  return isAway(before.meanwhile) ? before.awaySinceMs : Date.now();
 }
 
 /**
@@ -67,18 +80,20 @@ function findSeenLeavingMs(before: SeenPresence | undefined): number | undefined
 export function rememberPersonPresence(
   accountId: string,
   personId: string,
-  { presence, lastActiveMs, untilMs, status }: SeenPerson,
+  person: SeenPerson,
 ): void {
+  const { presence, lastActiveMs, outOfOffice, status } = person;
   const key = toSeenKey(accountId, personId);
   const before = seenByPerson.get(key);
   const isKnown = lastActiveMs !== undefined && lastActiveMs <= Date.now();
   const leftMs = isKnown ? lastActiveMs : findSeenLeavingMs(before);
   const awaySinceMs = isAway(presence) ? leftMs : undefined;
   seenByPerson.set(key, {
-    presence,
+    presence: addOutOfOffice(person),
+    meanwhile: presence,
     atMs: Date.now(),
     awaySinceMs,
-    untilMs,
+    outOfOffice,
     status: status ?? before?.status,
   });
 }
@@ -129,14 +144,13 @@ export function hasBusyUntil(presence: PersonPresence | undefined): boolean {
   return presence === "meeting" || presence === "presenting" || presence === "busy";
 }
 
-/** Until when what someone is doing lasts, by the provider or else by their calendar. */
+/** Until when what someone is doing lasts, by their calendar. */
 function findUntilMs(
   accountId: string,
   personId: string,
-  { presence, untilMs }: SeenPresence,
+  { presence }: SeenPresence,
   nowMs: number,
 ): number | undefined {
-  if (isYetToCome(untilMs, nowMs)) return untilMs;
   return hasBusyUntil(presence) ? findBusyUntil(accountId, personId, nowMs) : undefined;
 }
 
@@ -145,24 +159,50 @@ interface ShownPresence {
   readonly presence: PersonPresence;
   readonly awaySince: string | undefined;
   readonly until: string | undefined;
+  readonly outOfOffice: ChatPersonView["outOfOffice"];
   readonly statusText: string | undefined;
+}
+
+/** Someone who wrote or reacted was there, whatever the provider says about when they last were. */
+function findAwaySince(
+  db: DatabaseSync,
+  accountId: string,
+  personId: string,
+  awaySinceMs: number | undefined,
+): number | undefined {
+  if (awaySinceMs === undefined) return undefined;
+  return Math.max(awaySinceMs, readLastActivityMs(db, accountId, personId) ?? 0);
+}
+
+function describeOutOfOffice(
+  { outOfOffice, meanwhile }: SeenPresence,
+  clock: ChatClock,
+): ShownPresence["outOfOffice"] {
+  if (outOfOffice === undefined) return undefined;
+  const { untilMs } = outOfOffice;
+  return {
+    until: isYetToCome(untilMs, clock.nowMs) ? formatChatUntil(untilMs, clock) : undefined,
+    meanwhile: meanwhile === "outOfOffice" ? "unknown" : meanwhile,
+  };
 }
 
 /** Reads what to show about how someone was seen a moment ago, or nothing. */
 export function readShownPresence(
+  db: DatabaseSync,
   accountId: string,
   personId: string,
   clock: ChatClock,
 ): ShownPresence | undefined {
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return undefined;
-  const { presence, awaySinceMs } = seen;
+  const { presence } = seen;
+  const awaySinceMs = findAwaySince(db, accountId, personId, seen.awaySinceMs);
   const untilMs = findUntilMs(accountId, personId, seen, clock.nowMs);
-  const formatUntil = hasBusyUntil(presence) ? formatChatMessageTime : formatChatUntil;
   return {
     presence,
     awaySince: awaySinceMs === undefined ? undefined : formatChatSince(awaySinceMs, clock),
-    until: untilMs === undefined ? undefined : formatUntil(untilMs, clock),
+    until: untilMs === undefined ? undefined : formatChatMessageTime(untilMs, clock),
+    outOfOffice: describeOutOfOffice(seen, clock),
     statusText: readStatusText(seen, clock.nowMs),
   };
 }
@@ -172,7 +212,9 @@ export function describePersonPresence(accountId: string, personId: string): str
   const seen = readPresenceObservation(accountId, personId);
   if (seen === undefined) return "";
   const untilMs = findUntilMs(accountId, personId, seen, seen.atMs);
-  return JSON.stringify([seen.presence, untilMs ?? 0, readStatusText(seen, seen.atMs)]);
+  const { presence, meanwhile, outOfOffice } = seen;
+  const status = readStatusText(seen, seen.atMs);
+  return JSON.stringify([presence, meanwhile, outOfOffice, untilMs ?? 0, status]);
 }
 
 /** Reads how someone was seen a moment ago, or nothing. */
