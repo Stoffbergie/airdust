@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -32,6 +33,16 @@ jobs:
           test "$tag_version" = "$desktop_version"
           test "$tag_version" = "$cargo_version"
 
+      - name: Check that the tests passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
+            --json event,status,conclusion,createdAt \
+            --jq '[.[] | select(.event != "pull_request" and .conclusion != "cancelled")] | max_by(.createdAt) | if . == null then "" elif .status == "completed" then .conclusion else .status end')"
+          echo "CI on this commit: ${result:-no result. Run the CI workflow on this branch first}"
+          test "$result" = success
+
       - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v7
@@ -57,18 +68,12 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
-          has_sign=0
           for value in "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_SIGNING_IDENTITY"; do
-            if [ -n "$value" ]; then has_sign=$((has_sign + 1)); fi
+            if [ -z "$value" ]; then
+              echo "The Apple signing secrets are missing. For a build without them, run pnpm run build:desktop on a Mac." >&2
+              exit 1
+            fi
           done
-          if [ "$has_sign" -gt 0 ] && [ "$has_sign" -lt 3 ]; then
-            echo "Incomplete Apple signing secrets." >&2
-            exit 1
-          fi
-          if [ "$has_sign" -eq 0 ]; then
-            echo "No Apple Developer ID secrets configured; building ad hoc artifacts."
-            exit 0
-          fi
 
           CERT_PATH="$RUNNER_TEMP/certificate.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
@@ -88,9 +93,6 @@ jobs:
       - name: Build desktop app bundle
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: pnpm run build:desktop
 
       - name: Pack disk image and notarize DMG
@@ -99,25 +101,10 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          mkdir dmg
-          ditto release/mac-arm64/Airdust.app dmg/Airdust.app
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname Airdust -srcfolder dmg -fs APFS -format ULMO Airdust-arm64.dmg
-          hdiutil verify Airdust-arm64.dmg
-          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
-            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" Airdust-arm64.dmg
-            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-              xcrun notarytool submit Airdust-arm64.dmg \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-              xcrun stapler staple Airdust-arm64.dmg
-              xcrun stapler validate Airdust-arm64.dmg
-            fi
-          fi
+        run: scripts/mac-release/pack-image.sh release/mac-arm64/Airdust.app Airdust-arm64.dmg
+
+      - name: Check that the finished app opens
+        run: scripts/mac-release/check-image.sh Airdust-arm64.dmg "$(node -p "require('./apps/desktop/package.json').version")"
 
       - name: Collect release artifacts
         run: |
