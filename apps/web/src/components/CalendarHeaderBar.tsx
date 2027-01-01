@@ -3,17 +3,20 @@ import {
   formatCalendarPeriodHeading,
   formatLocalGmtOffset,
 } from "../lib/calendarDates.ts";
-import type { useCalendarList } from "../lib/calendarVisibility.ts";
+import type { useCalendarList, useTodoColumn } from "../lib/calendarVisibility.ts";
 import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CalendarListButton } from "./CalendarListButton.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { Icon } from "./ui/icon.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface CalendarHeaderBarProps {
   readonly list: ReturnType<typeof useCalendarList>;
+  /** Left out when there are no reminders. */
+  readonly todo?: ReturnType<typeof useTodoColumn> | undefined;
   readonly viewMode: CalendarViewMode;
   readonly selectedDateKey: string;
   readonly todayDateKey: string;
@@ -109,6 +112,15 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
               <Icon name="search" />
             </button>
           </IconTooltip>
+          {props.todo !== undefined && (
+            <IconButton
+              label={props.todo.isOpen ? "Hide to do" : "Show to do"}
+              isPressed={props.todo.isOpen}
+              onClick={props.todo.toggle}
+            >
+              <Icon name="reminders" />
+            </IconButton>
+          )}
         </div>
       </div>
     </header>
