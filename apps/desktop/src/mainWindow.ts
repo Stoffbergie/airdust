@@ -70,10 +70,28 @@ function windowBackground(): string {
   return Electron.nativeTheme.shouldUseDarkColors ? "#0d0d0d" : "#fcfcfc";
 }
 
+/** Shows the window in front, or only loads it until the person turns to an app that started behind. */
+function showWhenWanted(win: Electron.BrowserWindow, isAskedFor: () => boolean): void {
+  const showInFront = () => {
+    win.show();
+    win.focus();
+  };
+  const startedBehind = process.platform === "darwin" && !Electron.app.isActive();
+  if (!startedBehind || isAskedFor()) {
+    showInFront();
+    return;
+  }
+  const stopWaiting = () => Electron.app.off("did-become-active", showInFront);
+  Electron.app.once("did-become-active", showInFront);
+  win.once("show", stopWaiting);
+  win.once("closed", stopWaiting);
+}
+
 /** Creates the native macOS `hiddenInset` Airdust window with locked-down renderer security. */
 export function createMainWindow(options: {
   readonly appUrl: URL;
   readonly preloadPath: string;
+  readonly isAskedFor: () => boolean;
 }): Electron.BrowserWindow {
   const win = new Electron.BrowserWindow({
     width: 1280,
@@ -104,10 +122,7 @@ export function createMainWindow(options: {
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
   win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));
-  win.once("ready-to-show", () => {
-    win.show();
-    win.focus();
-  });
+  win.once("ready-to-show", () => showWhenWanted(win, options.isAskedFor));
   void win.loadURL(options.appUrl.toString());
   return win;
 }
