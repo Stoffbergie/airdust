@@ -2,7 +2,6 @@
 import * as NodeCrypto from "node:crypto";
 
 import { DAY_MS } from "../../store/queryRows.ts";
-import type { WritingPlace } from "./scoped/scopedWriting.ts";
 
 const HELD_ID = "draft-agent-held-";
 
@@ -10,7 +9,6 @@ const HELD_ID = "draft-agent-held-";
 export interface HeldSend {
   readonly kind: "reply" | "message";
   readonly params: Readonly<Record<string, unknown>>;
-  readonly place: WritingPlace;
   /** Whether it went out, or is about to. A second call at the same time cannot send it too. */
   isTaken: boolean;
 }
@@ -30,16 +28,20 @@ export class HeldSends {
   private readonly held = new Map<string, { readonly at: number; readonly send: HeldSend }>();
 
   /** Opens it for one run of the MCP server. Without a run nothing is held. */
-  openFor(session: string | undefined): HeldSendsByChat | undefined {
+  openFor(connectionId: string, session: string | undefined): HeldSendsByChat | undefined {
     if (session === undefined) return undefined;
+    const nameKey = (id: string) => `${connectionId} ${session} ${id}`;
     return {
       hold: (send) => {
         this.forgetOld();
         const id = `${HELD_ID}${NodeCrypto.randomUUID()}`;
-        this.held.set(`${session} ${id}`, { at: Date.now(), send: { ...send, isTaken: false } });
+        this.held.set(nameKey(id), { at: Date.now(), send: { ...send, isTaken: false } });
         return id;
       },
-      find: (id) => this.held.get(`${session} ${id}`)?.send,
+      find: (id) => {
+        this.forgetOld();
+        return this.held.get(nameKey(id))?.send;
+      },
     };
   }
 

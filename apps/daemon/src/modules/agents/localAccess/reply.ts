@@ -61,8 +61,8 @@ export const sendReply: Operation = async (scoped, params) => {
   return writeInTone(
     findPlaceToAnswer(id, scoped),
     { scoped, params, levels: MAY_SEND, sends: "reply" },
-    () => {
-      const outcome = scoped.messages.sendReply(id, message);
+    (isHeld) => {
+      const outcome = scoped.messages.sendReply(id, { ...message, isHeld });
       if (!outcome.ok) return SEND_PROBLEMS[outcome.problem];
       const { accountId, to, subject } = outcome;
       const data = {

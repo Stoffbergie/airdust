@@ -76,7 +76,7 @@ export function resolveScopedDb(
     sign: (accountId) => signMail(host, accountId, true),
     findFiles: (ids) => uploads.find(row.id, ids),
     toneSeen: toneSeen.openFor(session),
-    heldSends: heldSends.openFor(session),
+    heldSends: heldSends.openFor(row.id, session),
     readSignature: (accountId) =>
       host.mode === "live" ? getMailApp().readSignature(accountId)?.text : undefined,
   });

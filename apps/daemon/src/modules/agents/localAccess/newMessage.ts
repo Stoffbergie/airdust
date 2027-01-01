@@ -136,8 +136,8 @@ export const sendMessage: Operation = async (scoped, params) => {
   return writeInTone(
     findPlaceToWrite(message, scoped),
     { scoped, params, levels: MAY_SEND, sends: "message" },
-    () => {
-      const outcome = scoped.messages.sendMessage(message);
+    (isHeld) => {
+      const outcome = scoped.messages.sendMessage({ ...message, isHeld });
       if (!outcome.ok) {
         const { problem } = outcome;
         if (problem === "sendingOff") return SENDING_OFF;

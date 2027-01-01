@@ -59,14 +59,13 @@ export async function writeInTone(
   if (!canHold || scoped.writing.isToneSeen(place)) return write(false);
   const words = await describeTone(place, { scoped, now: formatLocalIso(Date.now()) });
   if (words === undefined) return write(false);
-  if (sends !== undefined && scoped.heldSends !== undefined) {
-    scoped.writing.noteToneSeen(place);
-    const id = scoped.heldSends.hold({ kind: sends, params, place });
-    return { ok: true, data: describeHeldSend(place, id, words) };
-  }
   const outcome = await write(true);
   if (!outcome.ok) return outcome;
   scoped.writing.noteToneSeen(place);
+  if (sends !== undefined && scoped.heldSends !== undefined) {
+    const id = scoped.heldSends.hold({ kind: sends, params });
+    return { ok: true, data: describeHeldSend(place, id, words) };
+  }
   const { id } = outcome.data as { readonly id: string };
   if (!scoped.messages.isHeld(id)) return outcome;
   return { ...outcome, data: describeHeld(place, id, words) };

@@ -43,31 +43,50 @@ interface Sender {
   readonly sign: (accountId: string) => SignedMail;
 }
 
+/** Does something and takes all of it back, to tell what would have come of it. */
+function rehearse<T>(store: StoreDb, run: () => T): T {
+  const outcomes: Array<T> = [];
+  const undo = new Error("This was only tried out");
+  try {
+    store.transaction(() => {
+      outcomes.push(run());
+      throw undo;
+    });
+  } catch (error) {
+    if (error !== undo) throw error;
+  }
+  const [outcome] = outcomes;
+  if (outcome === undefined) throw undo;
+  return outcome;
+}
+
 /**
- * Queues what a connection sends without asking. It is a draft that nobody approved, so stopping it
- * leaves the draft. Everything it depends on is looked at again when it goes out.
+ * Queues what a connection sends without asking, or only tells whether it could when it is held. It
+ * is a draft that nobody approved, so stopping it leaves the draft. Everything it depends on is
+ * looked at again when it goes out.
  */
 function sendUnseen<T extends Outcome>(
   store: StoreDb,
-  sign: Sender["sign"],
+  { sign, isHeld = false }: Pick<Sender, "sign"> & Pick<AgentText, "isHeld">,
   write: () => Written<T> | Refused<T>,
 ): SendOutcome<T> {
   if (!store.allowSend) return { ok: false, problem: "sendingOff" };
-  return store.transaction(() => {
+  const queue = (): SendOutcome<T> => {
     const draft = write();
     if (!draft.ok) return draft;
     const queued = stageApproveAgentDraft(store, draft.id, { sign, isSentByAgent: true });
     if (queued === undefined) throw new Error("This message could not be queued");
     return { ...draft, outboxId: queued.outboxId, mailInboxId: queued.mailInboxId };
-  });
+  };
+  return isHeld ? rehearse(store, queue) : store.transaction(queue);
 }
 
 /** Queues a reply that a connection sends without asking. */
 export function sendAgentReply(
   store: StoreDb,
-  { rights, sign, ...reply }: Sender & AgentText & { readonly itemId: string },
+  { rights, sign, isHeld, ...reply }: Sender & AgentText & { readonly itemId: string },
 ): SendReplyOutcome {
-  return sendUnseen<DraftReplyOutcome>(store, sign, () =>
+  return sendUnseen<DraftReplyOutcome>(store, { sign, isHeld }, () =>
     createAgentReplyDraft(store, { ...reply, allowedIds: rights.write, isSentUnseen: true }),
   );
 }
@@ -75,9 +94,14 @@ export function sendAgentReply(
 /** Queues a new message that a connection sends without asking, to anyone. */
 export function sendAgentMessage(
   store: StoreDb,
-  { rights, sign, ...message }: Sender & Omit<MessageRequest, "allowedIds" | "isSentUnseen">,
+  {
+    rights,
+    sign,
+    isHeld,
+    ...message
+  }: Sender & Omit<MessageRequest, "allowedIds" | "isSentUnseen">,
 ): SendMessageOutcome {
-  return sendUnseen<DraftMessageOutcome>(store, sign, () =>
+  return sendUnseen<DraftMessageOutcome>(store, { sign, isHeld }, () =>
     createAgentMessageDraft(store, { ...message, allowedIds: rights.write, isSentUnseen: true }),
   );
 }
@@ -87,7 +111,7 @@ export function sendAgentReaction(
   store: StoreDb,
   { rights, sign, ...reaction }: Sender & Omit<ReactionRequest, "allowedIds" | "isSentUnseen">,
 ): SendReactionOutcome {
-  return sendUnseen<DraftReactionOutcome>(store, sign, () =>
+  return sendUnseen<DraftReactionOutcome>(store, { sign }, () =>
     createAgentReactionDraft(store, { ...reaction, allowedIds: rights.write, isSentUnseen: true }),
   );
 }
@@ -98,7 +122,7 @@ export function sendAgentEvent(
   { rights, sign, connectionId, event }: Sender & { readonly event: NewEvent },
 ): SendEventOutcome {
   if (!store.safety.allowCalendarChanges) return { ok: false, problem: "changesOff" };
-  return sendUnseen<DraftEventOutcome>(store, sign, () =>
+  return sendUnseen<DraftEventOutcome>(store, { sign }, () =>
     createAgentEventDraft(store, {
       ...event,
       connectionId,
