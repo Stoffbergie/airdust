@@ -15,6 +15,7 @@ const NOT_IN_MAIL_FILE = `q.item_rowid NOT IN (SELECT rowid FROM items WHERE bod
 
 interface QueuedItemRow {
   readonly id: string;
+  readonly container_id: string;
   readonly rowid: number;
   readonly account_id: string;
   readonly sender_name: string;
@@ -39,7 +40,10 @@ function readStoredBody(db: DatabaseSync, row: QueuedItemRow): string | undefine
     readonly text?: string;
     readonly blocks?: ReadonlyArray<ChatBodyBlock>;
   };
-  if (stored.blocks !== undefined) return readChatSearchText(db, row.id, { blocks: stored.blocks });
+  if (stored.blocks !== undefined) {
+    const message = { itemId: row.id, containerId: row.container_id };
+    return readChatSearchText(db, message, { blocks: stored.blocks });
+  }
   return stored.text ?? row.snippet;
 }
 
@@ -76,7 +80,7 @@ export function reindexQueuedItems(
   if (oldestQueued === undefined) return;
   const rows = sqlAll<QueuedItemRow>(
     store.db,
-    `SELECT i.rowid, i.id, i.account_id, i.sender_name, i.sender_email, i.subject, i.snippet,
+    `SELECT i.rowid, i.id, i.container_id, i.account_id, i.sender_name, i.sender_email, i.subject, i.snippet,
             i.body_ref, i.global_key, b.rich_codec, b.rich_ir_blob
      FROM search_reindex_queue q
      JOIN items i ON i.rowid = q.item_rowid

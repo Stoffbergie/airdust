@@ -1,9 +1,11 @@
 import type { AvatarTint } from "@airdust/contracts";
 
+import { DELETED_TEXT } from "../store/chatQuotes.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import { readAnsweredExternalId } from "../store/quotedThreads.ts";
 import { DELETED_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { hasStoredReplies } from "../store/storedReplies.ts";
+import { isAnswered } from "../store/storedReplies.ts";
 import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
 import type { ChatMessagePage } from "./chatDriver.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
@@ -16,7 +18,6 @@ import {
 
 /** Longer than a download that began before the message was deleted can take. */
 const REMEMBERED_MS = 10 * 60_000;
-const DELETED_TEXT = "This message was deleted.";
 
 const deletedAtMs = new Map<string, number>();
 
@@ -119,14 +120,19 @@ export function removeDeletedMessages(
   const { deletedStartId } = page;
   const placeIds = new Set(listNewPlaces(store, target, page.messages));
   if (deletedStartId !== undefined) placeIds.add(deletedStartId);
-  const repliedToIds = new Set(page.messages.map((message) => message.parentExternalId));
+  const repliedToIds = new Set(
+    page.messages.flatMap(({ parentExternalId, blocks }) => [
+      parentExternalId,
+      readAnsweredExternalId(blocks),
+    ]),
+  );
   let changed = false;
   for (const externalId of [...placeIds, ...page.findDeleted(target)]) {
     const itemId = buildChatMessageId(target, externalId);
     const keepsPlace =
       placeIds.has(externalId) ||
       (target.source !== "slack" &&
-        (repliedToIds.has(externalId) || hasStoredReplies(store.db, itemId)));
+        (repliedToIds.has(externalId) || isAnswered(store.db, target.containerId, itemId)));
     const isNew = keepsPlace ? emptyPlace(store, target, itemId) : removeMessage(store, itemId);
     if (!isNew) continue;
     markProjectedChatMessageDeleted(store, target.containerId, itemId);
