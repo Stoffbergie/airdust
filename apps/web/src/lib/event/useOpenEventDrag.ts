@@ -35,7 +35,7 @@ export interface BlockGrip {
 }
 
 /** Follows the pointer on the whole window, as the block can end up in the column of another day. */
-function followPointer(
+export function followPointer(
   pointerId: number,
   onFollow: (event: globalThis.PointerEvent) => void,
   onEnd: (isUndone: boolean) => void,

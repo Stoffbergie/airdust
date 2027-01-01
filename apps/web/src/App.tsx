@@ -1,5 +1,5 @@
 import { AppOverlays } from "./components/AppOverlays.tsx";
-import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
+import { CalendarSection } from "./components/CalendarSection.tsx";
 import { EventFormProvider } from "./components/event/EventFormProvider.tsx";
 import { InboxSection } from "./components/InboxSection.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
@@ -17,40 +17,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (isInboxListShown(ws.section)) return <InboxSection ws={ws} />;
-  if (ws.section === "calendar") {
-    return (
-      <CalendarAgendaView
-        nowMs={ws.nowMs}
-        useUtc={ws.snapshot?.mode === "local-fixtures"}
-        todayDateKey={ws.todayDateKey}
-        selectedDateKey={ws.selectedDateKey}
-        events={ws.calendarEvents}
-        hasFailed={ws.hasCalendarFailed}
-        accounts={ws.accounts}
-        viewMode={ws.calendarViewMode}
-        visibility={ws.calendarVisibility}
-        list={ws.calendarList}
-        onSelectDate={ws.setSelectedDateKey}
-        onChangeViewMode={ws.setCalendarViewMode}
-        canWrite={
-          ws.snapshot?.allowCalendarChanges === true || ws.snapshot?.mode === "local-fixtures"
-        }
-        onAllowWriteback={() => ws.setSafetyMode({ allowCalendarChanges: true })}
-        contacts={ws.contacts}
-        allowSend={ws.snapshot?.allowSend === true}
-        revision={ws.revision}
-        newEventDraftId={ws.newEventDraftId}
-        onOpenNewEvent={ws.openNewEvent}
-        onCloseNewEvent={ws.closeNewEvent}
-        onOpenEventModal={(eventId) => {
-          ws.clearNewEvent();
-          ws.setSelectedEventId(eventId);
-          ws.setActiveModal("calendar-event");
-        }}
-        onOpenSearch={() => ws.setActiveModal("command-palette")}
-      />
-    );
-  }
+  if (ws.section === "calendar") return <CalendarSection ws={ws} />;
   if (ws.section === "notes") {
     return (
       <NotesLibraryView

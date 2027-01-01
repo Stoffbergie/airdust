@@ -37,7 +37,7 @@ function toMinute(ms: number, useUtc: boolean): number {
  * picking the repeated occurrence during a fall-back shift (30 or 60 minutes) when the first has
  * already passed.
  */
-function resolveSlotTimestamp(
+export function resolveSlotTimestamp(
   dateKey: string,
   minute: number,
   { nowMs, useUtc }: Clock,
