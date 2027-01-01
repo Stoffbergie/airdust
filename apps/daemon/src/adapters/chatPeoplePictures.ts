@@ -14,7 +14,7 @@ import type { ChatDriver } from "./chatDriver.ts";
 import { classifyChatProblem, isPersonUnknown, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountPaused } from "./chatReach.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
-import { isTemporaryPictureError } from "./teams/teamsBotPicture.ts";
+import { isTemporaryPictureError } from "./temporaryPictureError.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
 const MAX_CHATS = 200;

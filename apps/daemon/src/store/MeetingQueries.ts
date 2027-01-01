@@ -12,7 +12,7 @@ import {
 } from "@airdust/contracts";
 import { isAnswerUnknown } from "@airdust/shared/ownAnswer";
 
-import { CAN_SEND_SERIES } from "../adapters/teams/teamsSeries.ts";
+import { findMeetings } from "../adapters/appModules.ts";
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   CALENDAR_ANSWER_KIND,
@@ -269,7 +269,7 @@ export function queryMeetingCalendars(db: DatabaseSync): Array<MeetingCalendarVi
       calendarAccountId: accountId,
       teamsAccountId: account.id,
       address: account.address,
-      canRepeat: CAN_SEND_SERIES,
+      canRepeat: findMeetings()?.canRepeat === true,
     });
   }
   return [...found.values()];

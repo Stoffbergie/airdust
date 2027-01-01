@@ -1,11 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
-import * as NodeURL from "node:url";
 
 import type { CalendarRepeat, MeetingAnswer, NewCalendarRepeat } from "@airdust/contracts";
 
+import { resolveCalendarHelperPath } from "../calendarHelperPath.ts";
 import { setBackgroundPace } from "../macApp.ts";
 import { runMacHelper, stopHelperOnShutdown } from "../macHelper.ts";
 
@@ -115,17 +114,6 @@ function parseEventKitOutput(raw: string): EventKitReadResult {
     };
   }
   return { ok: false, calendars: [], events: [] };
-}
-
-/** Path of the signed Swift helper that talks to EventKit. */
-export function resolveCalendarHelperPath(): string {
-  const envPath = process.env["AIRDUST_CALENDAR_HELPER"];
-  if (envPath !== undefined && envPath.length > 0) return envPath;
-  const moduleDir = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
-  return NodePath.resolve(
-    moduleDir,
-    "../../../../calendar-helper/.build/release/airdust-calendar-helper",
-  );
 }
 
 /**

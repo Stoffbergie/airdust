@@ -1,6 +1,6 @@
 import { readFileType } from "@airdust/shared/fileTypes";
 
-import { isSharePointFile, toSharePointPlaces } from "../adapters/teams/sharePointFiles.ts";
+import { isSharePointFile, toSharePointPlaces } from "../adapters/formats/sharePointLinks.ts";
 import { findStoredChatFile, type StoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
 import { dropKeptFile, type KeptFilePlace, type KeptFilesSource } from "../store/keptFiles.ts";

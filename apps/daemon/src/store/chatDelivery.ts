@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
-import { WHATSAPP_REASONS } from "../adapters/whatsapp/whatsappReasons.ts";
+import { findUnsentReason } from "../adapters/appModules.ts";
 import { isBehindUnsentPartSql } from "../outbox/outboxLanes.ts";
 import {
   ANSWERED_MEANWHILE,
@@ -68,7 +68,6 @@ const FAILURE_REASONS: Record<string, string> = {
   storage_limit_reached: "The workspace has no room left for files.",
   upload_failed: "A file could not be uploaded.",
   upload_refused: "A file could not be uploaded.",
-  ...WHATSAPP_REASONS,
 };
 
 /** For a message WhatsApp may have in a conversation that Airdust cannot read. */
@@ -89,7 +88,7 @@ function describeFailure(
 ): Pick<ChatDeliveryView, "reason" | "refusalCode"> {
   if (providerRef?.startsWith("error:") === false) return { reason: providerRef };
   const code = (providerRef ?? "").replace(/^error:/, "");
-  const reason = FAILURE_REASONS[code];
+  const reason = FAILURE_REASONS[code] ?? findUnsentReason(code);
   if (reason !== undefined) return { reason };
   const refusalCode = /^\w+$/.test(code) ? code : "no code";
   return { reason: "Airdust did not expect this", refusalCode };

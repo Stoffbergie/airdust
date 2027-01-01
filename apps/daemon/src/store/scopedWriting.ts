@@ -1,12 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { isLikelyPersonalMailAddress } from "../adapters/mail/mailSyncHelpers.ts";
 import { findMailReceiver } from "./AgentReplyDraft.ts";
 import { type BodyRow, readOwnWords } from "./chatMessageBody.ts";
 import { findChatOf } from "./chatToAnswer.ts";
 import { isChatWithSelf } from "./chatWithSelf.ts";
 import { IS_SHOWN_SHARED_CHAT_SQL } from "./groupChat.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
+import { isLikelyPersonalMailAddress } from "./personalMailAddress.ts";
 import { toPersonKey } from "./personPictures.ts";
 import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
 import { IS_NOT_UNSENT_SQL } from "./searchConditions.ts";

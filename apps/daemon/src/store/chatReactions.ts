@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { ChatReactionView } from "@airdust/contracts";
 
-import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
+import { readReactionKey } from "../adapters/appModules.ts";
 import { SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -24,7 +24,7 @@ function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
   const { emoji, key } = reaction;
   if (key === undefined || !TEAMS_NAME_RE.test(key)) return reaction;
   return emoji === key || emoji === FORMER_EMOJI_BY_KEY.get(key)
-    ? { ...reaction, emoji: teamsReactionKeyToEmoji(key) }
+    ? { ...reaction, emoji: readReactionKey(key) ?? emoji }
     : reaction;
 }
 

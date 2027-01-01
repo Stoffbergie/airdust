@@ -3,6 +3,7 @@ import type { ChatSourceId } from "@airdust/contracts";
 import { beginFirstChatRead, endFirstChatRead, isFirstChatRead } from "../store/firstChatReads.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb, UpsertAccountInput } from "../store/StoreDb.ts";
+import { findChatAppOf } from "./appModules.ts";
 import {
   recordChatAccountAnswered,
   recordChatAccountHealth,
@@ -28,7 +29,6 @@ import {
 } from "./chatReach.ts";
 import { ensureMentionGroups } from "./mentionGroups.ts";
 import { ensureOwnEmoji } from "./ownEmoji.ts";
-import { isTeamsRenewalExpected, isTeamsSignInComing } from "./teams/teamsSignInRenewal.ts";
 
 /** A signed-in tenant or workspace and how to read it. */
 export interface ChatAccountJob {
@@ -92,7 +92,9 @@ export function storeSignedInAccounts(
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
   const signedInIds = jobs.map((job) => job.account.id);
   const findProblem = (accountId: string) =>
-    isTeamsRenewalExpected(accountId) ? "unreachable" : missingProblem;
+    findChatAppOf(accountId)?.signIn.isRenewalExpected?.(accountId) === true
+      ? "unreachable"
+      : missingProblem;
   return recordMissingChatSessions(store, source, { signedInIds, findProblem }) || hasChanged;
 }
 
@@ -117,7 +119,8 @@ async function finishHealthyChatSync(
 
 /** Records how reading an account went. A sign-in that ended meanwhile may still be renewed. */
 function recordProblem(store: StoreDb, accountId: string, problem?: ChatProblemKind): boolean {
-  const isRenewalComing = problem === "signed_out" && isTeamsSignInComing(accountId);
+  const isRenewalComing =
+    problem === "signed_out" && findChatAppOf(accountId)?.signIn.isComing?.(accountId) === true;
   return recordChatAccountHealth(store, accountId, isRenewalComing ? "unreachable" : problem);
 }
 

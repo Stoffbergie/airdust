@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { type CalendarEventView, MeetingAnswer, MeetingPerson } from "@airdust/contracts";
 
-import type { CalendarReply } from "../adapters/calendar/calendarReply.ts";
+import type { CalendarReply } from "../adapters/calendarApp.ts";
 import { MeetingContent, toSeriesUid } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";

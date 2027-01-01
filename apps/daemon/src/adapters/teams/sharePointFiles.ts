@@ -1,38 +1,16 @@
 // @effect-diagnostics globalFetch:off
 import type { ChatFileRequest } from "../chatDriver.ts";
 import { FileRefusedError } from "../chatProblem.ts";
-import { isSharePointHost, type SharePointOwner } from "./sharePointSignIn.ts";
+import { type SharePointOwner } from "./sharePointSignIn.ts";
 import { TEAMS_USER_AGENT, type TeamsApiDeps } from "./teamsApi.ts";
 import { forgetSharePointSignIn, listSharePointSignIns } from "./tokenStore.ts";
 
-const FILE_PATH = /^\/_api\/v2\.0\/shares\/u![\w-]+\/driveItem\//;
 const SIGN_IN_PAGE = /\/(?:_forms\/|_layouts\/15\/authenticate\.aspx)/i;
 const REFUSAL_HEADER = "x-msdavext_error";
 /** Says nothing about the file itself, just as an error of SharePoint does not. */
 const BUSY_STATUSES = new Set([408, 429]);
 /** Turns files into pictures and PDFs for SharePoint. Its addresses carry their own permission. */
 const CONVERTER = ".svc.ms";
-
-/** Where SharePoint hands out the file behind a link in a message, and a picture or PDF of it. */
-export function toSharePointPlaces(
-  webUrl: string,
-): { readonly whole: string; readonly picture: string; readonly pdf: string } | undefined {
-  const link = URL.parse(webUrl);
-  if (link?.protocol !== "https:" || !isSharePointHost(link.host)) return undefined;
-  const share = `u!${Buffer.from(link.href).toString("base64url")}`;
-  const file = `https://${link.host}/_api/v2.0/shares/${share}/driveItem`;
-  return {
-    whole: `${file}/content`,
-    picture: `${file}/thumbnails/0/c960x960/content`,
-    pdf: `${file}/content?format=pdf`,
-  };
-}
-
-/** Whether this is an address `toSharePointPlaces` made. */
-export function isSharePointFile(url: string): boolean {
-  const { protocol, host = "", pathname = "" } = URL.parse(url) ?? {};
-  return protocol === "https:" && isSharePointHost(host) && FILE_PATH.test(pathname);
-}
 
 function findNextPlace(response: Response, url: string): URL | undefined {
   const isMoved = response.status >= 300 && response.status < 400;

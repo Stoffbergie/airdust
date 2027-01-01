@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatMessageView, HoverPeekView } from "@airdust/contracts";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import { isKeptByTeams } from "../adapters/teams/teamsMedia.ts";
+import { findChatAppOf } from "../adapters/appModules.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
 import { ONE_CHAT_WITHOUT_ROW_SQL } from "./chatsWithoutRow.ts";
@@ -36,7 +36,7 @@ const MAX_MAIL_PEEK_BYTES = 4 * 1024 * 1024;
 
 function isSafePeekChatUrl(source: string, url: string | undefined): url is string {
   if (typeof url !== "string" || url.length === 0) return false;
-  return source === "teams" ? isKeptByTeams(url) : true;
+  return findChatAppOf(source)?.keepsFile?.(url) ?? true;
 }
 
 function readSafeChatUrls(source: string, storageRef: string | null) {

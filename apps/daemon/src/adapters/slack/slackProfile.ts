@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { type ChromiumCookieKeys, decryptChromiumCookieValue } from "../teams/tokenCrypto.ts";
+import { type ChromiumCookieKeys, decryptChromiumCookieValue } from "../chromiumCookies.ts";
 
 /** Which Slack Desktop build is installed. */
 export type SlackInstallFlavor = "dmg" | "app-store";

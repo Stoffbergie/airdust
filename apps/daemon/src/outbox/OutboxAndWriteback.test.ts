@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
+import { registerApps } from "../adapters/registerApps.ts";
 import { applyInboxUndo } from "../server/rpcHelpers.ts";
 import { connectNewAgent, setAgentRevoked } from "../store/AgentSourceMutations.ts";
 import { createLocalAgentDraft, stageApproveAgentDraft } from "../store/DraftMutations.ts";
@@ -37,6 +38,8 @@ afterEach(() => {
     }
   }
 });
+
+registerApps();
 
 describe("Single outbox dispatcher invariants", () => {
   it("never flushes historical staged_no_send rows when allowSend flips on", async () => {

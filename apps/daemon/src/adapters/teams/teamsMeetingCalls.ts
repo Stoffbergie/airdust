@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
-import type { MeetingCall } from "../../store/meetingCalls.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MeetingCallLook } from "../appModule.ts";
 import { isChatAccountPaused, noteChatProblem } from "../chatReach.ts";
 import { isChatAccountOn } from "../chatSourceSync.ts";
 import { asString } from "../jsonValue.ts";
@@ -14,9 +14,6 @@ const CALL_MESSAGE = "Event/Call";
 const ENDED = "<ended/>";
 
 type TeamsRows = Awaited<ReturnType<typeof fetchTeamsRows>>;
-
-/** What a look told: the call, that the chat went on too long since, or nothing at all. */
-type MeetingCallLook = MeetingCall | "further-back" | undefined;
 
 /** The account that can read the chat of a meeting, by that chat. */
 const readers = new Map<string, string>();

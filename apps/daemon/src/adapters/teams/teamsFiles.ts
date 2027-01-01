@@ -1,6 +1,7 @@
 // @effect-diagnostics globalFetch:off
 import type { ChatFileRequest } from "../chatDriver.ts";
-import { fetchSharePointFile, isSharePointFile } from "./sharePointFiles.ts";
+import { isSharePointFile } from "../formats/sharePointLinks.ts";
+import { fetchSharePointFile } from "./sharePointFiles.ts";
 import type { SharePointOwner } from "./sharePointSignIn.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { isKeptByTeams, isPublicPicture } from "./teamsMedia.ts";

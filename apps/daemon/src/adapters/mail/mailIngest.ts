@@ -2,9 +2,10 @@ import { isSameMessage, type StoredMailIdentity } from "../../store/mailIdentity
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { moveCompletedMailLinks } from "../../store/storedReminderLinks.ts";
-import { keepInviteReply } from "../calendar/inviteReplies.ts";
+import { getCalendarApp } from "../appModules.ts";
 import { htmlToParagraphs } from "../formats/htmlText.ts";
 import type { MailEnvelopeRecord } from "../mailReading.ts";
+import { toMailFile } from "./attachmentReader.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
 import { isAnotherMessage } from "./storedMailFiles.ts";
@@ -201,5 +202,5 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
   });
   if (parsed === undefined) return;
   ingestAttachments(store, ingest, parsed);
-  keepInviteReply(store, env, parsed);
+  getCalendarApp().keepInviteReply(store, env, parsed.attachments.map(toMailFile));
 }

@@ -1,18 +1,37 @@
 import * as Schema from "effect/Schema";
 
+import type { ChatAppError, ChatAppProblem, ChatProblemKind } from "../chatProblem.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { isTrustedTeamsUrl } from "./tokenCrypto.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+function classifyTeamsStatus(status: number): ChatProblemKind {
+  if (status === 401) return "signed_out";
+  if (status === 429) return "rate_limited";
+  const isRefused = status >= 400 && status < 500 && status !== 408;
+  return isRefused ? "refused" : "unreachable";
+}
+
 /** Microsoft Teams request that came back with an error status. */
-export class TeamsApiError extends Schema.TaggedError<TeamsApiError>()("TeamsApiError", {
-  operation: Schema.String,
-  status: Schema.Number,
-  retryAfterMs: Schema.optional(Schema.Number),
-}) {
+export class TeamsApiError
+  extends Schema.TaggedError<TeamsApiError>()("TeamsApiError", {
+    operation: Schema.String,
+    status: Schema.Number,
+    retryAfterMs: Schema.optional(Schema.Number),
+  })
+  implements ChatAppError
+{
   override get message(): string {
     return `Teams ${this.operation} failed with HTTP ${String(this.status)}.`;
+  }
+
+  get appProblem(): ChatAppProblem {
+    return {
+      kind: classifyTeamsStatus(this.status),
+      isOnlyOneService: this.operation !== "sign-in",
+      isNotFound: this.status === 404,
+    };
   }
 }
 

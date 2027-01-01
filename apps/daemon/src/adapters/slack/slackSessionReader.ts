@@ -5,12 +5,12 @@ import {
   isConnectionLost,
   readRetryAfterMs,
 } from "../chatProblem.ts";
-import { tagLockedValues } from "../lockedValues.ts";
 import {
   type ChromiumCookieKeys,
   clearChromiumCookieKeys,
   deriveChromiumCookieKeys,
-} from "../teams/tokenCrypto.ts";
+} from "../chromiumCookies.ts";
+import { tagLockedValues } from "../lockedValues.ts";
 import {
   clearSlackApiCaches,
   type SlackApiDeps,

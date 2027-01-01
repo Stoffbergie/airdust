@@ -4,11 +4,11 @@ import type * as NodeHttp from "node:http";
 import type { CallEvent } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { TeamsCall, type TeamsCallOptions } from "../adapters/teams/calls/TeamsCall.ts";
-import { ensureTeamsSession } from "../adapters/teams/teamsApi.ts";
-import { parseTeamsAccountId } from "../adapters/teams/tokenCrypto.ts";
-import { getUnlockedTeamsAuthToken } from "../adapters/teams/tokenStore.ts";
-import { sendJson } from "./httpHelpers.ts";
+import { sendJson } from "../../../server/httpHelpers.ts";
+import { ensureTeamsSession } from "../teamsApi.ts";
+import { parseTeamsAccountId } from "../tokenCrypto.ts";
+import { getUnlockedTeamsAuthToken } from "../tokenStore.ts";
+import { TeamsCall, type TeamsCallOptions } from "./TeamsCall.ts";
 
 interface HostedCall {
   readonly callId: string;

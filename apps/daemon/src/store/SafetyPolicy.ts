@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SafetySwitches } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
-import { discardWaitingMailWriteback } from "../adapters/mail/MailWritebackQueue.ts";
+import { getMailApp } from "../adapters/appModules.ts";
 import { takeBackAgentReplies } from "../outbox/takeBackReplies.ts";
 import { heldStateSql } from "./heldState.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
@@ -96,7 +96,7 @@ export function updateSafetyPolicy(
       holdQueuedMessages(store.db);
       takeBackAgentReplies(store);
     }
-    if (!next.allowMailChanges) discardWaitingMailWriteback(store);
+    if (!next.allowMailChanges) getMailApp().filing.discardWaiting(store);
   });
   store.setSafetyPolicy(next);
   store.bumpRevision();

@@ -6,8 +6,8 @@ import * as Schema from "effect/Schema";
 import type { CalendarAttendeeView, MeetingPerson } from "@airdust/contracts";
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { classifyCalendarTone } from "../adapters/calendar/eventKitProjection.ts";
 import type { CalendarRowSql } from "./CalendarQueries.ts";
+import { classifyCalendarTone } from "./calendarTone.ts";
 import { loadMailGuests } from "./mailMeetingOverlay.ts";
 import {
   type AnswerPayload,

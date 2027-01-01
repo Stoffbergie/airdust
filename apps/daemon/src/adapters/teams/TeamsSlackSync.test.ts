@@ -11,6 +11,7 @@ import { dispatchPendingOutbox } from "../../outbox/outboxDispatcher.ts";
 import { cancelStagedChatMessage, stageChatMessage } from "../../store/ChatCalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
+import { deriveChromiumCookieKeys } from "../chromiumCookies.ts";
 import type { MailScriptRunner } from "../mail/mailScripting.ts";
 import { isTrustedSlackUrl } from "../slack/slackApi.ts";
 import { sendSlackOutboxRow } from "../slack/slackSend.ts";
@@ -23,7 +24,7 @@ import { syncLiveSlackAsync } from "../slack/syncSlack.ts";
 import { syncLiveTeamsAsync } from "./syncTeams.ts";
 import { clearTeamsApiSessions, ensureTeamsSession } from "./teamsApi.ts";
 import { sendTeamsOutboxRow } from "./teamsSend.ts";
-import { deriveChromiumCookieKeys, isTrustedTeamsUrl } from "./tokenCrypto.ts";
+import { isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked, lockTeamsSession, unlockTeamsSession } from "./tokenStore.ts";
 
 const TEMP_DIRS: Array<string> = [];

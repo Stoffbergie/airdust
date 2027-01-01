@@ -1,11 +1,12 @@
 // @effect-diagnostics globalTimers:off
+import type { ChatAppModule } from "../adapters/appModule.ts";
+import { listChatApps } from "../adapters/appModules.ts";
 import { areChatRequestsPaused } from "../adapters/chatReach.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { renewTeamsSignIns } from "../adapters/teams/teamsSignInRenewal.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
 
-interface TeamsSignInOptions {
+interface SignInOptions {
   readonly store: StoreDb;
   readonly intervalMs: number;
   readonly connectivity: Connectivity;
@@ -14,10 +15,12 @@ interface TeamsSignInOptions {
 }
 
 /**
- * Renews the Teams sign-ins that end, and then reads and sends what waited for them. Looks beside
- * the passes, as those are rare while nobody looks. Returns what ends it.
+ * Renews the sign-ins of an app that end, and then reads and sends what waited for them. Looks
+ * beside the passes, as those are rare while nobody looks. Returns what ends it.
  */
-export function keepTeamsSignedIn(options: TeamsSignInOptions): () => void {
+function keepSignedIn({ id, signIn }: ChatAppModule, options: SignInOptions): () => void {
+  const { renew } = signIn;
+  if (renew === undefined) return () => undefined;
   const { store, connectivity, refreshChat, runOutboxTick } = options;
   let isStopped = false;
   const isWanted = () => !isStopped && !connectivity.view().isStayingOffline;
@@ -26,15 +29,23 @@ export function keepTeamsSignedIn(options: TeamsSignInOptions): () => void {
     if (canAsk()) await refreshChat();
   };
   const look = async () => {
-    const wasStarted = await renewTeamsSignIns(store, isWanted, readChats);
+    const wasStarted = await renew(store, isWanted, readChats);
     if (wasStarted && canAsk()) await runOutboxTick();
   };
   const timer = setInterval(() => {
-    void look().catch((err: unknown) => reportSyncError("teams-sign-in", err));
+    void look().catch((err: unknown) => reportSyncError(`${id}-sign-in`, err));
   }, options.intervalMs);
   timer.unref();
   return () => {
     isStopped = true;
     clearInterval(timer);
+  };
+}
+
+/** Does so for every app that can renew its sign-ins by itself. Returns what ends it. */
+export function keepAppsSignedIn(options: SignInOptions): () => void {
+  const stops = listChatApps().map((app) => keepSignedIn(app, options));
+  return () => {
+    for (const stop of stops) stop();
   };
 }

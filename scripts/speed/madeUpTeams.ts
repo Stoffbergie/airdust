@@ -4,8 +4,8 @@ import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as NodeTimersPromises from "node:timers/promises";
 
+import { deriveChromiumCookieKeys } from "../../apps/daemon/src/adapters/chromiumCookies.ts";
 import type { TeamsApiDeps } from "../../apps/daemon/src/adapters/teams/teamsApi.ts";
-import { deriveChromiumCookieKeys } from "../../apps/daemon/src/adapters/teams/tokenCrypto.ts";
 import { unlockTeamsSession } from "../../apps/daemon/src/adapters/teams/tokenStore.ts";
 
 const TENANT_ID = "tenant-made-up";

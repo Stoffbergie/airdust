@@ -1,7 +1,6 @@
 import { shownFolderMessageId } from "../../store/mailIdentity.ts";
 import type { MailReader } from "../mailReading.ts";
-import { readMailAttachmentBytes, readShownMessage } from "./attachmentReader.ts";
-import { decodeAttachmentBytes } from "./emlxParser.ts";
+import { readMailAttachmentBytes, readShownMessage, toMailFile } from "./attachmentReader.ts";
 import {
   isFiledOutOfSight,
   readMailByMessageId,
@@ -43,10 +42,7 @@ export const mailReader: MailReader = {
     readFileText: readMessageFile,
     listStoredAttachments: queryItemAttachments,
     listFiles: (store, shownId) =>
-      (readShownMessage(store, shownId)?.attachments ?? []).map((file) => ({
-        ...file,
-        read: () => decodeAttachmentBytes(file),
-      })),
+      (readShownMessage(store, shownId)?.attachments ?? []).map(toMailFile),
     readAttachment: readMailAttachmentBytes,
   },
   folders: {

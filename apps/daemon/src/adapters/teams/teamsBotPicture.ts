@@ -2,8 +2,6 @@
 import * as NodeDnsPromises from "node:dns/promises";
 import * as NodeNet from "node:net";
 
-import * as Schema from "effect/Schema";
-
 import type { PersonPicture } from "../../store/personPictures.ts";
 import { classifyChatProblem, isNotFound } from "../chatProblem.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -19,15 +17,6 @@ const MAX_PUBLIC_REDIRECTS = 2;
 const PRIVATE_IPV4_RE =
   /^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
 const ICON_URL_KEYS = ["imageUri", "smallImageUrl", "largeImageUrl", "iconUrl"] as const;
-
-/** Signals a transient icon fetch failure that should retry later without clearing cached icons. */
-export class TemporaryPictureError extends Schema.TaggedError<TemporaryPictureError>()(
-  "TemporaryPictureError",
-  {},
-) {}
-
-/** Hoisted schema guard for `TemporaryPictureError`. */
-export const isTemporaryPictureError = Schema.is(TemporaryPictureError);
 
 export interface BotPictureResult {
   readonly picture: PersonPicture | undefined;

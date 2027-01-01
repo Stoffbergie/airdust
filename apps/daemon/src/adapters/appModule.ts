@@ -10,10 +10,12 @@ import type {
 
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { DaemonRpcContext } from "../server/DaemonRpcHandlers.ts";
+import type { MeetingCall } from "../store/meetingCalls.ts";
 import type { OwnIdentity, StatusLine } from "../store/ownPresenceState.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { ChatFileRequest } from "./chatDriver.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
 import type { ChatSourceJobs } from "./chatSourceSync.ts";
 import type { LocalFixturePaths } from "./devFixtures/fixtureBuilder.ts";
@@ -49,6 +51,21 @@ export interface AppSignIn {
   readonly readStoredSignInTag?: (() => string) | undefined;
   /** Whether a listed account can be used, and its service did not turn the sign-in down. */
   readonly canUse?: ((accountId: string) => boolean) | undefined;
+  /** Whether the sign-in of an account gets renewed by itself, so nobody has to do anything yet. */
+  readonly isRenewalExpected?: ((accountId: string) => boolean) | undefined;
+  /** Whether an account cannot be used only until its sign-in is renewed. */
+  readonly isComing?: ((accountId: string) => boolean) | undefined;
+  /**
+   * Renews the sign-ins that are nearly over, has the chats read after that, and returns whether
+   * there was something to renew.
+   */
+  readonly renew?:
+    | ((
+        store: StoreDb,
+        isWanted: () => boolean,
+        readChats: () => Promise<void>,
+      ) => Promise<boolean>)
+    | undefined;
   /** The folders the app writes its sign-ins to, for an app that can be waited for. */
   readonly listFolders?: (() => ReadonlyArray<string>) | undefined;
   readonly bundleId?: string | undefined;
@@ -91,7 +108,51 @@ export interface AppReactions {
   readonly toShown: (sign: string) => string | undefined;
   /** Whether an emoji a company made goes before a standard one with the same name. */
   readonly isOwnEmojiFirst?: boolean | undefined;
+  /** Reads the name an app has for an emoji, for one that gives them names. */
+  readonly readKey?: ((key: string) => string) | undefined;
 }
+
+/** What the line of an app needs, over which it tells at once that something is new. */
+export interface AppNewsOptions {
+  readonly store: StoreDb;
+  /** Whether someone looks or can be told. */
+  readonly wantsNewsAtOnce: () => boolean;
+  readonly refreshChat: (sources: ReadonlyArray<ChatSourceId>) => Promise<void>;
+  readonly onChatChanged: () => void;
+}
+
+/** What a look told: the call, that the chat went on too long since, or nothing at all. */
+export type MeetingCallLook = MeetingCall | "further-back" | undefined;
+
+/** The meetings with a call that an app holds. */
+export interface AppMeetings {
+  /** Looks in the chat of a meeting whether its call is on. */
+  readonly lookAtCall: (store: StoreDb, chatLink: string) => Promise<MeetingCallLook>;
+  /** Whether a meeting with other people can repeat. */
+  readonly canRepeat: boolean;
+}
+
+/** The calls of an app that Airdust can be in itself, one at a time. */
+export interface AppCalls {
+  readonly canCall: (personId: string) => boolean;
+  /** Starts the stream of a new call. It takes the place of the call that is going on. */
+  readonly open: (
+    req: NodeHttp.IncomingMessage,
+    res: NodeHttp.ServerResponse,
+    callId: string,
+  ) => void;
+  /** Leaves the call before Airdust stops, so nobody keeps seeing someone who is gone. */
+  readonly stop: () => Promise<void>;
+}
+
+/** The files of messages that an app keeps on this Mac itself, so that reading one asks nobody. */
+export interface AppFilesOnMac {
+  readonly has: (url: string) => boolean;
+  readonly fetch: (url: string, request: ChatFileRequest) => Promise<Response>;
+}
+
+/** Answers one request of the window. */
+export type AppRpcHandler = (ctx: DaemonRpcContext, params: Record<string, unknown>) => unknown;
 
 /**
  * Everything the rest of the daemon may ask of one chat app. An optional part that is missing is
@@ -105,7 +166,30 @@ export interface ChatAppModule {
   readonly sync: (store: StoreDb, onChanged?: () => void) => Promise<void>;
   /** Asks in one small request what is new, so it can be asked more often than each pass. */
   readonly lookForNews?: ((store: StoreDb, onChanged: () => void) => Promise<void>) | undefined;
+  /** Hears at once when a conversation has news, and returns what ends that. */
+  readonly hearNews?: ((options: AppNewsOptions) => () => void) | undefined;
+  /** The databases on this Mac that the app writes to, for one that is read from those. */
+  readonly listDatabases?: (() => ReadonlyArray<string>) | undefined;
   readonly ownPresence?: OwnPresenceApp | undefined;
+  readonly meetings?: AppMeetings | undefined;
+  readonly calls?: AppCalls | undefined;
+  /** What the window can ask of the app alone, by the name of the request. */
+  readonly rpcHandlers?: Readonly<Record<string, AppRpcHandler>> | undefined;
+  /** Whether a text can go out from this Mac, for an app where that is not a matter of course. */
+  readonly canSendTexts?: (() => boolean) | undefined;
+  /** Whether the reply of an assistant quotes the message it answers. Never when left out. */
+  readonly canQuoteForAgent?: (() => boolean) | undefined;
+  /** Why the app did not send something, in words for the person, by the code of the reason. */
+  readonly unsentReasons?: Readonly<Record<string, string>> | undefined;
+  /** Finds the chat with a phone number, or opens one, for an app that knows people by theirs. */
+  readonly openChatWithNumber?:
+    | ((store: StoreDb, accountId: string, digits: string) => Promise<string>)
+    | undefined;
+  /** What to call someone whose name is not known, when their key says more than itself. */
+  readonly describeUnnamed?: ((personKey: string) => string | undefined) | undefined;
+  /** Whether a picture or file is the app's own, for one where others can be linked as well. */
+  readonly keepsFile?: ((url: string) => boolean) | undefined;
+  readonly filesOnMac?: AppFilesOnMac | undefined;
   /** Refuses a text that is too long for the app. */
   readonly requireLength?: ((text: MessageText) => void) | undefined;
   readonly reactions: AppReactions;
@@ -116,9 +200,6 @@ export interface ChatAppModule {
   /** Runs after old messages of a conversation were removed from Airdust. */
   readonly noteTrimmed?: ((store: StoreDb, containerId: string) => void) | undefined;
 }
-
-/** Answers one request of the window. */
-export type AppRpcHandler = (ctx: DaemonRpcContext, params: Record<string, unknown>) => unknown;
 
 /** Where the files of an app are looked up. */
 export interface AppFileSource {

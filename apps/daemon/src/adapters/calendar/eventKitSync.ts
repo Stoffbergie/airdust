@@ -3,12 +3,14 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { adoptCalendarIds } from "../../store/arrivedMeetings.ts";
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
+import { classifyCalendarTone } from "../../store/calendarTone.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import type { CalendarWindow } from "../calendarApp.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
-import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
+import { upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
 import {
   type AppliedEvent,
   assignRowIds,
@@ -26,12 +28,6 @@ interface LocalCalendarOverrideRow {
   readonly end_at: number | null;
   readonly location_name: string | null;
   readonly provider_base: string | null;
-}
-
-/** Stretch of time read from Apple Calendar in one go. */
-export interface CalendarWindow {
-  readonly fromMs: number;
-  readonly toMs: number;
 }
 
 /** What one read of Apple Calendar did to the store. */

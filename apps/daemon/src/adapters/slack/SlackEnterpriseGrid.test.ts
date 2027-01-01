@@ -11,8 +11,8 @@ import { dispatchPendingOutbox } from "../../outbox/outboxDispatcher.ts";
 import { stageChatMessage } from "../../store/ChatCalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
+import { deriveChromiumCookieKeys } from "../chromiumCookies.ts";
 import type { MailScriptRunner } from "../mail/mailScripting.ts";
-import { deriveChromiumCookieKeys } from "../teams/tokenCrypto.ts";
 import {
   decompressSnappy,
   extractLeveldbLogRecords,

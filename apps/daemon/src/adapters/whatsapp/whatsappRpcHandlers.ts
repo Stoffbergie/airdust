@@ -1,10 +1,10 @@
 import type { WhatsAppSendingView, WhatsAppSetupView } from "@airdust/contracts";
 
-import { hideWhatsApp, readWhatsAppState, showWhatsApp } from "../adapters/whatsapp/whatsappApp.ts";
-import { openWhatsAppInStore, readWhatsAppSetup } from "../adapters/whatsapp/whatsappSetup.ts";
-import { findSendShortcut, offerSendShortcut } from "../adapters/whatsapp/whatsappShortcut.ts";
-import { hasWindowAccess } from "../adapters/whatsapp/whatsappWindow.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { hideWhatsApp, readWhatsAppState, showWhatsApp } from "./whatsappApp.ts";
+import { openWhatsAppInStore, readWhatsAppSetup } from "./whatsappSetup.ts";
+import { findSendShortcut, offerSendShortcut } from "./whatsappShortcut.ts";
+import { hasWindowAccess } from "./whatsappWindow.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 

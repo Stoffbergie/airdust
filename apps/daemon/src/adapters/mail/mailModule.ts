@@ -1,9 +1,16 @@
-import type { MacAppModule } from "../appModule.ts";
+import type { MailApp } from "../mailApp.ts";
+import { hasSentCopy } from "./mailEnvelopeLookup.ts";
+import { requireTargetFolder } from "./mailFolderMove.ts";
 import { findEnvelopeIndex } from "./mailPaths.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
+import {
+  discardWaitingMailWriteback,
+  dropWaitingMailMove,
+  takeRefusedMailMoves,
+} from "./MailWritebackQueue.ts";
 import { syncChangedMail, syncMailFromDisk } from "./syncMailFromDisk.ts";
 
-export const mailModule: MacAppModule = {
+export const mailModule: MailApp = {
   id: "mail",
   listDatabases: () => {
     const index = findEnvelopeIndex();
@@ -14,4 +21,11 @@ export const mailModule: MacAppModule = {
   syncSamples: (store, { mailRoot }, nowMs) =>
     void syncMailFromDisk(store, { mailRoot, nowMs, isFixture: true }),
   rpcHandlers: MAIL_RPC_HANDLERS,
+  filing: {
+    requireTargetFolder,
+    dropWaitingMove: dropWaitingMailMove,
+    takeRefusedMoves: takeRefusedMailMoves,
+    discardWaiting: discardWaitingMailWriteback,
+  },
+  hasSentCopy,
 };

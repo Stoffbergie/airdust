@@ -1,4 +1,4 @@
-import { resolveCalendarHelperPath } from "../calendar/eventKitBridge.ts";
+import { resolveCalendarHelperPath } from "../calendarHelperPath.ts";
 import { runMacHelper } from "../macHelper.ts";
 
 const DRAW_TIMEOUT_MS = 12_000;

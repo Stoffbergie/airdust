@@ -3,6 +3,11 @@ import * as NodeFS from "node:fs";
 
 import type { ChatProblemKind } from "../chatProblem.ts";
 import {
+  type ChromiumCookieKeys,
+  clearChromiumCookieKeys,
+  deriveChromiumCookieKeys,
+} from "../chromiumCookies.ts";
+import {
   extractSharePointSignIns,
   findSignInOwner,
   type SharePointOwner,
@@ -11,10 +16,7 @@ import {
 import { isTeamsAppRunningOnMac, readTeamsSafeStorageKeychain } from "./teamsApp.ts";
 import { DEFAULT_TEAMS_COOKIES, readCookieRowsFromDisk } from "./teamsCookies.ts";
 import {
-  type ChromiumCookieKeys,
   type ChromiumCookieRow,
-  clearChromiumCookieKeys,
-  deriveChromiumCookieKeys,
   type DiscoveredTeamsAccount,
   type ExtractedTeamsToken,
   extractTeamsTokensFromRows,

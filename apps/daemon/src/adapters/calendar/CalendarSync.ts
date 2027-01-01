@@ -1,17 +1,18 @@
+import { startOfDay } from "../../store/calendarDaySlices.ts";
+import type {
+  CalendarAccess,
+  CalendarReading,
+  CalendarReadingOptions,
+  CalendarWindow,
+} from "../calendarApp.ts";
 // @effect-diagnostics globalDate:off
-import { readCalendarStamp } from "../adapters/calendar/calendarDatabases.ts";
-import {
-  type EventKitReadResult,
-  readEventKitEventsAsync,
-} from "../adapters/calendar/eventKitBridge.ts";
-import type { AppliedEvent } from "../adapters/calendar/eventKitRows.ts";
-import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
-import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
-import { stopWaitingMacHelpers } from "../adapters/macHelper.ts";
-import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import type { SyncHealth } from "../adapters/SyncHealth.ts";
-import { startOfDay } from "../store/calendarDaySlices.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
+import { stopWaitingMacHelpers } from "../macHelper.ts";
+import { reportSyncError } from "../syncAllProviders.ts";
+import { readCalendarStamp } from "./calendarDatabases.ts";
+import { type EventKitReadResult, readEventKitEventsAsync } from "./eventKitBridge.ts";
+import type { AppliedEvent } from "./eventKitRows.ts";
+import { applyEventKitRead } from "./eventKitSync.ts";
+import { refreshInviteInbox } from "./inviteInbox.ts";
 
 const NEAR_DAYS = { back: 30, ahead: 90 } as const;
 const WIDE_DAYS = { back: 365, ahead: 730 } as const;
@@ -58,16 +59,6 @@ function covers(outer: CalendarWindow, inner: CalendarWindow): boolean {
   return outer.fromMs <= inner.fromMs && outer.toMs >= inner.toMs;
 }
 
-/** What macOS lets Airdust do with the calendar, as far as the last read could tell. */
-export type CalendarAccess = "unknown" | "granted" | "denied" | "not_asked";
-
-interface CalendarSyncOptions {
-  readonly store: StoreDb;
-  readonly health: SyncHealth;
-  readonly onChanged: () => void;
-  readonly onPassFinished: () => void;
-}
-
 /** How often invites are looked at while the calendar is the same, as one may be over by now. */
 const INVITES_CHECK_EVERY_MS = 50_000;
 
@@ -75,8 +66,8 @@ const INVITES_CHECK_EVERY_MS = 50_000;
  * Keeps the store in step with Apple Calendar. The days around today are read often, the years
  * around them now and then, and any other dates while they are on screen.
  */
-export class CalendarSync {
-  private readonly options: CalendarSyncOptions;
+export class CalendarSync implements CalendarReading {
+  private readonly options: CalendarReadingOptions;
   private readonly applied = new Map<string, AppliedEvent>();
   private chain: Promise<void> = Promise.resolve();
   private queuedRefresh: Promise<void> | undefined;
@@ -95,7 +86,7 @@ export class CalendarSync {
   private hasWideReadFailed = false;
   private stopped = false;
 
-  constructor(options: CalendarSyncOptions) {
+  constructor(options: CalendarReadingOptions) {
     this.options = options;
   }
 

@@ -1,6 +1,6 @@
 import type { PlaceSearchAnswer } from "@airdust/contracts";
 
-import { resolveCalendarHelperPath } from "../calendar/eventKitBridge.ts";
+import { resolveCalendarHelperPath } from "../calendarHelperPath.ts";
 import { runMacHelper } from "../macHelper.ts";
 
 const SEARCH_TIMEOUT_MS = 8000;

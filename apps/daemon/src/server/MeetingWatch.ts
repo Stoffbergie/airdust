@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import { findMeetings } from "../adapters/appModules.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
-import { lookAtMeetingCall } from "../adapters/teams/teamsMeetingCalls.ts";
 import { readCalendarOfNow } from "../store/calendarOfNow.ts";
 import {
   forgetMeetingCall,
@@ -88,7 +88,7 @@ export class MeetingWatch {
   /** Looks at one meeting, and shows at once what is new about its call. */
   private async lookAt(chatLink: string): Promise<void> {
     try {
-      const call = await lookAtMeetingCall(this.options.store, chatLink);
+      const call = await findMeetings()?.lookAtCall(this.options.store, chatLink);
       if (call === undefined) {
         if (this.noteFailedLook(chatLink)) this.options.onChanged();
         return;

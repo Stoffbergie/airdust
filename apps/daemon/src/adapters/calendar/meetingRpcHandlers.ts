@@ -8,23 +8,22 @@ import {
   NewMeetingInput,
 } from "@airdust/contracts";
 
-import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
-import { sendMeetingAgain, takeBackMeetingSend } from "../outbox/heldMeeting.ts";
-import { waitsForNetwork } from "../outbox/sendTimes.ts";
-import { stageMailMeetingCancel, stageMailMeetingChange } from "../outbox/stageMailMeeting.ts";
-import { stageInvite } from "../outbox/stageNewEvent.ts";
-import { queryAnyMeeting, queryMailCalendars } from "../store/MailMeetingQueries.ts";
+import { sendMeetingAgain, takeBackMeetingSend } from "../../outbox/heldMeeting.ts";
+import { waitsForNetwork } from "../../outbox/sendTimes.ts";
+import { stageMailMeetingCancel, stageMailMeetingChange } from "../../outbox/stageMailMeeting.ts";
+import { stageInvite } from "../../outbox/stageNewEvent.ts";
+import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
+import { requireEvent, str } from "../../server/rpcHelpers.ts";
+import { queryAnyMeeting, queryMailCalendars } from "../../store/MailMeetingQueries.ts";
 import {
   stageMeetingAnswer,
   stageMeetingCancel,
   stageMeetingChange,
-} from "../store/MeetingMutations.ts";
-import { queryMeetingCalendars } from "../store/MeetingQueries.ts";
-import { findQueuedMeeting, type QueuedMeeting } from "../store/meetingQueue.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
-import { askBusyTimes } from "./busyTimesRpc.ts";
-import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { requireEvent, str } from "./rpcHelpers.ts";
+} from "../../store/MeetingMutations.ts";
+import { queryMeetingCalendars } from "../../store/MeetingQueries.ts";
+import { findQueuedMeeting, type QueuedMeeting } from "../../store/meetingQueue.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { refreshInviteInbox } from "./inviteInbox.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -80,7 +79,6 @@ export const MEETING_RPC_HANDLERS: Record<string, RpcHandler> = {
   "meetings.get": (ctx, p) => queryAnyMeeting(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
   "meetings.listCalendars": (ctx) => queryMeetingCalendars(ctx.store.db),
   "meetings.listMailCalendars": (ctx) => queryMailCalendars(ctx.store.db),
-  "meetings.listBusyTimes": askBusyTimes,
   "meetings.answer": (ctx, p) => stageForEvent(ctx, decodeAnswer(p), stageMeetingAnswer),
   "meetings.create": (ctx, p) => afterQueue(ctx, stageInvite(ctx.store, decodeNew(p))),
   "meetings.change": (ctx, p) => {

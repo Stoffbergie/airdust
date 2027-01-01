@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
-import { isOtherCallKey, listCallKeys, readCallKey } from "../adapters/teams/teamsCallKey.ts";
+import { isOtherCallKey, listCallKeys, readCallKey } from "../adapters/formats/callKey.ts";
 import { moveAttachedItems } from "./CalendarAttachedItems.ts";
 import {
   CATCH_UP_MS,
