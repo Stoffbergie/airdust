@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeTimersPromises from "node:timers/promises";
 
-import { decodeLosslessBlob, encodeLosslessBlob } from "../../store/blobCodec.ts";
 import type { StoredChatBlock } from "../../store/chatQuotes.ts";
+import { decodeMessageBody, encodeMessageBody } from "../../store/messageBody.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import {
   OLDER_QUOTES_KEY,
@@ -70,6 +70,12 @@ function finishChat(store: StoreDb, accountId: string, chatId: string): void {
     .run(Date.now(), accountId, `${OLDER_QUOTES_KEY}:${chatId}`);
 }
 
+interface StoredBodyRow {
+  readonly snippet: string;
+  readonly rich_codec: number;
+  readonly rich_ir_blob: Uint8Array;
+}
+
 interface StoredBody {
   readonly blocks?: ReadonlyArray<StoredChatBlock>;
 }
@@ -83,25 +89,25 @@ function isUnlinkedQuote({ kind, spans, quotedExternalId }: StoredChatBlock): bo
   return kind === "quote" && quotedExternalId === undefined && spans[0]?.bold === true;
 }
 
-function hasUnlinkedQuote(codec: number, blob: Uint8Array): boolean {
-  const { blocks = [] } = decodeLosslessBlob(codec, blob) as StoredBody;
+function readBody(row: StoredBodyRow): StoredBody {
+  return decodeMessageBody(row.rich_codec, row.rich_ir_blob, row.snippet) as StoredBody;
+}
+
+function hasUnlinkedQuote(row: StoredBodyRow): boolean {
+  const { blocks = [] } = readBody(row);
   return blocks.some(isUnlinkedQuote);
 }
 
 function startReading(store: StoreDb, chatId: string): ReadingAgain {
-  const rows = sqlAll<{
-    readonly created_at: number;
-    readonly rich_codec: number;
-    readonly rich_ir_blob: Uint8Array;
-  }>(
+  const rows = sqlAll<StoredBodyRow & { readonly created_at: number }>(
     store.db,
-    `SELECT i.created_at, b.rich_codec, b.rich_ir_blob
+    `SELECT i.created_at, i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid
      WHERE i.container_id = ? AND i.created_at > ? AND i.id LIKE 'teams-msg:%'
      ORDER BY i.created_at DESC LIMIT ${String(MAX_MESSAGES_PER_CHAT)}`,
     chatId,
     Date.now() - READ_BACK_MS,
-  ).filter((row) => hasUnlinkedQuote(row.rich_codec, row.rich_ir_blob));
+  ).filter(hasUnlinkedQuote);
   const reading: ReadingAgain = {
     oldestMs: rows.at(-1)?.created_at,
     olderUrl: undefined,
@@ -130,18 +136,14 @@ function linkQuotes(
   message: ParsedChatMessage,
   itemIdOf: (externalId: string) => string,
 ): boolean {
-  const row = sqlGet<{
-    readonly rowid: number;
-    readonly rich_codec: number;
-    readonly rich_ir_blob: Uint8Array;
-  }>(
+  const row = sqlGet<StoredBodyRow & { readonly rowid: number }>(
     store.db,
-    `SELECT i.rowid, b.rich_codec, b.rich_ir_blob
+    `SELECT i.rowid, i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid WHERE i.id = ?`,
     itemIdOf(message.externalId),
   );
   if (row === undefined) return false;
-  const body = decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as StoredBody;
+  const body = readBody(row);
   if (body.blocks?.some(isUnlinkedQuote) !== true) return false;
   const quotes: Array<StoredChatBlock> = message.blocks.filter(({ kind }) => kind === "quote");
   const blocks = body.blocks.map((block) => {
@@ -149,7 +151,7 @@ function linkQuotes(
     const repeated = quotes.find((quote) => readWords(quote) === readWords(block));
     return { ...block, quotedExternalId: block.quotedExternalId ?? repeated?.quotedExternalId };
   });
-  const { codec, bytes } = encodeLosslessBlob({ ...body, blocks });
+  const { codec, bytes } = encodeMessageBody({ ...body, blocks }, row.snippet);
   const answered = readAnsweredExternalId(blocks);
   store.db
     .prepare(`UPDATE item_blobs SET rich_codec = ?, rich_ir_blob = ? WHERE item_rowid = ?`)

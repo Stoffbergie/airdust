@@ -15,7 +15,6 @@ const EARLIER_LINK_LIMIT = 8;
 interface EarlierRow extends BodyRow {
   readonly sender_name: string;
   readonly created_at: number;
-  readonly snippet: string;
 }
 
 /** A link from a message that is too old to be among those given. */
@@ -55,11 +54,7 @@ export function listQuotedWith(
   ).map(({ id }) => id);
 }
 
-function listLinks(
-  db: DatabaseSync,
-  chatId: string,
-  message: BodyRow & { readonly snippet: string },
-): ReadonlyArray<string> {
+function listLinks(db: DatabaseSync, chatId: string, message: BodyRow): ReadonlyArray<string> {
   return splitWebLinks(writeChatText(db, chatId, message)).flatMap(({ href }) => href ?? []);
 }
 
@@ -73,7 +68,7 @@ export function listEarlierLinks(
     readonly chatId: string;
     readonly threadId: string | undefined;
     readonly beforeMs: number;
-    readonly shown: ReadonlyArray<BodyRow & { readonly id: string; readonly snippet: string }>;
+    readonly shown: ReadonlyArray<BodyRow & { readonly id: string }>;
   },
 ): ReadonlyArray<EarlierLink> {
   const rows = sqlAll<EarlierRow>(

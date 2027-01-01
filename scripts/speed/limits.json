@@ -64,6 +64,6 @@
   "reading 200 events without news: SQLite steps without a pause": 4417,
   "showing a week of the calendar: SQLite steps": 2228,
   "showing a week of the calendar: bytes": 60650,
-  "a store with 5000 chat messages: bytes": 9019392,
-  "one stored chat message: bytes": 1701
+  "a store with 5000 chat messages: bytes": 7049216,
+  "one stored chat message: bytes": 1307
 }
