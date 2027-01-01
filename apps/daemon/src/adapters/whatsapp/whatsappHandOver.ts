@@ -234,6 +234,11 @@ function canTryAgain(
   return !mayBeSent && isFreeLater(reason) && !isPreviewLeft(message, isLeft);
 }
 
+/** Takes back the note that WhatsApp got a message, when no try left anything there. */
+function forgetUnsent({ store, outboxId, wasHandedOver }: OutgoingMessage, isLeft: boolean): void {
+  if (!wasHandedOver && !isLeft) forgetHandedOver(store, outboxId);
+}
+
 /**
  * Waits a while when the person is using WhatsApp, so that nothing changes under their hands. Looks
  * each time its turn has come whether the message may still go out, and notes only then that
@@ -262,11 +267,14 @@ async function runWhenFree(
     isLeft ||= answer.isLeft === true;
     if (reason === undefined) return { mayBeSent };
     waitsFor = `error:${reason}`;
+    if (otherwise !== undefined && !mayBeSent && !isLeft) {
+      forgetUnsent(message, isLeft);
+      return sendByShortcut(message, otherwise, steps);
+    }
     if (Date.now() >= deadline || !canTryAgain(message, { reason, mayBeSent, isLeft })) {
       return { reason: waitsFor, mayBeSent, isLeft };
     }
-    if (!message.wasHandedOver && !isLeft) forgetHandedOver(message.store, message.outboxId);
-    if (otherwise !== undefined && !isLeft) return sendByShortcut(message, otherwise, steps);
+    forgetUnsent(message, isLeft);
     await NodeTimersPromises.setTimeout(FREE_INTERVAL_MS);
   }
 }

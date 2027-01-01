@@ -38,10 +38,10 @@ private func run(_ task: Task, progress: inout Progress) throws {
         names: given.names, phone: given.phone, isSelf: given.isSelf,
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
-    _ = try open(chat, in: app)
+    let opened = try open(chat, in: app)
     guard task.kind == .text, let text = task.text else { return }
     if task.mayBeLeft == true { clearLeft(text, in: app) }
-    try send(text, to: chat, in: app, progress: &progress)
+    try send(text, to: opened, in: app, progress: &progress)
 }
 
 private func answer(_ line: String) -> Answer {

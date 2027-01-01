@@ -35,24 +35,30 @@ func clearLeft(_ text: String, in app: WhatsApp) {
     _ = becomesTrue(1) { shown.again().composer?.hasSendButton != true }
 }
 
+/// Empties the box while it has our text. Tells whether nothing of it is left there for certain.
+private func takeBack(_ text: String, from box: Element, in window: Element, of app: WhatsApp) -> Bool {
+    guard let words = box.value(kAXValueAttribute).map(Element.text) else { return false }
+    if clean(words).isEmpty { return true }
+    return clean(words) == text && !app.process.isActive && empty(box, in: window, of: app)
+}
+
 /// Sends a text in the open conversation, once. Everything that can go wrong before Return leaves
 /// the box empty again. After Return the message can be on its way, whatever happens then.
-func send(_ text: String, to chat: Chat, in app: WhatsApp, progress: inout Progress) throws {
-    guard let window = until(1, { ChatWindow(of: app)?.composer != nil ? ChatWindow(of: app) : nil }),
-        let composer = window.composer
-    else { throw Refusal("whatsapp_read_only") }
+func send(_ text: String, to opened: OpenedChat, in app: WhatsApp, progress: inout Progress) throws {
+    let window = opened.window.again()
+    guard let composer = until(1, { window.again().composer }) else {
+        throw Refusal("whatsapp_read_only")
+    }
     guard clean(composer.text).isEmpty, !composer.hasSendButton, composer.closeQuote == nil else {
         throw Refusal("whatsapp_draft")
     }
     try app.requireFree()
     let box = composer.box
     let wanted = clean(text)
-    defer {
-        if !progress.mayBeSent, clean(box.text(kAXValueAttribute)) == wanted {
-            progress.isLeft = app.process.isActive || !empty(box, in: window.window, of: app)
-        }
-    }
     try focus(box, in: window.window, of: app)
+    defer {
+        if !progress.mayBeSent { progress.isLeft = !takeBack(wanted, from: box, in: window.window, of: app) }
+    }
     box.set(kAXValueAttribute, (text + padding) as CFString)
     let isWritten = becomesTrue(2) {
         clean(box.text(kAXValueAttribute)) == wanted && window.again().composer?.hasSendButton == true
@@ -61,7 +67,7 @@ func send(_ text: String, to chat: Chat, in app: WhatsApp, progress: inout Progr
     if text.contains("://") { waitForPreview(around: box) }
     try app.requireFree()
     let isOurs =
-        window.again().title == window.title && box.isOn(kAXFocusedAttribute)
+        opened.isStillShown(in: window.again()) && box.isOn(kAXFocusedAttribute)
         && clean(box.text(kAXValueAttribute)) == wanted
     guard isOurs else { throw Refusal("whatsapp_in_use") }
     progress.mayBeSent = true

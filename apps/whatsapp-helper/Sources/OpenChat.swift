@@ -61,12 +61,23 @@ private func closeSearch(in app: WhatsApp) throws {
     if !isClosed { throw Refusal("whatsapp_busy") }
 }
 
+/// The right conversation, open, and the name it was found under when it had to be looked for.
+struct OpenedChat {
+    let chat: Chat
+    let window: ChatWindow
+    let foundAs: String?
+
+    func isStillShown(in now: ChatWindow) -> Bool { now.isShowing(chat, foundAs: foundAs) }
+}
+
 /// Has a conversation open while WhatsApp stays out of sight, and proves that it is the right one.
 /// Does nothing more when it is open already.
-func open(_ chat: Chat, in app: WhatsApp) throws -> ChatWindow {
+func open(_ chat: Chat, in app: WhatsApp) throws -> OpenedChat {
     guard let window = ChatWindow(of: app) else { throw Refusal("whatsapp_no_window") }
     if window.hasEditor { throw Refusal("whatsapp_busy") }
-    if window.composer != nil && window.isShowing(chat) { return window }
+    if window.composer != nil && window.isShowing(chat) {
+        return OpenedChat(chat: chat, window: window, foundAs: nil)
+    }
     try closeChat(in: app)
     try closeSearch(in: app)
     do {
@@ -80,7 +91,7 @@ func open(_ chat: Chat, in app: WhatsApp) throws -> ChatWindow {
         }
         guard let opened else { throw Refusal("whatsapp_chat_not_found") }
         pause(hasDraftAt.timeIntervalSinceNow)
-        return opened
+        return OpenedChat(chat: chat, window: opened, foundAs: row.label)
     } catch {
         try? closeChat(in: app)
         try? closeSearch(in: app)
