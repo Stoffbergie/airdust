@@ -1,6 +1,6 @@
 import type { WritingPlace } from "../../scoped/scopedWriting.ts";
-import { describeTone } from "../tone/readTone.ts";
-import { type Reader, readEntryText } from "./entryLines.ts";
+import { writeOwnWords } from "../tone/readTone.ts";
+import { type Reader, readEntryList, readEntryText } from "./entryLines.ts";
 import { type OnePerson, writePerson } from "./personLines.ts";
 import { joinParts } from "./plainLines.ts";
 
@@ -14,8 +14,10 @@ function findPlace(person: OnePerson, { scoped }: Reader): WritingPlace | undefi
   return { accountId, receiver: email.toLowerCase(), name, kind: "mail" };
 }
 
-/** Writes what is recent with someone, and how the person writes to them. */
-export async function writePersonWithTone(person: OnePerson, reader: Reader): Promise<string> {
-  const tone = await describeTone(findPlace(person, reader), reader);
-  return joinParts([writePerson(person, reader), tone], "\n\n");
+/** Writes what is recent with someone, and a few of the person's own words to them in there. */
+export async function writePersonWithOwnWords(person: OnePerson, reader: Reader): Promise<string> {
+  const shown = person.chats.flatMap((chat) => readEntryList(chat, "messages"));
+  const shownIds = shown.map((message) => readEntryText(message, "id"));
+  const ownWords = await writeOwnWords(findPlace(person, reader), shownIds, reader);
+  return joinParts([writePerson(person, ownWords.length, reader), ownWords], "\n");
 }

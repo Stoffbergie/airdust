@@ -50,7 +50,7 @@ export const look: Operation = async (scoped, params) => {
     return { ok: true, data: text, use: describeCatchUp(amount) };
   }
   const nowMs = Date.now();
-  const reader = { scoped, now: formatLocalIso(nowMs) };
+  const reader = { scoped, now: formatLocalIso(nowMs), isAboutOne: questions.length === 1 };
   if (questions.length === 1) {
     return { ok: true, data: `${writeNow(nowMs)}\n\n${await answerOne(first, nowMs, reader)}` };
   }

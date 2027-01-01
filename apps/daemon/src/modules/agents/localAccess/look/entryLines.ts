@@ -18,6 +18,8 @@ export interface Reader {
   readonly scoped: ScopedDb;
   /** The time now, in the form of all other times. */
   readonly now: string;
+  /** Whether the answer is about one person or chat only, which is often to write to them next. */
+  readonly isAboutOne?: boolean;
 }
 
 /** Reads a text of an entry in one line, which is empty when it has none. */

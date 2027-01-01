@@ -7,7 +7,7 @@ import type { WritingPlace } from "../../scoped/scopedWriting.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
 import { oneLine } from "../look/plainLines.ts";
 import type { Operation } from "../ScopeGuard.ts";
-import { askForTone, readTone, summarizeTone } from "./readTone.ts";
+import { describeTone } from "./readTone.ts";
 
 function readSaidTone(params: Record<string, unknown>): string | undefined {
   const words = oneLine(readText(params, "tone"));
@@ -20,14 +20,14 @@ function readSaidTone(params: Record<string, unknown>): string | undefined {
 interface WritingCall {
   readonly scoped: ScopedDb;
   readonly params: Record<string, unknown>;
-  /** The levels that may do this. Any other is refused by the writing itself, without a question. */
+  /** The levels that may do this. Any other is refused by the writing itself. */
   readonly levels: ReadonlyArray<AgentLevel>;
 }
 
 /**
- * Has a message only be written once it can be told how the person writes to whom it is for, and
- * says with the answer how it should read. What the person said about it is kept for the next
- * time.
+ * Writes a message and, when it is a draft, gives a few examples of how the person writes there
+ * with the answer, once in each chat of the assistant and not when it just read them. What the
+ * person said about it is kept for the next time.
  */
 export async function writeInTone(
   place: WritingPlace | undefined,
@@ -36,15 +36,14 @@ export async function writeInTone(
 ): Promise<Awaited<ReturnType<Operation>>> {
   const said = readSaidTone(params);
   if (place === undefined || !levels.includes(scoped.levelIn(place.accountId))) return write();
-  const tone = await readTone(place, { scoped, now: formatLocalIso(Date.now()) });
-  if (tone.state === "unknown" && said === undefined) {
-    return { ok: false, code: "invalid", message: askForTone(place) };
-  }
-  if (said !== undefined && tone.state !== "known") scoped.writing.keepTone(place, said);
+  if (said !== undefined) scoped.writing.keepTone(place, said);
+  const isDraft = levels.includes("draft");
+  const isHelpful = isDraft && !scoped.writing.isToneSeen(place);
+  const tone = isHelpful
+    ? await describeTone(place, { scoped, now: formatLocalIso(Date.now()) })
+    : undefined;
   const outcome = await write();
-  if (!outcome.ok) return outcome;
-  return {
-    ...outcome,
-    data: { ...(outcome.data as object), tone: summarizeTone(tone, levels.includes("draft")) },
-  };
+  if (!outcome.ok || tone === undefined) return outcome;
+  scoped.writing.noteToneSeen(place);
+  return { ...outcome, data: { ...(outcome.data as object), tone } };
 }

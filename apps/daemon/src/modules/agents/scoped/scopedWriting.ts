@@ -14,6 +14,7 @@ import { IS_NOT_UNSENT_SQL } from "../../search/searchConditions.ts";
 import { readSearchShelf } from "../../search/searchShelf.ts";
 import { foldText } from "../../search/searchText.ts";
 import { findMailReceiver } from "../store/drafts/AgentReplyDraft.ts";
+import type { ToneSeenByChat } from "../ToneSeen.ts";
 
 /** Who or what the person writes to in one account: a chat, or a mail address in small letters. */
 export interface WritingPlace {
@@ -42,8 +43,10 @@ export interface ScopedWriting {
   isChat(id: string): boolean;
   /** Finds the chat an id is of. Nothing for a chat the person has with themselves or a bot. */
   findChatPlace(id: string): WritingPlace | undefined;
-  /** What the person wrote in a chat last, newest first. */
-  listOwnTexts(chatId: string): ReadonlyArray<string>;
+  /** What the person wrote in a chat last, newest first. Nothing of what is shown already. */
+  listOwnTexts(chatId: string, shownIds: ReadonlyArray<string>): ReadonlyArray<string>;
+  /** How many of some messages the person wrote in a chat. */
+  countOwn(chatId: string, messageIds: ReadonlyArray<string>): number;
   /** Finds who is in the same small chats as somebody, or the other groups for a group. */
   listCloseChats(place: WritingPlace): ReadonlyArray<CloseReceiver>;
   /** Finds who has a mail address at the same company, unless that is the person's own. */
@@ -53,24 +56,47 @@ export interface ScopedWriting {
   /** What the person said about someone they hardly wrote to yet. */
   readTone(place: WritingPlace): string | undefined;
   keepTone(place: WritingPlace, words: string): void;
+  /** Whether this chat of the assistant saw already how the person writes there. */
+  isToneSeen(place: WritingPlace): boolean;
+  noteToneSeen(place: WritingPlace): void;
 }
 
 const TEXTS_READ = 40;
+const nameReceiver = ({ accountId, receiver, kind }: WritingPlace) =>
+  kind === "mail" ? `${accountId} ${receiver}` : receiver;
 const CLOSE_RECEIVERS = 5;
 const MOST_PEOPLE_IN_SMALL_CHAT = 15;
 const LATELY_MS = 90 * DAY_MS;
 /** Shorter texts can be the same by chance when only a part of them is. */
 const LONG_ENOUGH_TO_TELL = 20;
 
-function listOwnTexts(db: DatabaseSync, chatId: string): ReadonlyArray<string> {
+const IS_OWN_IN_CHAT_SQL = `i.container_id = ?1
+  AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = ${String(SELF_FLAG)}`;
+const IS_GIVEN_SQL = "i.id IN (SELECT value FROM json_each(?2))";
+
+function countOwn(db: DatabaseSync, chatId: string, messageIds: ReadonlyArray<string>): number {
+  const found = sqlGet<{ readonly amount: number }>(
+    db,
+    `SELECT count(*) AS amount FROM items i WHERE ${IS_OWN_IN_CHAT_SQL} AND ${IS_GIVEN_SQL}`,
+    chatId,
+    JSON.stringify(messageIds),
+  );
+  return found?.amount ?? 0;
+}
+
+function listOwnTexts(
+  db: DatabaseSync,
+  chatId: string,
+  shownIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
   const rows = sqlAll<BodyRow>(
     db,
     `SELECT i.snippet, b.rich_codec, b.rich_ir_blob
      FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
-     WHERE i.container_id = ? AND (i.flags_mask & ${String(SELF_FLAG | DELETED_FLAG)}) = ${String(SELF_FLAG)}
-       AND ${IS_NOT_UNSENT_SQL}
+     WHERE ${IS_OWN_IN_CHAT_SQL} AND NOT ${IS_GIVEN_SQL} AND ${IS_NOT_UNSENT_SQL}
      ORDER BY i.created_at DESC LIMIT ${String(TEXTS_READ)}`,
     chatId,
+    JSON.stringify(shownIds),
   );
   return rows.map(readOwnWords).filter((text) => text !== "");
 }
@@ -228,6 +254,7 @@ function leaveOutAssistants(
 export function openScopedWriting(
   store: StoreDb,
   accountIds: ReadonlyArray<string>,
+  toneSeen: ToneSeenByChat,
 ): ScopedWriting {
   const { db } = store;
   return {
@@ -235,7 +262,8 @@ export function openScopedWriting(
     isOwnAddress: (address) => queryOwnMailAddresses(db).has(address.toLowerCase()),
     isChat: (id) => findChatOf(store, accountIds, id) !== undefined,
     findChatPlace: (id) => findChatPlace(store, accountIds, id),
-    listOwnTexts: (chatId) => listOwnTexts(db, chatId),
+    listOwnTexts: (chatId, shownIds) => listOwnTexts(db, chatId, shownIds),
+    countOwn: (chatId, messageIds) => countOwn(db, chatId, messageIds),
     listCloseChats: (place) =>
       place.kind === "group" ? listOtherGroups(db, place) : listChatsOfTeammates(db, place),
     listCloseAddresses: (place) => listCloseAddresses(db, place),
@@ -253,5 +281,7 @@ export function openScopedWriting(
          ON CONFLICT (account_id, receiver) DO UPDATE SET words = excluded.words`,
       ).run(accountId, receiver, words);
     },
+    isToneSeen: (place) => toneSeen.has(nameReceiver(place)),
+    noteToneSeen: (place) => toneSeen.note(nameReceiver(place)),
   };
 }

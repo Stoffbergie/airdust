@@ -14,6 +14,7 @@ import {
   limitRights,
   queryGrantableAccounts,
 } from "../store/AgentConnectionQueries.ts";
+import type { ToneSeenByChat } from "../ToneSeen.ts";
 import {
   type AttachmentRequest,
   findScopedAttachment,
@@ -83,17 +84,18 @@ interface ScopedDbHost {
   openChatWithNumber(accountId: string, digits: string): Promise<string>;
 }
 
+/** What one connection may do, and what it brings along. */
+interface ScopedGrant {
+  readonly connectionId: string;
+  readonly rights: AgentRights;
+  readonly sign: (accountId: string) => SignedMail;
+  readonly findFiles: FindFiles;
+  readonly toneSeen: ToneSeenByChat;
+  readonly readSignature: (accountId: string) => string | undefined;
+}
+
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
-export function createScopedDb(
-  host: ScopedDbHost,
-  grant: {
-    readonly connectionId: string;
-    readonly rights: AgentRights;
-    readonly sign: (accountId: string) => SignedMail;
-    readonly findFiles: FindFiles;
-    readonly readSignature: (accountId: string) => string | undefined;
-  },
-): ScopedDb {
+export function createScopedDb(host: ScopedDbHost, grant: ScopedGrant): ScopedDb {
   const { store } = host;
   const accounts = queryGrantableAccounts(store.db).filter(({ id }) =>
     grant.rights.read.includes(id),
@@ -140,7 +142,7 @@ export function createScopedDb(
       ),
     openChatWithNumber: (accountId, digits) => host.openChatWithNumber(accountId, digits),
     calendar: openScopedCalendar(store, accountIds),
-    writing: openScopedWriting(store, accountIds),
+    writing: openScopedWriting(store, accountIds, grant.toneSeen),
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }
