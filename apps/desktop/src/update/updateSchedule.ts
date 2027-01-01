@@ -15,9 +15,11 @@ import { findNewestRelease, isNewerThanThisApp, readRelease, type Release } from
 import { canReplaceApp } from "./updateRestart.ts";
 
 const LOOK_EVERY_MS = 60 * 60 * 1000;
-const CHECK_EVERY_MS = 6 * LOOK_EVERY_MS;
+const CHECK_EVERY_MS = 24 * LOOK_EVERY_MS;
+/** Airdust can end with its window, so some people open it many times a day. */
+const CHECK_AGAIN_AT_START_MS = LOOK_EVERY_MS;
 /** Opening the window comes first. */
-const FIRST_CHECK_AFTER_MS = 20_000;
+const FIRST_CHECK_AFTER_MS = 10_000;
 
 /** What is known about a newer version. It is ready once a restart is all it takes. */
 export interface UpdateState {
@@ -55,11 +57,11 @@ function keepLastCheck(found: Release | null): void {
   NodeFS.writeFileSync(lastCheckPath(), JSON.stringify(found), { mode: 0o600 });
 }
 
-function isCheckDue(): boolean {
+function wasCheckedWithin(ms: number): boolean {
   try {
-    return Date.now() - NodeFS.statSync(lastCheckPath()).mtimeMs >= CHECK_EVERY_MS;
+    return Date.now() - NodeFS.statSync(lastCheckPath()).mtimeMs < ms;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -127,15 +129,15 @@ export async function checkForUpdate(): Promise<UpdateState | undefined> {
   return state ?? { version: release.version, isReady: false };
 }
 
-async function look(): Promise<void> {
-  if (isCheckDue()) await checkForUpdate().catch(() => undefined);
+async function look(checkAgainAfterMs: number): Promise<void> {
+  if (!wasCheckedWithin(checkAgainAfterMs)) await checkForUpdate().catch(() => undefined);
   const found = readLastFound();
   if (found !== undefined) startGettingReady(found);
 }
 
-/** Looks a few times a day for as long as the app runs, also while its window is closed. */
+/** Looks when the app starts and once a day while it runs, also while its window is closed. */
 export function followUpdates(): void {
   if (!canReplaceApp()) return;
-  setTimeout(() => void look(), FIRST_CHECK_AFTER_MS);
-  setInterval(() => void look(), LOOK_EVERY_MS);
+  setTimeout(() => void look(CHECK_AGAIN_AT_START_MS), FIRST_CHECK_AFTER_MS);
+  setInterval(() => void look(CHECK_EVERY_MS), LOOK_EVERY_MS);
 }
