@@ -100,7 +100,8 @@ export async function writeResults(
   const { text, question } = request;
   const { hits, files, chats } = pickKinds(found, question);
   const bestId = pickBest(hits, files, question);
-  const opened = bestId === undefined ? undefined : await openOne(bestId, reader);
+  const opened =
+    bestId === undefined ? undefined : await openOne(bestId, { ...reader, isAboutOne: false });
   const isHitOpen = opened !== undefined && hits.length > 0;
   const isFileOpen = opened !== undefined && hits.length === 0;
   const lines = [

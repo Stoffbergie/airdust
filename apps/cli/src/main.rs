@@ -387,7 +387,7 @@ fn usage() -> String {
          --profile is the connection that connect made. Without it the token is read from --token\n\
          or AIRDUST_TOKEN.\n\
          With draft, edit, message, reply and send, these options go before the command.\n\
-         --tone is how the person talks to whoever the message is for. Give it when Airdust asks.",
+         --tone keeps what the person said by themselves about how they talk to whoever it is for.",
         format_banner()
     )
 }

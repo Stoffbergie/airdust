@@ -3,7 +3,7 @@ import { findTopic } from "../../scoped/scopedSearchWords.ts";
 import { describeSearch } from "../describeUse.ts";
 import { type Entry, type Reader, readEntryText } from "./entryLines.ts";
 import { openOne } from "./openItems.ts";
-import { writePersonWithTone } from "./personTone.ts";
+import { writePersonWithOwnWords } from "./personTone.ts";
 import { joinParts } from "./plainLines.ts";
 import type { Question } from "./question.ts";
 import { FEW, RESULTS } from "./resultLines.ts";
@@ -68,7 +68,7 @@ async function findPerson(who: string, reader: Reader, nowMs: number): Promise<s
   scoped.recordUse(describeSearch({ query: who }));
   if (outcome.found === "nobody") return undefined;
   if (outcome.found === "one") {
-    return isCalled(outcome, who) ? writePersonWithTone(outcome, reader) : undefined;
+    return isCalled(outcome, who) ? writePersonWithOwnWords(outcome, reader) : undefined;
   }
   const choices = outcome.choices.filter((one) => isCalled(one, who));
   const heardAt = (one: Entry) => Date.parse(readEntryText(one, "lastHeardFrom")) || 0;
@@ -77,11 +77,11 @@ async function findPerson(who: string, reader: Reader, nowMs: number): Promise<s
   const likelyWho = readEntryText(first, "who");
   const likely = await scoped.readPerson({ who: likelyWho, nowMs, limit: RESULTS });
   if (likely.found !== "one") return undefined;
-  if (others.length === 0) return writePersonWithTone(likely, reader);
+  if (others.length === 0) return writePersonWithOwnWords(likely, reader);
   const names = others.map((one) =>
     joinParts([readEntryText(one, "name"), readEntryText(one, "who")], " "),
   );
-  return `${await writePersonWithTone(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
+  return `${await writePersonWithOwnWords(likely, reader)}\nOthers with this name: ${names.slice(0, FEW).join(", ")}`;
 }
 
 /** Finds a chat or a person when the question is about nothing more than their name. */

@@ -1,36 +1,32 @@
 import { parseMailAddresses } from "@airdust/shared/mail/mailAddresses";
 import { isForwardSubject, withoutHistory } from "@airdust/shared/mail/mailHistory";
 
-import type { ScopedDb } from "../../scoped/ScopedDb.ts";
-import type { CloseReceiver, WritingPlace } from "../../scoped/scopedWriting.ts";
+import type { CloseReceiver, OwnMessageText, WritingPlace } from "../../scoped/scopedWriting.ts";
 import { type Reader, readEntryList, readEntryText, readEntryTexts } from "../look/entryLines.ts";
 import { readWholeMail } from "../look/openMail.ts";
 import { joinParts, oneLine } from "../look/plainLines.ts";
-import { describeWriting, pickExamples, quoteExample } from "./writingFacts.ts";
+import { pickExamples, quoteExample } from "./writingFacts.ts";
 
-/** From this many texts on it is known how the person writes to somebody. */
+/** As many of their messages show how the person writes to somebody. */
 const ENOUGH = 3;
 const MAILS_READ = 8;
-const CLOSE_RECEIVERS_USED = 2;
+const TEXTS_TO_OTHERS = 2;
 const SENT_FROM_PHONE = /^sent from my .*$|^gestuur vanaf my .*$/i;
 
-const GUIDE =
-  "Write like this: the same length, greeting, closing and punctuation. Do not copy what the examples say.";
+/** What is known of how the person writes to somebody, as little as that may be. */
+interface Tone {
+  /** What they said about it themselves. */
+  readonly said: string | undefined;
+  /** What they wrote there last, newest first. */
+  readonly own: ReadonlyArray<OwnMessageText>;
+  /** What they wrote to others, when they never wrote there. */
+  readonly near: ReadonlyArray<TextsToOther>;
+}
 
-/** How the person writes to somebody, and how sure that is. */
-export type Tone =
-  | { readonly state: "known"; readonly texts: ReadonlyArray<string> }
-  | {
-      readonly state: "said";
-      readonly words: string;
-      readonly texts: ReadonlyArray<string>;
-    }
-  | {
-      readonly state: "guess";
-      readonly texts: ReadonlyArray<string>;
-      readonly from: ReadonlyArray<string>;
-    }
-  | { readonly state: "unknown" };
+interface TextsToOther {
+  readonly name: string;
+  readonly texts: ReadonlyArray<string>;
+}
 
 /** Cuts off the signature, which Apple Mail puts below and the person does not type. */
 function withoutSignature(text: string, signature: string | undefined): string {
@@ -72,7 +68,7 @@ function listOwnMailsIn(
 async function readMailTo(
   { accountId, receiver }: Pick<WritingPlace, "accountId" | "receiver">,
   reader: Reader,
-): Promise<ReadonlyArray<string>> {
+): Promise<ReadonlyArray<OwnMessageText>> {
   const { scoped } = reader;
   const { results } = await scoped.search({
     query: "",
@@ -89,101 +85,119 @@ async function readMailTo(
   const mails = found.length >= ENOUGH ? found : listOwnMailsIn(found, receiver, reader);
   const written = mails
     .slice(0, MAILS_READ)
-    .map(({ id, subject }) => withoutHistory(readWholeMail(id, reader), subject));
+    .map(({ id, subject }) => ({ id, text: withoutHistory(readWholeMail(id, reader), subject) }));
   return scoped.writing
     .leaveOutAssistants(accountId, written)
-    .map((text) => withoutSignature(text, signature))
-    .filter((text) => text !== "");
+    .map(({ id, text }) => ({ id, text: withoutSignature(text, signature) }))
+    .filter(({ text }) => text !== "");
 }
 
 /** Reads what the person wrote to somebody, without what an assistant wrote for them. */
-async function readOwnTexts(place: WritingPlace, reader: Reader): Promise<ReadonlyArray<string>> {
+async function readOwn(
+  place: WritingPlace,
+  reader: Reader,
+): Promise<ReadonlyArray<OwnMessageText>> {
   const { writing } = reader.scoped;
-  const texts =
-    place.kind === "mail" ? await readMailTo(place, reader) : writing.listOwnTexts(place.receiver);
-  return writing.leaveOutAssistants(place.accountId, texts);
+  const sent =
+    place.kind === "mail"
+      ? await readMailTo(place, reader)
+      : writing.listOwnMessages(place.receiver);
+  return writing.leaveOutAssistants(place.accountId, sent);
 }
 
-/** Guesses from how the person writes to those who are close to somebody. */
-async function guessTone(place: WritingPlace, reader: Reader): Promise<Tone> {
+/** Reads a little of what the person wrote to those who are close to somebody. */
+async function readTextsToOthers(
+  place: WritingPlace,
+  reader: Reader,
+): Promise<ReadonlyArray<TextsToOther>> {
   const { writing } = reader.scoped;
   const close: ReadonlyArray<CloseReceiver> =
     place.kind === "mail" ? writing.listCloseAddresses(place) : writing.listCloseChats(place);
-  const written = await Promise.all(
-    close.map(async ({ receiver, name }) => ({
-      name,
-      texts: await readOwnTexts({ ...place, receiver }, reader),
-    })),
-  );
-  const used = written.filter(({ texts }) => texts.length >= ENOUGH).slice(0, CLOSE_RECEIVERS_USED);
-  if (used.length === 0) return { state: "unknown" };
+  for (const { receiver, name } of close) {
+    const own = await readOwn({ ...place, receiver }, reader);
+    const texts = pickExamples(own.map(({ text }) => text));
+    if (texts.length >= TEXTS_TO_OTHERS) return [{ name, texts: texts.slice(0, TEXTS_TO_OTHERS) }];
+  }
+  return [];
+}
+
+/** Finds how the person writes to somebody: from what they said, wrote, or write to others. */
+async function readTone(place: WritingPlace, reader: Reader): Promise<Tone> {
+  const own = await readOwn(place, reader);
   return {
-    state: "guess",
-    texts: used.flatMap(({ texts }) => texts.slice(0, MAILS_READ)),
-    from: used.map(({ name }) => oneLine(name)),
+    said: reader.scoped.writing.readTone(place),
+    own,
+    near: own.length === 0 ? await readTextsToOthers(place, reader) : [],
   };
 }
 
-/** Finds how the person writes to somebody: from what they wrote, said, or write to others. */
-export async function readTone(place: WritingPlace, reader: Reader): Promise<Tone> {
-  const texts = await readOwnTexts(place, reader);
-  if (texts.length >= ENOUGH) return { state: "known", texts };
-  const words = reader.scoped.writing.readTone(place);
-  return words === undefined ? guessTone(place, reader) : { state: "said", words, texts };
-}
-
-function describeSource(tone: Exclude<Tone, { readonly state: "unknown" }>, name: string): string {
-  if (tone.state === "known") {
-    return `How the person writes to ${name}, from ${String(tone.texts.length)} of their own messages:`;
-  }
-  if (tone.state === "said") {
-    return `The person hardly wrote to ${name} yet, and said how they talk to them: "${oneLine(tone.words).replaceAll('"', "'")}".`;
-  }
-  return `The person hardly wrote to ${name} yet. This is a guess, from how they write to ${tone.from.join(" and ")}:`;
-}
-
-/** What to ask the person when nothing tells how they write to somebody. */
-export function askForTone({ name, kind }: WritingPlace): string {
-  const question =
-    kind === "group"
-      ? `how they talk in ${oneLine(name)}`
-      : `who ${oneLine(name)} is to them and how they would talk to them`;
-  return `Airdust does not know how the person writes here, as they hardly did yet. Ask them one short question, ${question}, and give their answer in tone with your message (on the command line: --tone before the command). Do not make the answer up`;
-}
-
-/** Writes how the person writes to somebody, for whoever is about to write for them. */
-function writeTone(tone: Tone, place: WritingPlace): string {
-  if (tone.state === "unknown") return `${askForTone(place)}.`;
-  const { texts } = tone;
+/** Writes what an answer lacks of how the person writes to somebody, besides what it shows. */
+function writeTone(
+  { said, own, near }: Tone,
+  { kind }: WritingPlace,
+  shownIds: ReadonlyArray<string>,
+): string {
+  const quoteAll = (texts: ReadonlyArray<string>) => texts.map(quoteExample).join(", ");
+  const others = own.filter(({ id }) => !shownIds.includes(id)).map(({ text }) => text);
+  const shown = own.length - others.length;
+  const missing = pickExamples(others).slice(0, Math.max(0, ENOUGH - shown));
+  const to = kind === "group" ? "in" : "to";
   return joinParts(
     [
-      describeSource(tone, oneLine(place.name)),
-      texts.length === 0 ? "" : `${describeWriting(texts)}.`.replace(/^u/, "U"),
-      ...pickExamples(texts).map(quoteExample),
-      GUIDE,
+      said === undefined ? "" : `The person said about them: ${JSON.stringify(oneLine(said))}`,
+      missing.length === 0 ? "" : `The person wrote there before: ${quoteAll(missing)}`,
+      ...near.map(
+        ({ name, texts }) => `The person wrote ${to} ${oneLine(name)}: ${quoteAll(texts)}`,
+      ),
     ],
     "\n",
   );
 }
 
-/** Says in one line how a message should read, for an answer about that message. */
-export function summarizeTone(tone: Tone, canBeEdited: boolean): string | undefined {
-  if (tone.state === "unknown" || tone.texts.length === 0) return undefined;
-  const whose = tone.state === "guess" ? `to ${tone.from.join(" and ")}, as a guess` : "there";
-  return `How the person writes ${whose}: ${describeWriting(tone.texts)}`.concat(
-    canBeEdited ? ". If yours reads differently, change it with edit" : "",
-  );
+/** A part of an answer about one person or chat, and which messages are in there. */
+interface ShownPart {
+  readonly text: string;
+  readonly shownIds: ReadonlyArray<string>;
 }
 
-/** Whether a connection may write drafts there, as it needs no examples where it only reads. */
-const mayWriteTo = ({ accountId }: WritingPlace, scoped: ScopedDb): boolean =>
-  scoped.levelIn(accountId) !== "read";
-
-/** Gives how the person writes somewhere, when the connection may write there. */
-export async function describeTone(
+/**
+ * Writes an answer about one person or chat with a few of the person's own messages there, which
+ * take the room of others when it shows too few. Nothing is added where the connection may not
+ * write, or when the answer is about more.
+ */
+export async function writeWithOwnWords<Part extends ShownPart>(
   place: WritingPlace | undefined,
+  write: (room: number) => Part,
   reader: Reader,
-): Promise<string> {
-  if (place === undefined || !mayWriteTo(place, reader.scoped)) return "";
-  return writeTone(await readTone(place, reader), place);
+): Promise<Part & { readonly ownWords: string }> {
+  const { isAboutOne = false, scoped } = reader;
+  const usual = write(0);
+  if (!isAboutOne || place === undefined || scoped.levelIn(place.accountId) === "read") {
+    return { ...usual, ownWords: "" };
+  }
+  const tone = await readTone(place, reader);
+  let part = usual;
+  let ownWords = writeTone(tone, place, part.shownIds);
+  for (let cuts = 0; cuts < ENOUGH && ownWords !== ""; cuts += 1) {
+    part = write(ownWords.length);
+    const next = writeTone(tone, place, part.shownIds);
+    if (next === ownWords) break;
+    ownWords = next;
+  }
+  const isToneShown = tone.own.length > 0 || ownWords !== "";
+  if (isToneShown) scoped.writing.noteToneSeen(place);
+  return { ...part, ownWords };
+}
+
+/**
+ * Gives the same for the answer about a draft to somebody the assistant did not look at. Nothing
+ * when nothing is known, as that is never a reason to ask the person.
+ */
+export async function describeTone(
+  place: WritingPlace,
+  reader: Reader,
+): Promise<string | undefined> {
+  const words = writeTone(await readTone(place, reader), place, []);
+  if (words === "") return undefined;
+  return `${words}\nIf your draft reads differently, change it with edit, and keep every fact, name and question`;
 }

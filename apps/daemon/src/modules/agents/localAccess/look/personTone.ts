@@ -1,5 +1,5 @@
 import type { WritingPlace } from "../../scoped/scopedWriting.ts";
-import { describeTone } from "../tone/readTone.ts";
+import { writeWithOwnWords } from "../tone/readTone.ts";
 import { type Reader, readEntryText } from "./entryLines.ts";
 import { type OnePerson, writePerson } from "./personLines.ts";
 import { joinParts } from "./plainLines.ts";
@@ -14,8 +14,10 @@ function findPlace(person: OnePerson, { scoped }: Reader): WritingPlace | undefi
   return { accountId, receiver: email.toLowerCase(), name, kind: "mail" };
 }
 
-/** Writes what is recent with someone, and how the person writes to them. */
-export async function writePersonWithTone(person: OnePerson, reader: Reader): Promise<string> {
-  const tone = await describeTone(findPlace(person, reader), reader);
-  return joinParts([writePerson(person, reader), tone], "\n\n");
+/** Writes what is recent with someone, and a few of the person's own words to them in there. */
+export async function writePersonWithOwnWords(person: OnePerson, reader: Reader): Promise<string> {
+  const place = findPlace(person, reader);
+  const write = (room: number) => writePerson(person, room, reader);
+  const { text, ownWords } = await writeWithOwnWords(place, write, reader);
+  return joinParts([text, ownWords], "\n");
 }
