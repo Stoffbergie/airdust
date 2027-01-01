@@ -76,10 +76,9 @@ export function useChatFinder(
 ) {
   const [isAsked, setIsAsked] = useState(false);
   const [text, setText] = useState("");
-  const [app, setApp] = useState<ChatSourceId>();
+  const [chosenApp, setApp] = useState<ChatSourceId>();
   const [pointedAt, setPointedAt] = useState(-1);
   const isOpen = isAsked && source !== undefined;
-  const found = useFoundRows(source, listed, { isOpen, text, app });
   const isTyped = text.trim() !== "";
   const lookFor = (next: { readonly text: string; readonly app: ChatSourceId | undefined }) => {
     setText(next.text);
@@ -92,6 +91,8 @@ export function useChatFinder(
     const connected = new Set(chats.map((chat) => chat.source));
     return CHAT_SOURCES.filter((chatApp) => connected.has(chatApp));
   }, [channels, directMessages]);
+  const app = chosenApp !== undefined && apps.includes(chosenApp) ? chosenApp : undefined;
+  const found = useFoundRows(source, listed, { isOpen, text, app });
   if (isAsked && source === undefined) {
     setIsAsked(false);
     lookFor({ text: "", app: undefined });

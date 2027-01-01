@@ -1,4 +1,8 @@
-import { addDays, formatCalendarPeriodHeading } from "../lib/calendarDates.ts";
+import {
+  addDays,
+  formatCalendarPeriodHeading,
+  formatLocalGmtOffset,
+} from "../lib/calendarDates.ts";
 import type { useCalendarList } from "../lib/calendarVisibility.ts";
 import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CalendarListButton } from "./CalendarListButton.tsx";
@@ -13,6 +17,7 @@ interface CalendarHeaderBarProps {
   readonly viewMode: CalendarViewMode;
   readonly selectedDateKey: string;
   readonly todayDateKey: string;
+  readonly useUtc: boolean;
   readonly onSelectDate: (dateKey: string) => void;
   readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenSearch: () => void;
@@ -41,6 +46,11 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
           {!props.list.isOpen && <CalendarListButton list={props.list} />}
           <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink @max-[520px]:hidden">
             {heading}
+            {props.viewMode === "day" && (
+              <span className="ml-2 text-[12px] font-normal tracking-normal text-ink-muted tabular-nums">
+                {formatLocalGmtOffset(props.selectedDateKey, props.useUtc)}
+              </span>
+            )}
           </h2>
           <div className="inline-flex shrink-0 items-center gap-0.5">
             <button

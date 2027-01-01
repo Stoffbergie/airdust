@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { WorkspaceSnapshot } from "@airdust/contracts";
 import { timeOnDay } from "@airdust/shared/inboxTime";
 
+import { findOpenRequest } from "./accessRequests.ts";
 import { joinDraftRows, placeDraftRow } from "./chatDrafts.ts";
 import { arrangeChats, isSettledChat } from "./chatList.ts";
 import { useDraftFailureEnd } from "./draftFailures.ts";
@@ -164,13 +166,15 @@ function useOpenItem(
     readonly items: ReadonlyArray<InboxItem>;
     readonly nextItems: ReadonlyArray<InboxItem>;
     readonly revision: number;
+    readonly isCovered: boolean;
   },
 ) {
-  const { slices, items, revision } = options;
+  const { slices, items, revision, isCovered } = options;
   const { fallback, findOpenedAs, remember } = useOpenedPlace(ui, options);
   const opened = useOpenedItemLoader(ui.inspectedHistoryId, revision);
   const openId = opened?.item?.id ?? ui.selectedInboxId;
   const listed = items.find((item) => item.id === openId || item.draftId === openId);
+  if (isCovered) return { selectedInboxItem: null, selectedKnowledgeItem: null, openedAs: "" };
   const isBackInList =
     listed !== undefined &&
     [listed.id, listed.draftId].includes(ui.inspectedHistoryId ?? "") &&
@@ -239,13 +243,26 @@ function useNextItems(items: ReadonlyArray<InboxItem>, isChats: boolean) {
   );
 }
 
+/** Lets the marks that were put on items meanwhile know what the loaded ones say. */
+function useNotedItems(
+  open: ReadonlyArray<InboxItem>,
+  listed: ReadonlyArray<InboxItem>,
+  openItem: InboxItem | null,
+): void {
+  useEffect(() => {
+    noteLoadedItems([...open, ...listed, ...(openItem === null ? [] : [openItem])]);
+  }, [open, listed, openItem]);
+}
+
 /**
  * Works out which items the list shows and which one is open. The open item stays open while mail
- * arrives around it, and when it leaves the list the one that takes its place opens.
+ * arrives around it, and when it leaves the list the one that takes its place opens. Nothing is
+ * open while something that is not in the list covers it, such as a request of an agent.
  */
 export function useInboxFeed(
   ui: ReturnType<typeof useWorkspaceUiState>,
   slices: ReturnType<typeof deriveSnapshotSlices>,
+  snapshot: WorkspaceSnapshot | null,
   revision: number,
 ) {
   const folder = ui.activeMailFolder;
@@ -264,6 +281,7 @@ export function useInboxFeed(
     items: visibleInboxItems,
     nextItems,
     revision,
+    isCovered: findOpenRequest(snapshot, ui) !== undefined,
   });
   const placedItem = useMemo(
     () => selectedInboxItem && placeDraftRow(selectedInboxItem, slices.drafts),
@@ -275,9 +293,7 @@ export function useInboxFeed(
     const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
     return findRowOfChat([...visibleInboxItems, ...staying], channelId);
   };
-  useEffect(() => {
-    noteLoadedItems([...slices.inboxItems, ...listed, ...(openItem === null ? [] : [openItem])]);
-  }, [slices.inboxItems, listed, openItem]);
+  useNotedItems(slices.inboxItems, listed, openItem);
 
   return {
     mailFolder: folder === null ? undefined : mailFolder,

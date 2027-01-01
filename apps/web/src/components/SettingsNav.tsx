@@ -29,6 +29,7 @@ const PAGES: ReadonlyArray<{
   { id: "notifications", name: "Notifications", icon: "bell", needsWorkspace: true },
   { id: "replies", name: "Replies", icon: "chat", needsWorkspace: true },
   { id: "offline", name: "Offline", icon: "cloud-off", needsWorkspace: true },
+  { id: "agents", name: "Agents", icon: "agent", needsWorkspace: true },
 ];
 
 const APP_NAMES: Readonly<Record<ConfiguredSourceId, string>> = {
@@ -90,6 +91,7 @@ export function SettingsNav(props: {
 }) {
   const { ws, page, onOpen } = props;
   const hasWorkspace = ws.snapshot !== null;
+  const agentNeed = ws.snapshot?.agentKeyProblem === undefined ? undefined : "Paused";
   return (
     <nav
       aria-label="Settings"
@@ -106,6 +108,7 @@ export function SettingsNav(props: {
             name={entry.name}
             icon={<Icon name={entry.icon} filled={entry.id === page} />}
             isOpen={entry.id === page}
+            need={entry.id === "agents" ? agentNeed : undefined}
             onOpen={() => onOpen(entry.id)}
           />
         ))}

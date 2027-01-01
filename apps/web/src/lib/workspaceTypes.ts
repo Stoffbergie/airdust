@@ -85,6 +85,7 @@ export type SettingsPage =
   | "notifications"
   | "replies"
   | "offline"
+  | "agents"
   | ConfiguredSourceId;
 
 export type NavSection =
@@ -93,13 +94,15 @@ export type NavSection =
   | "calendar"
   | "notes"
   | "reminders"
-  | "agents"
   | "outbox"
   | "back-online";
 
+/** What can be gone to from elsewhere. The agents have a page in Settings. */
+export type JumpPlace = NavSection | "agents";
+
 /** Opens a section, and in it one item, conversation or thread reply. */
 export type JumpTo = (
-  section: NavSection,
+  section: JumpPlace,
   targetId?: string,
   channelId?: string,
   threadParentId?: string,

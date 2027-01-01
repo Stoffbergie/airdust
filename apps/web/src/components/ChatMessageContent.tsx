@@ -70,16 +70,18 @@ function ChatBlock(props: {
     );
   }
   return (
-    <div>
-      <ChatText
-        spans={spans}
-        markerLength={props.markerLength}
-        sentAt={props.sentAt}
-        isOnlyText={props.isOnlyText}
-        ownWords={props.ownWords}
-        suffix={props.isEdited ? <EditedLabel /> : null}
-        onOpenChannel={props.onOpenChannel}
-      />
+    <div className="relative">
+      <div data-rising-text="">
+        <ChatText
+          spans={spans}
+          markerLength={props.markerLength}
+          sentAt={props.sentAt}
+          isOnlyText={props.isOnlyText}
+          ownWords={props.ownWords}
+          suffix={props.isEdited ? <EditedLabel /> : null}
+          onOpenChannel={props.onOpenChannel}
+        />
+      </div>
     </div>
   );
 }
@@ -117,7 +119,10 @@ export function ChatMessageContent(props: {
   const ownWords = readOwnWords(msg.blocks);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
-    <div className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}>
+    <div
+      data-rising-parts=""
+      className={`flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere] ${size}`}
+    >
       <ChatMessageContext value={msg}>
         <ChatMessageNotesContext value={notesRef}>
           {blocks.map((block, index) =>

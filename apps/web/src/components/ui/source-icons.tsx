@@ -1,6 +1,6 @@
 import type { MailProvider } from "@airdust/contracts";
 
-import type { NavSection } from "../../lib/workspaceTypes.ts";
+import type { JumpPlace } from "../../lib/workspaceTypes.ts";
 import { type FillableIconName, Icon, type IconName, type IconSize } from "./icon.tsx";
 import { MailProviderLogo } from "./mail-provider-logo.tsx";
 
@@ -19,7 +19,7 @@ export const ACCOUNT_ICON_OPTIONS: ReadonlyArray<{ readonly id: string; readonly
     { id: "sparkles", label: "Sparkles" },
   ];
 
-const SECTION_ICONS: Readonly<Record<NavSection, FillableIconName>> = {
+const SECTION_ICONS: Readonly<Record<JumpPlace, FillableIconName>> = {
   inbox: "chats",
   chats: "chats",
   calendar: "calendar",
@@ -32,7 +32,7 @@ const SECTION_ICONS: Readonly<Record<NavSection, FillableIconName>> = {
 
 /** The icon of a part of the app, filled while that part is open. */
 export function SectionNavIcon(props: {
-  readonly id: NavSection;
+  readonly id: JumpPlace;
   readonly isOpen?: boolean | undefined;
 }) {
   return <Icon name={SECTION_ICONS[props.id]} filled={props.isOpen} />;

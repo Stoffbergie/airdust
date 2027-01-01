@@ -29,6 +29,8 @@ export function ChatFinderFound(props: {
   /** What it shares with the list below. */
   readonly rowProps: InboxRowListProps;
   readonly lines: InboxLines;
+  readonly noticeById: ReadonlyMap<string, RowNotice>;
+  readonly onClickSelected: (id: string) => void;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
 }) {
   const { finder } = props;
@@ -49,9 +51,9 @@ export function ChatFinderFound(props: {
             lines={finder.isTyped ? "one" : props.lines}
             isChats={!finder.isTyped}
             items={props.rows}
-            noticeById={NO_NOTICES}
+            noticeById={finder.isTyped ? NO_NOTICES : props.noticeById}
             onSelectItem={props.onSelectItem}
-            onClickSelected={(id) => props.onSelectItem(id, { markRead: true })}
+            onClickSelected={props.onClickSelected}
           />
         </FoundWordsContext>
       )}

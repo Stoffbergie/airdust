@@ -70,7 +70,7 @@ function sliceForDay(
   const date = toWallClock(dayStart, useUtc);
   const startHour = toWallClock(Math.max(ev.startAt, dayStart), useUtc).hour;
   const endHour = ev.endAt < dayEnd ? toWallClock(ev.endAt, useUtc).hour : 24;
-  const runsOnFromNightBefore = ev.startAt < dayStart && !isAllDayLike(ev);
+  const endsToday = ev.startAt < dayStart && ev.endAt <= dayEnd && !ev.isAllDay;
   return {
     ...ev,
     dayOfMonth: date.day,
@@ -78,7 +78,7 @@ function sliceForDay(
     dayLabel: date.dayLabel,
     startHour,
     durationMinutes: Math.max(0, Math.round((endHour - startHour) * 60)),
-    timeRange: runsOnFromNightBefore ? `until ${formatHour(endHour)}` : ev.timeRange,
+    timeRange: endsToday ? `until ${formatHour(endHour)}` : ev.timeRange,
   };
 }
 

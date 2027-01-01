@@ -17,6 +17,7 @@ import { sqlGet } from "../store/queryRows.ts";
 import type { AttachmentPlace } from "../store/scopedAttachments.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
+import { saveShortIds } from "../store/shortIds.ts";
 import { hashBearerToken, type StoreDb } from "../store/StoreDb.ts";
 import { answerAccessCall, explainRefusedToken, isAccessCall } from "./accessCalls.ts";
 import { AccessRequests } from "./AccessRequests.ts";
@@ -134,6 +135,7 @@ export class LocalAgentCalls {
       ...call,
       resolveScope: (token) => this.resolveScope(token),
     });
+    saveShortIds(store);
     if (!outcome.ok && outcome.code === "unauthorized") {
       return (
         explainRefusedToken({ store, accessRequests: this.accessRequests }, call.token) ?? outcome

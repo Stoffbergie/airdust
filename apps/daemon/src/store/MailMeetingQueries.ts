@@ -50,10 +50,11 @@ function findOwner(calendar: Sender, senders: ReadonlyArray<Sender>): Sender | u
  * Lists the calendars whose people are invited by mail: every one that can be changed and does not
  * belong to someone who signs in to Teams.
  */
-export function queryMailCalendars(db: DatabaseSync): Array<MailCalendarView> {
-  const withTeams = new Set(
-    queryMeetingCalendars(db).map(({ calendarAccountId }) => calendarAccountId),
-  );
+export function queryMailCalendars(
+  db: DatabaseSync,
+  meetingCalendars = queryMeetingCalendars(db),
+): Array<MailCalendarView> {
+  const withTeams = new Set(meetingCalendars.map(({ calendarAccountId }) => calendarAccountId));
   const teamsAddresses = new Set(
     sqlAll<{ readonly address: string }>(
       db,

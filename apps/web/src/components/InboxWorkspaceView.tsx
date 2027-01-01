@@ -269,6 +269,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         lines={props.lines}
         items={props.items}
         listKey={props.listKey}
+        shortcutsDisabled={props.shortcutsDisabled}
         folder={props.mailFolder}
         meetingsNow={props.meetingsNow}
         mailClosedNote={props.mailClosedNote}

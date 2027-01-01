@@ -1,4 +1,4 @@
-import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
+import { isAttended } from "@airdust/shared/calendarLayout";
 
 import { toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
@@ -10,6 +10,14 @@ const UNATTENDED_SHARE = 0.2;
 export const HOURS_PER_DAY = 24;
 /** The hour lines of a day, midnight at both ends included. */
 export const GRID_HOURS = Array.from({ length: HOURS_PER_DAY + 1 }, (_, hour) => hour);
+
+/**
+ * Whether the part of an event on one day has a time there. An all-day event has none, and neither
+ * has a day in the middle of an event that goes on for days.
+ */
+export function hasTimeOnDay(ev: Pick<CalendarEventItem, "isAllDay" | "durationMinutes">): boolean {
+  return !ev.isAllDay && ev.durationMinutes < HOURS_PER_DAY * 60;
+}
 
 function findVisibleEnd(ev: CalendarEventItem): number {
   return ev.startHour + Math.max(MIN_BLOCK_HOURS, ev.durationMinutes / 60);
@@ -87,31 +95,15 @@ export function recomputeVisibleOverlapColumns(
   return clusters.flatMap(placeCluster);
 }
 
-/** Partitions calendar events across visible period date keys into all-day vs timed buckets. */
+/** The events of each day that is shown, and the hour to open those days at. */
 export function partitionPeriodEvents(
   events: ReadonlyArray<CalendarEventItem>,
   colDateKeys: ReadonlySet<string>,
   useUtc: boolean,
 ) {
-  const allDayByDate = new Map<string, Array<CalendarEventItem>>();
-  const timedByDate = new Map<string, Array<CalendarEventItem>>();
-  const allTimed: Array<CalendarEventItem> = [];
-  let hasAllDay = false;
-
-  for (const ev of events) {
-    if (!colDateKeys.has(ev.dateKey)) continue;
-    if (isAllDayLike(ev)) {
-      hasAllDay = true;
-      const list = allDayByDate.get(ev.dateKey) ?? [];
-      list.push(ev);
-      allDayByDate.set(ev.dateKey, list);
-    } else {
-      allTimed.push(ev);
-      const list = timedByDate.get(ev.dateKey) ?? [];
-      list.push(ev);
-      timedByDate.set(ev.dateKey, list);
-    }
-  }
-
-  return { allDayByDate, timedByDate, hasAllDay, openingHour: findOpeningHour(allTimed, useUtc) };
+  const shown = events.filter(({ dateKey }) => colDateKeys.has(dateKey));
+  return {
+    timedByDate: Map.groupBy(shown, ({ dateKey }) => dateKey),
+    openingHour: findOpeningHour(shown, useUtc),
+  };
 }

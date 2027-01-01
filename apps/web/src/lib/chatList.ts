@@ -1,4 +1,4 @@
-import { timeOnDay } from "@airdust/shared/inboxTime";
+import { formatDayLabel, timeOnDay } from "@airdust/shared/inboxTime";
 
 import { isPutAway } from "./inboxItems.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
@@ -11,14 +11,22 @@ export function isSettledChat(item: InboxItem): boolean {
   return item.kind === "channel" && isPutAway(item);
 }
 
+/** Which days the list counts from, and in which time zone. */
+interface ListClock {
+  readonly nowMs: number;
+  readonly useUtc: boolean;
+}
+
 /**
  * The time beside something new: the clock until yesterday, then the day of the week, then the
- * date. The name of its day, such as "Thu 8 Jan", says which one it is.
+ * date. It is about when the thing came in, also when it was snoozed and came back later.
  */
-function readTimeInNew(item: InboxItem, startOfTodayMs: number): string {
-  const [weekday = "", day, month, ...year] = item.group.split(" ");
-  if (!KINDS_DATED_BY_ARRIVAL.has(item.kind) || month === undefined) return item.time;
-  const isThisWeek = item.arrivedAt >= startOfTodayMs - 6 * DAY_MS;
+function readTimeInNew(item: InboxItem, { nowMs, useUtc }: ListClock): string {
+  if (!KINDS_DATED_BY_ARRIVAL.has(item.kind)) return item.time;
+  const label = formatDayLabel(item.arrivedAt, nowMs, useUtc);
+  const [weekday = "", day, month, ...year] = label.split(" ");
+  if (month === undefined) return item.time;
+  const isThisWeek = item.arrivedAt >= timeOnDay(nowMs, {}, useUtc) - 6 * DAY_MS;
   return isThisWeek ? weekday : [day, month, ...year].join(" ");
 }
 
@@ -26,13 +34,12 @@ function readTimeInNew(item: InboxItem, startOfTodayMs: number): string {
 export function arrangeChats(
   open: ReadonlyArray<InboxItem>,
   settled: ReadonlyArray<InboxItem>,
-  clock: { readonly nowMs: number; readonly useUtc: boolean },
+  clock: ListClock,
 ): ReadonlyArray<InboxItem> {
-  const startOfTodayMs = timeOnDay(clock.nowMs, {}, clock.useUtc);
   const placed = open.map((item) => ({
     ...item,
     group: item.kind === "reminder" ? "Reminders" : "New",
-    time: readTimeInNew(item, startOfTodayMs),
+    time: readTimeInNew(item, clock),
   }));
   return [...placed, ...settled];
 }

@@ -1,8 +1,6 @@
-const FOLD: KeyframeAnimationOptions = {
-  duration: 200,
-  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-};
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+import { isMotionReduced, MOVE_EASING } from "./motion.ts";
+
+const FOLD: KeyframeAnimationOptions = { duration: 200, easing: MOVE_EASING };
 
 interface IconPlace {
   readonly x: number;
@@ -46,7 +44,7 @@ function hold(element: HTMLElement, style: Keyframe): Animation {
 
 /** Remembers how the sidebar stands. Call it right before the sidebar folds or opens. */
 export function startSidebarFold(): void {
-  if (window.matchMedia(REDUCED_MOTION).matches) return;
+  if (isMotionReduced()) return;
   placeBefore = readSidebarPlace();
 }
 

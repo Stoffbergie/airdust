@@ -1,9 +1,10 @@
-import { type ComponentProps, memo, useContext } from "react";
+import { type ComponentProps, memo, useContext, useRef } from "react";
 
 import type { QuotedMessageView } from "@airdust/contracts";
 
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import { isHiddenMessage, type ShownMessage } from "../lib/messageDeletions.ts";
+import { useRisingWords } from "../lib/risingWords.ts";
 import { toMessageKey } from "../lib/sendingMessages.ts";
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -74,9 +75,15 @@ function StartLine(props: {
 const ListedMessage = memo(function ListedMessage(props: ComponentProps<typeof ChatMessageRow>) {
   const { msg } = props;
   const { personId } = useContext(ChatSpotlightContext);
+  const messageRef = useRef<HTMLDivElement>(null);
+  useRisingWords(messageRef, {
+    isSending: msg.delivery?.state === "sending",
+    writtenAtMs: msg.createdAt,
+  });
   const isDimmed = personId !== undefined && msg.authorId !== personId;
   return (
     <div
+      ref={messageRef}
       data-chat-message={msg.id}
       data-message-key={toMessageKey(msg)}
       hidden={isHiddenMessage(msg)}

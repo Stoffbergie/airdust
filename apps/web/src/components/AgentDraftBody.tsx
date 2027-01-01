@@ -5,7 +5,7 @@ import type { DraftCitationView, DraftClaimView, WrittenText } from "@airdust/co
 import type { DraftPatch } from "../lib/draftActions.ts";
 import { isSignatureKnown, type LookedUpSignature } from "../lib/mailSignature.ts";
 import type { FailureNotice } from "../lib/notices.ts";
-import type { AgentDraftDetailView, NavSection } from "../lib/workspaceTypes.ts";
+import type { AgentDraftDetailView, JumpPlace } from "../lib/workspaceTypes.ts";
 import { DraftCitationBadge } from "./DraftCitationBadge.tsx";
 import { DraftComposerActions } from "./DraftComposerActions.tsx";
 import { DraftFiles } from "./DraftFiles.tsx";
@@ -18,7 +18,7 @@ import { Icon } from "./ui/icon.tsx";
 function DraftBodyWithCitations(props: {
   readonly paragraphs: ReadonlyArray<string>;
   readonly citations: ReadonlyArray<DraftCitationView>;
-  readonly onNavigate: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigate: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }) {
   const byIdx = new Map(props.citations.map((c) => [c.index, c]));
   return (
@@ -130,7 +130,7 @@ function DraftComposerTop(props: {
 function DraftComposerAbove(props: {
   readonly draft: AgentDraftDetailView;
   readonly activeClaims: ReadonlyArray<DraftClaimView>;
-  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigateCitation: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }) {
   const { draft, activeClaims } = props;
   if (draft.bodyParagraphs.length === 0 && activeClaims.length === 0) return null;
@@ -207,7 +207,7 @@ interface AgentDraftBodyProps {
   readonly onEnableSend: () => void;
   readonly onDiscard: () => void;
   readonly onApprove: () => void;
-  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigateCitation: (section: JumpPlace, inboxId?: string, channelId?: string) => void;
 }
 
 /** Inline composer for an agent draft reply, sharing the app's MessageComposer shell. */

@@ -23,7 +23,7 @@ import {
   runPrivilegedAction,
 } from "./privilegedActions.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
-import type { NavSection } from "./workspaceTypes.ts";
+import type { JumpPlace, NavSection } from "./workspaceTypes.ts";
 
 export async function runRpcAndTell(
   ctx: WorkspaceActionContext,
@@ -168,7 +168,6 @@ function createAppleMailActions(ctx: WorkspaceActionContext) {
 function openTarget(ctx: WorkspaceActionContext, section: NavSection, targetId: string): void {
   if (section === "calendar") ctx.openCalendarEvent(targetId);
   if (section === "reminders") ctx.openReminder(targetId);
-  if (section === "agents") ctx.setSelectedAgentId(targetId);
 }
 
 function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
@@ -204,11 +203,16 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         params: {},
       }),
     navigateTo: (
-      targetSection: NavSection,
+      targetSection: JumpPlace,
       targetId?: string,
       channelId?: string,
       threadParentId?: string,
     ) => {
+      if (targetSection === "agents") {
+        ctx.setSelectedAgentId(targetId ?? "");
+        ctx.openSettings("agents");
+        return;
+      }
       ctx.setSection(targetSection);
       if (targetSection === "inbox") {
         ctx.setAccountFilter(null);

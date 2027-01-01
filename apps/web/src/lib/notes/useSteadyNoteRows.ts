@@ -2,6 +2,8 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import type { NoteSummaryView } from "../workspaceTypes.ts";
 
+type SteadyRow = Pick<NoteSummaryView, "id" | "updatedAt">;
+
 /** Where the list was. One that got shorter has already moved up to its new end. */
 function findTopBefore(list: HTMLElement, lastTop: number): number {
   const isAtEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
@@ -14,7 +16,7 @@ function findTopBefore(list: HTMLElement, lastTop: number): number {
  */
 export function useSteadyNoteRows(
   listRef: RefObject<HTMLElement | null>,
-  notes: ReadonlyArray<NoteSummaryView>,
+  notes: ReadonlyArray<SteadyRow>,
   rowStep: number,
 ): void {
   const shown = useRef(notes);
@@ -36,7 +38,7 @@ export function useSteadyNoteRows(
     if (list === null || before === notes) return;
     const top = findTopBefore(list, lastTop.current);
     if (top === 0) return;
-    const placeNow = (note: NoteSummaryView) =>
+    const placeNow = (note: SteadyRow) =>
       notes.findIndex(({ id, updatedAt }) => id === note.id && updatedAt === note.updatedAt);
     const firstInView = Math.floor(top / rowStep);
     const steady = before.findIndex((note, index) => index >= firstInView && placeNow(note) !== -1);

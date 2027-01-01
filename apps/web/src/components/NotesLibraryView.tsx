@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { NoteSharing } from "../lib/notes/noteSharing.ts";
+import { findPageAfter, listPageRows, readPagePlace } from "../lib/notes/pageTree.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -16,14 +17,16 @@ interface NotesLibraryViewProps {
   readonly shortcutsDisabled: boolean;
   readonly onOpenNote: (noteId: string | null) => void;
   readonly onOpenSearch: () => void;
-  readonly onNewNote: () => void;
+  /** Makes a note, at the top or inside another one. */
+  readonly onNewNote: (parentId?: string) => void;
   readonly onJumpTo: JumpTo;
   readonly sharing: NoteSharing;
 }
 
 /** The notes next to the one that is open. */
 export function NotesLibraryView(props: NotesLibraryViewProps) {
-  const { notes, openNoteId } = props;
+  const { openNoteId } = props;
+  const notes = useMemo(() => listPageRows(props.notes), [props.notes]);
   const { rows, noticeById } = useRowNotices("notes", notes);
   const [shownId, setShownId] = useState<string>();
   const findIndex = (noteId: string | null | undefined) =>
@@ -32,14 +35,14 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
   const openIndex = Math.max(0, pickedIndex === -1 ? findIndex(shownId) : pickedIndex);
   const openNote = notes[openIndex];
   if (openNote !== undefined && openNote.id !== shownId) setShownId(openNote.id);
+  const place = useMemo(() => readPagePlace(notes, openIndex), [notes, openIndex]);
   const openNextNote = (deletedId: string) => {
     if (openNoteId !== null && openNoteId !== deletedId) return;
     if (openNote !== undefined && openNote.id !== deletedId) {
       props.onOpenNote(openNote.id);
       return;
     }
-    const next = notes[openIndex + 1] ?? notes[openIndex - 1];
-    props.onOpenNote(next?.id ?? null);
+    props.onOpenNote(findPageAfter(notes, openIndex)?.id ?? null);
   };
   return (
     <>
@@ -48,7 +51,7 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
           title="Notes"
           onOpenSearch={props.onOpenSearch}
           composeLabel="New note"
-          onOpenCompose={props.onNewNote}
+          onOpenCompose={() => props.onNewNote()}
         />
         <RowNoticeNews noticeById={noticeById} />
         {rows.length === 0 ? (
@@ -68,6 +71,8 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
         note={openNote}
         revision={props.revision}
         onOpenNote={props.onOpenNote}
+        place={place}
+        onNewPage={props.onNewNote}
         onDeleted={openNextNote}
         onJumpTo={props.onJumpTo}
         sharing={props.sharing}

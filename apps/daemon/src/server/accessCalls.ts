@@ -36,7 +36,7 @@ const MAX_ACCOUNT_LENGTH = 100;
 
 const WAITING = {
   state: "waiting",
-  note: "Ask the person to look in Airdust, under Agents. Nothing changes until they approve it there",
+  note: "Ask the person to look at the top of Chats in Airdust. Nothing changes until they approve it there",
 };
 
 const REQUEST_NOTES = {
@@ -203,7 +203,7 @@ function describeOutcome(request: AccessRequest | undefined) {
 const AGENTS_PAUSED: LocalAccessResult = {
   ok: false,
   code: "forbidden",
-  message: "All agents are paused. Tell the person to open Airdust, Agents, to see why",
+  message: "All agents are paused. Tell the person to open Airdust, Settings, Agents, to see why",
 };
 
 const UNKNOWN_TOKEN_NOTE =
@@ -261,7 +261,7 @@ function suggestIcon({ store }: AccessHost, { params, scoped }: AccessCall): Loc
   suggestAgentIcon(store, scoped.connectionId, readFreeIcon(store, scoped, params));
   return {
     ok: true,
-    data: { note: "The person sees it in Airdust, under Agents, and can use it" },
+    data: { note: "The person sees it in Airdust, in Settings under Agents, and can use it" },
   };
 }
 

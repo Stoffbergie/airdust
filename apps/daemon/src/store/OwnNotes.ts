@@ -5,6 +5,7 @@ import { KnownFailure } from "@airdust/shared/knownFailure";
 import { blocksToText, boundIndent, summarizeBlocks } from "@airdust/shared/noteText";
 
 import { removeNoteIndex, writeNoteIndex } from "./noteIndex.ts";
+import { findNewPlace, listPagesInside } from "./notePages.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -30,6 +31,8 @@ export interface NoteEdit {
   readonly saveId?: string | undefined;
   readonly title: string;
   readonly blocks: ReadonlyArray<NoteBlock>;
+  /** The page a new note is made inside of. A note that exists stays where it is. */
+  readonly parentId?: string | undefined;
 }
 
 function readRow(db: DatabaseSync, noteId: string): OwnNoteRow | undefined {
@@ -90,6 +93,31 @@ function indexOwnNote(store: StoreDb, note: NoteDocument, updatedAtMs: number): 
   });
 }
 
+interface DeletedNoteRow extends OwnNoteRow {
+  readonly updated_at: number;
+  readonly deleted_at: number;
+}
+
+function readDeletedRow(db: DatabaseSync, noteId: string): DeletedNoteRow | undefined {
+  return sqlGet<DeletedNoteRow>(
+    db,
+    `SELECT title, blocks_json, revision, deleted_at, save_id, updated_at FROM own_notes
+     WHERE id = ? AND deleted_at IS NOT NULL`,
+    noteId,
+  );
+}
+
+/** Brings back the pages inside a note that were deleted together with it. */
+function restorePagesInside(store: StoreDb, noteId: string, deletedAt: number): void {
+  const restorePage = store.db.prepare(`UPDATE own_notes SET deleted_at = NULL WHERE id = ?`);
+  for (const id of listPagesInside(store.db, noteId, deletedAt)) {
+    const page = readDeletedRow(store.db, id);
+    if (page === undefined) continue;
+    restorePage.run(id);
+    indexOwnNote(store, toDocument(id, page), page.updated_at);
+  }
+}
+
 /**
  * Keeps an edited note. When another window saved since, nothing is written and the answer holds
  * the text of that window, to be joined with this one. New words in a note that was deleted in the
@@ -108,24 +136,48 @@ export function saveOwnNote(store: StoreDb, edit: NoteEdit, nowMs: number): Note
       return { revision: row.revision, conflict: toDocument(edit.id, row) };
     }
     const revision = edit.baseRevision + 1;
+    if (row !== undefined && row.deleted_at !== null) {
+      restorePagesInside(store, edit.id, row.deleted_at);
+    }
+    const { parentId, position } = findNewPlace(store.db, edit.parentId);
     store.db
       .prepare(
-        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at, save_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO own_notes(id, title, blocks_json, revision, created_at, updated_at, save_id,
+           parent_id, position)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, blocks_json = excluded.blocks_json,
            revision = excluded.revision, updated_at = excluded.updated_at, deleted_at = NULL,
            save_id = excluded.save_id`,
       )
-      .run(edit.id, edit.title, blocksJson, revision, nowMs, nowMs, edit.saveId ?? null);
+      .run(
+        edit.id,
+        edit.title,
+        blocksJson,
+        revision,
+        nowMs,
+        nowMs,
+        edit.saveId ?? null,
+        parentId,
+        position,
+      );
     indexOwnNote(store, edit, nowMs);
     store.bumpRevision();
     return { revision };
   });
 }
 
+/** Gives every deletion a time of its own, which tells the pages that were deleted together. */
+function findOwnDeletionTime(db: DatabaseSync, nowMs: number): number {
+  const last = sqlGet<{ readonly at: number | null }>(
+    db,
+    `SELECT max(deleted_at) AS at FROM own_notes`,
+  );
+  return Math.max(nowMs, (last?.at ?? 0) + 1);
+}
+
 /**
- * Deletes a note made in Airdust. It can be brought back for 30 days. With `onlyIfEmpty` a note
- * that another window wrote in meanwhile stays.
+ * Deletes a note made in Airdust with the pages inside it. They can be brought back for 30 days.
+ * With `onlyIfEmpty` a note that another window wrote in meanwhile, or put a page in, stays.
  */
 export function deleteOwnNote(
   store: StoreDb,
@@ -133,33 +185,34 @@ export function deleteOwnNote(
   { nowMs, onlyIfEmpty }: { readonly nowMs: number; readonly onlyIfEmpty: boolean },
 ): void {
   store.transaction(() => {
+    const pageIds = listPagesInside(store.db, noteId, null);
+    const deletedAt = findOwnDeletionTime(store.db, nowMs);
+    if (onlyIfEmpty && pageIds.length > 0) return;
     const { changes } = store.db
       .prepare(
         `UPDATE own_notes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL
          AND (? = 0 OR (title = '' AND blocks_json = '[]'
            AND NOT EXISTS (SELECT 1 FROM flagged_notes WHERE note_id = own_notes.id)))`,
       )
-      .run(nowMs, noteId, onlyIfEmpty ? 1 : 0);
+      .run(deletedAt, noteId, onlyIfEmpty ? 1 : 0);
     if (changes === 0) return;
-    removeNoteIndex(store, noteId);
+    const deletePage = store.db.prepare(`UPDATE own_notes SET deleted_at = ? WHERE id = ?`);
+    for (const pageId of pageIds) deletePage.run(deletedAt, pageId);
+    for (const id of [noteId, ...pageIds]) removeNoteIndex(store, id);
     store.bumpRevision();
   });
 }
 
-/** Brings a deleted note back as it was. */
+/** Brings a deleted note back as it was, with the pages that were deleted together with it. */
 export function restoreOwnNote(store: StoreDb, noteId: string): void {
   ensureOwnNotesAccount(store);
   store.transaction(() => {
-    const row = sqlGet<OwnNoteRow & { readonly updated_at: number }>(
-      store.db,
-      `SELECT title, blocks_json, revision, deleted_at, save_id, updated_at FROM own_notes
-       WHERE id = ? AND deleted_at IS NOT NULL`,
-      noteId,
-    );
+    const row = readDeletedRow(store.db, noteId);
     if (row === undefined) {
       if (readOwnNote(store.db, noteId) !== undefined) return;
       throw new KnownFailure("This note was deleted over 30 days ago and is gone.");
     }
+    restorePagesInside(store, noteId, row.deleted_at);
     store.db.prepare(`UPDATE own_notes SET deleted_at = NULL WHERE id = ?`).run(noteId);
     indexOwnNote(store, toDocument(noteId, row), row.updated_at);
     store.bumpRevision();

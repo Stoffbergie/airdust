@@ -37,12 +37,19 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     readonly checklist_total: number;
     readonly account_id: string;
     readonly flagged_at: number | null;
+    readonly parent_id: string | null;
+    readonly page_order: number | null;
   }>(
     db,
     `SELECT n.id, n.folder_name, n.title, n.snippet, n.updated_at, n.locked, n.checklist_done,
-            n.checklist_total, n.account_id, f.flagged_at
+            n.checklist_total, n.account_id, f.flagged_at, page.parent_id,
+            CASE WHEN page.id IS NOT NULL
+              THEN row_number() OVER (
+                PARTITION BY page.id IS NULL
+                ORDER BY page.position, page.created_at DESC, page.rowid DESC) END AS page_order
      FROM notes_index n LEFT JOIN flagged_notes f ON f.note_id = n.id
-     WHERE ${IS_SWITCHED_ON_SQL} ORDER BY n.updated_at DESC`,
+       LEFT JOIN own_notes page ON page.id = n.id
+     WHERE n.${IS_SWITCHED_ON_SQL} ORDER BY n.updated_at DESC`,
   ).map((n) => ({
     id: n.id,
     folderName: n.folder_name,
@@ -55,6 +62,8 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
     checklistTotal: n.checklist_total,
     isFlagged: n.flagged_at !== null,
     isOwn: n.account_id === OWN_NOTES_ACCOUNT_ID,
+    parentId: n.parent_id ?? undefined,
+    order: n.page_order ?? undefined,
   }));
 }
 

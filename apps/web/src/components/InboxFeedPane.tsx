@@ -6,6 +6,7 @@ import type { InboxLines } from "../lib/look.ts";
 import { useRowNotices } from "../lib/rowNotices.ts";
 import { type ChatFinderSource, useChatFinder } from "../lib/useChatFinder.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
+import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { ChatFinderFound } from "./ChatFinderFound.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
@@ -40,6 +41,7 @@ interface InboxFeedPaneProps {
   readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   /** What the search in the list looks through. A folder has none, and opens the big search. */
   readonly chatFinder?: ChatFinderSource | undefined;
+  readonly shortcutsDisabled?: boolean | undefined;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
@@ -56,6 +58,41 @@ function openFoundRow(
   else props.chatFinder?.onOpenChat(found.channelId);
 }
 
+/** Takes a click on the found row that is open already, which the list may not have. */
+function clickFoundRow(
+  props: InboxFeedPaneProps,
+  found: ReadonlyArray<InboxItem> | undefined,
+  id: string,
+): void {
+  if (props.items.some((item) => item.id === id)) props.onClickSelected(id);
+  else
+    openFoundRow(
+      props,
+      found?.find((item) => item.id === id),
+      { markRead: true },
+    );
+}
+
+/** Walks through the found rows that the list has too, in place of the list below them. */
+function useFoundRowKeys(
+  props: InboxFeedPaneProps,
+  found: ReadonlyArray<InboxItem> | undefined,
+): void {
+  const listedIds = new Set(props.items.map(({ id }) => id));
+  const rows = (found ?? []).filter(({ id }) => listedIds.has(id));
+  const move = (step: number) => {
+    const next = rows[Math.max(0, rows.findIndex(({ id }) => id === props.selectedId) + step)];
+    if (next !== undefined) props.onSelectItem(next.id, { markRead: false });
+  };
+  const isOn = found !== undefined && props.shortcutsDisabled !== true;
+  useSingleKeyShortcuts(isOn, {
+    j: () => move(1),
+    k: () => move(-1),
+    arrowdown: () => move(1),
+    arrowup: () => move(-1),
+  });
+}
+
 /** The list beside what is open: the chats with their search, or a mail folder. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title, items, accountFilterLabel = null, chatFinder } = props;
@@ -64,6 +101,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const finder = useChatFinder(chatFinder, rows);
   useEscapeFrom(paneRef, finder.isOpen ? finder.close : undefined);
+  useFoundRowKeys(props, finder.found);
   const selectedId = finder.openedRowId ?? props.selectedId;
   const hoverPeek = useHoverPeek(finder.found ?? items, selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{
@@ -118,6 +156,8 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
               rows={finder.found}
               rowProps={rowProps}
               lines={props.lines}
+              noticeById={noticeById}
+              onClickSelected={(id) => clickFoundRow(props, finder.found, id)}
               onSelectItem={(id, options) =>
                 openFoundRow(
                   props,

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import type { WorkspaceSnapshot } from "@airdust/contracts";
 import { INBOX_LINK, type ItemPlace, readCallLink, readItemLink } from "@airdust/shared/itemLink";
 
+import { openRequest } from "./accessRequests.ts";
 import type { EmailDraft } from "./composeHelpers.ts";
 import { followOpenedLinks } from "./desktopHost.ts";
 import { answerCall, findToldCall } from "./incomingCall.ts";
@@ -36,6 +37,12 @@ interface LinkWorkspace extends ShownMail {
   readonly reloadSnapshot: () => Promise<void>;
   readonly libraryNotes: ReadonlyArray<NoteSummaryView>;
   readonly navigateTo: JumpTo;
+  readonly setSection: (section: "inbox") => void;
+  readonly setAccountFilter: (
+    accountId: null,
+    options: { readonly clearSelection: boolean },
+  ) => void;
+  readonly setOpenRequestId: (id: string) => void;
   readonly setActiveModal: (modal: null) => void;
   readonly closeCompose: () => void;
   readonly openCompose: (email: SavedEmail, options: { readonly keepActiveEvent: boolean }) => void;
@@ -50,6 +57,10 @@ async function showPlace(ws: LinkWorkspace, place: ItemPlace): Promise<void> {
   const isNewChat =
     channelId !== undefined && ws.snapshot !== null && !hasChat(ws.snapshot, channelId);
   if (isNewChat || source === "agents") await ws.reloadSnapshot();
+  if (source === "agents" && targetId !== undefined) {
+    openRequest(ws, targetId);
+    return;
+  }
   ws.navigateTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId);
 }
 

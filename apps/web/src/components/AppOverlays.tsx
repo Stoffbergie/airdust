@@ -52,7 +52,7 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
       <Suspense fallback={<FirstRunCover />}>
         <FirstRun
           ws={ws}
-          onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
+          onDone={() => finishOnboardingOverlay(ws, ws.setupStep, latestSetupStepRef)}
         />
       </Suspense>
     );
@@ -81,11 +81,9 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
       onConnectAgent={(request) => connectOnboardingAgent(ws, request)}
       onCloseToAgents={() => {
         ws.setSetupStep(null);
-        ws.setSection("agents");
+        ws.openSettings("agents");
       }}
-      onFinishOnboarding={() =>
-        void finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)
-      }
+      onFinishOnboarding={() => void finishOnboardingOverlay(ws, ws.setupStep, latestSetupStepRef)}
     />
   );
 }

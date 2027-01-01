@@ -45,7 +45,7 @@ import {
   toggleFlag,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
-import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
+import type { AttachedFileItem, NavSection, SettingsPage } from "./workspaceTypes.ts";
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
@@ -72,6 +72,7 @@ export interface WorkspaceActionContext {
   ) => void;
   readonly setAccountFilter: (acc: string | null) => void;
   readonly setSection: (sec: NavSection) => void;
+  readonly openSettings: (page: SettingsPage) => void;
   readonly setSelectedAgentId: Dispatch<SetStateAction<string>>;
   readonly openCalendarEvent: (eventId: string) => void;
   readonly openReminder: (reminderId: string) => void;

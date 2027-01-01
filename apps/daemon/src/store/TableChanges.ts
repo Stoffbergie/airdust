@@ -1,3 +1,4 @@
+import { BOOKKEEPING_TABLES, provideTableCounts, type TableCounts } from "./keptReads.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreConnection } from "./StoreConnection.ts";
 
@@ -5,9 +6,6 @@ import type { StoreConnection } from "./StoreConnection.ts";
 export type TableReads = ReadonlyMap<string, number>;
 
 const NOT_COUNTED = Number.NaN;
-
-/** Temporary tables that triggers write to, which hold nothing a read could give back. */
-const BOOKKEEPING_TABLES = new Set(["table_changes", "changed_chats", "row_changes"]);
 
 const MAX_ROW_CHANGES = 1_000;
 
@@ -68,6 +66,7 @@ export class TableChanges {
 
   constructor(db: StoreConnection) {
     this.db = db;
+    provideTableCounts(db, () => this.listCounts());
     db.exec(`CREATE TEMP TABLE table_changes(name TEXT PRIMARY KEY, count INTEGER) WITHOUT ROWID`);
     db.exec(`CREATE TEMP TABLE row_changes(place INTEGER PRIMARY KEY, count INTEGER, old_id TEXT,
       old_chat_id TEXT, id TEXT, chat_id TEXT)`);
@@ -103,7 +102,8 @@ export class TableChanges {
     }
   }
 
-  private listCounts(): ReadonlyMap<string, number> {
+  /** Tells how often each table changed so far. */
+  listCounts(): TableCounts {
     if (this.heldCounts !== undefined) return this.heldCounts;
     const rows = sqlAll<{ readonly name: string; readonly count: number }>(
       this.db,

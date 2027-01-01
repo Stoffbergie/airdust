@@ -31,7 +31,11 @@ const NOTHING = "Nothing found";
 /** Opens the chat that is called exactly this, unless it is a direct one, which a person has. */
 async function openChatCalled(name: string, reader: Reader): Promise<string | undefined> {
   const wanted = foldText(name).replace(/^#/, "");
-  const { items } = reader.scoped.listChats({ offset: 0, limit: MOST_CHATS });
+  const { items } = reader.scoped.listChats({
+    offset: 0,
+    limit: MOST_CHATS,
+    called: wanted,
+  });
   const isExact = (one: Entry) =>
     readEntryText(one, "name").toLowerCase() === name.toLowerCase().replace(/^#/, "");
   const [chat, ...others] = items
