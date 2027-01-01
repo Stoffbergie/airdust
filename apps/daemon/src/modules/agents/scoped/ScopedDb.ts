@@ -8,6 +8,7 @@ import {
 } from "../../accounts/store/accountReadState.ts";
 import type { SignedMail } from "../../outbox/mail/mailSignature.ts";
 import type { SearchLane } from "../../search/SearchLane.ts";
+import type { HeldSendsByChat } from "../HeldSends.ts";
 import { type AgentUse, recordAgentUse } from "../store/AgentActivity.ts";
 import {
   type GrantableAccount,
@@ -73,6 +74,8 @@ export interface ScopedDb extends ScopedPeople {
   readonly writing: ScopedWriting;
   /** What it writes, and what became of it. */
   readonly messages: ScopedMessages;
+  /** What did not go out yet. Nothing when it is not known which chat of an assistant asks. */
+  readonly heldSends: HeldSendsByChat | undefined;
 }
 
 interface ScopedDbHost {
@@ -93,6 +96,7 @@ interface ScopedGrant {
   readonly sign: (accountId: string) => SignedMail;
   readonly findFiles: FindFiles;
   readonly toneSeen: ToneSeenByChat;
+  readonly heldSends: HeldSendsByChat | undefined;
   readonly readSignature: (accountId: string) => string | undefined;
 }
 
@@ -145,6 +149,7 @@ export function createScopedDb(host: ScopedDbHost, grant: ScopedGrant): ScopedDb
     openChatWithNumber: (accountId, digits) => host.openChatWithNumber(accountId, digits),
     calendar: openScopedCalendar(store, accountIds),
     writing: openScopedWriting(store, accountIds, grant.toneSeen),
+    heldSends: grant.heldSends,
     messages: openScopedMessages(store, { ...grant, rights, accountIds }),
   };
 }

@@ -8,6 +8,7 @@ import { signMail } from "../outbox/mail/mailSignature.ts";
 import type { SearchLane } from "../search/SearchLane.ts";
 import { readAgentFile } from "./agentFiles.ts";
 import type { AgentUploads } from "./agentUploads.ts";
+import type { HeldSends } from "./HeldSends.ts";
 import type { AttachmentPlace } from "./scoped/scopedAttachments.ts";
 import { createScopedDb, type ScopedDb } from "./scoped/ScopedDb.ts";
 import {
@@ -30,7 +31,15 @@ export interface AgentHost {
 /** Opens what the connection of a token may reach, or nothing when the token is not valid. */
 export function resolveScopedDb(
   host: AgentHost,
-  { uploads, toneSeen }: { readonly uploads: AgentUploads; readonly toneSeen: ToneSeen },
+  {
+    uploads,
+    toneSeen,
+    heldSends,
+  }: {
+    readonly uploads: AgentUploads;
+    readonly toneSeen: ToneSeen;
+    readonly heldSends: HeldSends;
+  },
   { token: rawToken, session }: { readonly token: string; readonly session?: string | undefined },
 ): ScopedDb | undefined {
   const { store } = host;
@@ -67,6 +76,7 @@ export function resolveScopedDb(
     sign: (accountId) => signMail(host, accountId, true),
     findFiles: (ids) => uploads.find(row.id, ids),
     toneSeen: toneSeen.openFor(session),
+    heldSends: heldSends.openFor(row.id, session),
     readSignature: (accountId) =>
       host.mode === "live" ? getMailApp().readSignature(accountId)?.text : undefined,
   });

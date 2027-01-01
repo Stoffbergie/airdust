@@ -42,7 +42,7 @@ async function writeOwnWordsToOnly(
   const [only, ...others] = places;
   if (only === undefined || !others.every((place) => isSamePlace(place, only))) return "";
   const shownIds = placesShown.flatMap((shown) => shown.shownIds);
-  const ownReader = { ...reader, isAboutOne: true };
+  const ownReader = { ...reader, isAboutOne: true, isSearch: true };
   return (await writeWithOwnWords(only, () => ({ shownIds }), ownReader)).ownWords;
 }
 

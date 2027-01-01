@@ -9,12 +9,11 @@ import { editDraft, OWN_OPERATIONS } from "./draftEdit.ts";
 import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
 import { look, writeRights } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
-import { draftMessage, sendMessage } from "./newMessage.ts";
+import { MESSAGE_DRAFTS, MESSAGE_SENDS } from "./messageOperations.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
 import { OVERVIEW_OPERATIONS } from "./overviewOperations.ts";
 import { draftReaction, sendReaction } from "./reaction.ts";
 import { readAttachment } from "./readAttachment.ts";
-import { draftReply, sendReply } from "./reply.ts";
 import { search } from "./search.ts";
 import { describeSendingIn } from "./sendingNotes.ts";
 
@@ -92,15 +91,13 @@ const ACCESS_NOTES = {
 } as const;
 
 const SEND_OPERATIONS: Readonly<Record<string, Operation>> = {
-  "replies.send": sendReply,
-  "messages.send": sendMessage,
+  ...MESSAGE_SENDS,
   "reactions.send": sendReaction,
   ...EVENT_SENDS,
 };
 
 const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
-  "drafts.reply": draftReply,
-  "drafts.message": draftMessage,
+  ...MESSAGE_DRAFTS,
   "drafts.reaction": draftReaction,
   "drafts.edit": editDraft,
   ...EVENT_DRAFTS,

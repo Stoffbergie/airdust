@@ -212,6 +212,14 @@ function writeTone(
   );
 }
 
+/** Stands beside the person's own messages in a look at one person or chat, and nowhere else. */
+const WRITE_LIKE_THIS = "Write like this: the same length, greeting, closing and punctuation.";
+
+function adviseOn({ own, near }: Tone, { isSearch = false }: Reader): string {
+  const hasExamples = own.length > 0 || near.length > 0;
+  return hasExamples && !isSearch ? WRITE_LIKE_THIS : "";
+}
+
 /** A part of an answer about one person or chat, and which messages are in there. */
 interface ShownPart {
   readonly shownIds: ReadonlyArray<string>;
@@ -233,11 +241,14 @@ export async function writeWithOwnWords<Part extends ShownPart>(
   if (!isAboutOne && !isLeftOut) reader.placesShown?.push({ place, shownIds: usual.shownIds });
   if (!isAboutOne || isLeftOut) return { ...usual, ownWords: "" };
   const tone = await readTone(place, reader);
+  const advice = adviseOn(tone, reader);
+  const writeWords = (shownIds: ReadonlyArray<string>) =>
+    joinParts([writeTone(tone, place, shownIds), advice], "\n");
   let part = usual;
-  let ownWords = writeTone(tone, place, part.shownIds);
+  let ownWords = writeWords(part.shownIds);
   for (let cuts = 0; cuts < ENOUGH && ownWords !== ""; cuts += 1) {
     part = write(ownWords.length);
-    const next = writeTone(tone, place, part.shownIds);
+    const next = writeWords(part.shownIds);
     if (next === ownWords) break;
     ownWords = next;
   }
