@@ -1,4 +1,3 @@
-import { Bell } from "lucide-react";
 import { useState } from "react";
 
 import type { MeetingView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import {
 } from "../../lib/event/reminders.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 
 interface PickedReminder {
@@ -89,7 +89,7 @@ export function EventPanelReminder(props: {
   if (!canChange && chosen === null) return null;
 
   return (
-    <FieldRow icon={<Bell size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="bell" size="large" />}>
       {canChange ? (
         listReminders(chosen, isAllDay).map((minutes) => (
           <SoftChoice

@@ -1,11 +1,10 @@
-import { Clock } from "lucide-react";
-
 import { MINUTE_MS, moveStartTo } from "../../lib/event/formTimes.ts";
 import { isFree } from "../../lib/event/freeTimes.ts";
 import { describeWhen } from "../../lib/event/panelText.ts";
 import type { EventPanelView } from "../../lib/event/useEventPanel.ts";
 import type { CalendarEventItem } from "../../lib/workspaceTypes.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { EventWhenRow } from "./EventWhenRow.tsx";
 import { GoodTimes } from "./GoodTimes.tsx";
 
@@ -21,7 +20,7 @@ export function EventPanelWhen(props: {
   const { form, avoid, todayKey } = view;
   if (!view.canMove) {
     return (
-      <FieldRow icon={<Clock size={18} strokeWidth={1.6} />}>
+      <FieldRow icon={<Icon name="clock" size="large" />}>
         <span
           className={`px-1 text-[14px] tabular-nums ${event.isCancelled ? "text-ink-muted line-through" : "text-ink"}`}
         >

@@ -1,4 +1,3 @@
-import { X } from "lucide-react";
 import { useRef } from "react";
 
 import {
@@ -9,6 +8,7 @@ import {
   useHeaderNotice,
 } from "../../lib/headerNotices.ts";
 import { ActionButton } from "./action-button.tsx";
+import { Icon } from "./icon.tsx";
 
 /**
  * What just happened, in plain words beside the buttons of a header. It is always there, so that a
@@ -70,7 +70,7 @@ export function HeaderWords(props: {
             onClick={() => endTold(notice.id)}
             className="airdust-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink"
           >
-            <X size={14} strokeWidth={1.9} aria-hidden="true" />
+            <Icon name="x" size="small" />
           </button>
         </>
       )}

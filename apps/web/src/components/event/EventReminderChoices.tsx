@@ -1,7 +1,6 @@
-import { Bell } from "lucide-react";
-
 import { describeReminderBriefly, listReminders } from "../../lib/event/reminders.ts";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoices } from "../ui/soft-choices.tsx";
 
 const NO_REMINDER = "none";
@@ -15,7 +14,7 @@ export function EventReminderChoices(props: {
 }) {
   const { reminderMinutes, isAllDay } = props;
   return (
-    <FieldRow icon={<Bell size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="bell" size="large" />}>
       <SoftChoices
         label="Reminder"
         isDisabled={props.isDisabled}

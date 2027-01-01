@@ -1,4 +1,3 @@
-import { FilePen, SquareArrowOutUpRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { tell } from "../lib/headerNotices.ts";
@@ -14,6 +13,7 @@ import { NoteReader } from "./NoteReader.tsx";
 import { NoteShare } from "./NoteShare.tsx";
 import { NoteWriter } from "./NoteWriter.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const NO_PLACE: PagePlace = { path: [], inside: [], insideCount: 0 };
 
@@ -131,11 +131,11 @@ function AppleNote({
           <>
             {!note.locked && (
               <IconButton label="Edit a copy" onClick={() => void copy()}>
-                <FilePen size={17} strokeWidth={1.6} />
+                <Icon name="compose" />
               </IconButton>
             )}
             <IconButton label="Open in Notes" onClick={() => openInNotes(note.id)}>
-              <SquareArrowOutUpRight size={17} strokeWidth={1.6} />
+              <Icon name="open" />
             </IconButton>
             {!note.locked && (
               <NoteShare

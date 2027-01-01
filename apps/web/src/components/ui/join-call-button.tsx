@@ -1,6 +1,5 @@
-import { Video } from "lucide-react";
-
 import { type LobbyCall, openCallLobby } from "../../lib/callLobby.ts";
+import { Icon } from "./icon.tsx";
 
 interface JoinCallButtonProps {
   readonly call: LobbyCall;
@@ -23,7 +22,7 @@ export function JoinCallButton({ call, label = "Join", note, isDue = false }: Jo
           : "bg-soft text-ink hover:bg-soft-strong"
       }`}
     >
-      <Video size={17} strokeWidth={1.7} aria-hidden="true" />
+      <Icon name="video" />
       {label}
       {note !== undefined && <span className="font-normal">{note}</span>}
     </button>

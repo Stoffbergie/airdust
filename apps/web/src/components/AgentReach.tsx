@@ -1,4 +1,3 @@
-import { ChevronDown, Plus, Unplug } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { AGENT_LEVELS } from "@airdust/shared/agentRights";
@@ -8,6 +7,7 @@ import { changeReach, findOpen, findSharedReach, offerReach } from "../lib/agent
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
 import { ReachAccount } from "./ReachAccount.tsx";
 import { type ReachProps, ReachRow } from "./ReachRow.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SoftChoices } from "./ui/soft-choices.tsx";
 
 function GoneRow(props: ReachProps & { readonly accountId: string }) {
@@ -18,7 +18,7 @@ function GoneRow(props: ReachProps & { readonly accountId: string }) {
   return (
     <div className="border-b border-hairline">
       <ReachAccount
-        icon={<Unplug size={18} strokeWidth={1.85} className="text-ink-muted" />}
+        icon={<Icon name="link-off" size="large" className="text-ink-muted" />}
         name="No longer set up"
         detail={accountId}
         choice={
@@ -66,7 +66,7 @@ function AddButton(props: {
   readonly count: number;
   readonly onToggle: () => void;
 }) {
-  const Icon = props.isOpen ? ChevronDown : Plus;
+  const sign = props.isOpen ? "chevron-down" : "plus";
   return (
     <button
       type="button"
@@ -75,7 +75,7 @@ function AddButton(props: {
       className="flex h-[52px] w-full cursor-pointer items-center gap-3 text-left text-[14px]"
     >
       <span className="flex w-6 shrink-0 justify-center text-ink-muted">
-        <Icon size={16} strokeWidth={1.85} />
+        <Icon name={sign} />
       </span>
       <span className="shrink-0 font-semibold text-ink">Give it another account</span>
       <span className="truncate text-ink-muted">

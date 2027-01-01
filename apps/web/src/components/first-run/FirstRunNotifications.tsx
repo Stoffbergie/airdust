@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import type { AccountSummary } from "@airdust/contracts";
@@ -6,6 +5,7 @@ import type { AccountSummary } from "@airdust/contracts";
 import { openDesktopSystemSettings } from "../../lib/desktopHost.ts";
 import { describeAppButton, listNotifyingApps } from "../../lib/notifyingApps.ts";
 import type { useNotifications } from "../../lib/useNotifications.ts";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { AirdustMark } from "./AirdustMark.tsx";
 import { FirstRunButton } from "./FirstRunButton.tsx";
@@ -21,7 +21,7 @@ interface FirstRunNotificationsProps {
 function State({ children }: { readonly children: ReactNode }) {
   return (
     <span className="notify-sheet-state">
-      <Check size={16} strokeWidth={2.4} aria-hidden="true" />
+      <Icon name="check" />
       {children}
     </span>
   );

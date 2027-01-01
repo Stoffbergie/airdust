@@ -1,4 +1,3 @@
-import { SmilePlus } from "lucide-react";
 import { memo, type RefObject, useState } from "react";
 
 import { toEmojiSpan } from "../lib/emojiChoices.ts";
@@ -19,7 +18,7 @@ export const ComposerEmojiTool = memo(function ComposerEmojiTool(props: {
   };
   return (
     <EmojiPicker
-      trigger={<ComposerTool label="Emoji" icon={SmilePlus} isActive={isOpen} />}
+      trigger={<ComposerTool label="Emoji" icon="smile" isActive={isOpen} />}
       isOpen={isOpen}
       onOpenChange={handleOpenChange}
       accountId={props.accountId}

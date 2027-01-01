@@ -13,7 +13,7 @@ import {
 import { describeDraft, describeList, describeRead, describeReply } from "./describeUse.ts";
 import { editDraft, OWN_OPERATIONS } from "./draftEdit.ts";
 import { EVENT_DRAFTS, EVENT_SENDS } from "./eventChange.ts";
-import { look } from "./look/look.ts";
+import { look, writeRights } from "./look/look.ts";
 import { openItems } from "./look/openItems.ts";
 import { draftMessage, GOES_OUT_SOON, sendMessage, SENDING_OFF } from "./newMessage.ts";
 import { describeOutOfDate, describeOutOfDateChats } from "./outOfDate.ts";
@@ -278,16 +278,17 @@ export async function executeScopedLocalCall(options: {
   if (options.operation === "whoami") {
     return runOperation({ name: "whoami", run: describeConnection }, scoped, options.params);
   }
-  const operation = findOperation(options.operation);
-  if (operation === undefined) {
-    return { ok: false, code: "notFound", message: `Unknown operation: ${options.operation}` };
-  }
   if (scoped.accounts.length === 0) {
     return {
       ok: false,
       code: "forbidden",
       message: "No accounts are switched on for you. Ask with request_access (airdust ask)",
     };
+  }
+  if (options.operation === "rights") return { ok: true, data: writeRights(scoped) };
+  const operation = findOperation(options.operation);
+  if (operation === undefined) {
+    return { ok: false, code: "notFound", message: `Unknown operation: ${options.operation}` };
   }
   if (Object.hasOwn(DRAFT_OPERATIONS, options.operation) && scoped.level === "read") {
     return {

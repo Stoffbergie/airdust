@@ -1,5 +1,4 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
@@ -8,6 +7,7 @@ import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { describeRecipients } from "../lib/mailPeople.ts";
 import { formatFullMoment } from "../lib/pastTime.ts";
 import { MailPeople } from "./MailPeople.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function DetailRow(props: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -33,7 +33,7 @@ function RecipientsLabel({ message }: { readonly message: MailThreadMessage }) {
   return (
     <>
       <span className="truncate">{describeRecipients(message)}</span>
-      <ChevronDown size={12} strokeWidth={2.4} aria-hidden="true" className="shrink-0" />
+      <Icon name="chevron-down" size="tiny" />
     </>
   );
 }

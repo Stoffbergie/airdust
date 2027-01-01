@@ -1,4 +1,3 @@
-import { Calendar, Clock, MessageCircle } from "lucide-react";
 import { type MouseEvent, type ReactElement, useContext, useState } from "react";
 
 import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import { prefetchChatPerson, readChatPerson, useChatPerson } from "../lib/useCha
 import { useSoleCard } from "../lib/useSoleCard.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { CopyAddress } from "./ui/copy-address.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { describePresence, presenceTextTone } from "./ui/presence-mark.tsx";
 
@@ -69,35 +69,20 @@ function PersonFacts(props: {
     <div className="mt-3 flex flex-col gap-[5px]">
       {activity !== undefined && (
         <div className={`flex items-center gap-[9px] text-[13px] leading-[18px] ${statusClass}`}>
-          <Clock
-            size={15}
-            strokeWidth={1.8}
-            aria-hidden="true"
-            className={`shrink-0 ${clockClass}`}
-          />
+          <Icon name="clock" size="small" className={`shrink-0 ${clockClass}`} />
           <span className="min-w-0 truncate">{activity}</span>
         </div>
       )}
       {statusText !== undefined && (
         <div className="flex gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
-          <MessageCircle
-            size={15}
-            strokeWidth={1.8}
-            aria-hidden="true"
-            className="mt-px shrink-0 text-ink-muted"
-          />
+          <Icon name="chat" size="small" className="mt-px text-ink-muted" />
           <span className="line-clamp-3 min-w-0 wrap-anywhere">{statusText}</span>
         </div>
       )}
       {eventLine !== undefined &&
         (onOpenEvent === undefined ? (
           <div className="flex items-center gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
-            <Calendar
-              size={15}
-              strokeWidth={1.8}
-              aria-hidden="true"
-              className="shrink-0 text-ink-muted"
-            />
+            <Icon name="calendar" size="small" className="text-ink-muted" />
             <span className="min-w-0 truncate">{eventLine}</span>
           </div>
         ) : (
@@ -106,12 +91,7 @@ function PersonFacts(props: {
             onClick={onOpenEvent}
             className="flex min-w-0 cursor-pointer items-center gap-[9px] text-left text-[13px] leading-[18px] text-ink-secondary transition-colors hover:text-ink"
           >
-            <Calendar
-              size={15}
-              strokeWidth={1.8}
-              aria-hidden="true"
-              className="shrink-0 text-ink-muted"
-            />
+            <Icon name="calendar" size="small" className="text-ink-muted" />
             <span className="min-w-0 truncate">{eventLine}</span>
           </button>
         ))}

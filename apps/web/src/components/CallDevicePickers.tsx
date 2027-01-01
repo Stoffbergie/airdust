@@ -1,4 +1,3 @@
-import { Mic, Video, Volume2 } from "lucide-react";
 import { useEffect } from "react";
 
 import { playTestTone, stopTestTone } from "../lib/playTestTone.ts";
@@ -23,7 +22,7 @@ export function CallDevicePickers(props: {
       <CallDevicePicker
         label="Microphone"
         kind="Microphone"
-        Icon={Mic}
+        icon="mic"
         devices={devices.audioinput}
         chosenId={microphone.deviceId}
         emptyText="Turn the microphone on to choose"
@@ -32,7 +31,7 @@ export function CallDevicePickers(props: {
       <CallDevicePicker
         label="Camera"
         kind="Camera"
-        Icon={Video}
+        icon="video"
         devices={devices.videoinput}
         chosenId={camera.deviceId}
         emptyText="Turn the camera on to choose"
@@ -41,7 +40,7 @@ export function CallDevicePickers(props: {
       <CallDevicePicker
         label="Speaker"
         kind="Speaker"
-        Icon={Volume2}
+        icon="sound"
         devices={devices.audiooutput}
         chosenId={speakerId}
         emptyText="Turn the microphone on to choose"

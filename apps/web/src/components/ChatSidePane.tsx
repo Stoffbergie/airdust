@@ -1,8 +1,8 @@
-import { X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "react";
 
 import { useReturnedFocus } from "../lib/useReturnedFocus.ts";
 import { HeaderWords } from "./ui/header-words.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PaneDivider } from "./ui/pane-divider.tsx";
 
 /**
@@ -42,7 +42,7 @@ export function ChatSidePane(props: {
           aria-label={props.closeLabel}
           className="airdust-press inline-flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
         >
-          <X size={16} strokeWidth={2} />
+          <Icon name="x" />
         </button>
       </header>
       {props.children}

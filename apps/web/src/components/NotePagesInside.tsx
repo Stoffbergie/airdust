@@ -1,6 +1,5 @@
-import { FileText } from "lucide-react";
-
 import type { PageRow } from "../lib/notes/pageTree.ts";
+import { Icon } from "./ui/icon.tsx";
 
 interface NotePagesInsideProps {
   readonly pages: ReadonlyArray<PageRow>;
@@ -20,7 +19,7 @@ export function NotePagesInside({ pages, onOpenNote }: NotePagesInsideProps) {
           onClick={() => onOpenNote(id)}
           className="flex cursor-pointer items-center gap-[9px] rounded-[9px] bg-soft px-3 py-2.5 text-left text-[13.5px] leading-[18px] font-medium text-ink hover:bg-soft-strong"
         >
-          <FileText size={16} strokeWidth={1.7} aria-hidden className="shrink-0 text-ink-muted" />
+          <Icon name="note" size="small" className="text-ink-muted" />
           <span className="min-w-0 truncate">{title || "New note"}</span>
         </button>
       ))}

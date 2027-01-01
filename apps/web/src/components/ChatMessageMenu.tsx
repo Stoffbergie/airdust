@@ -1,8 +1,8 @@
-import { EllipsisVertical, Pencil, Text, Trash2 } from "lucide-react";
 import { type RefObject, useRef } from "react";
 
 import { isInTextBox } from "../lib/textBoxFocus.ts";
 import { listAgentCopyEntries } from "./AgentCopyButton.tsx";
+import { Icon } from "./ui/icon.tsx";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 
@@ -24,7 +24,7 @@ function toWordingEntry({ isAsSent, onToggle }: MessageWording): MenuEntry {
     type: "item",
     id: "wording",
     label: isAsSent ? "Show tidied" : "Show as sent",
-    icon: <Text size={15} strokeWidth={1.7} />,
+    icon: <Icon name="text" />,
     onSelect: onToggle,
   };
 }
@@ -49,14 +49,14 @@ export function ChatMessageMenu(props: {
             type: "item",
             id: "edit",
             label: "Edit",
-            icon: <Pencil size={15} strokeWidth={1.7} />,
+            icon: <Icon name="pen" />,
             onSelect: own.onEdit,
           },
           {
             type: "item",
             id: "delete",
             label: "Delete",
-            icon: <Trash2 size={15} strokeWidth={1.7} />,
+            icon: <Icon name="trash" />,
             danger: true,
             onSelect: () => {
               isDeletingRef.current = true;
@@ -81,7 +81,7 @@ export function ChatMessageMenu(props: {
           }}
           className={props.buttonClass}
         >
-          <EllipsisVertical size={17} strokeWidth={1.6} />
+          <Icon name="more" />
         </button>
       }
     />

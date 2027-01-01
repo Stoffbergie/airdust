@@ -1,4 +1,3 @@
-import { Info, Search } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
@@ -23,6 +22,7 @@ import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ConversationMessageBox } from "./ConversationMessageBox.tsx";
 import { ConversationSideContent } from "./ConversationSideContent.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** What a conversation needs from the app, the same wherever it is shown. */
 export interface ConversationActions {
@@ -114,7 +114,7 @@ function ConversationHeader(props: {
         <>
           <span className="inline-flex @max-[440px]:hidden">
             <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
-              <Search size={17} strokeWidth={1.6} />
+              <Icon name="search" />
             </IconButton>
           </span>
           <span
@@ -125,7 +125,7 @@ function ConversationHeader(props: {
               isPressed={props.pane.details !== null}
               onClick={props.onToggleDetails}
             >
-              <Info size={17} strokeWidth={1.6} />
+              <Icon name="info" filled={props.pane.details !== null} />
             </IconButton>
           </span>
         </>

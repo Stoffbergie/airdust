@@ -1,7 +1,7 @@
-import { UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { IconButton } from "../ui/icon-button.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { WindowButtons } from "./WindowButtons.tsx";
 
 /** The line over a new message: who gets it and with which app, and the ways out of it. */
@@ -22,7 +22,7 @@ export function MessageAddress(props: {
         {props.way}
         {props.onAdd !== undefined && (
           <IconButton label="Add someone" onClick={props.onAdd}>
-            <UserPlus size={16} strokeWidth={1.7} aria-hidden="true" />
+            <Icon name="user-plus" />
           </IconButton>
         )}
       </div>

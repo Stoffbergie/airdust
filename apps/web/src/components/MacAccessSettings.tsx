@@ -1,4 +1,3 @@
-import { Check, HardDrive } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -9,6 +8,7 @@ import {
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -30,9 +30,7 @@ function AccessRow(props: {
     <SettingRow name={props.name} note={props.note} icon={props.icon}>
       <div className="flex max-w-full flex-wrap items-center gap-2.5">
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[13.5px] text-ink-muted">
-          {showAllowed && (
-            <Check size={15} strokeWidth={2.6} aria-hidden="true" className="text-ok" />
-          )}
+          {showAllowed && <Icon name="check" size="small" className="text-ok" />}
           {statusText}
         </span>
         {!props.isSample &&
@@ -67,7 +65,7 @@ export function MacAccessSettings({ ws }: { readonly ws: ReturnType<typeof useAi
       <AccessRow
         name="Mail, Notes and Reminders"
         note="Full Disk Access"
-        icon={<HardDrive size={18} strokeWidth={1.6} aria-hidden="true" />}
+        icon={<Icon name="drive" size="large" />}
         isAllowed={canReadFiles}
         isSample={isSample}
         target="full-disk-access"

@@ -1,8 +1,8 @@
-import { Check, ChevronDown } from "lucide-react";
 import type { CSSProperties, Ref } from "react";
 
 import type { FirstRunSourceItem, FirstRunTileData } from "../../lib/firstRunSources.ts";
 import { FailureText } from "../FailureText.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { WhatsAppSetupLink } from "../WhatsAppSetupLink.tsx";
 
@@ -21,7 +21,7 @@ interface FirstRunSourceTileProps {
 function TileCheckCircle() {
   return (
     <span className="first-run-check" aria-hidden="true">
-      <Check size={13} strokeWidth={3} />
+      <Icon name="check" size="small" />
     </span>
   );
 }
@@ -93,7 +93,7 @@ export function FirstRunSourceTile(props: FirstRunSourceTileProps) {
             onClick={props.onToggleOpen}
           >
             <span>{tile.countLabel}</span>
-            <ChevronDown size={16} strokeWidth={1.6} aria-hidden="true" />
+            <Icon name="chevron-down" />
           </button>
           <div className="first-run-pop airdust-no-drag">
             {tile.loadError !== undefined && tile.items.length === 0 ? (

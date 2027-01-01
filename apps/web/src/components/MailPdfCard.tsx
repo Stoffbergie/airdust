@@ -1,4 +1,3 @@
-import { ExternalLink, Eye } from "lucide-react";
 import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
@@ -10,6 +9,7 @@ import { toFileUrl } from "../lib/messageFiles.ts";
 import { FilePreview } from "./FilePreview.tsx";
 import { FileName } from "./ui/file-name.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 const BAR = "w-2 rounded-xs";
@@ -64,13 +64,13 @@ export function MailPdfCard(props: { readonly itemId: string; readonly file: Att
         </div>
         <div className="flex shrink-0 items-center">
           <IconButton label="Preview" onClick={preview}>
-            <Eye size={16} strokeWidth={1.75} />
+            <Icon name="eye" />
           </IconButton>
           <IconButton
             label={isDesktop ? "Open in its app" : "Open in new tab"}
             onClick={openExternal}
           >
-            <ExternalLink size={16} strokeWidth={1.75} />
+            <Icon name="open" />
           </IconButton>
           <SaveFileButton itemId={itemId} file={file} />
         </div>

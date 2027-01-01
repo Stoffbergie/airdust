@@ -1,5 +1,4 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { AtSign } from "lucide-react";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
@@ -111,7 +110,7 @@ export function ComposerMentionTool({ mentions }: { readonly mentions: Mentions 
   return (
     <Popover open={isOpen} onOpenChange={(next) => (next ? undefined : onClose())}>
       <PopoverTrigger
-        render={<ComposerTool label="Mention" icon={AtSign} isActive={isOpen} onClick={onToggle} />}
+        render={<ComposerTool label="Mention" icon="at" isActive={isOpen} onClick={onToggle} />}
       />
       <PopoverContent
         anchor={{ getBoundingClientRect: readPlace }}

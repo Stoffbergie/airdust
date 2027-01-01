@@ -1,7 +1,7 @@
-import { Check } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isDesktopHost, relaunchDesktopApp } from "../../lib/desktopHost.ts";
+import { Icon } from "../ui/icon.tsx";
 import { FirstRunButton } from "./FirstRunButton.tsx";
 import { FirstRunCopy } from "./FirstRunCopy.tsx";
 import { SettingsHint } from "./SettingsHint.tsx";
@@ -90,7 +90,7 @@ export function FirstRunSwitch({
           {canRead ? (
             <>
               <span className="is-done">
-                <Check size={15} strokeWidth={3} aria-hidden="true" />
+                <Icon name="check" size="small" />
               </span>
               Airdust can read your Mac
             </>

@@ -1,10 +1,10 @@
-import { Plus, X } from "lucide-react";
 import { type KeyboardEvent, useSyncExternalStore } from "react";
 
 import type { ReminderStepActions } from "../lib/reminderTools.ts";
 import { useAskedValues } from "../lib/useAskedValues.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
 import { ReminderTick } from "./ReminderTick.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface FailedStep {
   readonly id: number;
@@ -75,7 +75,7 @@ function FailedStepRow(props: {
         onClick={props.onDismiss}
         className="inline-flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-selected hover:text-ink"
       >
-        <X size={13} strokeWidth={2} aria-hidden="true" />
+        <Icon name="x" size="small" />
       </button>
     </div>
   );
@@ -147,7 +147,7 @@ function NewStep({
         />
       ))}
       <div className="flex items-center gap-3 py-[5px] text-ink-muted">
-        <Plus size={18} strokeWidth={1.7} aria-hidden="true" className="shrink-0" />
+        <Icon name="plus" size="large" />
         <input
           value={draft.title}
           maxLength={500}
@@ -203,7 +203,7 @@ export function ReminderSteps({
               onClick={() => actions.onRemoveStep(step.id)}
               className="inline-flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-ink-muted opacity-0 group-hover:opacity-100 hover:bg-surface-selected hover:text-ink focus-visible:opacity-100"
             >
-              <X size={13} strokeWidth={2} aria-hidden="true" />
+              <Icon name="x" size="small" />
             </button>
           </div>
         );

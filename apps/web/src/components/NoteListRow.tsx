@@ -1,8 +1,8 @@
 import { ListboxItem } from "@ui-sdk/react/listbox";
-import { FileText, Flag, Lock } from "lucide-react";
 import { memo } from "react";
 
 import type { PageRow } from "../lib/notes/pageTree.ts";
+import { Icon } from "./ui/icon.tsx";
 
 const START = 8;
 const STEP = 18;
@@ -17,7 +17,6 @@ export const NoteListRow = memo(function NoteListRow({
   readonly index: number;
 }) {
   const title = note.title || "New note";
-  const Icon = note.locked ? Lock : FileText;
   return (
     <ListboxItem
       value={note.id}
@@ -27,15 +26,10 @@ export const NoteListRow = memo(function NoteListRow({
       style={{ paddingLeft: START + Math.min(note.depth, MOST_STEPS) * STEP }}
       className="airdust-row flex h-[30px] w-full shrink-0 cursor-pointer items-center gap-[7px] rounded-[7px] pr-2 text-left text-[13px] leading-[18px] text-ink-secondary -outline-offset-2 select-none data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-ink data-[selected]:outline-none"
     >
-      <Icon size={15} strokeWidth={1.7} aria-hidden className="shrink-0 text-ink-muted" />
+      <Icon name={note.locked ? "lock" : "note"} size="small" className="text-ink-muted" />
       <span className="min-w-0 flex-1 truncate">{title}</span>
       {note.isFlagged && (
-        <Flag
-          size={13}
-          strokeWidth={2}
-          aria-label="Flagged"
-          className="shrink-0 fill-current text-flag"
-        />
+        <Icon name="flag" size="small" label="Flagged" filled className="text-flag" />
       )}
     </ListboxItem>
   );

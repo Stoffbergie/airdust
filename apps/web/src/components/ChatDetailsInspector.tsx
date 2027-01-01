@@ -1,4 +1,3 @@
-import { Image } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { LookedAtDetail } from "../lib/chatSpotlight.ts";
@@ -12,8 +11,7 @@ import { ShowAllButton } from "./chatDetails/ShowAllButton.tsx";
 import { ChatMemberFinder, SHORT_LIST_LENGTH } from "./ChatMemberFinder.tsx";
 import { ChatNotifyChoice } from "./ChatNotifyChoice.tsx";
 import { ChatSidePane } from "./ChatSidePane.tsx";
-
-const ICON = { size: 18, strokeWidth: 1.6 };
+import { Icon } from "./ui/icon.tsx";
 
 interface ChatDetailsInspectorProps {
   readonly details: ChannelDetailsView;
@@ -56,7 +54,7 @@ function SharedPhotos(props: {
             className="group/photo inline-flex size-[76px] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] bg-soft text-ink-muted"
           >
             {notShownIds.has(id) ? (
-              <Image {...ICON} aria-hidden="true" />
+              <Icon name="image" size="large" />
             ) : (
               <img
                 src={toFileUrl(messageId, id, "preview")}

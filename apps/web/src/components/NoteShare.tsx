@@ -1,4 +1,3 @@
-import { Copy, File, Link, Share } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { writeNoteAddress } from "../lib/notes/noteAddress.ts";
@@ -9,6 +8,7 @@ import { showFailure } from "../lib/notices.ts";
 import { NoteShareChats } from "./NoteShareChats.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PopPanel } from "./ui/pop-panel.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -121,7 +121,7 @@ export function NoteShare({ noteId, revision, sharing, readNote }: NoteShareProp
       onOpenChange={changeOpen}
       trigger={
         <IconButton label="Share">
-          <Share size={17} strokeWidth={1.6} />
+          <Icon name="share" />
         </IconButton>
       }
     >
@@ -147,19 +147,19 @@ export function NoteShare({ noteId, revision, sharing, readNote }: NoteShareProp
         <ShareChoice
           label="Copy link"
           doneLabel="Copied"
-          icon={<Link size={17} strokeWidth={1.7} />}
+          icon={<Icon name="link" />}
           onPick={copyLink}
         />
         <ShareChoice
           label="Copy text"
           doneLabel="Copied"
-          icon={<Copy size={17} strokeWidth={1.7} />}
+          icon={<Icon name="copy" />}
           onPick={copyText}
         />
         <ShareChoice
           label="Export as PDF"
           doneLabel="Saved to Downloads"
-          icon={<File size={17} strokeWidth={1.7} />}
+          icon={<Icon name="file" />}
           onPick={savePdf}
         />
       </div>

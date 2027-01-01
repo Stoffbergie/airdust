@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -26,6 +25,7 @@ import { listRecentEmoji } from "../lib/recentEmoji.ts";
 import { useUsedEmoji } from "../lib/usedEmoji.ts";
 import { EmojiGrid } from "./EmojiGrid.tsx";
 import { EmojiPicture } from "./EmojiPicture.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** All emoji for one account, with recent ones in front. */
 function useEmojiGroups(accountId: string | undefined, question: string, isForReaction: boolean) {
@@ -188,7 +188,7 @@ function EmojiSearch(props: {
 }) {
   return (
     <label className="mx-3 mt-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-[10px] bg-ink/6 px-[11px] text-ink-muted">
-      <Search size={15} strokeWidth={2.2} aria-hidden="true" />
+      <Icon name="search" size="small" />
       <input
         type="text"
         role="combobox"

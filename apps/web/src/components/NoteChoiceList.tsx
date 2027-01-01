@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { NoteChoice } from "../lib/notes/noteKindChoices.ts";
 import { watchNearText } from "../lib/notes/placeNearText.ts";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { PickRow } from "./ui/pick-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -139,7 +140,7 @@ export function NoteChoiceList<Id extends string>({
     >
       <HoverGlide follows="active" className="rounded-[9px] bg-soft" />
       {choices.length === 0 && <p className="px-2.5 py-1.5 text-ink-muted">{emptyText}</p>}
-      {choices.map(({ id, label: name, icon: Icon, hint, startsGroup }) => (
+      {choices.map(({ id, label: name, icon, hint, startsGroup }) => (
         <div key={id}>
           {startsGroup === true && choices[0]?.id !== id && (
             <hr className="mx-2.5 my-[5px] border-0 border-t border-hairline" />
@@ -155,10 +156,10 @@ export function NoteChoiceList<Id extends string>({
               label={name}
               note={hint}
               picture={
-                typeof Icon === "string" ? (
-                  <SourceBrandIcon kind={Icon} size={16} />
+                typeof icon === "string" ? (
+                  <Icon name={icon} />
                 ) : (
-                  <Icon size={16} strokeWidth={1.7} />
+                  <SourceBrandIcon kind={icon.app} size={16} />
                 )
               }
               isActive={id === markedChoice?.id}

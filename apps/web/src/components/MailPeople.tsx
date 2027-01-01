@@ -1,4 +1,3 @@
-import { ChevronDown, Search, UsersRound } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 
 import type { MailPerson } from "@airdust/contracts";
@@ -6,6 +5,7 @@ import type { MailPerson } from "@airdust/contracts";
 import { findPeople } from "../lib/mailPeople.ts";
 import { MailPersonRow } from "./MailPersonRow.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const LISTED_AT_MOST = 6;
 
@@ -24,7 +24,7 @@ function PeopleSearch({ people }: { readonly people: ReadonlyArray<MailPerson> }
   return (
     <div>
       <label className="mx-2 mt-1.5 mb-1 flex h-8 items-center gap-2 rounded-[9px] bg-surface-sunk px-2.5 text-ink-muted">
-        <Search size={14} aria-hidden="true" />
+        <Icon name="search" size="small" />
         <input
           ref={focusAtOnce}
           value={query}
@@ -73,13 +73,12 @@ export function MailPeople({ people }: { readonly people: ReadonlyArray<MailPers
         className="flex w-full cursor-pointer items-center gap-[9px] rounded-[8px] px-2 py-1 text-left hover:bg-surface-selected"
       >
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-selected text-ink-secondary">
-          <UsersRound size={13} strokeWidth={2} aria-hidden="true" />
+          <Icon name="users" size="small" />
         </span>
         <span className="font-medium text-ink">{people.length} people</span>
-        <ChevronDown
-          size={14}
-          strokeWidth={2.2}
-          aria-hidden="true"
+        <Icon
+          name="chevron-down"
+          size="small"
           className={`ml-auto text-ink-muted transition-transform duration-[180ms] motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`}
         />
       </button>

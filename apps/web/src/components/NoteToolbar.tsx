@@ -1,14 +1,4 @@
 import {
-  Bold,
-  ChevronDown,
-  Highlighter,
-  Italic,
-  Link,
-  type LucideIcon,
-  Strikethrough,
-  Underline,
-} from "lucide-react";
-import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
@@ -25,19 +15,20 @@ import { watchNearText } from "../lib/notes/placeNearText.ts";
 import type { SpanFormat } from "../lib/notes/spanEdits.ts";
 import { NoteLinkInput } from "./NoteLinkInput.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon, type IconName } from "./ui/icon.tsx";
 import { PopMenu } from "./ui/pop-menu.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const FORMAT_BUTTONS: ReadonlyArray<{
   readonly format: SpanFormat;
   readonly label: string;
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
 }> = [
-  { format: "bold", label: "Bold", icon: Bold },
-  { format: "italic", label: "Italic", icon: Italic },
-  { format: "underline", label: "Underline", icon: Underline },
-  { format: "strike", label: "Strikethrough", icon: Strikethrough },
-  { format: "highlight", label: "Highlight", icon: Highlighter },
+  { format: "bold", label: "Bold", icon: "bold" },
+  { format: "italic", label: "Italic", icon: "italic" },
+  { format: "underline", label: "Underline", icon: "underline" },
+  { format: "strike", label: "Strikethrough", icon: "strikethrough" },
+  { format: "highlight", label: "Highlight", icon: "highlight" },
 ];
 
 interface NoteToolbarProps {
@@ -90,14 +81,14 @@ function TurnIntoMenu({
           className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] px-[9px] font-medium hover:bg-soft aria-expanded:bg-soft"
         >
           {kindName}
-          <ChevronDown size={12} strokeWidth={2.4} className="text-ink-muted" />
+          <Icon name="chevron-down" size="tiny" className="text-ink-muted" />
         </button>
       }
-      items={TURN_CHOICES.map(({ id, label, icon: Icon }) => ({
+      items={TURN_CHOICES.map(({ id, label, icon }) => ({
         type: "item",
         id,
         label,
-        icon: <Icon size={16} strokeWidth={1.7} />,
+        icon: <Icon name={icon} />,
         isChosen: id === kind,
         onSelect: () => onTurn(id),
       }))}
@@ -181,14 +172,14 @@ export function NoteToolbar({ look, range, ...actions }: NoteToolbarProps) {
           )}
           {look.canFormat && (
             <>
-              {FORMAT_BUTTONS.map(({ format, label, icon: Icon }) => (
+              {FORMAT_BUTTONS.map(({ format, label, icon }) => (
                 <IconButton
                   key={format}
                   label={label}
                   isPressed={look.formats.has(format)}
                   onClick={() => onFormat(format)}
                 >
-                  <Icon size={16} strokeWidth={1.8} />
+                  <Icon name={icon} />
                 </IconButton>
               ))}
               <IconButton
@@ -196,7 +187,7 @@ export function NoteToolbar({ look, range, ...actions }: NoteToolbarProps) {
                 isPressed={look.href !== undefined}
                 onClick={() => setIsLinking(true)}
               >
-                <Link size={16} strokeWidth={1.8} />
+                <Icon name="link" />
               </IconButton>
               <span className="mx-[5px] h-[18px] w-px bg-hairline-strong" />
               <RemindMeButton isPressed={look.hasReminder} onClick={onRemind} />

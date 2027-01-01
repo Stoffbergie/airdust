@@ -1,4 +1,3 @@
-import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -6,6 +5,7 @@ import { AgentUndoSeconds, OwnUndoSeconds, type UndoTimes } from "@airdust/contr
 
 import { showFailure } from "../lib/notices.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { StepSlider } from "./ui/step-slider.tsx";
 
@@ -28,7 +28,7 @@ function InstantMark({ risk }: { readonly risk: string }) {
   return (
     <IconTooltip label={risk}>
       <span className="flex items-center gap-1.5 text-overlap">
-        <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />
+        <Icon name="alert" size="small" />
         Instant
       </span>
     </IconTooltip>

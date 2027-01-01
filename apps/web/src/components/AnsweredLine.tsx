@@ -1,8 +1,8 @@
-import { Reply, X } from "lucide-react";
 import type { RefObject } from "react";
 
 import { useSavedReply } from "../lib/savedDrafts.ts";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 /** The message that the text in a chat box answers, above that text, while it answers one. */
 export function AnsweredLine(props: {
@@ -18,12 +18,12 @@ export function AnsweredLine(props: {
   };
   return (
     <div className="flex items-center gap-2 pt-2 pr-2 pl-4 text-[13px] leading-5">
-      <Reply size={15} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-ink-muted" />
+      <Icon name="reply" size="small" className="text-ink-muted" />
       <p aria-label={`Replying to ${author}`} className="min-w-0 flex-1 truncate text-ink-muted">
         <span className="font-semibold text-ink-secondary">{author}</span> {text}
       </p>
       <IconButton label="Remove the quote" onClick={remove}>
-        <X size={15} strokeWidth={1.8} />
+        <Icon name="x" size="small" />
       </IconButton>
     </div>
   );

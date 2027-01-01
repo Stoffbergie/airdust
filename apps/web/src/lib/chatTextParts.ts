@@ -171,6 +171,14 @@ export function readMarkerLength(items: ReadonlyArray<ChatListItem>): number {
   return Math.max(...items.map((item) => item.marker.length));
 }
 
+/** Names each part of a message by its kind, the same before and after the message was stored. */
+export function nameBlocks(blocks: ReadonlyArray<ChatBodyBlock>): ReadonlyArray<string> {
+  return blocks.map(({ kind }, index) => {
+    const before = blocks.slice(0, index).filter((block) => block.kind === kind);
+    return `${kind} ${String(before.length)}`;
+  });
+}
+
 /** The same for the list before a block of its kind, unless other text ended that list. */
 export function readMarkerLengthBefore(blocks: ReadonlyArray<ChatBodyBlock>, index: number) {
   const list = blocks

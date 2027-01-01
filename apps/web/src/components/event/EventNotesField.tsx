@@ -1,6 +1,5 @@
-import { AlignLeft } from "lucide-react";
-
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 /** The notes of an event, which grow with what is typed. */
 export function EventNotesField(props: {
@@ -8,7 +7,7 @@ export function EventNotesField(props: {
   readonly onType: (notes: string) => void;
 }) {
   return (
-    <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="text-lines" size="large" />}>
       <textarea
         aria-label="Notes"
         placeholder="Notes or agenda"

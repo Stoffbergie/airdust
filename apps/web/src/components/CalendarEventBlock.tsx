@@ -1,5 +1,3 @@
-import { Clock, MapPin, Users, Video } from "lucide-react";
-
 import { isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
@@ -14,6 +12,7 @@ import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { MeetingCueFill } from "./MeetingCueFill.tsx";
 import { MeetingCueLabel } from "./MeetingCueLabel.tsx";
 import { MeetingCueTime } from "./MeetingCueTime.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
 export const CALENDAR_WEEK_HOUR_HEIGHT = 60;
@@ -97,25 +96,21 @@ function EventStatusTrailing({
         </span>
       )}
       {isProposed && <span className="text-[11px] font-semibold">Proposed</span>}
-      {hasCall && (
-        <Video size={12} strokeWidth={2} className="opacity-65 @min-[120px]:hidden" aria-hidden />
-      )}
+      {hasCall && <Icon name="video" size="tiny" className="opacity-65 @min-[120px]:hidden" />}
     </span>
   );
 }
 
-const KIND_ICONS = { call: Video, place: MapPin, people: Users, own: Clock };
+const KIND_ICONS = { call: "video", place: "pin", people: "users", own: "clock" } as const;
 
 function EventKindIcon(props: { readonly kind: EventKind["kind"]; readonly compact: boolean }) {
   const { kind, compact } = props;
-  const Icon = KIND_ICONS[kind];
   return (
     <Icon
-      size={12}
-      strokeWidth={2}
-      className={`hidden shrink-0 opacity-65 ${compact ? "@min-[72px]:block" : "@min-[120px]:block"}`}
+      name={KIND_ICONS[kind]}
+      size="tiny"
+      className={`hidden opacity-65 ${compact ? "@min-[72px]:block" : "@min-[120px]:block"}`}
       data-event-kind={kind}
-      aria-hidden
     />
   );
 }
@@ -263,7 +258,7 @@ export function CalendarEventBlock({
           onClick={() => openCallLobby({ eventId: ev.id, title: ev.title, joinUrl })}
           className={`absolute right-1.5 ${st.isShort ? "inset-y-0 my-auto" : "top-[5px]"} hidden h-[18px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink opacity-65 hover:bg-surface-selected hover:opacity-100 @min-[120px]:inline-flex`}
         >
-          <Video size={12} strokeWidth={2} />
+          <Icon name="video" size="tiny" />
         </button>
       )}
     </div>

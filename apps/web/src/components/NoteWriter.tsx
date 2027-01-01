@@ -1,4 +1,3 @@
-import { Trash2 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
@@ -19,6 +18,7 @@ import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { NoteTitle } from "./NoteTitle.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 interface NoteWriterProps {
   readonly note: NoteSummaryView;
@@ -107,7 +107,7 @@ export function NoteWriter(props: NoteWriterProps) {
         }
         deletion={
           <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
-            <Trash2 size={17} strokeWidth={1.6} />
+            <Icon name="trash" />
           </IconButton>
         }
       />

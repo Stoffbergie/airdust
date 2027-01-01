@@ -1,9 +1,9 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
-import { CheckSquare, UserRound } from "lucide-react";
 
 import { useSenderIconUrl } from "../../lib/senderIconCache.ts";
 import type { AvatarTint, DirectMessageThread, InboxItemKind } from "../../lib/workspaceTypes.ts";
 import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
+import { Icon } from "./icon.tsx";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
 
 const TINT_CLASSES: Record<AvatarTint, string> = {
@@ -73,20 +73,6 @@ const CALENDAR_PX: Record<AvatarSize, number> = {
   fill: 26,
 };
 
-const BLANK_PX: Record<AvatarSize, number> = {
-  "2xs": 10,
-  xs: 10,
-  reply: 12,
-  sm: 15,
-  md: 15,
-  lg: 15,
-  card: 18,
-  tile: 22,
-  head: 26,
-  xl: 44,
-  fill: 15,
-};
-
 /** A person in a circle: their picture, the icon of their company, or their initials. */
 function PersonCircle(props: {
   readonly initials: string;
@@ -119,11 +105,7 @@ function PersonCircle(props: {
         />
       )}
       <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
-        {initials.length > 0 ? (
-          initials
-        ) : (
-          <UserRound size={BLANK_PX[size]} strokeWidth={size === "xl" ? 1.6 : 2.2} />
-        )}
+        {initials.length > 0 ? initials : <Icon name="user" size="fit" className="p-[23%]" />}
       </AvatarFallback>
     </Avatar>
   );
@@ -157,7 +139,7 @@ export function AvatarBadge({
       <span
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--av-c-bg)] text-[var(--av-c-fg)] ${SIZE_CLASSES[size]}`}
       >
-        <CheckSquare size={size === "sm" ? 12 : 14} strokeWidth={2} aria-hidden="true" />
+        <Icon name="reminders" size={size === "sm" ? "tiny" : "small"} />
       </span>
     );
   }

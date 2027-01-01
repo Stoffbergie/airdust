@@ -1,10 +1,10 @@
-import { type LucideIcon, Mic, MicOff, UserRound, Video, VideoOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { useMediaInput } from "../lib/useMediaInput.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { MicrophoneLevel } from "./MicrophoneLevel.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { Icon, type IconName } from "./ui/icon.tsx";
 
 type MediaControl = ReturnType<typeof useMediaInput>;
 
@@ -32,13 +32,12 @@ function CameraPicture({ stream }: { readonly stream: MediaStream }) {
 
 function MediaButton(props: {
   readonly label: string;
-  readonly OnIcon: LucideIcon;
-  readonly OffIcon: LucideIcon;
+  readonly onIcon: IconName;
+  readonly offIcon: IconName;
   readonly control: MediaControl;
 }) {
-  const { label, OnIcon, OffIcon, control } = props;
+  const { label, onIcon, offIcon, control } = props;
   const isOn = control.input.status !== "off";
-  const Icon = isOn ? OnIcon : OffIcon;
   return (
     <button
       type="button"
@@ -51,7 +50,7 @@ function MediaButton(props: {
           : "bg-[rgb(60_60_64/0.76)] text-white backdrop-blur-[14px] hover:bg-[rgb(78_78_82/0.86)]"
       }`}
     >
-      <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
+      <Icon name={isOn ? onIcon : offIcon} size="large" />
     </button>
   );
 }
@@ -69,7 +68,9 @@ export function CallPreview(props: {
       {camera.input.stream === undefined ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 pb-8 text-[14px] text-[#c9cacd]">
           {me === undefined ? (
-            <UserRound size={44} strokeWidth={1.7} aria-hidden="true" />
+            <span className="h-11 w-11">
+              <Icon name="user" size="fit" />
+            </span>
           ) : (
             <AvatarBadge initials={me.initials} tint={me.tint} avatarUrl={me.avatarUrl} size="xl" />
           )}
@@ -82,8 +83,8 @@ export function CallPreview(props: {
         <MicrophoneLevel stream={microphone.input.stream} />
       )}
       <div className="absolute inset-x-0 bottom-[18px] flex justify-center gap-2.5">
-        <MediaButton label="Microphone" OnIcon={Mic} OffIcon={MicOff} control={microphone} />
-        <MediaButton label="Camera" OnIcon={Video} OffIcon={VideoOff} control={camera} />
+        <MediaButton label="Microphone" onIcon="mic" offIcon="mic-off" control={microphone} />
+        <MediaButton label="Camera" onIcon="video" offIcon="video-off" control={camera} />
       </div>
     </div>
   );

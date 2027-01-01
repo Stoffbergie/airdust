@@ -1,4 +1,3 @@
-import { Calendar } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useId } from "react";
 
 import type { SnoozePresetView } from "@airdust/contracts";
@@ -18,6 +17,7 @@ import { useMonthEvents } from "../lib/useSnoozeData.ts";
 import { ClashLine } from "./ui/clash-line.tsx";
 import { DayTimeBar } from "./ui/day-time-bar.tsx";
 import { HoverGlide } from "./ui/hover-glide.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 const MORNING = 9 * 60;
 const OWN_TIME = "own";
@@ -225,7 +225,7 @@ export function SnoozeList(props: SnoozeListProps) {
             onChoose={pickDate}
           >
             <span className="flex items-center gap-2.5 text-ink-secondary">
-              <Calendar size={15} strokeWidth={1.85} className="text-ink-muted" />
+              <Icon name="calendar" size="small" className="text-ink-muted" />
               Pick date &amp; time…
             </span>
           </OptionRow>

@@ -7,7 +7,7 @@ import {
   ChatMessageNotesContext,
   ChatPersonContext,
 } from "../lib/chatPersonContext.ts";
-import { readMarkerLengthBefore } from "../lib/chatTextParts.ts";
+import { nameBlocks, readMarkerLengthBefore } from "../lib/chatTextParts.ts";
 import { namesDayOrClock, readOwnWords } from "../lib/chatTimeParts.ts";
 import { isOnlyEmoji } from "../lib/emojiOnly.ts";
 import { findPlacedFiles } from "../lib/messageFiles.ts";
@@ -111,6 +111,7 @@ export function ChatMessageContent(props: {
   const cards = useMemo(() => listLinkCards(msg, accountId), [msg, accountId]);
   const isCardEnough = props.isAsSent !== true && isOnlyCardLink(msg, cards);
   const blocks = isCardEnough ? msg.blocks.filter(({ kind }) => kind === "quote") : msg.blocks;
+  const names = nameBlocks(blocks);
   const lastBlock = msg.blocks.at(-1);
   const isOnlyText = saysItAlone(msg);
   const ownWords = readOwnWords(msg.blocks);
@@ -122,13 +123,13 @@ export function ChatMessageContent(props: {
           {blocks.map((block, index) =>
             block.kind === "pictures" ? (
               <MessageFiles
-                key={`${msg.id}-${String(index)}`}
+                key={names[index]}
                 itemId={msg.id}
                 files={findPlacedFiles(msg, [block])}
               />
             ) : (
               <ChatBlock
-                key={`${msg.id}-${String(index)}`}
+                key={names[index]}
                 block={block}
                 isEdited={block === editedText}
                 markerLength={readMarkerLengthBefore(blocks, index)}

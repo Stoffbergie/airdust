@@ -1,4 +1,3 @@
-import { Calendar, Phone } from "lucide-react";
 import { type ReactNode, useContext } from "react";
 
 import type { ChatPersonView } from "@airdust/contracts";
@@ -14,6 +13,7 @@ import { startMeetingWith } from "../../lib/event/newEvent.ts";
 import type { Clock } from "../../lib/useClock.ts";
 import { AvatarBadge } from "../ui/avatar-badge.tsx";
 import { CopyAddress } from "../ui/copy-address.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { describePresence, PresenceDot } from "../ui/presence-mark.tsx";
 import { DetailsRow } from "./DetailsRow.tsx";
 import { DetailsSection } from "./DetailsSection.tsx";
@@ -92,7 +92,7 @@ function NextTogether(props: {
   return (
     <DetailsSection title="Next together">
       <DetailsRow
-        icon={<Calendar size={18} strokeWidth={1.6} />}
+        icon={<Icon name="calendar" size="large" />}
         title={<span className="truncate">{event.title}</span>}
         note={`${formatDayLabel(event.startAt, nowMs, useUtc)}, ${times}`}
         onClick={onOpenCalendarEvent && (() => onOpenCalendarEvent(event.id))}
@@ -125,7 +125,7 @@ export function PersonOverview(props: {
           <div className="flex flex-wrap gap-2">
             {other?.callUrl !== undefined && (
               <WideButton
-                icon={<Phone size={15} strokeWidth={1.8} aria-hidden="true" />}
+                icon={<Icon name="phone" size="small" />}
                 onClick={() => startPersonCall({ person: other, ...look })}
               >
                 Call
@@ -133,7 +133,7 @@ export function PersonOverview(props: {
             )}
             {canPlan && (
               <WideButton
-                icon={<Calendar size={15} strokeWidth={1.8} aria-hidden="true" />}
+                icon={<Icon name="calendar" size="small" />}
                 onClick={() => {
                   const meeting = startMeetingWith({ ...look, email }, app.context);
                   app.onOpenLarge(meeting, app.onShowCalendar);

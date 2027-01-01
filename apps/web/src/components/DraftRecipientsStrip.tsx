@@ -1,8 +1,8 @@
-import { Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { DraftPatch } from "../lib/draftActions.ts";
 import type { AgentDraftDetailView } from "../lib/workspaceTypes.ts";
+import { Icon } from "./ui/icon.tsx";
 
 type DraftRecipient = AgentDraftDetailView["toRecipients"][number];
 
@@ -35,7 +35,7 @@ function AddRecipientControl(props: {
         onClick={() => setAdding(true)}
         className="inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-soft px-2 py-0.5 text-[12px] text-ink-secondary hover:bg-soft-strong hover:text-ink"
       >
-        <Plus size={11} aria-hidden="true" /> Add
+        <Icon name="plus" size="tiny" /> Add
       </button>
     );
   }
@@ -95,7 +95,7 @@ export function DraftRecipientsStrip(props: {
                   }
                   className="cursor-pointer text-ink-secondary hover:text-ink"
                 >
-                  <X size={11} aria-hidden="true" />
+                  <Icon name="x" size="tiny" />
                 </button>
               )}
             </span>

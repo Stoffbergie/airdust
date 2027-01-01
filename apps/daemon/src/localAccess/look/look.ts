@@ -1,3 +1,4 @@
+import type { ScopedDb } from "../../store/ScopedDb.ts";
 // @effect-diagnostics globalDate:off
 import { formatLocalIso } from "../../store/ScopedItem.ts";
 import { ArgumentError, readText } from "../callArguments.ts";
@@ -13,7 +14,9 @@ import { asksForNews, readQuestion } from "./question.ts";
 const MOST_QUESTIONS = 5;
 
 async function answerOne(text: string, nowMs: number, reader: Reader): Promise<string> {
-  if (/^accounts$/i.test(text)) return writeAccounts(reader.scoped);
+  if (/^accounts$/i.test(text)) {
+    return writeAccounts(reader.scoped, { withReadTimes: true });
+  }
   if (asksForNews(text)) return (await writeNeedsMeNow(reader.scoped, undefined)).text;
   return answerQuestion(text, { question: readQuestion(text, nowMs), nowMs }, reader);
 }
@@ -45,3 +48,9 @@ export const look: Operation = async (scoped, params) => {
   }
   return { ok: true, data: [writeNow(nowMs), ...answers].join("\n\n") };
 };
+
+/** Says what a connection may do as a chat starts. That is no use of it, and nothing is read. */
+export function writeRights(scoped: ScopedDb): string {
+  const rights = writeAccounts(scoped, { withReadTimes: false });
+  return `As this chat starts (look accounts has it as it is later):\n${rights}`;
+}

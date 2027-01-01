@@ -1,10 +1,10 @@
-import { MessageCircle, Users } from "lucide-react";
 import { useState } from "react";
 
 import type { EventGuest } from "../../lib/event/eventGuests.ts";
 import { toFirstName } from "../../lib/event/eventPeople.ts";
 import { Chip } from "../ui/chip.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SoftChoice } from "../ui/soft-choice.tsx";
 import { PersonFace } from "./PersonFace.tsx";
 
@@ -22,7 +22,7 @@ export function EventGuestsRow(props: {
   const shown = isLong && !isShowingAll ? guests.slice(0, SHOWN_AT_FIRST) : guests;
   const hiddenCount = guests.length - shown.length;
   return (
-    <FieldRow icon={<Users size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="users" size="large" />}>
       {shown.map(({ person, note }) => (
         <Chip
           key={person.email || person.name}
@@ -43,7 +43,7 @@ export function EventGuestsRow(props: {
       )}
       {onMessage !== undefined && (
         <SoftChoice onClick={onMessage}>
-          <MessageCircle size={16} strokeWidth={1.7} aria-hidden="true" />
+          <Icon name="chat" />
           {guests.length === 1 ? "Message" : "Message everyone"}
         </SoftChoice>
       )}

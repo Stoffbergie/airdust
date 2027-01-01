@@ -1,5 +1,3 @@
-import { Video } from "lucide-react";
-
 import type { MeetingNowView } from "@airdust/contracts";
 import { findCallApp } from "@airdust/shared/calendarLinks";
 
@@ -8,6 +6,7 @@ import { useLiveCall } from "../lib/calls/liveCall.ts";
 import { describeMeetingNow } from "../lib/meetingsNow.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 function MeetingNowRow(props: {
@@ -31,7 +30,7 @@ function MeetingNowRow(props: {
       >
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-soft text-ink">
           {app === undefined ? (
-            <Video size={16} strokeWidth={1.7} aria-hidden="true" />
+            <Icon name="video" />
           ) : (
             <SourceBrandIcon kind={app} size={18} isBare />
           )}

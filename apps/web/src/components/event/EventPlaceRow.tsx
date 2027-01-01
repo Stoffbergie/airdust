@@ -1,5 +1,3 @@
-import { MapPin } from "lucide-react";
-
 import { toDateKey } from "../../lib/calendarDates.ts";
 import type { EventPlace } from "../../lib/event/eventForm.ts";
 import { formatMinute, toMinute } from "../../lib/event/formTimes.ts";
@@ -7,6 +5,7 @@ import { findRoomState, offerPlaces } from "../../lib/event/roomTimes.ts";
 import { Chip } from "../ui/chip.tsx";
 import { ClashLine } from "../ui/clash-line.tsx";
 import { FieldRow } from "../ui/field-row.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
 import { PLACE_ICONS } from "./PlaceIcons.tsx";
 import { PlaceSearchField, type PlaceSearchFieldProps } from "./PlaceSearchField.tsx";
@@ -45,7 +44,7 @@ function RoomClash(props: PlaceRowProps) {
 export function EventPlaceRow(props: PlaceRowProps) {
   const { place, withCall } = props;
   return (
-    <FieldRow icon={<MapPin size={18} strokeWidth={1.6} />}>
+    <FieldRow icon={<Icon name="pin" size="large" />}>
       {withCall && (
         <Chip
           shape="thing"

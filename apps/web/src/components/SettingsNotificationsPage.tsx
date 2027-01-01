@@ -1,5 +1,3 @@
-import { Check } from "lucide-react";
-
 import type { AccountSummary } from "@airdust/contracts";
 
 import { openDesktopSystemSettings } from "../lib/desktopHost.ts";
@@ -10,6 +8,7 @@ import {
 } from "../lib/notifyingApps.ts";
 import { useNotifications } from "../lib/useNotifications.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { Icon } from "./ui/icon.tsx";
 import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SettingsPageFrame } from "./ui/settings-page-frame.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
@@ -24,7 +23,7 @@ function OtherAppRow({ app }: { readonly app: OtherNotifyingApp }) {
         aria-label={describeAppButton(app)}
         onClick={() => void openDesktopSystemSettings(`notifications-${app.id}`)}
       >
-        {app.isQuiet && <Check size={15} aria-hidden="true" />}
+        {app.isQuiet && <Icon name="check" size="small" />}
         {app.isQuiet ? "Off" : "Turn off"}
       </ActionButton>
     </SettingRow>

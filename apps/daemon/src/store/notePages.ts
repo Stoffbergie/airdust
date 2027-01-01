@@ -47,8 +47,3 @@ export function listPagesInside(
     noteId,
   ).map(({ id }) => id);
 }
-
-/** Tells whether a page has any page inside it that is not deleted. */
-export function hasPagesInside(db: DatabaseSync, noteId: string): boolean {
-  return listPagesInside(db, noteId, null).length > 0;
-}

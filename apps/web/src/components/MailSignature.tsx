@@ -1,8 +1,7 @@
-import { X } from "lucide-react";
-
 import type { LookedUpSignature, SignatureView } from "../lib/mailSignature.ts";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { Icon } from "./ui/icon.tsx";
 
 function SignaturePreview({ signature }: { readonly signature: SignatureView | "failed" }) {
   if (signature === "failed") {
@@ -42,7 +41,7 @@ export function MailSignature(props: {
               : "mt-4 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink"
           }
         >
-          {isLeftOut ? label : <X size={13} strokeWidth={2} />}
+          {isLeftOut ? label : <Icon name="x" size="small" />}
         </button>
       </IconTooltip>
     </div>
