@@ -84,10 +84,11 @@ async function changeText(message: OwnNewest, written: WrittenText): Promise<Par
   if (!(await openWhatsAppHidden())) throw refuse("whatsapp_closed");
   if (!(await canTypeOutOfSight())) throw refuseLossyEdit("WhatsApp");
   const text = toWhatsAppText(written);
-  const { reason, mayBeSent } = await runOnceFree(
+  const { reason, mayBeSent, isLeft } = await runOnceFree(
     () => (mayChange() ? describeWindowChat(session, place) : undefined),
     { kind: "change", messageId, text },
   );
+  if (isLeft === true) throw refuse("whatsapp_left");
   if (reason !== undefined && !mayBeSent) throw refuse(reason);
   return waitForText(message, text);
 }

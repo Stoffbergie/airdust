@@ -51,7 +51,7 @@ private func run(_ task: Task, progress: inout Progress) throws {
     guard let text = task.text else { return }
     let purpose = try findPurpose(of: task, in: chat)
     /// After a change the box hears nothing until the conversation was opened again.
-    defer { if task.kind == .change { try? closeChat(in: app) } }
+    defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
     if task.mayBeLeft == true { clearLeft(text, in: app) }
     try send(text, as: purpose, to: opened, in: app, progress: &progress)
 }

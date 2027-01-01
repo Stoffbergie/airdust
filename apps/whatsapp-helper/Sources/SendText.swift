@@ -88,7 +88,9 @@ private func prepare(_ purpose: Purpose, in window: ChatWindow, of app: WhatsApp
     }
 }
 
-/// Whether the box still answers or changes what it was prepared for.
+/// Whether the box still answers or changes what it was prepared for. While a message is changed
+/// WhatsApp shows neither the name of the chat nor its messages. That it is the right one was proven
+/// right before, and then by the words of the message that came in the box.
 private func isPrepared(_ purpose: Purpose, in window: ChatWindow) -> Bool {
     switch purpose {
     case .new: window.composer?.quote == nil && !window.isChanging
@@ -126,7 +128,7 @@ private func takeBack(_ text: String, from window: ChatWindow, of app: WhatsApp)
     guard let words = window.again().composer?.box.readWritten() else { return false }
     let isOurs = clean(words) == clean(text)
     if isOurs && (app.process.isActive || !empty(window, of: app)) { return false }
-    return leave(window, of: app) && clean(window.again().composer?.text ?? text).isEmpty
+    return leave(window, of: app) && window.again().composer?.box.readWritten().map(clean) == ""
 }
 
 /// Sends a text in the open conversation, once. Everything that can go wrong before Return leaves

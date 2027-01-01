@@ -7,6 +7,7 @@ export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   whatsapp_draft: "There is an unfinished message in this chat in WhatsApp.",
   whatsapp_file_refused: "WhatsApp did not take the file.",
   whatsapp_in_use: "You were using WhatsApp at that moment.",
+  whatsapp_left: "The new text may still be in the message box of WhatsApp.",
   whatsapp_locked: "The screen of your Mac was locked.",
   whatsapp_message_not_found: "The message could not be found in WhatsApp.",
   whatsapp_no_access: "Allow Accessibility access for WhatsApp in Settings first.",
