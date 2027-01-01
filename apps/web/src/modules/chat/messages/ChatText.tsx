@@ -9,7 +9,7 @@ import { ExternalLink, MESSAGE_LINK } from "../../links/ExternalLink.tsx";
 import { LinkPeek } from "../../links/LinkPeek.tsx";
 import { ChatGroupCard } from "../people/ChatGroupCard.tsx";
 import { ChatPersonCard } from "../people/ChatPersonCard.tsx";
-import { ChatPersonContext } from "../people/chatPersonContext.ts";
+import { ChatMessageContext, ChatPersonContext } from "../people/chatPersonContext.ts";
 import {
   type ChatTextPart,
   CONTINUED_SPACES,
@@ -100,6 +100,7 @@ function ChatSpan(props: {
   const { span, onOpenChannel } = props;
   const context = useContext(ChatPersonContext);
   const { channelId: activeChannelId, accountId, selfPersonId, onShowPeople } = context;
+  const message = useContext(ChatMessageContext);
   const { channelId } = span;
   if (channelId !== undefined) {
     return (
@@ -130,7 +131,7 @@ function ChatSpan(props: {
         />
       );
     }
-    if (isSlackGroup(accountId, span.text)) {
+    if (message !== undefined && isSlackGroup(accountId, span.text)) {
       return <ChatGroupCard key={name} handle={name} trigger={trigger} />;
     }
     if (onShowPeople !== undefined && context.ownNames?.includes(name) === true) {

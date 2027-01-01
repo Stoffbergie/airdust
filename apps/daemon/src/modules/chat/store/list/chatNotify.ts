@@ -153,11 +153,16 @@ export function isStoredWithPosts(message: {
   return isInChannel && (flags & FROM_APP_FLAG) === 0;
 }
 
+/** SQL that is true for a message `i` that this reach brings in. */
+function buildIsReachedSql(reachSql: string): string {
+  return `CASE ${reachSql}
+    WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
+    WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${COMES_WITH_POSTS_SQL} ELSE 0 END`;
+}
+
 function buildComesInSql(choice: ChoicePath): string {
   return `(i.created_at > IFNULL(c.meta_json ->> '${choice}.fromMs', 0)
-    AND CASE ${buildReachSql(choice, "i.created_at")}
-          WHEN 'everything' THEN 1 WHEN 'mentions' THEN (i.flags_mask & 16) != 0
-          WHEN 'posts' THEN (i.flags_mask & 16) != 0 OR ${COMES_WITH_POSTS_SQL} ELSE 0 END)`;
+    AND ${buildIsReachedSql(buildReachSql(choice, "i.created_at"))})`;
 }
 
 /**
@@ -167,6 +172,14 @@ function buildComesInSql(choice: ChoicePath): string {
 export const COMES_TO_INBOX_SQL = `IIF(
   i.created_at <= IFNULL(c.meta_json ->> '$.notify.chosenMs', 0),
   ${buildComesInSql("$.notify.before")}, ${buildComesInSql("$.notify")})`;
+
+/**
+ * SQL that is true for a stored message `i` that conversation `c` would bring in when it was
+ * written now. For those from before its app was connected, when nothing came in yet.
+ */
+export const WOULD_COME_IN_NOW_SQL = buildIsReachedSql(
+  buildReachSql("$.notify", String(Number.MAX_SAFE_INTEGER)),
+);
 
 /** SQL for what conversation `c` brought in when the message of its inbox row `i` arrived. */
 const INBOX_ROW_REACH_SQL = `IIF(

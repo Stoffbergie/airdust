@@ -410,11 +410,11 @@ export const ChannelDetailsView = Schema.Struct({
   name: Schema.String,
   sourceLabel: Schema.String,
   /** What a channel is for. Empty when nobody wrote that, and in a chat. */
-  topic: Schema.String,
+  topic: Schema.Array(ChatBodyBlock),
   /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   notify: ChatNotifyView,
-  /** The latest pictures there is a small version of. */
+  /** The latest pictures there is a small version of, or of which that is still looked up. */
   sharedPhotos: Schema.Array(SharedFileView),
   sharedFiles: Schema.Array(SharedFileView),
   /** People who wrote here, latest first. */

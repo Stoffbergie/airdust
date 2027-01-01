@@ -14,7 +14,7 @@ import { findPicturesFor } from "../../../people/store/personPictures.ts";
 import { type ChatClock, describeSettledTime } from "../messages/chatTimeLabels.ts";
 import { CHAT_INBOX_PREFIX, CHATS_WITHOUT_ROW_SQL } from "./chatsWithoutRow.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
-import { buildNewestMessageRows, UNREAD_IN_SETTLED_SQL } from "./settledChatRows.ts";
+import { buildNewestMessageRows, IS_UNREAD_IN_SETTLED_SQL } from "./settledChatRows.ts";
 
 /**
  * Chats with a row that is put away, or that the inbox leaves out because its app is quiet. One
@@ -27,12 +27,7 @@ export const IS_SETTLED_CHAT_SQL = `i.id LIKE 'chat-inbox:%' AND EXISTS (
     OR (i.state = 'open' AND NOT (${IS_IN_INBOX_SQL})))`;
 
 interface SettledRowSql extends ListedRowSql {
-  readonly unread_rank: number | null;
-}
-
-function describeUnread(rank: number | null): InboxItemView["unreadInSettled"] {
-  if (rank === null) return undefined;
-  return rank === 2 ? "wanted" : "kept_out";
+  readonly is_unread: number;
 }
 
 /**
@@ -58,7 +53,7 @@ export function readSettledChats(
   const accounts = JSON.stringify(accountIds);
   const rows = sqlAll<SettledRowSql>(
     db,
-    `SELECT row.*, row.arrived_at AS came_at, ${UNREAD_IN_SETTLED_SQL} AS unread_rank
+    `SELECT row.*, row.arrived_at AS came_at, ${IS_UNREAD_IN_SETTLED_SQL} AS is_unread
      FROM (${selectNewest(putAway)} UNION ALL ${selectNewest(withoutRow)}) row
      ORDER BY came_at DESC, id`,
     ...byRow.params,
@@ -75,7 +70,7 @@ export function readSettledChats(
     item: {
       ...mapInboxRow({ ...row, state: "settled", unread: 0 }, undefined, findPicture),
       ...describeSettledTime(row.came_at, clock),
-      unreadInSettled: describeUnread(row.unread_rank),
+      hasUnreadInSettled: row.is_unread === 1 || undefined,
     },
   }));
 }

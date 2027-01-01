@@ -25,6 +25,7 @@ import {
   IS_THREAD_REPLY_SQL,
   READ_FLAG,
 } from "./shownInChannel.ts";
+import { isTopicLastMessage } from "./teamsListedText.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
 /** Marks the person behind a chat who is not in the address book of the app. */
@@ -255,6 +256,7 @@ function toDirectMessageView(
   row: DirectMessageSqlRow,
 ): DirectMessageView {
   const isGroup = row.is_group === 1;
+  const listedText = isTopicLastMessage({ kind: "dm", source: row.source }) ? row.topic : "";
   return {
     id: row.id,
     accountId: row.account_id,
@@ -270,7 +272,7 @@ function toDirectMessageView(
     lastMessage: {
       atMs: row.last_activity_ms ?? 0,
       time: formatChatActivityTime(row.last_activity_ms, clock),
-      preview: row.last_ms === null ? row.topic : describeLastMessage(row, isGroup),
+      preview: row.last_ms === null ? listedText : describeLastMessage(row, isGroup),
     },
     unread: row.unread_count,
     ...readChatFlags(row),

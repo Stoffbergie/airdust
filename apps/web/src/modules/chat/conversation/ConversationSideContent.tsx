@@ -38,7 +38,13 @@ function DmPartnerOverview(props: {
     tint: face?.tint,
     avatarUrl: face?.avatarUrl,
   };
-  return <PersonOverview fallback={fallback} person={person} />;
+  return (
+    <PersonOverview
+      fallback={fallback}
+      person={person}
+      isUnsaved={heading.isUnsavedPerson === true}
+    />
+  );
 }
 
 /** What stands beside a conversation: its thread, its details or a group it mentions. */

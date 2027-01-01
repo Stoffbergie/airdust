@@ -2,6 +2,7 @@
 import type * as NodeHttp from "node:http";
 
 import type {
+  ChatBodyBlock,
   ChatSourceId,
   ConfiguredSourceId,
   OutOfOffice,
@@ -183,6 +184,18 @@ export interface AppFilesOnMac {
 
 /** Answers one request of the window. */
 export type AppRpcHandler = (ctx: DaemonRpcContext, params: Record<string, unknown>) => unknown;
+
+/** What a conversation is for, as its app wrote it down. */
+export interface AppTopic {
+  readonly accountId: string;
+  readonly text: string;
+  readonly findPersonName: (personKey: string) => string | undefined;
+  /** Finds a chat of the same account by the id its app has for it. */
+  readonly findChatName: (externalId: string) => string | undefined;
+}
+
+/** Reads what a conversation is for, in an app that does not write that as plain text. */
+export type TopicReader = (topic: AppTopic) => ReadonlyArray<ChatBodyBlock>;
 
 /**
  * Everything the rest of the daemon may ask of one chat app. An optional part that is missing is

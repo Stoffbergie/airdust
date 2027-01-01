@@ -26,9 +26,12 @@ const COLUMNS = `a.id, a.item_id, a.source, a.filename, a.mime_type, a.size_byte
   (SELECT json_extract(meta_json, '$.fileHosts') FROM accounts WHERE id = a.account_id)
     AS file_hosts`;
 const RECENT_FILES_LIMIT = 8;
-/** A picture there is a small one of, which SharePoint makes of any picture it hands out. */
+/**
+ * A picture there is a small one of, which SharePoint makes of any picture it hands out. Whether
+ * there is one of a picture without a place is only known once that was looked up.
+ */
 const IS_PHOTO_SQL = `(a.mime_type LIKE 'image/%'
-    AND (json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL
+    AND (a.storage_ref IS NULL OR json_extract(a.storage_ref, '$.previewUrl') IS NOT NULL
       OR (json_extract(a.storage_ref, '$.url') IS NULL AND EXISTS (
         SELECT 1 FROM accounts acc, json_each(acc.meta_json, '$.fileHosts') host
         WHERE acc.id = a.account_id

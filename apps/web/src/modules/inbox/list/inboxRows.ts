@@ -16,11 +16,11 @@ interface InboxSizes {
 
 export const INBOX_SIZES: Readonly<Record<InboxLines, InboxSizes>> = {
   two: {
-    padding: 8,
+    padding: 0,
     rowHeight: ROW_HEIGHT,
     rowGap: LINE_HEIGHT - ROW_HEIGHT,
-    labelHeight: 21.25,
-    groupMargin: 12,
+    labelHeight: 29,
+    groupMargin: 4,
   },
   one: { padding: 4, rowHeight: 30, rowGap: 0, labelHeight: 29, groupMargin: 0 },
 };
@@ -43,20 +43,6 @@ export interface InboxLayout {
   readonly isChats: boolean;
 }
 
-/** The height of the line that says there is nothing new. */
-export const NOTHING_NEW_HEIGHT = 36;
-
-/** Whether the list starts with the line that there is nothing new. */
-export function hasNothingNew(items: ReadonlyArray<InboxItem>, { isChats }: InboxLayout): boolean {
-  if (!isChats || items[0] === undefined || !isSettledChat(items[0])) return false;
-  return items.every((item) => item.unreadInSettled !== "wanted");
-}
-
-/** Where the first group starts. */
-function measureStart(hasNothingNewLine: boolean, { padding, rowGap }: InboxSizes): number {
-  return padding + (hasNothingNewLine ? NOTHING_NEW_HEIGHT + rowGap : 0);
-}
-
 /** Puts the items under their headings, and works out where each of those is in the list. */
 export function groupItems(
   items: ReadonlyArray<InboxItem>,
@@ -64,7 +50,7 @@ export function groupItems(
 ): ReadonlyArray<InboxGroup> {
   const list = INBOX_SIZES[layout.lines];
   let firstIndex = 0;
-  let nextTop = measureStart(hasNothingNew(items, layout), list);
+  let nextTop = list.padding;
   return [...Map.groupBy(items, (item) => item.group)].map(([name, inGroup]) => {
     const isSettled = layout.isChats && isSettledChat(inGroup[0]!);
     const lines = isSettled ? "one" : layout.lines;
