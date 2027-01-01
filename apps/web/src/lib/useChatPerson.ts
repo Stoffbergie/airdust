@@ -172,3 +172,17 @@ export function useChatPerson(options: {
 
   return person;
 }
+
+/** Whether someone was read at this revision or later, and not only before it. */
+export function useIsChatPersonCurrent(
+  channelId: string,
+  personId: string,
+  revision: number,
+): boolean {
+  const key = cacheKey(channelId, personId);
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribeToPerson(key, onStoreChange),
+    [key],
+  );
+  return useSyncExternalStore(subscribe, () => (personCache.get(key)?.revision ?? -1) >= revision);
+}

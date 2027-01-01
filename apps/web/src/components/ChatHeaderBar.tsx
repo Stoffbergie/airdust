@@ -17,9 +17,17 @@ const APP_NAME = { ...CHAT_SOURCE_NAMES, teams: "Microsoft Teams" };
 const HEADING_NAME =
   "min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink";
 
-/** What is known of the other person says more than the list, and was asked for at least as late. */
-function findShownState(face: ChatFace, partner: ChatPersonView | null) {
-  return partner === null || partner.presence === "unknown" ? face : partner;
+type PersonState = Pick<ChatPersonView, "presence" | "awaySince" | "until" | "outOfOffice">;
+
+/** What is known of the other person says more than the list, unless the list is newer. */
+function findShownState(
+  face: ChatFace,
+  partner: ChatPersonView | null,
+  isPartnerCurrent: boolean,
+): PersonState {
+  if (partner === null || partner.presence === "unknown") return face;
+  const isListNewer = !isPartnerCurrent && face.presence !== "unknown";
+  return isListNewer && face.presence !== partner.presence ? face : partner;
 }
 
 /** Picture of the person or group. A channel has none and shows the app it is in. */
@@ -41,12 +49,12 @@ function HeadingPicture(props: { readonly heading: ChatHeading }) {
 function PersonHeading(props: {
   readonly heading: ChatHeading;
   readonly face: ChatFace;
-  readonly partner: ChatPersonView | null;
+  readonly shown: PersonState;
   readonly onShowPerson: () => void;
 }) {
   const { heading, face, onShowPerson } = props;
   const place = `${APP_NAME[heading.source]}, ${heading.workspaceName}`;
-  const state = describePresence(findShownState(face, props.partner));
+  const state = describePresence(props.shown);
   return (
     <>
       <IconTooltip label={state ?? place} note={state === undefined ? undefined : place}>
@@ -70,22 +78,23 @@ function PersonHeading(props: {
   );
 }
 
-/** Shows the other person as they are known, also when the chat is not in the list. */
-function addPartner(heading: ChatHeading, partner: ChatPersonView | null): ChatHeading {
-  if (partner === null) return heading;
+/** The face in the list, or that of the other person when the chat is not there. */
+function findFace(
+  heading: ChatHeading | undefined,
+  partner: ChatPersonView | null,
+): ChatFace | undefined {
+  if (heading === undefined || heading.face !== undefined) return heading?.face;
+  if (partner === null) return undefined;
   const look = resolvePersonIdentity(partner, { name: heading.name });
-  const face = heading.face ?? { ...look, isGroup: false, presence: "unknown" };
-  return { ...heading, face: { ...face, presence: findShownState(face, partner).presence } };
+  return { ...look, isGroup: false, presence: partner.presence };
 }
 
 function PartnerState(props: {
-  readonly heading: ChatHeading;
+  readonly shown: PersonState;
   readonly partner: ChatPersonView | null;
 }) {
-  const { heading, partner } = props;
-  const { face } = heading;
-  if (face === undefined || face.isGroup) return null;
-  const words = describeReach(findShownState(face, partner));
+  const { shown, partner } = props;
+  const words = describeReach(shown);
   return (
     <>
       {words !== undefined && (
@@ -118,6 +127,8 @@ export function ChatHeaderBar(props: {
   readonly page: string;
   /** The other person of a one-to-one chat, once they are known. */
   readonly partner: ChatPersonView | null;
+  /** Whether they were read at least as late as the chat list. */
+  readonly isPartnerCurrent: boolean;
   /** While nothing of it comes into the inbox. */
   readonly isMuted: boolean;
   /** Shows the details of the other person of a one-to-one chat. */
@@ -125,13 +136,15 @@ export function ChatHeaderBar(props: {
   /** Buttons on the right. */
   readonly children: ReactNode;
 }) {
-  const heading = props.heading && addPartner(props.heading, props.partner);
-  const face = heading?.face;
+  const { heading, partner } = props;
+  const face = findFace(heading, partner);
+  const personFace = face?.isGroup === false ? face : undefined;
+  const shown = personFace && findShownState(personFace, partner, props.isPartnerCurrent);
   return (
     <header className="airdust-drag-region flex h-[54px] shrink-0 items-center gap-2.5 border-b border-hairline pr-[18px] pl-6 @max-[440px]:pr-3 @max-[440px]:pl-4">
       {heading !== undefined && (
         <>
-          {face === undefined || face.isGroup ? (
+          {personFace === undefined || shown === undefined ? (
             <>
               <HeadingPicture heading={heading} />
               <h2 className={HEADING_NAME}>{heading.name}</h2>
@@ -139,15 +152,15 @@ export function ChatHeaderBar(props: {
           ) : (
             <PersonHeading
               heading={heading}
-              face={face}
-              partner={props.partner}
+              face={{ ...personFace, presence: shown.presence }}
+              shown={shown}
               onShowPerson={props.onShowPerson}
             />
           )}
           {heading.isUnsavedPerson === true && (
             <span className="shrink-0 text-[12.5px] text-ink-muted">Not in your contacts</span>
           )}
-          <PartnerState heading={heading} partner={props.partner} />
+          {shown !== undefined && <PartnerState shown={shown} partner={partner} />}
           {props.isMuted && (
             <span role="img" aria-label="Muted" title="Muted" className="shrink-0 text-ink-muted">
               <Icon name="bell-off" size="small" />
