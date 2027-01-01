@@ -3,8 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { parsePlist } from "../formats/plistFile.ts";
 import { findEnvelopeIndex } from "./mailPaths.ts";
-import { parsePlist } from "./plistFile.ts";
 
 const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 const MAX_SETTINGS_BYTES = 20 * 1024 * 1024;

@@ -6,8 +6,8 @@ import * as NodePath from "node:path";
 import { NotifyingApp } from "@airdust/contracts";
 import { NOTIFYING_APP_IDS } from "@airdust/shared/notifyingApps";
 
+import { parsePlist } from "./formats/plistFile.ts";
 import { asRecord, asRecords } from "./jsonValue.ts";
-import { parsePlist } from "./mail/plistFile.ts";
 import { probeFullDiskAccess } from "./permissionsProbe.ts";
 
 const SETTINGS_PATH =
