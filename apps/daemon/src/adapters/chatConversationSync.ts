@@ -149,7 +149,7 @@ function listInboxMessages(store: StoreDb, { target, messages }: ProjectToInboxA
   const idOf = (message: ParsedChatMessage) => buildChatMessageId(target, message.externalId);
   const replyIds = messages.filter(isOnlyInThread).map(idOf);
   const readIds = new Set(listReadMessages(store, replyIds));
-  return messages.filter((message) => !readIds.has(idOf(message)));
+  return messages.filter((message) => message.isDeleted !== true && !readIds.has(idOf(message)));
 }
 
 /** Up to where replies count as read by themselves. Where they are quotes, only those marked so. */
