@@ -23,6 +23,7 @@ import { listSlackConversations } from "./slackConversationList.ts";
 import { planChannelRead } from "./slackDeepReads.ts";
 import { fetchSlackOwnEmoji } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
+import { slackTsToMs } from "./slackMessage.ts";
 import { createSlackMessageChanger } from "./slackMessageChanges.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
 import { markSlackRead, markSlackThreadRead } from "./slackReadMarks.ts";
@@ -32,7 +33,9 @@ import {
   noteStoredThreads,
   type SlackChannelReader,
 } from "./slackThreads.ts";
+import { isToldDeleted, listToldReplies } from "./slackToldDeletions.ts";
 
+/** A newer message can be missing because it was just sent, unless Slack said it was deleted. */
 const JUST_SENT_MARGIN_MS = 10_000;
 
 interface FetchedSlackPage extends Pick<SlackMessagePage, "messages" | "checkedFromMs"> {
@@ -55,14 +58,19 @@ function findDeletedMessages(
   pages: ReadonlyArray<FetchedSlackPage>,
   checkedUntilMs: number,
 ): ReadonlyArray<string> {
-  return pages.flatMap((page) =>
+  const missingIds = pages.flatMap((page) =>
     findMissingChatMessages(store, target, {
       parentExternalId: page.parentExternalId,
       fromMs: page.checkedFromMs,
-      beforeMs: Math.min(checkedUntilMs, page.completeToMs ?? checkedUntilMs),
+      beforeMs: page.completeToMs ?? Infinity,
       externalIds: new Set(page.messages.map((message) => message.externalId)),
-    }),
+    }).filter(
+      (externalId) =>
+        slackTsToMs(externalId) < checkedUntilMs ||
+        isToldDeleted(target.containerExternalId, externalId),
+    ),
   );
+  return [...missingIds, ...listToldReplies(target.containerExternalId)];
 }
 
 async function fetchPage(
@@ -94,14 +102,18 @@ async function fetchPage(
     plan.keepChats || before !== undefined ? messages : messages.filter(plan.shouldKeepRoot);
   const withoutReplies = toEmptyThreadPages(keptMessages);
   const pages: ReadonlyArray<FetchedSlackPage> = [
-    { ...history, messages: keptMessages },
+    { ...history, messages: keptMessages, completeToMs: before?.ms },
     ...threads.pages,
     ...withoutReplies,
   ];
   const deletionPages: ReadonlyArray<FetchedSlackPage> =
     keptMessages.length === messages.length
       ? pages
-      : [{ ...history, messages }, ...threads.pages, ...toEmptyThreadPages(messages)];
+      : [
+          { ...history, messages, completeToMs: before?.ms },
+          ...threads.pages,
+          ...toEmptyThreadPages(messages),
+        ];
   const keptCompleteFromMs =
     plan.keepChats || before !== undefined || keptMessages.length === messages.length
       ? history.completeFromMs

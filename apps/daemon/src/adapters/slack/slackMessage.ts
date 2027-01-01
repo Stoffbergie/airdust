@@ -27,6 +27,8 @@ import {
 import { readSlackUserGroup } from "./slackUserGroupCache.ts";
 import { isSlackUserGroupId, resolveSlackUserGroup } from "./slackUserGroups.ts";
 
+/** What Slack leaves of a deleted message that has replies. */
+const DELETED_PLACE_SUBTYPE = "tombstone";
 const HOUSEKEEPING_SUBTYPES = new Set([
   "bot_add",
   "bot_remove",
@@ -213,5 +215,6 @@ export async function parseSlackMessage(args: {
     files,
     links: readSlackLinks(msg),
     unnamedSource,
+    isDeleted: msg["subtype"] === DELETED_PLACE_SUBTYPE || undefined,
   };
 }
