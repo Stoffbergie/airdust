@@ -55,8 +55,12 @@ export function listQuotedWith(
   ).map(({ id }) => id);
 }
 
-function listLinks(message: BodyRow & { readonly snippet: string }): ReadonlyArray<string> {
-  return splitWebLinks(writeChatText(message)).flatMap(({ href }) => href ?? []);
+function listLinks(
+  db: DatabaseSync,
+  chatId: string,
+  message: BodyRow & { readonly snippet: string },
+): ReadonlyArray<string> {
+  return splitWebLinks(writeChatText(db, chatId, message)).flatMap(({ href }) => href ?? []);
 }
 
 /**
@@ -87,10 +91,12 @@ export function listEarlierLinks(
     EARLIER_MESSAGES_READ,
     JSON.stringify(place.shown.map(({ id }) => id)),
   );
-  const shownLinks = new Set(place.shown.flatMap(listLinks));
+  const shownLinks = new Set(
+    place.shown.flatMap((message) => listLinks(db, place.chatId, message)),
+  );
   const links = new Map<string, EarlierLink>();
   for (const row of rows) {
-    for (const href of listLinks(row)) {
+    for (const href of listLinks(db, place.chatId, row)) {
       if (shownLinks.has(href) || links.has(href)) continue;
       links.set(href, { link: href, from: row.sender_name, at: formatLocalIso(row.created_at) });
       if (links.size === EARLIER_LINK_LIMIT) return [...links.values()];
