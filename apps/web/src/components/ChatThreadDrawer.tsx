@@ -49,6 +49,7 @@ interface ChatThreadDrawerProps {
 }
 
 const LOADING_NOTE = "Loading replies…";
+const DELETED_NOTE = "This message was deleted.";
 
 /** What the thread says about replies that are not here. */
 function describeMissingReplies(
@@ -56,6 +57,9 @@ function describeMissingReplies(
   loadStatus: ReturnType<typeof useOpenedThread>,
 ): string | undefined {
   const { parentMessage, replies } = props;
+  if (parentMessage === undefined && replies.length === 0 && loadStatus === "empty") {
+    return DELETED_NOTE;
+  }
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
   const isStartMissing = parentMessage === undefined && loadStatus !== "loading";
   const isMissingSome = isStartMissing || (parentMessage?.replyCount ?? 0) > deliveredCount;

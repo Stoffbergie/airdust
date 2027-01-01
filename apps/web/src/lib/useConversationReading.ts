@@ -1,7 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { chatDraftKey } from "./chatDelivery.ts";
+import { subscribe } from "./draftStorage.ts";
+import { useHasStartedReply } from "./savedDrafts.ts";
+import { hasTextsInPlace } from "./sendReply.ts";
+import type { OpenConversation } from "./useOpenChat.ts";
 import { useWindowFocus } from "./useWindowFocus.ts";
 
 /** Asks for the newest messages of a conversation when it opens. */
@@ -87,4 +92,23 @@ export function useConversationReading(options: {
         : callDaemonRpc("chat.markThreadRead", { channelId, parentId: threadParentId });
     void marked.catch(() => undefined);
   }, [channelId, threadParentId, newsKey, shownFromMs, isNewestVisible, isFocused]);
+}
+
+/**
+ * The picked thread, once some of it is there to show or reading it failed. One that was deleted
+ * stays for as long as a reply to it is in its box, or on its way from there.
+ */
+export function useOpenThread(conversation: OpenConversation) {
+  const { channelId, threadParentId, messages, threadMessages, loading } = conversation;
+  const boxKey = chatDraftKey(channelId, threadParentId ?? undefined);
+  const isWriting = useHasStartedReply(boxKey);
+  const isSending = useSyncExternalStore(subscribe, () => hasTextsInPlace(boxKey));
+  if (threadParentId === null) return undefined;
+  const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === threadParentId);
+  const replies = threadMessages.filter((msg) => msg.id !== threadParentId);
+  const isThere = parentMessage !== undefined || replies.length > 0;
+  const isGoneWithText = (isWriting || isSending) && conversation.threadAskedAtMs >= 0;
+  return isThere || isGoneWithText || loading.hasThreadFailed
+    ? { parentId: threadParentId, parentMessage, replies }
+    : undefined;
 }

@@ -6,7 +6,7 @@ import { type ChatHeading, listOwnNames } from "../lib/chatHeading.ts";
 import { ChatPersonContext, resolveSelfPersonId, useOwnLook } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import type { MentionedGroup } from "../lib/useChatGroup.ts";
-import { useOpenedConversation } from "../lib/useConversationReading.ts";
+import { useOpenedConversation, useOpenThread } from "../lib/useConversationReading.ts";
 import { useDmPartner } from "../lib/useDmPartner.ts";
 import { isConversationCovered, useCoverWatch } from "../lib/useIsCovered.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -51,25 +51,17 @@ export interface ConversationPaneProps extends ConversationActions {
 
 type WantedPane = "details" | MentionedGroup | null;
 
-/** The picked thread, once some of it is there to show or reading it failed. */
-function resolveOpenThread(conversation: OpenConversation) {
-  const { threadParentId, messages, threadMessages, loading } = conversation;
-  if (threadParentId === null) return undefined;
-  const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === threadParentId);
-  const replies = threadMessages.filter((msg) => msg.id !== threadParentId);
-  return parentMessage === undefined && replies.length === 0 && !loading.hasThreadFailed
-    ? undefined
-    : { parentId: threadParentId, parentMessage, replies };
-}
-
 /** What is beside a conversation. A thread goes before what was asked for. */
-function resolveSidePane({ conversation, heading }: ConversationPaneProps, wanted: WantedPane) {
-  const openThread = resolveOpenThread(conversation);
+function resolveSidePane(
+  { conversation, heading }: ConversationPaneProps,
+  openThread: ReturnType<typeof useOpenThread>,
+  wanted: WantedPane,
+) {
   const shown = openThread === undefined && heading !== undefined ? wanted : null;
   if (shown === null || shown === "details") {
-    return { openThread, group: null, details: shown === null ? null : conversation.details };
+    return { group: null, details: shown === null ? null : conversation.details };
   }
-  return { openThread, group: shown, details: null };
+  return { group: shown, details: null };
 }
 
 /**
@@ -81,7 +73,8 @@ function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HT
   const { channelId, focusedMessage, isTimelineHidden: isCovered } = conversation;
   const [wanted, setWanted] = useState<WantedPane>(null);
   const [place, setPlace] = useState({ channelId, focusedMessage, clickCount });
-  const { openThread, group, details } = resolveSidePane(props, wanted);
+  const openThread = useOpenThread(conversation);
+  const { group, details } = resolveSidePane(props, openThread, wanted);
   const hasSidePane = group !== null || details !== null || openThread !== undefined;
   useCoverWatch(conversationRef, hasSidePane, conversation.setIsTimelineHidden);
   const isAtOtherMessage = focusedMessage !== null && place.focusedMessage !== focusedMessage;
