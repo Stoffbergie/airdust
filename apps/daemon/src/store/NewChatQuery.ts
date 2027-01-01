@@ -11,11 +11,11 @@ import type {
 import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
+import { queryMailedPeople } from "../adapters/mail/mailedPeople.ts";
 import { isBotPersonKey } from "./chatAuthorId.ts";
 import { listChatMemberKeys } from "./chatPeople.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
 import { listEveryoneToMention } from "./everyoneToMention.ts";
-import { queryMailedPeople } from "./mailedPeople.ts";
 import { listGroupsToMention } from "./mentionGroups.ts";
 import {
   type AccountPerson,

@@ -3,13 +3,13 @@ import type { AvatarTint, SearchResultView, SourceKind } from "@airdust/contract
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
 import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { findUnstoredMail } from "../adapters/mail/SearchMailQuery.ts";
 import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { readFirstName } from "./ChatListQuery.ts";
 import { shownFolderMessageId } from "./mailIdentity.ts";
 import { readOwnPictureUrl } from "./personPictures.ts";
 import { resolveSearchTargetId } from "./SearchEntityQueries.ts";
 import { findItemRows, findRowsNamedOnly, type FoundItemRow } from "./SearchItemQuery.ts";
-import { findUnstoredMail } from "./SearchMailQuery.ts";
 import {
   type AnswerContext,
   findShownCopy,

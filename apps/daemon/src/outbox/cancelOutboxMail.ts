@@ -2,8 +2,8 @@ import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
 import { returnToDraft } from "../store/draftApprovals.ts";
-import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseOutgoingFiles } from "./outgoingFiles.ts";

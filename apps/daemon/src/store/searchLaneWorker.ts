@@ -3,6 +3,12 @@ import * as NodePath from "node:path";
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { keepMailWordIndexIn } from "../adapters/mail/mailWordIndex.ts";
+import {
+  describeNewestMail,
+  describeReadableMail,
+  indexMailTexts,
+  prepareMailSearch,
+} from "../adapters/mail/SearchMailQuery.ts";
 import { ensureLaterIndexes } from "./laterIndexes.ts";
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
 import { answerSearch } from "./SearchAnswerQuery.ts";
@@ -13,12 +19,6 @@ import type {
   SearchLaneResponse,
   SearchLaneWorkerData,
 } from "./SearchLane.ts";
-import {
-  describeNewestMail,
-  describeReadableMail,
-  indexMailTexts,
-  prepareMailSearch,
-} from "./SearchMailQuery.ts";
 import { StoreConnection } from "./StoreConnection.ts";
 
 const MAIL_REFRESH_INTERVAL_MS = 15_000;

@@ -8,14 +8,14 @@ import type {
 } from "@airdust/contracts";
 import { blocksToText } from "@airdust/shared/noteText";
 
+import { queryMailThreadDetail } from "../adapters/mail/MailDetailQuery.ts";
+import { queryThreadMessages } from "../adapters/mail/MailThreadMessages.ts";
 import { queryCalendarEventById } from "./CalendarViewQuery.ts";
 import { queryChatPerson } from "./ChatPersonQuery.ts";
 import { queryChatMessages } from "./ChatQueries.ts";
 import type { ChatClock } from "./chatTimeLabels.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { queryHoverPeek } from "./InboxPeekQuery.ts";
-import { queryMailThreadDetail } from "./MailDetailQuery.ts";
-import { queryThreadMessages } from "./MailThreadMessages.ts";
 import { resolveTeamsDmPersonKey } from "./newChatPeople.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
