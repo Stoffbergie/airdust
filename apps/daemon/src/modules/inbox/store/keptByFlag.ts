@@ -8,8 +8,8 @@ import { type InboxRowSql, SHOWN_SELECT } from "./inboxSelect.ts";
 
 /**
  * Reads the settled mail and invitations that their flag keeps in the list, all of them or only
- * those with certain ids. What was only ever flagged in Apple Mail is not among them, as years of
- * old mail can be.
+ * those with certain ids. Mail that was only ever flagged in Apple Mail is not among them, as years
+ * of old mail can be.
  */
 export function readKeptByFlag(
   db: DatabaseSync,
@@ -19,8 +19,8 @@ export function readKeptByFlag(
   const filter = filterByIds("i.id", ids);
   const rows = sqlAll<InboxRowSql>(
     db,
-    `${SHOWN_SELECT} WHERE t.is_flag_kept = 1
-       AND i.kind IN ('mail', 'calendar') AND i.flagged = 1 AND +i.state = 'settled'
+    `${SHOWN_SELECT} WHERE (i.kind = 'calendar' OR (i.kind = 'mail' AND t.is_flag_kept = 1))
+       AND i.flagged = 1 AND +i.state = 'settled'
        AND i.account_id IN (SELECT value FROM json_each(?)) ${filter.sql}`,
     JSON.stringify(accountIds),
     ...filter.params,
