@@ -15,7 +15,6 @@ import {
 } from "../../store/storedReminderLinks.ts";
 import { removeStoredRows } from "../noteReminderSettings.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
-import { showReminderFromCopy, syncRemindersFromDisk } from "../syncReminders.ts";
 import { isMadeUpReminderId, type ReminddRecord } from "./reminddReader.ts";
 import {
   askForReminderAccess,
@@ -37,6 +36,7 @@ import {
   type ReminderRemoval,
 } from "./reminderRemovals.ts";
 import { loadStoredReminder } from "./storedReminder.ts";
+import { showReminderFromCopy, syncRemindersFromDisk } from "./syncReminders.ts";
 
 /** Longer than the undo toast stays up, so an undo the user can see always wins. */
 const REMOVE_DELAY_MS = 10_000;
