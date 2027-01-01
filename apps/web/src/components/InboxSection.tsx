@@ -49,7 +49,10 @@ function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
     directMessages: ws.directMessages,
     clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
     openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
-    onOpenChat: (chatId) => openChat(ws, chatId),
+    onOpenChat: (chatId, { isForWriting }) => {
+      openChat(ws, chatId);
+      if (!isForWriting) ws.reopenChat(null, null);
+    },
     onSearchMessages: (text) => {
       ws.setSearchedText(text);
       ws.setActiveModal("command-palette");

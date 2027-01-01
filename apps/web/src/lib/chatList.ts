@@ -22,7 +22,8 @@ interface ListClock {
  * date. It is about when the thing came in, also when it was snoozed and came back later.
  */
 function readTimeInNew(item: InboxItem, { nowMs, useUtc }: ListClock): string {
-  if (!KINDS_DATED_BY_ARRIVAL.has(item.kind) || item.arrivedAt === 0) return item.time;
+  if (!KINDS_DATED_BY_ARRIVAL.has(item.kind)) return item.time;
+  if (item.arrivedAt === 0) return "";
   const label = formatDayLabel(item.arrivedAt, nowMs, useUtc);
   const [weekday = "", day, month, ...year] = label.split(" ");
   if (month === undefined) return item.time;

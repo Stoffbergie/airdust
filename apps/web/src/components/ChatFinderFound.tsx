@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useDeferredValue, useLayoutEffect, useRef } from "react";
 
 import { FoundWordsContext } from "../lib/foundWords.ts";
 import type { InboxLines } from "../lib/look.ts";
@@ -7,6 +7,9 @@ import type { ChatFinder } from "../lib/useChatFinder.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { InboxFeedList, type InboxRowListProps } from "./InboxFeedList.tsx";
 import { Icon } from "./ui/icon.tsx";
+
+/** How many rows come with the first letter. The rest follows right after, for it to show at once. */
+const FIRST_ROWS = 16;
 
 const NO_NOTICES: ReadonlyMap<string, RowNotice> = new Map();
 
@@ -35,6 +38,7 @@ export function ChatFinderFound(props: {
 }) {
   const { finder } = props;
   const areaRef = useRef<HTMLDivElement>(null);
+  const hasAllRows = useDeferredValue(true, false);
   useStartAtTop(areaRef, finder);
   const text = finder.text.trim();
   return (
@@ -50,7 +54,7 @@ export function ChatFinderFound(props: {
             pointedId={finder.pointedItem?.id}
             lines={finder.isTyped ? "one" : props.lines}
             isChats={!finder.isTyped}
-            items={props.rows}
+            items={hasAllRows ? props.rows : props.rows.slice(0, FIRST_ROWS)}
             noticeById={finder.isTyped ? NO_NOTICES : props.noticeById}
             onSelectItem={props.onSelectItem}
             onClickSelected={props.onClickSelected}

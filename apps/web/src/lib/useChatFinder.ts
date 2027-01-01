@@ -20,7 +20,7 @@ export interface ChatFinderSource {
   readonly clock: SearchClock;
   /** The chat on screen, when it was opened from somewhere else than the list. */
   readonly openedChatId: string | undefined;
-  readonly onOpenChat: (chatId: string) => void;
+  readonly onOpenChat: (chatId: string, options: { readonly isForWriting: boolean }) => void;
   readonly onSearchMessages: (text: string) => void;
 }
 
@@ -106,6 +106,7 @@ export function useChatFinder(
     isTyped,
     words: isTyped ? splitTypedWords(text) : NO_WORDS,
     pointedItem: found?.[pointedAt],
+    pointAt: setPointedAt,
     movePointer: (step: number) =>
       setPointedAt((prev) => Math.max(0, Math.min((found?.length ?? 0) - 1, prev + step))),
     changeText: (next: string) => lookFor({ text: next, app }),
