@@ -1,13 +1,10 @@
 // @effect-diagnostics globalTimers:off globalDate:off
 import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
-import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import {
-  type MailWritebackResult,
-  planMailWriteback,
-  runMailWriteback,
-} from "../adapters/mail/mailWriteback.ts";
-import { recordStep } from "../feedback/traceRecorder.ts";
+import { recordStep } from "../../feedback/traceRecorder.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import type { MailScriptRunner } from "./mailScripting.ts";
+import { type MailWritebackResult, planMailWriteback, runMailWriteback } from "./mailWriteback.ts";
 import {
   cancelMailMove,
   claimDueMailWriteback,
@@ -22,8 +19,7 @@ import {
   type QueuedMailWriteback,
   resumeInterruptedMailWriteback,
   retryMailWriteback,
-} from "../store/MailWritebackQueue.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
+} from "./MailWritebackQueue.ts";
 
 /** Time to move something back to the inbox before Apple Mail moves it. */
 const MOVE_DELAY_MS = 10_000;

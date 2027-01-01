@@ -9,6 +9,12 @@ import {
   oweReadOfPutAwayRow,
 } from "../adapters/chatOwedReads.ts";
 import { markPassedMessageRead } from "../adapters/chatReadMarks.ts";
+import { requireTargetFolder } from "../adapters/mail/mailFolderMove.ts";
+import {
+  dropWaitingMailMove,
+  type MailTargetFolder,
+  takeRefusedMailMoves,
+} from "../adapters/mail/MailWritebackQueue.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
@@ -16,16 +22,10 @@ import {
   toggleInboxItemFlag,
 } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
-import {
-  dropWaitingMailMove,
-  type MailTargetFolder,
-  takeRefusedMailMoves,
-} from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { querySnoozePresets } from "../store/SnoozePresetsQuery.ts";
 import { runInBackground } from "./chatReadRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { requireTargetFolder } from "./mailFolderMove.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;

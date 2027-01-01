@@ -1,6 +1,5 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { hasFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { TableReads } from "../../store/TableChanges.ts";
 import { BACKGROUND_LOCK_WAIT_MS, readNewestRowId } from "./envelopeReader.ts";
@@ -14,6 +13,7 @@ import {
 } from "./mailIndexContents.ts";
 import { isIndexOfLastSync, readAwaitedMessages } from "./mailIndexGeneration.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
+import { hasFinishedMailMoves } from "./MailWritebackQueue.ts";
 import { readEnvelopeIndexInSteps } from "./sharedEnvelopeIndex.ts";
 
 const LOOK_FOR_BODIES_MS = 60_000;

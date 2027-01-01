@@ -11,6 +11,7 @@ import type {
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { KnownFailure } from "@airdust/shared/knownFailure";
 
+import { shownFolderMessageId } from "../../store/mailIdentity.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import {
   BACKGROUND_LOCK_WAIT_MS,
@@ -21,7 +22,6 @@ import {
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { type CatalogMailbox, isContainerMailbox } from "./mailboxCatalog.ts";
-import { shownFolderMessageId } from "./mailIdentity.ts";
 import { readIndexFileStamp } from "./mailPaths.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
 

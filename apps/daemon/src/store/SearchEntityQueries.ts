@@ -4,12 +4,8 @@ import type { GlobalSearchResponse, SourceKind } from "@airdust/contracts";
 import { readTeamName } from "@airdust/shared/chatPlace";
 import { isChatSource } from "@airdust/shared/chatSources";
 
-import {
-  shownFolderIdOfStored,
-  shownMessageId,
-  type StoredMailIdentity,
-} from "../adapters/mail/mailIdentity.ts";
 import { CHAT_SOURCES_SQL } from "./chatSourcesSql.ts";
+import { shownFolderIdOfStored, shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import { buildRangeCondition, IS_NOT_UNSENT_SQL, limitFiles } from "./searchConditions.ts";

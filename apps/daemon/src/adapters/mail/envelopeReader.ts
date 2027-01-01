@@ -1,14 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type { DatabaseSync } from "node:sqlite";
 
-import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
-import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import {
   identityOfCurrent,
   identityOfStored,
   isCompletedMessage,
   type StoredMailIdentity,
-} from "./mailIdentity.ts";
+} from "../../store/mailIdentity.ts";
+import { hasTable, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import { decodeMimeHeaderWord, nameSender } from "./mailSyncHelpers.ts";
 import { readNewestRowIds } from "./newestMailReader.ts";
 import { readInParts } from "./readInParts.ts";

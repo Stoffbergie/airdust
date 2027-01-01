@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { identityOfCurrent } from "../../store/mailIdentity.ts";
 import { hasTable, sqlAll } from "../../store/queryRows.ts";
 import {
   buildRangeCondition,
@@ -18,7 +19,6 @@ import {
   subjectPrefixOf,
 } from "./envelopeReader.ts";
 import { isWantedFile, toFileParams } from "./mailFileSearch.ts";
-import { identityOfCurrent } from "./mailIdentity.ts";
 import { withMailWordIndex } from "./mailWordIndex.ts";
 
 const BATCH_SIZE = 200;

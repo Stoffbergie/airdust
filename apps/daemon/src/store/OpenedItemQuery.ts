@@ -8,8 +8,8 @@ import {
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
 import { toFolderItem } from "../adapters/mail/mailFolders.ts";
-import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryInboxItemById } from "./InboxQueries.ts";
+import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
 function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefined {

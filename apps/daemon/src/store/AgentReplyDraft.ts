@@ -3,7 +3,6 @@ import type { AvatarTint, MailReplyTargets } from "@airdust/contracts";
 import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
-import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { createAgentChatDraft } from "./AgentChatDraft.ts";
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
@@ -11,6 +10,7 @@ import { refuseMentions } from "./agentMentions.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
 import { findChatToAnswer } from "./chatToAnswer.ts";
 import { findFolderMail } from "./FolderMailQuery.ts";
+import { shownMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
 import {
   type AuthoredMailMessage,
   type MailThreadKey,

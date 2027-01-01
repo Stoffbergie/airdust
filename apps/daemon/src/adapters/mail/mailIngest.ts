@@ -1,3 +1,4 @@
+import { isSameMessage, type StoredMailIdentity } from "../../store/mailIdentity.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { moveCompletedMailLinks } from "../../store/storedReminderLinks.ts";
@@ -5,7 +6,6 @@ import { keepInviteReply } from "../calendar/inviteReplies.ts";
 import { htmlToParagraphs } from "../formats/htmlText.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
-import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
 import { isAnotherMessage } from "./storedMailFiles.ts";
 
