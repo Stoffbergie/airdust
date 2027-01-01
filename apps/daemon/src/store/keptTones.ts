@@ -35,8 +35,10 @@ export function changeKeptTone(store: StoreDb, { accountId, receiver, words }: K
       .run(accountId, receiver);
   } else {
     store.db
-      .prepare(`UPDATE receiver_tones SET words = ? WHERE account_id = ? AND receiver = ?`)
-      .run(text, accountId, receiver);
+      .prepare(
+        `INSERT OR REPLACE INTO receiver_tones(account_id, receiver, words) VALUES (?, ?, ?)`,
+      )
+      .run(accountId, receiver, text);
   }
   store.bumpRevision();
 }

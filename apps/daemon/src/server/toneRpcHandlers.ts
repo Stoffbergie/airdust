@@ -8,7 +8,10 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 export const TONE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "tones.find": (ctx, p) => {
     const receivers = Array.isArray(p["receivers"]) ? p["receivers"].map(String) : [];
-    return findKeptTones(ctx.store, { accountId: str(p, "accountId") || undefined, receivers });
+    return findKeptTones(ctx.store, {
+      accountId: str(p, "accountId") || undefined,
+      receivers,
+    });
   },
   "tones.change": (ctx, p) => {
     changeKeptTone(ctx.store, {

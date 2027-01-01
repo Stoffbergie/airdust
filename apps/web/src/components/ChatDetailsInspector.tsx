@@ -173,7 +173,7 @@ export function ChatDetailsInspector(props: ChatDetailsInspectorProps) {
               syncLookedAt();
             }}
           />
-          <KeptTone receivers={[details.channelId]} />
+          <KeptTone receivers={[details.channelId]} revision={props.revision} />
           <SharedLinks channelId={details.channelId} messages={props.messages} />
           <SharedPhotos photos={details.sharedPhotos} onShowMessage={props.onShowMessage} />
           <SharedFiles files={details.sharedFiles} onShowMessage={props.onShowMessage} />

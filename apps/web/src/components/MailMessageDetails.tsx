@@ -2,6 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type ReactNode, useState } from "react";
 
 import type { MailPerson, MailThreadMessage } from "@airdust/contracts";
+import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
 import { useDismissOnCover } from "../lib/dismissMenus.ts";
 import { describeRecipients } from "../lib/mailPeople.ts";
@@ -27,10 +28,15 @@ function DetailText({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** The addresses of everyone else on a mail. */
-function listOthers(people: ReadonlyArray<MailPerson>): ReadonlyArray<string> {
-  const others = people.filter(({ isMe, email }) => !isMe && email !== "");
-  return [...new Set(others.map(({ email }) => email.trim().toLowerCase()))];
+/** The addresses of everyone else on a mail, and where an answer to it goes. */
+function listOthers(
+  { to, cc, replyTargets }: MailThreadMessage,
+  sender: MailPerson,
+): ReadonlyArray<string> {
+  const others = [sender, ...to, ...cc].filter(({ isMe, email }) => !isMe && email !== "");
+  const answered = parseMailAddresses(replyTargets?.reply ?? "").addresses;
+  const addresses = [...others.map(({ email }) => email), ...answered.map((one) => one.address)];
+  return [...new Set(addresses.map((address) => address.trim().toLowerCase()))];
 }
 
 const LABEL =
@@ -106,10 +112,7 @@ export function MailMessageDetails(props: {
           </DetailRow>
         </dl>
         <div className="pt-2 pr-2 empty:hidden">
-          <KeptTone
-            receivers={listOthers([sender, ...message.to, ...message.cc])}
-            accountId={props.accountId}
-          />
+          <KeptTone receivers={listOthers(message, sender)} accountId={props.accountId} />
         </div>
       </PopoverContent>
     </Popover>

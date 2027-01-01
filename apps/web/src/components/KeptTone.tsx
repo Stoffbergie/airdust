@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { type KeptToneView, LONGEST_TONE } from "@airdust/contracts";
 
-import { useKeptTones } from "../lib/useKeptTones.ts";
+import { type ToneQuestion, useKeptTones } from "../lib/useKeptTones.ts";
 import { DetailsSection } from "./chatDetails/DetailsSection.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
@@ -10,6 +10,7 @@ type ChangeTone = ReturnType<typeof useKeptTones>["change"];
 
 function ToneField(props: {
   readonly tone: KeptToneView;
+  readonly isNamed: boolean;
   readonly onChange: ChangeTone;
   readonly onClose: () => void;
 }) {
@@ -21,16 +22,21 @@ function ToneField(props: {
     if (await props.onChange(tone, words)) onClose();
   };
   const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
     onClose();
   };
   return (
     <div onKeyDown={closeOnEscape} className="rounded-[12px] bg-ink/5 p-2.5">
+      {props.isNamed && (
+        <p className="px-1 pb-1 text-[13px] leading-[18px] [overflow-wrap:anywhere] text-ink-muted">
+          {tone.receiver}
+        </p>
+      )}
       <textarea
         ref={fieldRef}
-        aria-label="Your tone"
+        aria-label={props.isNamed ? `Your tone to ${tone.receiver}` : "Your tone"}
         value={words}
         maxLength={LONGEST_TONE}
         onChange={(event) => setWords(event.target.value)}
@@ -65,14 +71,26 @@ function ToneRow({
   readonly onChange: ChangeTone;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  if (isOpen) return <ToneField tone={tone} onChange={onChange} onClose={() => setIsOpen(false)} />;
+  const [wasOpen, setWasOpen] = useState(false);
+  const changeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (wasOpen && !isOpen) changeRef.current?.focus();
+  }, [wasOpen, isOpen]);
+  const open = () => {
+    setWasOpen(true);
+    setIsOpen(true);
+  };
+  if (isOpen) {
+    const close = () => setIsOpen(false);
+    return <ToneField tone={tone} isNamed={isNamed} onChange={onChange} onClose={close} />;
+  }
   return (
     <div className="flex items-start gap-3 text-[14px] leading-[21px]">
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere] text-ink">
         {isNamed && <span className="text-ink-muted">{tone.receiver}: </span>}
         {tone.words}
       </p>
-      <button type="button" className={QUIET} onClick={() => setIsOpen(true)}>
+      <button ref={changeRef} type="button" className={QUIET} onClick={open}>
         Change
       </button>
       <button type="button" className={QUIET} onClick={() => void onChange(tone, "")}>
@@ -83,21 +101,23 @@ function ToneRow({
 }
 
 /** What the person told an agent about how they talk to someone. Nothing when they never did. */
-export function KeptTone(props: {
-  /** The chat, or the mail addresses. */
-  readonly receivers: ReadonlyArray<string>;
-  /** The mail account that writes to these addresses. */
-  readonly accountId?: string;
+export function KeptTone({
+  revision = 0,
+  ...question
+}: ToneQuestion & {
+  /** Changes when there can be something new, for details that stay open. */
+  readonly revision?: number;
 }) {
-  const { tones, change } = useKeptTones(props.receivers, props.accountId);
+  const { tones, change } = useKeptTones(question, revision);
   if (tones.length === 0) return null;
+  const { receivers } = question;
   return (
     <DetailsSection title="Your tone, as you told an agent">
       {tones.map((tone) => (
         <ToneRow
           key={`${tone.accountId} ${tone.receiver}`}
           tone={tone}
-          isNamed={props.receivers.length > 1}
+          isNamed={receivers.length > 1}
           onChange={change}
         />
       ))}
