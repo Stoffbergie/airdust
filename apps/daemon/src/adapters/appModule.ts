@@ -142,14 +142,31 @@ export interface AppFolders {
 /** The apps on this Mac that are no chat app. */
 export type MacAppId = Exclude<ConfiguredSourceId, ChatSourceId>;
 
+/** One time that the apps on this Mac are read in turn. */
+export interface SyncPass {
+  readonly nowMs: number;
+  /** Whether mail is read again that did not change, because of how the daemon was started. */
+  readonly reingestMail: boolean;
+  /** Told when Apple Mail was there and has been read. */
+  readonly onMailRead: () => void;
+  readonly shouldStop: () => boolean;
+  /** Called now and then by an app that has stored a part, as the first time can take long. */
+  readonly onSoFar: () => void;
+}
+
 /** Everything the rest of the daemon may ask of an app on this Mac that is no chat app. */
 export interface MacAppModule {
   readonly id: MacAppId;
   /** The databases the app writes to when something changes in it. */
   readonly listDatabases: () => ReadonlyArray<string>;
-  /** Reads the app again when it wrote something, or when what is stored changed. */
-  readonly syncChanged: (store: StoreDb) => void;
-  readonly syncSamples: (store: StoreDb, samples: LocalFixturePaths) => void;
+  /**
+   * Reads the app again when it wrote something, or when what is stored changed. Answers with false
+   * when the app was not there to read.
+   */
+  readonly syncChanged: (store: StoreDb, pass: SyncPass) => void | Promise<void | boolean>;
+  /** Whether the other apps are read first, because this one can take long. */
+  readonly isReadLast?: boolean | undefined;
+  readonly syncSamples: (store: StoreDb, samples: LocalFixturePaths, nowMs: number) => void;
   /** Clears up what was deleted long ago. Runs once at each start. */
   readonly clearUp?: ((store: StoreDb, dataDir: string) => void) | undefined;
   /** What the window can ask of the app, by the name of the request. */
