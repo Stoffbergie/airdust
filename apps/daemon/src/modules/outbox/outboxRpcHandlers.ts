@@ -80,7 +80,10 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
   "outbox.send": async (ctx, p) => {
     const outboxId = str(p, "outboxId");
-    const result = await sendOutboxItem(ctx.store, outboxId, getMailApp().hasSentCopy);
+    const result = await sendOutboxItem(ctx.store, outboxId, {
+      hasSentCopy: getMailApp().hasSentCopy,
+      withoutQuote: p["withoutQuote"] === true,
+    });
     await ctx.connectivity.check();
     ctx.onOutboxStaged?.();
     const isWaiting = waitsForNetwork(ctx.store, outboxId);

@@ -4,8 +4,8 @@ import { findReactionEmoji } from "../../../chat/reactions/reactionKeys.ts";
 import { findChatMessage } from "../../../chat/store/list/chatToAnswer.ts";
 import { readChatReactions } from "../../../chat/store/messages/storedReactions.ts";
 import type { AgentReaction } from "../../../outbox/chat/agentReaction.ts";
-import { describeAnswered } from "./AgentChatDraft.ts";
 import { insertAgentDraft } from "./agentDraftRow.ts";
+import { describeAnswered } from "./answeredChatMessage.ts";
 
 /** A reaction as a connection asks for it. */
 export interface ReactionRequest {
@@ -110,7 +110,7 @@ export function createAgentReactionDraft(
     text: isOn ? `React with ${emoji}` : `Take back ${emoji}`,
     receiver: name,
     toJson: "[]",
-    answeredJson: describeAnswered({ name, answered: message }),
+    answeredJson: describeAnswered(store, { name, answered: message }),
     replyJson: JSON.stringify({ reaction }),
     chat: { id: channelId, name, source },
   });

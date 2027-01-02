@@ -1,3 +1,13 @@
+/**
+ * Why an answer did not go out that can go without its quote: `only` where trying again with it
+ * cannot help.
+ */
+export const WHATSAPP_QUOTE_PROBLEMS: Readonly<Record<string, "only" | "possible">> = {
+  whatsapp_message_not_found: "only",
+  whatsapp_not_offered: "possible",
+  whatsapp_other_message: "possible",
+};
+
 /** Why WhatsApp did not do something, in words for the person. */
 export const WHATSAPP_REASONS: Readonly<Record<string, string>> = {
   stopped: "This chat is turned off in Settings.",

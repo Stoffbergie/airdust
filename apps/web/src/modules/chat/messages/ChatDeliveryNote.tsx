@@ -51,13 +51,24 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
         <span className={`font-medium ${failureTone}`}>Not sent. </span>
         {delivery.reason}
       </span>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void sendChatMessageAgain(outboxId)}
-      >
-        Try again
-      </button>
+      {delivery.withoutQuote !== "only" && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void sendChatMessageAgain(outboxId)}
+        >
+          Try again
+        </button>
+      )}
+      {delivery.withoutQuote !== undefined && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void sendChatMessageAgain(outboxId, { withoutQuote: true })}
+        >
+          Send without quote
+        </button>
+      )}
       {canTakeBack && (
         <button type="button" className={NOTE_ACTION} onClick={takeBack}>
           {isShared ? "Dismiss" : "Edit"}

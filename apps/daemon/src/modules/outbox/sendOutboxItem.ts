@@ -17,7 +17,10 @@ import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
 export async function sendOutboxItem(
   store: StoreDb,
   outboxId: string,
-  hasSentCopy: SentCopyCheck,
+  {
+    hasSentCopy,
+    withoutQuote,
+  }: { readonly hasSentCopy: SentCopyCheck; readonly withoutQuote?: boolean | undefined },
 ): Promise<{ readonly state: string }> {
   const { kind, state, provider_ref: reason, payload } = readRow(store, outboxId);
   if (state === "pending_undo" && reason !== LOOKING_FOR_ANSWERS) return { state };
@@ -29,6 +32,6 @@ export async function sendOutboxItem(
     return (await checkUncertainEvent(store, outboxId)) ?? sendMeetingAgain(store, outboxId);
   }
   return CHAT_KINDS.has(kind)
-    ? sendHeldChat(store, outboxId)
+    ? sendHeldChat(store, outboxId, { withoutQuote })
     : sendHeldMail(store, outboxId, hasSentCopy);
 }

@@ -118,7 +118,9 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.isStored": (ctx, p) => isChatOutboxMessageStored(ctx.store, p),
   "chat.sendAgain": async (ctx, p) => {
-    const result = await sendHeldChat(ctx.store, str(p, "outboxId"));
+    const result = await sendHeldChat(ctx.store, str(p, "outboxId"), {
+      withoutQuote: p["withoutQuote"] === true,
+    });
     if (result.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, result);
   },

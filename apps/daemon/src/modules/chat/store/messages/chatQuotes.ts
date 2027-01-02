@@ -7,9 +7,10 @@ import type {
   ChatMessageView,
   ChatTextSpan,
 } from "@airdust/contracts";
+import { nameWordlessMessage } from "@airdust/shared/chat/nameWordless";
 import { buildSenderVisual } from "@airdust/shared/people/senderVisual";
 
-import { sqlGet } from "../../../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../../../store/queryRows.ts";
 import { readPersonPictureUrl } from "../../../people/store/personPictures.ts";
 import { UNNAMED_PERSON } from "../../messages/chatMessage.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "../list/chatAvatars.ts";
@@ -88,6 +89,22 @@ export function quoteStoredMessage(
   };
 }
 
+/** Reads the words of a quoted message, or what it is when it has none. */
+export function describeQuotedWords(
+  db: DatabaseSync,
+  messageId: string | undefined,
+  row: Pick<QuotedRow, "snippet"> | undefined,
+): string {
+  const snippet = row?.snippet ?? "";
+  if (snippet.trim() !== "") return snippet;
+  const files = sqlAll<{ readonly filename: string }>(
+    db,
+    `SELECT filename FROM attachments WHERE item_id = ?`,
+    messageId ?? "",
+  );
+  return nameWordlessMessage(files.map(({ filename }) => filename));
+}
+
 /** Tells of the message a text answers what its box shows of it, while that message is there. */
 export function describeAnswered(
   db: DatabaseSync,
@@ -96,7 +113,8 @@ export function describeAnswered(
 ): AnsweredMessage | undefined {
   const row = findQuoted(db, messageId, containerId);
   if (row === undefined || row.is_deleted === 1) return undefined;
-  return { messageId, author: row.is_self === 1 ? "You" : row.sender_name, text: row.snippet };
+  const text = describeQuotedWords(db, messageId, row);
+  return { messageId, author: row.is_self === 1 ? "You" : row.sender_name, text };
 }
 
 /** The first line of a quote is who wrote it, in bold. */
@@ -114,6 +132,19 @@ function splitAuthor([first, ...rest]: ReadonlyArray<ChatTextSpan>): {
       ? [{ ...first, text: ownLines.join("\n") }, ...rest]
       : [{ ...next, text: next.text.slice(1) }, ...others];
   return { name, words: words.filter((span) => span.text.length > 0) };
+}
+
+function hasWords(spans: ReadonlyArray<ChatTextSpan>): boolean {
+  return spans.some(({ text }) => text.trim() !== "");
+}
+
+/** Has a quote that only names who wrote it say that it is of a message. */
+function fillEmptyQuote(block: ChatBodyBlock): ChatBodyBlock {
+  const words = splitAuthor(block.spans)?.words ?? block.spans;
+  if (hasWords(words)) return block;
+  const lineBreak = block.spans.length === 0 ? "" : "\n";
+  const named = { text: `${lineBreak}${nameWordlessMessage([])}` };
+  return { ...block, spans: [...block.spans, named] };
 }
 
 /** What stands in the place of a deleted message, and of its words in a quote. */
@@ -278,16 +309,18 @@ export function createQuoteLinker(
     const isOfMessage = quotedExternalId !== undefined || passedOnFrom !== undefined;
     if (here === undefined || !isOfMessage) return block;
     const { row, sentMs, ...location } = locateQuoted(db, here, stored);
-    if (location.messageId === undefined && passedOnFrom === undefined) return block;
+    if (location.messageId === undefined && passedOnFrom === undefined)
+      return fillEmptyQuote(block);
     const said = passedOnFrom?.isUnnamed === true ? null : splitAuthor(block.spans);
     const author =
       row === undefined
         ? describeNamedAuthor(db, here.account_id, said?.name, passedOnFrom?.personId)
         : describeStoredAuthor(db, row);
     const time = sentMs > 0 ? formatChatActivityTime(sentMs, clock) : "";
+    const words = said?.words ?? block.spans;
     return {
       ...block,
-      spans: said?.words ?? block.spans,
+      spans: hasWords(words) ? words : [{ text: describeQuotedWords(db, location.messageId, row) }],
       quoted: { ...author, ...location, time },
     };
   };

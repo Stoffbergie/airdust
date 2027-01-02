@@ -15,7 +15,7 @@ import { hasWhatsAppChats, whatsAppChatsPath } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
 import { WHATSAPP_RPC_HANDLERS } from "./whatsappRpcHandlers.ts";
 import { requireWhatsAppLength } from "./whatsappWritten.ts";
-import { WHATSAPP_REASONS } from "./window/whatsappReasons.ts";
+import { WHATSAPP_QUOTE_PROBLEMS, WHATSAPP_REASONS } from "./window/whatsappReasons.ts";
 import { sendWhatsAppOutboxRow } from "./window/whatsappSend.ts";
 import { canQuoteInWhatsApp, canSendTexts } from "./window/whatsappWays.ts";
 
@@ -46,6 +46,7 @@ export const whatsappModule: ChatAppModule = {
   canSendTexts,
   canQuoteForAgent: canQuoteInWhatsApp,
   unsentReasons: WHATSAPP_REASONS,
+  quoteProblems: WHATSAPP_QUOTE_PROBLEMS,
   openChatWithNumber,
   describeUnnamed: describePhone,
   filesOnMac: { has: isWhatsAppMedia, fetch: fetchWhatsAppFile },

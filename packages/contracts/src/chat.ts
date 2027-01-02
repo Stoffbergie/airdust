@@ -5,6 +5,7 @@ import { ChatButtonView, ChatLinkView } from "./chatMessageParts.ts";
 import { ChatReactionView } from "./chatReactions.ts";
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 import { BusyStretch } from "./meetings.ts";
+import { UnquotedWay } from "./outbox.ts";
 import { SharedFileView } from "./sharedInChat.ts";
 import { WrittenText } from "./written.ts";
 
@@ -180,6 +181,7 @@ export const ChatDeliveryView = Schema.Struct({
   reason: Schema.optional(Schema.String),
   /** What Teams or Slack answered, when Airdust does not know what that means. */
   refusalCode: Schema.optional(Schema.String),
+  withoutQuote: Schema.optional(UnquotedWay),
   /** True when Slack already holds uploaded file ids that Send again must reconcile first. */
   hasUploadedFiles: Schema.optional(Schema.Boolean),
   /** True when the message came from sharing a note rather than a chat composer. */

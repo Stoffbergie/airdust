@@ -1,4 +1,4 @@
-import type { ChatSourceId } from "@airdust/contracts";
+import type { ChatSourceId, UnquotedWay } from "@airdust/contracts";
 
 import type {
   AppCalls,
@@ -126,6 +126,12 @@ export function readReactionKey(key: string): string | undefined {
 export function findUnsentReason(code: string): string | undefined {
   const app = listChatApps().find(({ unsentReasons }) => unsentReasons?.[code] !== undefined);
   return app?.unsentReasons?.[code];
+}
+
+/** Tells whether an answer that an app did not send can go without its quote. */
+export function findUnquotedWay(code: string): UnquotedWay | undefined {
+  const app = listChatApps().find(({ quoteProblems }) => quoteProblems?.[code] !== undefined);
+  return app?.quoteProblems?.[code];
 }
 
 /** Finds the app that keeps the files sent to an address. */
