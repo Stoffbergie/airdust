@@ -59,6 +59,7 @@ fn describe_act(can_send: bool) -> Value {
                 "items": { "type": "string" },
                 "description": "Files to send along, each by its id only (for edit: all of them again, the old list goes): `airdust attach <file>` prints {\"id\", \"name\", \"bytes\"}, and the value of `id` goes here. When you reach Airdust over ssh, run `ssh <that host> attach report.pdf < report.pdf`. Any kind of file, 20 MB together"
             },
+            "quote": { "type": "boolean", "description": "For reply and send in a WhatsApp or Teams chat: quote that message. Only when it is unclear otherwise what you answer" },
             "subject": plain,
             "account": plain,
             "tone": text("Only what the person said by themselves about how they talk to them"),
@@ -210,8 +211,8 @@ const EVENT_FIELDS: [&str; 7] = [
 
 fn find_act(arguments: &Value) -> Result<Call, String> {
     let (method, target, used): (_, _, &[&str]) = match arguments["do"].as_str() {
-        Some("reply") => ("drafts.reply", "id", &["text", "files", "tone"]),
-        Some("send") => ("replies.send", "id", &["text", "files", "tone"]),
+        Some("reply") => ("drafts.reply", "id", &["text", "files", "quote", "tone"]),
+        Some("send") => ("replies.send", "id", &["text", "files", "quote", "tone"]),
         Some("status") => ("messages.status", "id", &[]),
         Some("withdraw") => ("messages.withdraw", "id", &[]),
         Some("event") => ("drafts.event", "to", &EVENT_FIELDS),
@@ -248,7 +249,7 @@ fn find_act(arguments: &Value) -> Result<Call, String> {
         }
     };
     let unused: Vec<_> = [
-        "account", "subject", "files", "start", "end", "place", "teams", "version", "tone",
+        "account", "subject", "files", "start", "end", "place", "teams", "version", "quote", "tone",
     ]
     .into_iter()
     .filter(|name| !arguments[name].is_null() && !used.contains(name))

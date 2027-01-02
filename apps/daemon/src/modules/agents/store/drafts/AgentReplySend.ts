@@ -16,7 +16,7 @@ import {
   type ReactionRequest,
 } from "./AgentReactionDraft.ts";
 import { createAgentReplyDraft } from "./AgentReplyDraft.ts";
-import type { DraftReplyOutcome } from "./agentReplyRequest.ts";
+import type { DraftReplyOutcome, ReplyRequest } from "./agentReplyRequest.ts";
 
 type Outcome = DraftReplyOutcome | DraftMessageOutcome | DraftReactionOutcome | DraftEventOutcome;
 type Written<T extends Outcome> = Extract<T, { readonly ok: true }>;
@@ -88,7 +88,12 @@ function sendUnseen<T extends Outcome>(
 /** Queues a reply that a connection sends without asking. */
 export function sendAgentReply(
   store: StoreDb,
-  { rights, sign, isHeld, ...reply }: Sender & AgentText & { readonly itemId: string },
+  {
+    rights,
+    sign,
+    isHeld,
+    ...reply
+  }: Sender & AgentText & Pick<ReplyRequest, "itemId" | "isQuoted">,
 ): SendReplyOutcome {
   return sendUnseen<DraftReplyOutcome>(store, { sign, isHeld }, () =>
     createAgentReplyDraft(store, { ...reply, allowedIds: rights.write, isSentUnseen: true }),

@@ -53,5 +53,6 @@ export const teamsModule: ChatAppModule = {
     stop: () => callHost.stop(),
   },
   rpcHandlers: TEAMS_RPC_HANDLERS,
+  canQuoteForAgent: () => true,
   keepsFile: isKeptByTeams,
 };

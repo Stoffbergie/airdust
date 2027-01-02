@@ -16,6 +16,8 @@ export interface ReplyRequest extends AgentText {
   /** Whether it goes out without being looked at. */
   readonly isSentUnseen?: boolean | undefined;
   readonly itemId: string;
+  /** Whether it goes out with the message it answers quoted, in a chat that has no threads. */
+  readonly isQuoted?: boolean | undefined;
 }
 
 type DraftProblem =
@@ -26,6 +28,7 @@ type DraftProblem =
   | "alreadyAnswered"
   | "noRecipient"
   | "incomplete"
+  | "cannotQuote"
   | "tooLong";
 
 /** A reply that now waits for the person, or why there is none. */

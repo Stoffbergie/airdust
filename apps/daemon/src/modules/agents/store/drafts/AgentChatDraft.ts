@@ -50,18 +50,43 @@ export function isTooLong(accountId: string, { text, written }: AgentText): bool
   }
 }
 
+/** What a draft needs to go out as an answer. */
+interface ChatDraftLink {
+  readonly threadId: string;
+  readonly answeredItemId: string;
+  readonly parentId?: string | undefined;
+  /** Whether it quotes that message, in a chat where a plain answer is a message like any other. */
+  readonly isQuoted?: true | undefined;
+}
+
+/**
+ * Finds where an answer goes: under a message in a channel, and in the chat itself elsewhere. There
+ * it only quotes the message when that is asked for. Nothing when it cannot be quoted.
+ */
+function linkAnswer(
+  { accountId, channelId, parentId, rootId, answered }: ChatToAnswer,
+  isQuoted = false,
+): ChatDraftLink | undefined {
+  const answeredItemId = answered.id;
+  if (!isQuoted) return { threadId: parentId ?? channelId, answeredItemId, parentId };
+  const canQuote = parentId === undefined && findChatAppOf(accountId)?.canQuoteForAgent?.();
+  if (canQuote !== true || rootId === undefined) return undefined;
+  return { threadId: channelId, answeredItemId, parentId: rootId, isQuoted };
+}
+
 /** Has a reply to a chat message wait for the person, on behalf of a connection. */
 export function createAgentChatDraft(
   store: StoreDb,
   request: ReplyRequest,
   chat: ChatToAnswer,
 ): DraftReplyOutcome {
-  const { accountId, channelId, parentId, answered, name } = chat;
+  const { accountId, channelId, name } = chat;
   if (!request.allowedIds.includes(accountId)) return { ok: false, problem: "notAllowedHere" };
   const { text, written } = nameMentions(store, channelId, request);
   if (isTooLong(accountId, { text, written })) return { ok: false, problem: "tooLong" };
   validateChatFiles(request.files ?? []);
-  const link = { threadId: parentId ?? channelId, answeredItemId: answered.id, parentId };
+  const link = linkAnswer(chat, request.isQuoted);
+  if (link === undefined) return { ok: false, problem: "cannotQuote" };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
   const subject = `Reply in ${name}`;
@@ -77,7 +102,7 @@ export function createAgentChatDraft(
     isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
-    answeredJson: describeAnswered(chat),
+    answeredJson: link.parentId === undefined ? undefined : describeAnswered(chat),
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });
@@ -86,7 +111,8 @@ export function createAgentChatDraft(
 
 /**
  * Queues a draft the way a message typed in its chat is queued, with the text as it is shown. One
- * that is a reaction is queued as that.
+ * that is a reaction is queued as that. Files without words cannot quote anything, so those go in
+ * the chat itself.
  */
 export function stageChatDraft(
   store: StoreDb,
@@ -100,22 +126,21 @@ export function stageChatDraft(
   if (reaction !== undefined) {
     return stageReaction(store, row, { reaction, isSentByAgent: options.isSentByAgent });
   }
-  const { parentId, answeredItemId } = parseJsonSafe<{
-    readonly parentId?: string;
-    readonly answeredItemId?: string;
-  }>(row.reply_json ?? "{}", {});
+  const { parentId, answeredItemId, isQuoted } = parseJsonSafe<Partial<ChatDraftLink>>(
+    row.reply_json ?? "{}",
+    {},
+  );
   const paragraphs = parseJsonSafe<Array<string>>(row.body_paragraphs_json, []);
   const closing =
     readWritten(parseJsonSafe(row.closing_written_json, undefined)) ??
     options.closingWritten ??
     readPlainText(row.closing_text);
   const body = [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n");
-  const isQuoted =
-    body.trim() !== "" && findChatAppOf(row.account_id)?.canQuoteForAgent?.() === true;
+  const isUnquoted = isQuoted === true && body.trim() === "";
   const { outboxId, state } = stageChatMessage(store, {
     channelId: row.channel_id ?? "",
-    parentId,
-    answersId: isQuoted ? answeredItemId : undefined,
+    parentId: isUnquoted ? undefined : parentId,
+    answersId: isQuoted === true && !isUnquoted ? answeredItemId : undefined,
     answeredItemId,
     body,
     written: buildChatDraftWritten(row.body_paragraphs_json, closing),

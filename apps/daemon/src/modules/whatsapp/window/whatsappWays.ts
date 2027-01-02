@@ -54,8 +54,8 @@ export async function findSendMeans(parts: MessageParts): Promise<SendMeans | st
 }
 
 /**
- * Whether the reply of an agent quotes the message it answers. The shortcut only sends plain texts,
- * so a Mac that may have just that sends the reply without it.
+ * Whether an assistant can have its reply quote a message. The shortcut only sends plain texts, so
+ * not on a Mac that may have just that.
  */
 export function canQuoteInWhatsApp(): boolean {
   return hadWindowAccess() || !hasSendShortcut();
