@@ -229,7 +229,7 @@ function isRightChat(window, chat) {
   const isNamed =
     isExact ||
     names.includes(header) ||
-    (chat.isSelf && header.startsWith(names[0]));
+    (chat.isSelf && names.some((name) => header.startsWith(name + " (")));
   const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
   if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
   const isOnlyOne = isExact || (isNamed && !chat.hasNamesake);

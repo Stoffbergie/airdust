@@ -180,7 +180,7 @@ struct ChatWindow {
         let isExact = isNumber(title, chat.phone)
         let isNamed =
             isExact || names.contains(title)
-            || (chat.isSelf && title.hasPrefix(names.first ?? title))
+            || (chat.isSelf && names.contains { title.hasPrefix($0 + " (") })
         let isLikeOwn = chat.isSelf && title.hasSuffix(")") && title.contains("(")
         guard isNamed || isLikeOwn || foundLabel == title else { return false }
         let isOnlyOne = isExact || (isNamed && !chat.hasNamesake)
