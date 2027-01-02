@@ -65,7 +65,7 @@ export async function undoInboxMove(
 
 /** Moves a settled, archived or snoozed item back to the inbox and opens the next one. */
 export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
-  const leaving = ctx.leaveList(id);
+  const leaving = ctx.leaveList(id, "elsewhere");
   try {
     await callDaemonRpc("inbox.undo", { id });
     await ctx.refreshSnapshot();
@@ -93,7 +93,8 @@ export async function moveInboxItem(
   id: string,
   move: InboxMove,
 ): Promise<boolean> {
-  const leaving = ctx.leaveList(id);
+  const isSettled = move.method === "inbox.settle" || move.method === "inbox.archive";
+  const leaving = ctx.leaveList(id, isSettled ? "settled" : "elsewhere");
   try {
     const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
     if (mail === "blocked") {

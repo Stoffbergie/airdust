@@ -71,6 +71,12 @@ export function findRowTop(group: InboxGroup, offset: number): number {
   return group.top + labelHeight + offset * (rowHeight + rowGap);
 }
 
+/** Where a heading stands, which stays at the top of what is in sight while its rows scroll by. */
+export function findHeadingTop(group: InboxGroup, scrollTop: number): number {
+  const lowest = group.bottom - INBOX_SIZES[group.lines].labelHeight;
+  return Math.min(Math.max(group.top, scrollTop), lowest);
+}
+
 /** Whether a group has rows to render: near the screen, or kept wherever the list is scrolled. */
 export function isGroupNear(
   group: InboxGroup,
