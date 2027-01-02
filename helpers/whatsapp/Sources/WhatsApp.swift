@@ -99,6 +99,7 @@ struct WhatsApp {
 enum Key: CGKeyCode {
     case a = 0
     case f = 3
+    case v = 9
     case w = 13
     case enter = 36
     case delete = 51

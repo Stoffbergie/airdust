@@ -51,7 +51,6 @@ const SWIPE_NEEDS_MENU = new Set([
   "whatsapp_not_offered",
   "whatsapp_other_message",
   "whatsapp_chat_not_found",
-  "whatsapp_no_window",
   "whatsapp_uncovered",
 ]);
 
@@ -121,7 +120,7 @@ function isForKeys(messageId: string, { messages: [newest] }: WindowChat): boole
 /** Whether the helper can do something out of sight. It only reacts with the arrow keys. */
 function isForHelper(task: WindowTask, chat: WindowChat): boolean {
   if (task.kind === "react") return isForKeys(task.messageId, chat);
-  return task.kind === "text" || task.kind === "change" || task.kind === "answer";
+  return ["text", "change", "answer", "file"].includes(task.kind);
 }
 
 async function runByHelper(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
@@ -141,12 +140,13 @@ function needsMenu(task: WindowTask, chat: WindowChat, reason: unknown): boolean
 }
 
 async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
-  if (isForHelper(task, chat) && (await canTypeOutOfSight())) {
+  const isOutOfSight = (await readWhatsAppState()) === "hidden";
+  if (isOutOfSight && hasWhatsAppHelper() && isForHelper(task, chat)) {
     const answer = await runByHelper(task, chat);
     if (!needsMenu(task, chat, answer["reason"])) return answer;
   }
   if (task.kind === "change") return { reason: "whatsapp_in_use", mayBeSent: false };
-  return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);
+  return runProgram({ ...task, chat, isOutOfSight }, TASK_TIMEOUT_MS);
 }
 
 /** Has one thing after the other use WhatsApp. */

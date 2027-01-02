@@ -103,10 +103,11 @@ function findMenuItem(id) {
 function findWindow() {
   return ax.list(ax.app(), "AXWindows").find((window) => find(window, LIST));
 }
-function requireWindow() {
+function requireWindow(isOutOfSight) {
   if (!ax.app()) refuse("whatsapp_closed");
   const shown = findWindow();
   if (shown) return shown;
+  if (isOutOfSight) refuse("whatsapp_no_window");
   ax.showWindow();
   return until(10, findWindow) || refuse("whatsapp_no_window");
 }
@@ -231,17 +232,21 @@ function isRightChat(window, chat) {
     (chat.isSelf && header.startsWith(names[0]));
   const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
   if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
-  if (chat.messages.every(({ words }) => words === "")) return isExact || (isNamed && !chat.hasNamesake);
+  const isOnlyOne = isExact || (isNamed && !chat.hasNamesake);
+  if (chat.messages.every(({ words }) => words === "")) return isOnlyOne;
   const bubbles = listBubbles(window).reverse().map(readLabel);
+  /** An album from somebody else has no time in its label, so it tells nothing. */
+  const dated = bubbles.filter((readings) => readings.length > 0);
+  if (bubbles.length > 0 && dated.length === 0) return isOnlyOne;
   const isKnown = (readings) => chat.messages.some((message) => isLike(readings, message));
-  const wanted = Math.min(bubbles.length, chat.messages.length) / 2;
+  const wanted = Math.min(dated.length, chat.messages.length) / 2;
   const telling = findAnchors(bubbles, chat.messages).filter(
     ({ isEnd, message }) => !isEnd && !chat.messages[message].isAlsoElsewhere,
   );
   const isTold = isNamed
     ? isExact || !chat.hasNamesake || telling.length >= NAMESAKE_MESSAGES
-    : telling.length > 0 || (chat.foundLabel === header && bubbles.every(isKnown));
-  if (isTold && bubbles.length > 0 && bubbles.filter(isKnown).length >= wanted) return true;
+    : telling.length > 0 || (chat.foundLabel === header && dated.every(isKnown));
+  if (isTold && dated.length > 0 && dated.filter(isKnown).length >= wanted) return true;
   const table = find(window, MESSAGES);
   if (table) ax.act(table, "AXScrollDownByPage");
   return false;
@@ -325,17 +330,20 @@ function workInChat(window, { chat, isOutOfSight }, work) {
     if (opened.length === 0 && !isLeft) putBack(before);
   }
 }
-/** Works in a conversation without being in the way of the person at the Mac. */
-function inChat({ chat }, work) {
+/**
+ * Works in a conversation without being in the way of the person at the Mac. A WhatsApp without a
+ * Dock icon is not always hidden, but anything that shows it would give it that icon.
+ */
+function inChat({ chat, isOutOfSight = false }, work) {
   requireFree();
   chat.messages = chat.messages.map((message) => ({ ...message, words: toComparable(message.words) }));
   const front = ax.readFront();
   const wasInFront = ax.isWhatsAppInFront();
-  const wasHidden = ax.app() ? ax.isHidden() : false;
+  const wasHidden = isOutOfSight || (ax.app() ? ax.isHidden() : false);
   stayBehind = () => {
     if (!wasInFront && ax.isWhatsAppInFront()) ax.bringBack(front);
   };
-  const window = requireWindow();
+  const window = requireWindow(isOutOfSight);
   if (findById("MultiSend_BackButton") || findRole("AXSheet")) refuse("whatsapp_busy");
   const run = () => workInChat(window, { chat, isOutOfSight: wasHidden }, work);
   try {
