@@ -146,6 +146,7 @@ export function MailImageLightbox(props: {
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
   const [openedAtMs] = useState(() => Date.now());
+  const [roomForComing] = useState(() => measureComing(props.att));
   const previewSrc = props.previewSrc && `${props.previewSrc}&asked=${String(openedAtMs)}`;
   const src = [props.src, previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
   const isDownloading =
@@ -168,7 +169,7 @@ export function MailImageLightbox(props: {
               <img
                 src={src}
                 alt={props.att.name}
-                style={measureComing(props.att)}
+                style={roomForComing}
                 onError={() => setFailedSrcs((failed) => new Set(failed).add(src))}
                 className="max-h-[min(82vh,calc(100vh-180px))] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
               />
