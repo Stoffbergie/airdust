@@ -5,6 +5,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { getMailReader } from "../appModules.ts";
 import { isChatWithSelf } from "../chat/store/list/chatWithSelf.ts";
 import { DELETED_FLAG } from "../chat/store/list/shownInChannel.ts";
+import { isThreadedByQuotes } from "../chat/store/messages/quotedThreads.ts";
 import { isSameMail, shownFolderMessageId } from "../mail/store/mailIdentity.ts";
 import type { MailEnvelopeRecord } from "../mailReading.ts";
 import { toStoredMailFile } from "../mailThreads.ts";
@@ -74,8 +75,9 @@ function findLastMail(store: StoreDb, message: AnsweredMessage): LastMessage | u
 }
 
 /**
- * The same for a chat message, among the messages of its thread or of the whole chat. The chat can
- * show in several accounts, and the ids of what is in it contain the id it has there.
+ * The same for a chat message, among the messages of its thread or of the whole chat. That is the
+ * chat too where a thread is only made of quotes. The chat can show in several accounts, and the
+ * ids of what is in it contain the id it has there.
  */
 function findLastChatMessage(
   store: StoreDb,
@@ -91,13 +93,14 @@ function findLastChatMessage(
   );
   const listCopies = (id: string) => copies.map((copy) => id.replace(channelId, copy.id));
   const ids = listCopies(answeredItemId);
-  const conversationIds = listCopies(parentId ?? channelId);
+  const threadId = isThreadedByQuotes(store.db, channelId) ? undefined : parentId;
+  const conversationIds = listCopies(threadId ?? channelId);
   const answered = sqlGet<{ readonly at: number }>(
     store.db,
     `SELECT created_at AS at FROM items answered
      WHERE id = ?1 AND container_id = ?2 AND (flags_mask & ${String(DELETED_FLAG)}) = 0
        AND NOT EXISTS (SELECT 1 FROM items later
-         WHERE later.${parentId === undefined ? "container_id" : "parent_item_id"} IN (
+         WHERE later.${threadId === undefined ? "container_id" : "parent_item_id"} IN (
              SELECT value FROM json_each(?3))
            AND later.created_at >= answered.created_at
            AND later.id NOT IN (SELECT value FROM json_each(?4))

@@ -1,4 +1,5 @@
-import { readId } from "./callArguments.ts";
+import type { ScopedDb } from "../scoped/ScopedDb.ts";
+import { type CallArguments, readId, readSwitch } from "./callArguments.ts";
 import { describeDraft, describeReply } from "./describeUse.ts";
 import {
   GOES_OUT_SOON,
@@ -39,6 +40,9 @@ const DRAFT_PROBLEMS = {
     "Apple Mail has not loaded all of this mail, so who to answer is not certain. Leave a draft",
   ),
   tooLong: invalid("This is too long for one message in that chat"),
+  cannotQuote: invalid(
+    "quote only works for one message in a WhatsApp or Teams chat, by the id of that message. Leave quote out",
+  ),
 } as const;
 
 const SEND_PROBLEMS = {
@@ -53,10 +57,14 @@ const SEND_PROBLEMS = {
   sendingOff: SENDING_OFF,
 } as const;
 
+function readReply(scoped: ScopedDb, params: CallArguments) {
+  return { ...readWrittenMessage(scoped, params), isQuoted: readSwitch(params, "quote") };
+}
+
 /** Sends an answer without asking, after the time to stop it. */
 export const sendReply: Operation = async (scoped, params) => {
   const id = readId(params, "the message to answer");
-  const message = readWrittenMessage(scoped, params);
+  const message = readReply(scoped, params);
   if (!scoped.canSend) return SENDING_OFF;
   return writeInTone(
     findPlaceToAnswer(id, scoped),
@@ -82,7 +90,7 @@ export const sendReply: Operation = async (scoped, params) => {
 /** Leaves an answer waiting for the person, who sends it or not. */
 export const draftReply: Operation = async (scoped, params) => {
   const id = readId(params, "the message to answer");
-  const message = readWrittenMessage(scoped, params);
+  const message = readReply(scoped, params);
   return writeInTone(
     findPlaceToAnswer(id, scoped),
     { scoped, params, levels: MAY_DRAFT },

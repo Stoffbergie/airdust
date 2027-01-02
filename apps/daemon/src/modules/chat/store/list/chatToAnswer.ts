@@ -16,6 +16,11 @@ export interface ChatToAnswer {
   readonly source: ChatSourceId;
   /** The message that starts the thread. Nothing for an answer in the chat itself. */
   readonly parentId?: string | undefined;
+  /**
+   * The message that starts the thread of the answered one, or that one itself. Nothing when the id
+   * was that of the chat.
+   */
+  readonly rootId?: string | undefined;
   readonly answered: ChatMessageRow;
 }
 
@@ -154,6 +159,7 @@ export function findChatToAnswer(
     named.id,
   );
   if (answered === undefined) return "unknownMessage";
-  const parentId = chat.kind === "channel" ? (named.rootId ?? named.id) : undefined;
-  return { ...place, parentId, answered };
+  const rootId = named.rootId ?? named.id;
+  const parentId = chat.kind === "channel" ? rootId : undefined;
+  return { ...place, parentId, rootId, answered };
 }

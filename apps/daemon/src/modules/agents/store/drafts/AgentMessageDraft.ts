@@ -176,7 +176,8 @@ function isAnswerGoingOut(store: StoreDb, connectionId: string, chatId: string):
     `SELECT 1 FROM outbox o JOIN drafts d ON d.id = o.payload_json ->> '$.draftId'
      WHERE d.agent_id = ? AND d.channel_id = ? AND d.reply_json IS NOT NULL
        AND o.state = 'pending_undo' AND o.payload_json ->> '$.sentByAgent' = 1
-       AND o.payload_json ->> '$.parentId' IS NULL AND o.payload_json ->> '$.reaction' IS NULL`,
+       AND (o.payload_json ->> '$.parentId' IS NULL OR o.payload_json ->> '$.answersId' IS NOT NULL)
+       AND o.payload_json ->> '$.reaction' IS NULL`,
     connectionId,
     chatId,
   );

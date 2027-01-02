@@ -23,6 +23,8 @@ struct Connection {
     profile: Option<String>,
     /// How the person talks to whoever a message is for, as they said.
     tone: Option<String>,
+    /// Whether a reply quotes the message it answers.
+    is_quoted: bool,
     /// The level the last list of tools was for. Nothing until an assistant asked for one.
     listed_level: RefCell<Option<String>>,
     /// Tells this chat from others with the same connection. Only an MCP server is one chat.
@@ -414,7 +416,9 @@ fn usage() -> String {
          --profile is the connection that connect made. Without it the token is read from --token\n\
          or AIRDUST_TOKEN.\n\
          With draft, edit, message, reply and send, these options go before the command.\n\
-         --tone keeps what the person said by themselves about how they talk to whoever it is for.",
+         --tone keeps what the person said by themselves about how they talk to whoever it is for.\n\
+         --quote has draft and reply quote the message in a WhatsApp or Teams chat. Without it they\n\
+         write a plain message there.",
         format_banner()
     )
 }
@@ -433,6 +437,8 @@ const MESSAGE_COMMAND: &str = "message";
 const SEND_COMMAND: &str = "send";
 /// Nothing after it is an option.
 const TEXT_MARK: &str = "--";
+/// Has a reply in a chat quote the message, and takes no value.
+const QUOTE_OPTION: &str = "--quote";
 const CONNECTION_OPTIONS: [&str; 4] = ["--socket", "--token", "--profile", "--tone"];
 
 /// Everything after these commands is what to write, so options go before them.
@@ -457,6 +463,7 @@ fn asks_for_version(args: &[String]) -> bool {
             option if CONNECTION_OPTIONS.contains(&option) => {
                 remaining.next();
             }
+            QUOTE_OPTION if !has_command => {}
             command if !has_command && takes_text(command) => return false,
             _ => has_command = true,
         }
@@ -470,6 +477,7 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
         token: env::var("AIRDUST_TOKEN").ok(),
         profile: None,
         tone: None,
+        is_quoted: false,
         listed_level: RefCell::new(None),
         session: None,
     };
@@ -480,6 +488,10 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
             .first()
             .is_some_and(|command| takes_text(command));
         let is_marked_text = positional.iter().any(|arg| arg == TEXT_MARK);
+        if arg == QUOTE_OPTION && positional.is_empty() {
+            connection.is_quoted = true;
+            continue;
+        }
         if is_reply_text || is_marked_text || !CONNECTION_OPTIONS.contains(&arg.as_str()) {
             positional.push(arg);
             continue;
@@ -696,6 +708,9 @@ fn main() {
                         .iter()
                         .map(|tone| ("tone".to_string(), json!(tone))),
                 );
+                if connection.is_quoted {
+                    params.insert("quote".to_string(), json!(true));
+                }
             }
             let reply = call_daemon(&connection, method, &params);
             if matches!(command, "look" | "open") {
@@ -724,6 +739,7 @@ mod tests {
             token: Some("token".to_string()),
             profile: None,
             tone: None,
+            is_quoted: false,
             listed_level: RefCell::new(None),
             session: None,
         }

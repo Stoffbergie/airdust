@@ -221,7 +221,7 @@ export interface ChatAppModule {
   readonly rpcHandlers?: Readonly<Record<string, AppRpcHandler>> | undefined;
   /** Whether a text can go out from this Mac, for an app where that is not a matter of course. */
   readonly canSendTexts?: (() => boolean) | undefined;
-  /** Whether the reply of an assistant quotes the message it answers. Never when left out. */
+  /** Whether an assistant can have its reply in a chat quote a message. Never when left out. */
   readonly canQuoteForAgent?: (() => boolean) | undefined;
   /** Why the app did not send something, in words for the person, by the code of the reason. */
   readonly unsentReasons?: Readonly<Record<string, string>> | undefined;

@@ -38,7 +38,7 @@ import {
   type ReactionRequest,
 } from "../store/drafts/AgentReactionDraft.ts";
 import { createAgentReplyDraft } from "../store/drafts/AgentReplyDraft.ts";
-import type { DraftReplyOutcome } from "../store/drafts/agentReplyRequest.ts";
+import type { DraftReplyOutcome, ReplyRequest } from "../store/drafts/agentReplyRequest.ts";
 import {
   sendAgentEvent,
   sendAgentMessage,
@@ -106,6 +106,9 @@ export type FindFiles = (ids: ReadonlyArray<string>) => ReadonlyArray<OutgoingFi
 /** A message that answers nothing, as a connection gives it. */
 type NewMessage = Pick<MessageRequest, keyof AgentText | "to" | "subject" | "accountId">;
 
+/** An answer, as a connection gives it. */
+type NewReply = AgentText & Pick<ReplyRequest, "isQuoted">;
+
 /** A reaction to one message, as a connection gives it. */
 type NewReaction = Pick<ReactionRequest, "itemId" | "emoji" | "isOn">;
 
@@ -113,7 +116,7 @@ type NewReaction = Pick<ReactionRequest, "itemId" | "emoji" | "isOn">;
 export interface ScopedMessages {
   readonly findFiles: FindFiles;
   /** Leaves a reply waiting for the person, in an account the connection may write drafts in. */
-  draftReply(itemId: string, message: AgentText): DraftReplyOutcome;
+  draftReply(itemId: string, message: NewReply): DraftReplyOutcome;
   /** Leaves a message of its own waiting for the person, at every level that may write drafts. */
   draftMessage(message: NewMessage): DraftMessageOutcome;
   /** Leaves a new event waiting for the person, in a calendar the connection may write drafts in. */
@@ -121,7 +124,7 @@ export interface ScopedMessages {
   /** Leaves a change to an event waiting for the person, in such a calendar. */
   draftEventChange(change: EventChange): EventChangeOutcome;
   /** Sends a reply without asking, in an account the connection may send from. */
-  sendReply(itemId: string, message: AgentText): SendReplyOutcome;
+  sendReply(itemId: string, message: NewReply): SendReplyOutcome;
   /** Sends a message of its own without asking, to anyone, in such an account. */
   sendMessage(message: NewMessage): SendMessageOutcome;
   /** Leaves a reaction, or taking one back, waiting for the person. */

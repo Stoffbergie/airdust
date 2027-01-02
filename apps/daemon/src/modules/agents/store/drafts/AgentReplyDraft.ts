@@ -204,6 +204,7 @@ function createMailDraft(store: StoreDb, request: ReplyRequest): DraftReplyOutco
     return { ok: false, problem: isMessageId ? "unknownMessage" : "notFound" };
   }
   if (!request.allowedIds.includes(mail.accountId)) return { ok: false, problem: "notAllowedHere" };
+  if (request.isQuoted === true) return { ok: false, problem: "cannotQuote" };
   refuseMentions(request);
   const { accountId, threadId } = mail;
   const obstacle = findObstacle(store, request, {
