@@ -203,16 +203,16 @@ function useListedItems(
 ): ReadonlyArray<InboxItem> {
   const { visibleInboxItems, visibleSettledChats, daemonMode, nowMs } = slices;
   const useUtc = daemonMode === "local-fixtures";
-  const todayMs = timeOnDay(nowMs, {}, useUtc);
+  const endOfTodayMs = timeOnDay(nowMs, { dayOffset: 1 }, useUtc) - 1;
   const chats = useMemo(() => {
-    const clock = { nowMs: todayMs, useUtc };
+    const clock = { nowMs: endOfTodayMs, useUtc };
     const isSettling = (id: string) => leavingIds.get(id) === "settled";
     const { open, settled } = landSettled(visibleInboxItems, visibleSettledChats, {
       isSettling,
       clock,
     });
     return arrangeChats(open, settled, clock);
-  }, [visibleInboxItems, visibleSettledChats, leavingIds, todayMs, useUtc]);
+  }, [visibleInboxItems, visibleSettledChats, leavingIds, endOfTodayMs, useUtc]);
   return folderItems ?? chats;
 }
 
