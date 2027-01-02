@@ -3,10 +3,12 @@ import Foundation
 
 /// WhatsApp takes a swipe as a reply once it went this far, in steps as fast as a hand makes them.
 private let swipePoints = 196
-private let stepCount = 14
-private let stepSeconds = 0.012
-/// Has the window know where the pointer is before the swipe starts.
-private let pointSeconds = 0.03
+private let stepCount = 28
+private let stepSeconds = 0.008
+/// Has the window know where the pointer is before the swipe starts. At full pace WhatsApp missed
+/// every swipe of 14 steps that came within 0.08 seconds. Waiting longer or taking smaller steps
+/// each solved that, and both are used to be sure.
+private let pointSeconds = 0.25
 /// How long WhatsApp may take to show the quote before the swipe is tried again.
 private let quoteSeconds = 0.6
 private let maxSwipes = 3
