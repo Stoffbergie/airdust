@@ -45,6 +45,8 @@ export const AttachmentView = Schema.Struct({
   isPlaceMissing: Schema.optional(Schema.Boolean),
   /** True when there is a picture of it to show, also for a video. */
   hasPreview: Schema.optional(Schema.Boolean),
+  /** Another one when a better picture takes the place of that one. */
+  previewVersion: Schema.optional(Schema.String),
   width: Schema.optional(Schema.Number),
   height: Schema.optional(Schema.Number),
   durationMs: Schema.optional(Schema.Number),

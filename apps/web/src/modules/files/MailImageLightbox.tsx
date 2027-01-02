@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
@@ -10,6 +10,7 @@ import { HeaderWords } from "../../ui/header-words.tsx";
 import { Icon } from "../../ui/icons/icon.tsx";
 import { DISMISS_MENUS_EVENT } from "../../ui/popups/menu-entry.tsx";
 import { openExternalLink } from "../../window/desktopHost.ts";
+import { isStillComing } from "../chat/messages/messageFiles.ts";
 import { cancelFile, type FileTransfer, useFileTransfer } from "./fileTransfers.ts";
 
 const PILL_BUTTON =
@@ -113,6 +114,15 @@ function LightboxFailure({ webUrl }: { readonly webUrl: string | undefined }) {
   );
 }
 
+/** The room the whole photo will take, so that it does not grow once it replaces a small one. */
+function measureComing(att: AttachmentView): CSSProperties | undefined {
+  const { width = 0, height = 0 } = att;
+  if (!isStillComing(att) || width <= 0 || height <= 0) return undefined;
+  const ratio = width / height;
+  const tallest = `min(82vh, 100vh - 180px) * ${String(ratio)}`;
+  return { width: `min(${String(width)}px, 88vw, ${tallest})`, aspectRatio: ratio };
+}
+
 /** Fullscreen top-layer lightbox for viewing downloaded image attachments. */
 export function MailImageLightbox(props: {
   readonly itemId: string;
@@ -136,6 +146,7 @@ export function MailImageLightbox(props: {
     return () => window.removeEventListener(DISMISS_MENUS_EVENT, onDismiss);
   }, []);
   const [openedAtMs] = useState(() => Date.now());
+  const [roomForComing] = useState(() => measureComing(props.att));
   const previewSrc = props.previewSrc && `${props.previewSrc}&asked=${String(openedAtMs)}`;
   const src = [props.src, previewSrc].find((it) => it !== undefined && !failedSrcs.has(it));
   const isDownloading =
@@ -158,6 +169,7 @@ export function MailImageLightbox(props: {
               <img
                 src={src}
                 alt={props.att.name}
+                style={roomForComing}
                 onError={() => setFailedSrcs((failed) => new Set(failed).add(src))}
                 className="max-h-[min(82vh,calc(100vh-180px))] max-w-[88vw] rounded-[10px] bg-[var(--sheet-canvas)] object-contain shadow-[var(--shadow-modal)]"
               />

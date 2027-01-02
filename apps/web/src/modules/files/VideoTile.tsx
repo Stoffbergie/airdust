@@ -7,7 +7,12 @@ import { IconButton } from "../../ui/controls/icon-button.tsx";
 import { SaveFileButton } from "../../ui/controls/save-file-button.tsx";
 import { Icon } from "../../ui/icons/icon.tsx";
 import { isDesktopHost } from "../../window/desktopHost.ts";
-import { isOnlyInWindow, toFileUrl } from "../chat/messages/messageFiles.ts";
+import {
+  isOnlyInWindow,
+  isReadFromThisMac,
+  toPreviewUrl,
+  toFileUrl,
+} from "../chat/messages/messageFiles.ts";
 import { handleFileResult } from "./fileFailures.ts";
 import { openFile, useFileTransfer } from "./fileTransfers.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "./playingMedia.ts";
@@ -69,7 +74,8 @@ export function VideoTile(props: {
   const wasNearView = useWasNearView(tileRef);
   const videoRef = useRef<HTMLVideoElement>(null);
   const playTokenRef = useRef<number | undefined>(undefined);
-  const poster = video.hasPreview === true ? toFileUrl(itemId, video.id, "preview") : undefined;
+  const poster = video.hasPreview === true ? toPreviewUrl(itemId, video) : undefined;
+  const hasStill = poster === undefined || isReadFromThisMac(itemId);
   const whole = toFileUrl(itemId, video.id, "whole");
   const [facts, setFacts] = useState(() => knownFacts.get(whole));
   const durationMs = video.durationMs ?? facts?.durationMs;
@@ -120,21 +126,17 @@ export function VideoTile(props: {
           className={`relative cursor-pointer bg-ink/8 ${frame}`}
         >
           {poster !== undefined && (
-            <img
-              src={poster}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-contain"
-            />
+            <img src={poster} alt="" loading="lazy" className="h-full w-full object-contain" />
           )}
-          {poster === undefined && wasNearView && (
-            <VideoStill
-              src={whole}
-              isWhole
-              onFacts={keepFacts}
-              onGiveUp={() => props.onNotShown(video.id)}
-            />
+          {hasStill && wasNearView && (
+            <span className="absolute inset-0">
+              <VideoStill
+                src={whole}
+                isWhole
+                onFacts={keepFacts}
+                onGiveUp={poster === undefined ? () => props.onNotShown(video.id) : undefined}
+              />
+            </span>
           )}
           <span className="absolute inset-0 m-auto flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--media-scrim)] text-[var(--media-ink)] backdrop-blur-[12px]">
             <Icon name="play" size="large" filled className="ml-0.5" />

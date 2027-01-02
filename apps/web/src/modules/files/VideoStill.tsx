@@ -10,7 +10,7 @@ export function VideoStill(props: {
   /** Whether it shows the whole picture, and does not fill its place. */
   readonly isWhole?: boolean;
   readonly onFacts?: (facts: VideoFacts) => void;
-  readonly onGiveUp?: () => void;
+  readonly onGiveUp?: (() => void) | undefined;
 }) {
   const { tries, onError } = useFileRetries(props.src, props.onGiveUp);
   return (

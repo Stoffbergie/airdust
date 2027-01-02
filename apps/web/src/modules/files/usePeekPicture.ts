@@ -1,12 +1,13 @@
 import { useState } from "react";
 
-import { toFileUrl } from "../chat/messages/messageFiles.ts";
+import { toFileUrl, toPreviewUrl } from "../chat/messages/messageFiles.ts";
 
 export interface PeekPicture {
   readonly itemId: string;
   readonly partId: string;
   readonly isDownloaded: boolean;
   readonly hasPreview?: boolean | undefined;
+  readonly previewVersion?: string | undefined;
 }
 
 /** Shows the small picture of a file, then the whole one, and nothing when neither can be read. */
@@ -20,7 +21,12 @@ export function usePeekPicture(picture: PeekPicture | undefined) {
   if (picture === undefined || state === "failed") return undefined;
   const useWhole = state === "whole" || picture.hasPreview !== true;
   return {
-    src: toFileUrl(picture.itemId, picture.partId, useWhole ? "whole" : "preview"),
+    src: useWhole
+      ? toFileUrl(picture.itemId, picture.partId, "whole")
+      : toPreviewUrl(picture.itemId, {
+          id: picture.partId,
+          previewVersion: picture.previewVersion,
+        }),
     onError: () => {
       const canTryWhole = !useWhole && picture.isDownloaded;
       setLoad({ key, state: canTryWhole ? "whole" : "failed" });
