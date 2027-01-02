@@ -21,6 +21,7 @@ import {
 } from "../modules/inbox/inboxMoves.ts";
 import type { LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
 import type { LeavesTo } from "../modules/inbox/list/useListedItems.ts";
+import { undoLastMoves } from "../modules/inbox/undoMoves.ts";
 import type { ChosenFolder } from "../modules/mail/folders/moveFolders.ts";
 import { createForwardMailAction } from "../modules/mail/reply/forwardMailAction.ts";
 import {
@@ -51,7 +52,6 @@ import { showFailure } from "../window/notices.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
-  runRpcAndTell,
   toggleFlag,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
@@ -198,14 +198,8 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete" }),
     moveToFolder: (id: string, folder: ChosenFolder) =>
       runMove(id, { method: "inbox.moveToFolder", params: folder }),
-    restoreToInbox: (id: string) =>
-      void (ctx.leavesWhenRestored(id)
-        ? restoreInboxItem(ctx, id)
-        : runRpcAndTell(ctx, {
-            method: "inbox.undo",
-            failure: "That could not be undone",
-            params: { id },
-          })),
+    restoreToInbox: (id: string) => void restoreInboxItem(ctx, id),
+    undoMoves: () => void undoLastMoves(ctx.refreshSnapshot),
     toggleFlag: (id: string) => void toggleFlag(ctx, id),
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {

@@ -21,6 +21,7 @@ export function HeaderWords(props: {
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const notice = useHeaderNotice(props.level ?? "page", props.page, ref);
+  const isShort = notice?.isAboutList === true;
   const words = notice && [notice.text, notice.description].filter(Boolean).join(". ");
   return (
     <div
@@ -28,11 +29,13 @@ export function HeaderWords(props: {
       role="status"
       data-header-words
       data-level={props.level}
-      data-said={notice === undefined ? undefined : ""}
+      data-said={notice && (isShort ? "short" : "long")}
       className={
         notice === undefined
           ? "sr-only"
-          : "airdust-notice-enter flex min-w-0 flex-auto items-center justify-end gap-1.5 pl-3"
+          : `airdust-notice-enter flex min-w-0 items-center justify-end gap-1.5 ${
+              isShort ? "shrink-0 text-right" : "flex-auto pl-3"
+            }`
       }
       onPointerEnter={() => holdNotice(notice?.id)}
       onPointerLeave={({ currentTarget }) => {
@@ -48,7 +51,7 @@ export function HeaderWords(props: {
         <>
           <span
             title={words}
-            className={`line-clamp-3 min-w-0 text-[13px] leading-[16px] font-normal tracking-normal [overflow-wrap:anywhere] ${
+            className={`line-clamp-3 min-w-0 ${isShort ? "max-w-[82px]" : ""} text-[13px] leading-[16px] font-normal tracking-normal [overflow-wrap:anywhere] ${
               notice.isError === true ? "text-danger" : "text-ink-muted"
             }`}
           >
@@ -64,14 +67,16 @@ export function HeaderWords(props: {
               {notice.action.label}
             </ActionButton>
           )}
-          <button
-            type="button"
-            aria-label="Dismiss"
-            onClick={() => endTold(notice.id)}
-            className="airdust-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink"
-          >
-            <Icon name="x" size="small" />
-          </button>
+          {!isShort && (
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => endTold(notice.id)}
+              className="airdust-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--toolbar-icon)] hover:bg-soft hover:text-ink"
+            >
+              <Icon name="x" size="small" />
+            </button>
+          )}
         </>
       )}
     </div>

@@ -22,6 +22,7 @@ interface InboxShortcutOptions {
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onOpenSnooze: () => void;
+  readonly onUndo: () => void;
 }
 
 /** A flagged item stays open when it is settled, so that pressing again must not write in the chat. */
@@ -101,6 +102,7 @@ export function useInboxShortcuts(options: InboxShortcutOptions): void {
     ...triageKeys,
     j: () => move(1),
     k: () => move(-1),
+    "mod+z": options.onUndo,
     arrowdown: () => move(1),
     arrowup: () => move(-1),
   });

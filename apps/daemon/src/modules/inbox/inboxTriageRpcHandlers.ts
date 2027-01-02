@@ -31,7 +31,7 @@ const MAIL_MOVE_BY_STATE: Readonly<Record<string, "archive" | "trash" | undefine
 };
 
 /** Has Apple Mail follow an item to where it is now, when that is somewhere Apple Mail knows. */
-function recordMailMove(
+export function recordMailMove(
   ctx: DaemonRpcContext,
   id: string,
   state: InboxTriageState,
@@ -43,6 +43,13 @@ function recordMailMove(
 function cancelEarlierMove(ctx: DaemonRpcContext, id: string): void {
   if (ctx.mailTriage?.cancelMove(id) === false) {
     throw new KnownFailure("Apple Mail is already moving that message");
+  }
+}
+
+/** Takes back what Apple Mail was going to do with an item, for when it is brought back here. */
+export function takeBackMailMove(ctx: DaemonRpcContext, id: string): void {
+  if (ctx.mailTriage?.cancelMove(id) === false) {
+    throw new KnownFailure("Already moved in Apple Mail. Move it back there to see it here");
   }
 }
 
@@ -69,22 +76,22 @@ function markSeenRead(ctx: DaemonRpcContext, { id, targetId }: SeenItem): boolea
 }
 
 function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): InboxTriageResult {
-  const mail = ctx.store.transaction(() => {
+  const result = ctx.store.transaction((): InboxTriageResult => {
     if (hasMovedOn(ctx, place)) {
       markSeenRead(ctx, place);
-      return undefined;
+      return { ok: true };
     }
     cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
-    const previous = setInboxItemState(ctx.store, place);
-    if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
-    const outcome = recordMailMove(ctx, place.id, place.state);
-    if (outcome === "local") getMailApp().filing.dropWaitingMove(ctx.store, place.id);
+    const before = setInboxItemState(ctx.store, place);
+    if (before === undefined) throw new KnownFailure("That item is no longer in Airdust");
+    const mail = recordMailMove(ctx, place.id, place.state);
+    if (mail === "local") getMailApp().filing.dropWaitingMove(ctx.store, place.id);
     if (place.state !== "snoozed") oweReadOfPutAwayRow(ctx.store, place.id);
-    return outcome;
+    return { ok: true, before, mail };
   });
   ctx.onMutate();
-  return { ok: true, mail };
+  return result;
 }
 
 /** Archives an item in Airdust and has Apple Mail put its messages in the folder. */
@@ -93,18 +100,18 @@ function moveToFolder(
   id: string,
   folder: MailTargetFolder,
 ): InboxTriageResult {
-  const mail = ctx.store.transaction(() => {
+  const result = ctx.store.transaction((): InboxTriageResult => {
     cancelEarlierMove(ctx, id);
-    const previous = setInboxItemState(ctx.store, { id, state: "archived" });
-    if (previous === undefined) throw new KnownFailure("That item is no longer in Airdust");
-    const outcome = ctx.mailTriage?.record(id, { action: "folder", folder });
-    if (outcome === undefined || outcome === "local") {
+    const before = setInboxItemState(ctx.store, { id, state: "archived" });
+    if (before === undefined) throw new KnownFailure("That item is no longer in Airdust");
+    const mail = ctx.mailTriage?.record(id, { action: "folder", folder });
+    if (mail === undefined || mail === "local") {
       throw new KnownFailure("That mail is no longer in the inbox of Apple Mail");
     }
-    return outcome;
+    return { ok: true, before, mail };
   });
   ctx.onMutate();
-  return { ok: true, mail };
+  return result;
 }
 
 /**
@@ -203,17 +210,16 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
     ctx.onMutate();
     return { ok: true };
   },
-  "inbox.undo": (ctx, p) => {
+  "inbox.undo": (ctx, p): InboxTriageResult => {
     const id = str(p, "id");
-    ctx.store.transaction(() => {
-      if (ctx.mailTriage?.cancelMove(id) === false) {
-        throw new KnownFailure("Already moved in Apple Mail. Move it back there to see it here");
-      }
-      applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
+    const before = ctx.store.transaction(() => {
+      takeBackMailMove(ctx, id);
+      const wasAt = applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
       forgetOwedReadOfRow(ctx.store, id);
+      return wasAt;
     });
     ctx.notifier?.ignore(id);
     ctx.onMutate();
-    return { ok: true };
+    return { ok: true, before };
   },
 };

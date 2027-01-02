@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { InboxPlace } from "@airdust/contracts";
+import type { InboxBefore, InboxPlace } from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/app/knownFailure";
 import {
   formatMailAddresses,
@@ -17,37 +17,18 @@ import { FLAGGED_CHAT_FLAG } from "../../chat/store/list/shownInChannel.ts";
 import type { SignedMail } from "../../outbox/mail/mailSignature.ts";
 import type { OutgoingFile } from "../../outbox/outgoingFiles.ts";
 import type { MessageText } from "../../outbox/writtenContent.ts";
-
-function readInboxPlace(store: StoreDb, id: string): InboxPlace | undefined {
-  const row = sqlGet<{
-    readonly state: InboxPlace["state"];
-    readonly snoozed_until: number | null;
-    readonly snooze_label: string | null;
-  }>(
-    store.db,
-    `SELECT i.state, t.snoozed_until, t.snooze_label FROM inbox_items i
-     LEFT JOIN local_triage_intent t ON t.inbox_id = i.id WHERE i.id = ?`,
-    id,
-  );
-  if (row === undefined) return undefined;
-  if (row.state !== "snoozed") return { state: row.state };
-  return {
-    state: row.state,
-    snoozedUntil: row.snoozed_until ?? undefined,
-    snoozeLabel: row.snooze_label ?? undefined,
-  };
-}
+import { readInboxBefore } from "./InboxBeforeStore.ts";
 
 /**
- * Moves an inbox item and returns where it was, or undefined when Airdust has no such item. What is
+ * Moves an inbox item and returns how it was, or undefined when Airdust has no such item. What is
  * flagged by then keeps its place among the flagged ones when it is settled or archived.
  */
 export function setInboxItemState(
   store: StoreDb,
   options: InboxPlace & { readonly id: string },
-): InboxPlace | undefined {
+): InboxBefore | undefined {
   storeMissingChatRow(store, options.id);
-  const previous = readInboxPlace(store, options.id);
+  const previous = readInboxBefore(store, options.id);
   if (previous === undefined) return undefined;
   store.transaction(() => {
     store.db

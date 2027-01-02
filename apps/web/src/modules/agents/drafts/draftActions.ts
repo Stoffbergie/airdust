@@ -123,7 +123,10 @@ async function finishStandaloneApproval(
 async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<boolean> {
   const item = ctx.findItem(inboxId);
   const list = readShownList(inboxId);
-  const isDiscarded = await moveInboxItem(ctx, inboxId, { method: "inbox.delete" });
+  const isDiscarded = await moveInboxItem(ctx, inboxId, {
+    method: "inbox.delete",
+    isToldElsewhere: true,
+  });
   if (!isDiscarded) return false;
   if (item === undefined || item === null) return true;
   if (list === undefined && item.channelId !== undefined) return true;

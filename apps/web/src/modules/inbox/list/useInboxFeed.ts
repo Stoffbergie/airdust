@@ -96,6 +96,7 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
       putBack: () => {
         finish(id);
         if (list.openId !== id || latestSelectedId.current !== neighbourId) return;
+        latestSelectedId.current = id;
         ui.setInspectedHistoryId((prev) => prev ?? openedFromId);
         ui.setSelectedInboxId(id);
       },
@@ -263,13 +264,14 @@ function useFinders(
 
 /** Lets the marks that were put on items meanwhile know what the loaded ones say. */
 function useNotedItems(
-  open: ReadonlyArray<InboxItem>,
+  { inboxItems, settledChats }: ReturnType<typeof deriveSnapshotSlices>,
   listed: ReadonlyArray<InboxItem>,
   openItem: InboxItem | null,
 ): void {
   useEffect(() => {
-    noteLoadedItems([...open, ...listed, ...(openItem === null ? [] : [openItem])]);
-  }, [open, listed, openItem]);
+    const opened = openItem === null ? [] : [openItem];
+    noteLoadedItems([...settledChats, ...inboxItems, ...listed, ...opened]);
+  }, [inboxItems, settledChats, listed, openItem]);
 }
 
 /**
@@ -308,7 +310,7 @@ export function useInboxFeed(
   const { openItem, ...openThread } = useOpenInboxThread(placedItem, openedAs);
   const shown = { items: visibleInboxItems, openItem };
   const { findItem, ...finders } = useFinders(slices, leavingIds, shown);
-  useNotedItems(slices.inboxItems, listed, openItem);
+  useNotedItems(slices, listed, openItem);
 
   return {
     mailFolder: folder === null ? undefined : mailFolder,

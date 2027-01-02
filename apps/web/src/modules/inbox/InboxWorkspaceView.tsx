@@ -85,6 +85,7 @@ interface InboxWorkspaceViewProps {
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
+  readonly onUndo: () => void;
   readonly onDelete: (id: string) => void;
   readonly onDiscardDraft: (id: string) => void;
   readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;

@@ -8,6 +8,7 @@ import { CHAT_RPC_HANDLERS } from "../modules/chat/chatRpcHandlers.ts";
 import type { ChatConnectResult } from "../modules/chat/sync/chatSyncCoordinator.ts";
 import type { FeedbackDesk } from "../modules/feedback/FeedbackDesk.ts";
 import { recordRun } from "../modules/feedback/traceRecorder.ts";
+import { putInboxItemsBack } from "../modules/inbox/inboxPutBack.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "../modules/inbox/inboxTriageRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "../modules/inbox/openItemRpcHandlers.ts";
 import { wakeDueSnoozedItems } from "../modules/inbox/store/InboxMutations.ts";
@@ -93,6 +94,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     );
   },
   ...INBOX_TRIAGE_RPC_HANDLERS,
+  "inbox.putBack": putInboxItemsBack,
   ...DRAFT_RPC_HANDLERS,
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,

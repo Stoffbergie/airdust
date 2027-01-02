@@ -106,6 +106,8 @@ export {
   InboxItemKind,
   InboxItemView,
   InboxPlace,
+  InboxBefore,
+  InboxPutBackResult,
   InboxTriageResult,
   InboxTriageState,
   NewMessageHints,
