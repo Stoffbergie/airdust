@@ -1,6 +1,5 @@
 import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
 import { chatClock, optStr, refuse, reportStaged, str } from "../../server/rpcHelpers.ts";
-import { canQuoteMessage } from "../appModules.ts";
 import {
   isChatOutboxMessageStored,
   sendHeldChat,
@@ -20,6 +19,7 @@ import {
   editOwnChatMessage,
   readOwnChatMessage,
 } from "./messages/chatOwnMessages.ts";
+import { canQuoteAnswered } from "./quotableAnswers.ts";
 import {
   findUsableConversation,
   askForOlderMessages,
@@ -29,7 +29,6 @@ import {
   retryOpenedThreadLater,
 } from "./reading/chatReading.ts";
 import { queryChatMessages } from "./store/ChatQueries.ts";
-import { chooseQuote } from "./store/messages/quotedThreads.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -118,15 +117,13 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     return reportStaged(ctx, res);
   },
-  "chat.canQuote": (ctx, p) => {
-    const channelId = str(p, "channelId");
-    const answersId = optStr(p, "answersId");
-    const quotesId =
-      answersId ?? chooseQuote(ctx.store.db, { channelId, parentId: optStr(p, "parentId") });
-    return {
-      canQuote: quotesId === undefined || canQuoteMessage(ctx.store, channelId, quotesId),
-    };
-  },
+  "chat.canQuote": (ctx, p) => ({
+    canQuote: canQuoteAnswered(ctx.store, {
+      channelId: str(p, "channelId"),
+      parentId: optStr(p, "parentId"),
+      answersId: optStr(p, "answersId"),
+    }),
+  }),
   "chat.isStored": (ctx, p) => isChatOutboxMessageStored(ctx.store, p),
   "chat.sendAgain": async (ctx, p) => {
     const result = await sendHeldChat(ctx.store, str(p, "outboxId"), {

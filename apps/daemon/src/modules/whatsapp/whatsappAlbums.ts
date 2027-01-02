@@ -3,8 +3,10 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 
 /** WhatsApp shows this many pictures in a row as one album. */
 const ALBUM_FROM = 4;
-/** An album has to be sent in one go. */
-const SAME_ALBUM_MS = 60_000;
+/** With one caption for all of them, this many are enough. */
+const CAPTIONED_ALBUM_FROM = 2;
+/** The pictures of an album are sent in one go, so each follows the one before it this soon. */
+const SAME_ALBUM_MS = 10_000;
 /** More than one album can hold on either side of a picture in it. */
 const LOOK_AROUND = 100;
 
@@ -13,12 +15,13 @@ interface NearbyMessage {
   readonly sender: string;
   readonly sentAtMs: number;
   readonly isPicture: number;
+  readonly hasCaption: number;
 }
 
 const NEARBY_COLUMNS_SQL = `near.id, near.sender_subject_id AS sender, near.created_at AS sentAtMs,
-  near.rowid AS place, near.snippet = '' AND EXISTS (SELECT 1 FROM attachments a
-    WHERE a.item_id = near.id AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')
-      AND a.filename NOT LIKE 'Sticker.%' AND a.filename NOT LIKE 'GIF.%') AS isPicture`;
+  near.rowid AS place, near.snippet <> '' AS hasCaption, EXISTS (SELECT 1 FROM attachments a
+    WHERE a.item_id = near.id AND (a.filename LIKE 'Photo.%' OR a.filename LIKE 'Video.%')
+      AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')) AS isPicture`;
 
 /** Lists the messages around one in its chat, oldest first. */
 function listNearby({ db }: StoreDb, itemId: string): ReadonlyArray<NearbyMessage> {
@@ -54,5 +57,8 @@ export function isInWhatsAppAlbum(store: StoreDb, itemId: string): boolean {
   while (areInOneAlbum(nearby[first - 1], nearby[first])) first -= 1;
   let last = place;
   while (areInOneAlbum(nearby[last], nearby[last + 1])) last += 1;
-  return last - first + 1 >= ALBUM_FROM;
+  const pictures = nearby.slice(first, last + 1);
+  const captionCount = pictures.filter(({ hasCaption }) => hasCaption === 1).length;
+  if (captionCount > 1) return false;
+  return pictures.length >= (captionCount === 1 ? CAPTIONED_ALBUM_FROM : ALBUM_FROM);
 }

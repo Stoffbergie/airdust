@@ -100,7 +100,7 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
       }
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
       suggestion={suggestion}
-      onSend={sendTextTo(lacksQuote ? { channelId } : { channelId, parentId }, props.onSend)}
+      onSend={sendTextTo({ channelId, parentId }, props.onSend)}
     />
   );
 }

@@ -7,6 +7,7 @@ import { parseJsonSafe, sqlGet } from "../../../store/queryRows.ts";
 import type { StoreDb } from "../../../store/StoreDb.ts";
 import { returnToDraft } from "../../agents/store/drafts/draftApprovals.ts";
 import type { MeetingAskDetails } from "../../calendar/store/MeetingAskQuery.ts";
+import { canQuoteAnswered } from "../../chat/quotableAnswers.ts";
 import { describeAnswered } from "../../chat/store/messages/chatQuotes.ts";
 import {
   assertCanAnswer,
@@ -65,6 +66,8 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly parentId?: string | undefined;
   /** The message it answers, for an app that quotes that one instead of starting a thread. */
   readonly answersId?: string | undefined;
+  /** The message it was to answer, when its app cannot quote that one. */
+  readonly askedAnswersId?: string | undefined;
   readonly isShared?: boolean | undefined;
   readonly keepSeparate?: boolean | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
@@ -147,21 +150,32 @@ function writeNewStagedChat(
   return { itemId, outboxId: staged.id, state: staged.state };
 }
 
-/** Stages a chat message or thread reply atomically with parent ownership validation. */
+/**
+ * Stages a chat message or thread reply atomically with parent ownership validation. An answer to
+ * what its app cannot quote becomes a message like any other.
+ */
 export function stageChatMessage(
   store: StoreDb,
-  options: StageChatMessageOptions,
+  request: StageChatMessageOptions,
 ): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
+  const ch = loadChatContainer(store, request.channelId);
+  assertChatParentOwned(store, request.channelId, ch.account_id, request.parentId);
+  const options = canQuoteAnswered(store, request)
+    ? request
+    : {
+        ...request,
+        parentId: undefined,
+        answersId: undefined,
+        askedAnswersId: request.answersId,
+      };
   const { beforeStage, verifyAttachments, ...payloadBase } = options;
-  const ch = loadChatContainer(store, options.channelId);
-  assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   assertCanAnswer(store, ch.source, options);
   requireChatLength(ch.account_id, options);
 
   const message = store.transaction(() => {
     const queued =
       options.sendId &&
-      findQueuedChatMessage(store, options.sendId, options, cancelStagedChatMessage);
+      findQueuedChatMessage(store, options.sendId, request, cancelStagedChatMessage);
     if (queued) return queued;
     const sentIds = listSentFileIds(store, options.sendId);
     const attachments = verifyAttachments

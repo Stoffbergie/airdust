@@ -60,10 +60,10 @@ function linkAnswer(
 
 /** Finds where an answer goes, without its quote when its app cannot quote that message. */
 function linkQuotable(store: StoreDb, chat: ChatToAnswer, isQuoted: boolean | undefined) {
-  const link = linkAnswer(chat, isQuoted);
-  const lacksQuote =
-    link?.isQuoted === true && !canQuoteMessage(store, chat.channelId, chat.answered.id);
-  return lacksQuote ? { link: linkAnswer(chat), lacksQuote } : { link };
+  const { rootId, channelId, answered } = chat;
+  const namesMessage = isQuoted === true && rootId !== undefined;
+  const lacksQuote = namesMessage && !canQuoteMessage(store, channelId, answered.id);
+  return { link: linkAnswer(chat, isQuoted && !lacksQuote), lacksQuote };
 }
 
 /** Has a reply to a chat message wait for the person, on behalf of a connection. */

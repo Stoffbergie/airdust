@@ -151,7 +151,8 @@ function readQueuedUnder(store: StoreDb, sendId: string, sent: SentChatText) {
           FROM json_each(payload_json, '$.attachments'))) AS fileIds,
        json_extract(payload_json, '$.channelId') AS channelId,
        json_extract(payload_json, '$.meetingAsk') AS meetingAsk,
-       json_extract(payload_json, '$.answersId') AS answersId,
+       coalesce(json_extract(payload_json, '$.askedAnswersId'),
+         json_extract(payload_json, '$.answersId')) AS answersId,
        json_extract(payload_json, '$.mayHaveBeenSent') AS mayHaveBeenSent,
        json_extract(payload_json, '$.allFileIds') IS NOT NULL AS isSplit,
        coalesce(json_array_length(payload_json, '$.uploadedFileIds'), 0) > 0 AS hasUploads

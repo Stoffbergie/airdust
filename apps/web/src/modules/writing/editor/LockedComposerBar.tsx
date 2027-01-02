@@ -218,7 +218,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     const sending = sendLockedDraft({
       isChat,
       draftKey,
-      saved: props.lacksQuote === true ? { ...saved, answered: undefined } : saved,
+      saved,
       people,
       onSend,
       onSent: (textInBox) => leaveSoon(boxRef, textInBox),
