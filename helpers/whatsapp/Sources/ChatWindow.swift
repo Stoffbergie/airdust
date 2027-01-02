@@ -139,7 +139,10 @@ struct ChatWindow {
         }
     }
 
-    func scrollToOlder() { first(PartId.messages)?.element.act("AXScrollUpByPage") }
+    /// Tells whether WhatsApp could still scroll.
+    func scrollToOlder() -> Bool {
+        first(PartId.messages)?.element.act("AXScrollUpByPage") ?? false
+    }
 
     /// Where messages are in full sight: below the name of the conversation and above the box.
     var openArea: CGRect? {

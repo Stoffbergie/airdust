@@ -76,6 +76,7 @@ func swipeToAnswer(
     var swipedAt: Date?
     var swipeCount = 0
     var isMissing = false
+    var isScrolledTo = false
     func step() {
         if let swipedAt, -swipedAt.timeIntervalSinceNow < quoteSeconds { return }
         let now = window.again()
@@ -83,16 +84,18 @@ func swipeToAnswer(
         switch now.find(message, among: opened.chat.messages) {
         case .none: isMissing = true
         case .further:
-            now.scrollToOlder()
+            if !now.scrollToOlder() { isMissing = true }
             pause(scrollSeconds)
         case .at(let bubble):
             guard let frame = bubble.frame else { return }
             let inSight = frame.intersection(area.insetBy(dx: 0, dy: edgePoints))
-            if inSight.height < inSightPoints {
+            if inSight.height < inSightPoints && !isScrolledTo {
+                isScrolledTo = true
                 bubble.act("AXScrollToVisible")
                 return pause(scrollSeconds)
             }
-            app.swipe(at: CGPoint(x: inSight.midX, y: inSight.midY))
+            let target = inSight.isEmpty ? frame : inSight
+            app.swipe(at: CGPoint(x: target.midX, y: target.midY))
             swipedAt = Date()
             swipeCount += 1
         }
