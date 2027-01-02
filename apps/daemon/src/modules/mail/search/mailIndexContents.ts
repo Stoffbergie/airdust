@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type { MailEnvelopeRecord } from "../../mailReading.ts";
@@ -9,7 +8,7 @@ import {
   type ResolvedAppleMailAccount,
 } from "../reading/mailMetadata.ts";
 import { BACKGROUND_LOCK_WAIT_MS, readMailStoreUuid } from "../sync/envelopeReader.ts";
-import { mailboxDirectory, resolveEmlxPath } from "../sync/mailPaths.ts";
+import { mailboxDirectory, readIndexWrittenAt, resolveEmlxPath } from "../sync/mailPaths.ts";
 import { type KnownMail, type MailBefore, readMail } from "../sync/mailSinceLastRead.ts";
 import type { StoredMailRow } from "../sync/mailSyncPlan.ts";
 import { readEnvelopeIndexInSteps } from "../sync/sharedEnvelopeIndex.ts";
@@ -117,11 +116,4 @@ export function listMissingBodies(
     const bodyRef = bodyRefs.get(String(env.rowId)) ?? null;
     return index.isBodyComplete(env, bodyRef) ? [] : [{ env, bodyRef: bodyRef ?? undefined }];
   });
-}
-
-function readIndexWrittenAt(indexPath: string): number {
-  const times = [indexPath, `${indexPath}-wal`].map(
-    (path) => NodeFS.statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0,
-  );
-  return Math.max(...times);
 }

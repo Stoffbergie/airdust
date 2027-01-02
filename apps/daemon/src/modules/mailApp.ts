@@ -16,6 +16,10 @@ export interface MailTargetFolder {
   readonly name: string;
   readonly path: ReadonlyArray<string>;
   readonly isNew: boolean;
+  /** Set for a move back: to the inbox, whatever that is called, of a mail from this person. */
+  readonly backFrom?: string | undefined;
+  /** The copies that a move back leaves where they are, such as in Sent, by their row ids. */
+  readonly otherCopies?: ReadonlyArray<string> | undefined;
 }
 
 /** What Apple Mail can be asked to do with a conversation. */
@@ -32,6 +36,9 @@ export type MailWritebackAction =
 export type MailChange =
   | { readonly action: Exclude<MailWritebackAction, "folder"> }
   | { readonly action: "folder"; readonly folder: MailTargetFolder };
+
+/** Whether mail comes back, was never given to Apple Mail, or is not certain where it came from. */
+export type MailMoveBack = "coming" | "none" | "unsure";
 
 /** Files conversations in Apple Mail. */
 export interface MailFiling {
@@ -54,6 +61,12 @@ export interface MailTriage {
   readonly record: (inboxId: string, change: MailChange) => InboxTriageResult["mail"];
   /** Takes a move back. Returns false when Apple Mail may already have it. */
   readonly cancelMove: (inboxId: string) => boolean;
+  /** The folder that a conversation is on its way to, while Apple Mail was not asked yet. */
+  readonly readWaitingFolder: (inboxId: string) => MailTargetFolder | undefined;
+  /** Has Apple Mail move back what it was given since the move with this number. */
+  readonly moveBack: (inboxId: string, since: number | undefined) => MailMoveBack;
+  /** The number of the last move of a conversation that was asked for, higher than earlier ones. */
+  readonly readMoveId: (inboxId: string) => number | undefined;
   /** Tells once that macOS stopped a queued move, or lets Airdust change Apple Mail again. */
   readonly takeAccessNews: () => MailAccessNews | null;
 }

@@ -103,12 +103,12 @@ export function noteMove(move: InboxMoveMade, refresh: () => Promise<void>): voi
   });
 }
 
-/** Says what stays where it is. What came back is in the list again and needs no words. */
-function tellProblems(problems: InboxPutBackResult["problems"], { moves }: Bunch): void {
-  const [first] = problems;
+/** Says what is not back. What came back is in the list again and needs no words. */
+function tellMissing(missing: InboxPutBackResult["missing"], { moves }: Bunch): void {
+  const [first] = missing;
   if (first === undefined) return;
   const name = moves.find(({ id }) => id === first.id)?.name ?? "";
-  const what = problems.length === 1 ? name : `${String(problems.length)} did not come back`;
+  const what = missing.length === 1 ? name : `${String(missing.length)} not back yet`;
   tell(`${what}: ${first.reason}`, { duration: TOLD_MS });
 }
 
@@ -119,17 +119,17 @@ async function putBack(bunch: Bunch, refresh: () => Promise<void>): Promise<void
   const made = lastFirst.filter(({ before }) => before !== undefined);
   if (made.length === 0) return;
   try {
-    const { problems } = await callDaemonRpc<InboxPutBackResult>("inbox.putBack", {
+    const { missing } = await callDaemonRpc<InboxPutBackResult>("inbox.putBack", {
       moves: made.map(({ before }) => before),
     });
     await refresh();
-    const stayed = new Set(problems.map(({ id }) => id));
+    const stayed = new Set(missing.map(({ id }) => id));
     for (const { move } of made) {
       if (stayed.has(move.id)) continue;
       move.endOwnWords?.();
       move.reopen?.();
     }
-    tellProblems(problems, bunch);
+    tellMissing(missing, bunch);
   } catch (err) {
     bunches = [...bunches, bunch];
     showFailure(err, "That could not be undone");
