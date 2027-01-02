@@ -92,6 +92,10 @@ export function useDiscardedDraft() {
     const timer = setTimeout(() => setDiscardedId(undefined), UNDO_MS);
     return () => clearTimeout(timer);
   }, [discardedId]);
+  const isBack = waiting?.drafts.some(
+    ({ inboxId, isWaiting }) => inboxId === discardedId && isWaiting === true,
+  );
+  if (isBack === true) setDiscardedId(undefined);
   const discard = async (inboxId: string) => {
     if ((await waiting?.onDiscardDraft(inboxId)) === true) setDiscardedId(inboxId);
   };

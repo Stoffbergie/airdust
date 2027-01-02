@@ -99,8 +99,12 @@ function startClock(notice: HeaderNotice): void {
   setTimeout(() => removeUnlessHeld(notice), notice.duration);
 }
 
+/** Words about a list belong to the one in sight at once, so that no other list says them. */
 function settleSoon(notice: HeaderNotice): void {
+  const now = notice.isAboutList === true ? findPlaceOf(notice) : undefined;
+  if (now?.level === "list") pageOf.set(notice, now.page);
   setTimeout(() => {
+    if (pageOf.has(notice)) return;
     const page = findPlaceOf(notice)?.page;
     if (page !== undefined && notices.includes(notice)) pageOf.set(notice, page);
   }, SETTLES_AFTER_MS);

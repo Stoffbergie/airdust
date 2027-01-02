@@ -4,6 +4,7 @@ import type { InboxBefore, InboxPutBackResult } from "@airdust/contracts";
 
 import { endTold, tell } from "../../window/headerNotices.ts";
 import { showFailure } from "../../window/notices.ts";
+import { endRowNotice } from "../../window/rowNotices.ts";
 import type { LeavingItem } from "./list/useInboxFeed.ts";
 
 /** What comes this soon after the last thing that was done is undone together with it. */
@@ -113,15 +114,22 @@ function tellProblems(problems: InboxPutBackResult["problems"], { moves }: Bunch
 }
 
 async function putBack(bunch: Bunch, refresh: () => Promise<void>): Promise<void> {
-  const lastFirst = bunch.moves.toReversed();
-  const moves = (await Promise.all(lastFirst.map(({ before }) => before))).filter(
-    (before) => before !== undefined,
+  const lastFirst = await Promise.all(
+    bunch.moves.toReversed().map(async (move) => ({ move, before: await move.before })),
   );
-  if (moves.length === 0) return;
+  const made = lastFirst.filter(({ before }) => before !== undefined);
+  if (made.length === 0) return;
   try {
-    const { problems } = await callDaemonRpc<InboxPutBackResult>("inbox.putBack", { moves });
+    const { problems } = await callDaemonRpc<InboxPutBackResult>("inbox.putBack", {
+      moves: made.map(({ before }) => before),
+    });
     await refresh();
-    for (const { reopen } of lastFirst) reopen?.();
+    const stayed = new Set(problems.map(({ id }) => id));
+    for (const { move } of made) {
+      if (stayed.has(move.id)) continue;
+      endRowNotice(move.id);
+      move.reopen?.();
+    }
     tellProblems(problems, bunch);
   } catch (err) {
     bunches = [...bunches, bunch];
