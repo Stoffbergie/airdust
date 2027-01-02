@@ -70,6 +70,18 @@ struct Element {
         return description.isEmpty ? clean(text(kAXTitleAttribute)) : description
     }
 
+    /// Where it is on the screen, or nothing when it has no place there.
+    var frame: CGRect? {
+        guard let position = value(kAXPositionAttribute), let size = value(kAXSizeAttribute) else {
+            return nil
+        }
+        var frame = CGRect.zero
+        let hasPlace =
+            AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin)
+            && AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+        return hasPlace ? frame : nil
+    }
+
     static func text(of value: Any?) -> String {
         if let words = value as? String { return words }
         return (value as? NSAttributedString)?.string ?? ""

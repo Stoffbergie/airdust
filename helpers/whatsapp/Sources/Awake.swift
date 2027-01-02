@@ -1,6 +1,7 @@
 import ApplicationServices
 import Foundation
 
+/// Long enough for something that is in sight already.
 private let awakeSeconds = 1.5
 /// WhatsApp may not hear the first click, and a second one does no harm.
 private let tryAgainSeconds = 0.05
@@ -12,7 +13,8 @@ extension WhatsApp {
     /// Wakes WhatsApp, tries something until it worked, and has it hidden again. Its window goes
     /// under the one the person looks at first, and back to its place afterwards.
     func whileAwake(
-        _ window: Element, pace: Double = tryAgainSeconds, startsAfter: Double = 0,
+        _ window: Element, atMost seconds: Double = awakeSeconds, pace: Double = tryAgainSeconds,
+        startsAfter: Double = 0,
         _ act: () -> Void, _ isDone: () -> Bool
     ) throws -> Bool {
         try requireFree()
@@ -29,7 +31,7 @@ extension WhatsApp {
             }
         }
         var tryAgainAt = Date(timeIntervalSinceNow: startsAfter)
-        let isFree = until(awakeSeconds, every: 0) { () -> Bool? in
+        let isFree = until(seconds, every: 0) { () -> Bool? in
             if process.isActive || !HidingPlace.isCovering(self) { return false }
             if isDone() { return true }
             if Date() >= tryAgainAt {

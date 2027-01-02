@@ -117,3 +117,27 @@ func findAnchors(_ shown: [[Reading]], _ messages: [KnownMessage]) -> [Anchor] {
     let isInOrder = zip(anchors, anchors.dropFirst()).allSatisfy { $0.message < $1.message }
     return isInOrder ? anchors : []
 }
+
+/// Where a message is among those in sight.
+enum Place<Found> {
+    case at(Found)
+    /// Only newer messages are in sight.
+    case further
+    case none
+}
+
+/// Finds the label of one message. Without a longer text that nothing else has, it is known by its
+/// place between two others that are certain, or after the newest end of both, when every label
+/// there is like the message in that place.
+func findPlace(of wanted: Int, in shown: [[Reading]], _ messages: [KnownMessage]) -> Place<Int> {
+    let anchors = findAnchors(shown, messages)
+    if let sure = anchors.first(where: { $0.message == wanted }) { return .at(sure.bubble) }
+    guard let older = anchors.first(where: { $0.message > wanted }) else { return .further }
+    let newestEnd = Anchor(bubble: -1, message: -1)
+    let newer = anchors.last { $0.message < wanted } ?? newestEnd
+    let isWhole =
+        older.bubble - newer.bubble == older.message - newer.message
+        && zip(newer.bubble + 1..<older.bubble, newer.message + 1..<older.message)
+            .allSatisfy { isLike(shown[$0], messages[$1]) }
+    return isWhole ? .at(newer.bubble + wanted - newer.message) : .none
+}

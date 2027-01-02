@@ -119,11 +119,35 @@ struct ChatWindow {
             quote: quoted.map { row[$0].label } ?? first(PartId.closeQuote).map { _ in "" })
     }
 
-    /// What the messages in sight can stand for, the newest first.
-    private func readBubbles() -> [[Reading]] {
+    /// The messages in sight, the newest first.
+    private func listBubbles() -> [Part] {
         (first(PartId.messages)?.children ?? []).reversed().map(Part.init)
             .filter { $0.id == PartId.bubble }
-            .map { Reading.all(in: $0.label) }
+    }
+
+    /// What the messages in sight can stand for, the newest first.
+    private func readBubbles() -> [[Reading]] { listBubbles().map { Reading.all(in: $0.label) } }
+
+    /// Looks for the one bubble that certainly shows a message.
+    func find(_ message: KnownMessage, among messages: [KnownMessage]) -> Place<Element> {
+        guard let wanted = messages.firstIndex(where: { $0.id == message.id }) else { return .none }
+        let bubbles = listBubbles()
+        switch findPlace(of: wanted, in: bubbles.map { Reading.all(in: $0.label) }, messages) {
+        case .at(let place): return .at(bubbles[place].element)
+        case .further: return .further
+        case .none: return .none
+        }
+    }
+
+    func scrollToOlder() { first(PartId.messages)?.element.act("AXScrollUpByPage") }
+
+    /// Where messages are in full sight: below the name of the conversation and above the box.
+    var openArea: CGRect? {
+        guard let list = first(PartId.messages)?.element.frame, let header = header?.frame,
+            let box = composer?.box.frame, header.maxY < box.minY
+        else { return nil }
+        return CGRect(
+            x: list.minX, y: header.maxY, width: list.width, height: box.minY - header.maxY)
     }
 
     /// Whether the last message in sight is this one.

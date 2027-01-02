@@ -43,8 +43,13 @@ private func findNewest(for task: Task, in chat: Chat) throws -> KnownMessage {
 
 private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
     if task.kind == .text { return .new }
+    if task.kind == .answer {
+        guard let message = chat.messages.first(where: { $0.id == task.messageId }) else {
+            throw Refusal("whatsapp_message_not_found")
+        }
+        return .answer(message)
+    }
     let message = try findNewest(for: task, in: chat)
-    if task.kind == .answer { return .answer(message) }
     return .change(message, from: toComparable(task.original ?? ""))
 }
 
@@ -52,8 +57,8 @@ private func findPurpose(of task: Task, in chat: Chat) throws -> Purpose {
 /// once it was closed.
 private func openAtNewest(_ chat: Chat, for task: Task, in app: WhatsApp) throws -> OpenedChat {
     let opened = try open(chat, in: app)
-    let isForNewest = task.kind == .answer || task.kind == .change || task.kind == .react
-    guard isForNewest, let newest = chat.messages.first, !opened.window.again().endsWith(newest)
+    let startsAtNewest = task.kind == .answer || task.kind == .change || task.kind == .react
+    guard startsAtNewest, let newest = chat.messages.first, !opened.window.again().endsWith(newest)
     else { return opened }
     try closeChat(in: app)
     return try open(chat, in: app)
