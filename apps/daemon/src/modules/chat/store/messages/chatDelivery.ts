@@ -58,6 +58,7 @@ const FAILURE_REASONS: Record<string, string> = {
   offline: "There is no connection.",
   onedrive_signed_out:
     "Teams is not signed in to your OneDrive any more. Open a file from a chat in Teams, then try again.",
+  part_left_out: "The part of the message before it was stopped.",
   quote_gone: "The message you replied to is gone. Send again to leave out the quote.",
   rate_limited: "Too many messages were sent at once.",
   refused: "This account may not post here.",

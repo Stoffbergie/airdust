@@ -63,8 +63,8 @@ export const IS_OVERTAKEN_SQL = `EXISTS (
  * Has a chat message wait for the ones written before it in the same conversation. Those that still
  * have to be looked at are left out: `waitWithConversation` decides whether it waits for them. A
  * message that is being looked for holds up the next one for a moment, as it may go out again. A
- * part of a message waits until those before it went out or were discarded, and holds up no other
- * message while one of them is stuck.
+ * part of a message waits until those before it went out, and holds up no other message while one
+ * of them is stuck.
  */
 export const IN_ORDER_SQL = `AND NOT EXISTS (
   SELECT 1 FROM outbox earlier

@@ -104,7 +104,8 @@ function findLastChatMessage(
              SELECT value FROM json_each(?3))
            AND later.created_at >= answered.created_at
            AND later.id NOT IN (SELECT value FROM json_each(?4))
-           AND later.id IS NOT (SELECT op_id FROM outbox WHERE id = ?5))`,
+           AND later.id NOT IN (SELECT op_id FROM outbox
+             WHERE coalesce(payload_json ->> '$.partOf', id) = ?5))`,
     answeredItemId,
     channelId,
     JSON.stringify(conversationIds),
@@ -127,7 +128,7 @@ function hasAnswerInOutbox(
     store.db,
     `WITH conversations AS (SELECT value FROM json_each(?3))
      SELECT 1 FROM outbox
-     WHERE id IS NOT ?1 AND (
+     WHERE coalesce(payload_json ->> '$.partOf', id) IS NOT ?1 AND (
        EXISTS (SELECT 1 FROM json_each(?2)
          WHERE substr(payload_json ->> '$.answeredItemId', -length(value)) = value)
        OR (payload_json ->> '$.answeredItemId' IS NULL AND created_at >= ?4
@@ -147,7 +148,8 @@ function hasAnswerInOutbox(
 /**
  * Whether a message has an answer or somebody wrote after it, so that a connection may not answer
  * it by itself any more. The same goes for a message that cannot be found now. The answer that is
- * about to go out does not count, and nothing does in the chat a person has with themselves.
+ * about to go out does not count, nor do its other parts, and nothing does in the chat a person has
+ * with themselves.
  */
 export function isAnswered(
   store: StoreDb,

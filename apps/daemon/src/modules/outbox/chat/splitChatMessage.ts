@@ -64,7 +64,7 @@ function readRoomBehind(store: StoreDb, row: ChatOutboxMessage): number {
 
 /**
  * Queues a part as a message of its own, right behind the one it was written with. It waits there
- * until the parts before it went out or were discarded.
+ * until the parts before it went out. When one of those is taken out, it waits for the person.
  */
 function stagePart(
   store: StoreDb,

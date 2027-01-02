@@ -18,6 +18,7 @@ import { findChatThreadRoot } from "../../chat/store/messages/chatThreadRoot.ts"
 import { chooseQuote, isThreadedByQuotes } from "../../chat/store/messages/quotedThreads.ts";
 import { requireChatLength } from "../chat/chatLength.ts";
 import { readUploadedFiles } from "../chat/chatOutboxReconcile.ts";
+import { holdPartsBehind } from "../chat/partsBehind.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "../outgoingFiles.ts";
 import { type MessageText, readWritten } from "../writtenContent.ts";
 import {
@@ -309,6 +310,7 @@ export function cancelStagedChatMessage(
       ? revertUncertainRetry(store, options.outboxId, payload, itemId)
       : cancelOutboxChatRow(store, options.outboxId, itemId);
     if (!ok) return { cancelled: false };
+    if (!isUncertainRetry) holdPartsBehind(store, options.outboxId);
     return { ...result, reopenedDraftInboxId: returnToDraft(store, payload) };
   });
 }
