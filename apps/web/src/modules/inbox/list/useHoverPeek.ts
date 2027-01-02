@@ -121,6 +121,12 @@ function canPeekAt(
   return id !== selectedId && items.some((item) => item.id === id);
 }
 
+/** Whether the row is still where the pointer or the keyboard is, and was not settled meanwhile. */
+function isPointedAt(id: string): boolean {
+  const row = `[data-inbox-id="${CSS.escape(id)}"]`;
+  return document.querySelector(`${row}:is(:hover, :focus, :focus-within)`) !== null;
+}
+
 /** The hover card beside the list. It loads each time it opens and stays away from the open item. */
 export function useHoverPeek(
   items: ReadonlyArray<InboxItem>,
@@ -170,7 +176,7 @@ export function useHoverPeek(
 
   const onOpenChange = (open: boolean, details: { readonly cancel: () => void }) => {
     const next = open ? controller.getPayload() : undefined;
-    if (next !== undefined && !canPeekAt(next.id, items, selectedId)) {
+    if (next !== undefined && !(canPeekAt(next.id, items, selectedId) && isPointedAt(next.id))) {
       details.cancel();
       return;
     }

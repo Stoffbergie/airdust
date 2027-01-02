@@ -56,10 +56,11 @@ export const InboxFeedLine = memo(function InboxFeedLine({
         data-pointed={isPointed === true ? "" : undefined}
         className={`airdust-row flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-[7px] px-2 text-left text-[13px] leading-[18px] outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected ${resolveRowActionSpace(item)}`}
       >
-        <span className="flex w-7 shrink-0 [zoom:0.72] justify-center">
+        <span data-part="picture" className="flex w-7 shrink-0 [zoom:0.72] justify-center">
           <InboxRowPicture item={item} />
         </span>
         <span
+          data-part="name"
           className={`max-w-[136px] shrink-0 truncate ${
             isUnread ? "font-bold text-ink" : "font-normal text-ink-secondary"
           }`}
@@ -67,6 +68,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
           <FoundText text={resolveRowName(item)} />
         </span>
         <span
+          data-part="text"
           className={`min-w-0 flex-1 truncate ${
             isUnread ? "text-ink-secondary" : "text-ink-muted"
           }`}
@@ -77,8 +79,15 @@ export const InboxFeedLine = memo(function InboxFeedLine({
             resolveRowSubtitle(item, rsvp)
           )}
         </span>
-        {cue !== undefined && <OverlapCue label={cue} compact />}
-        <span className={`inline-flex shrink-0 ${hasCopyNote ? "" : ROW_TIME_CLASS}`}>
+        {cue !== undefined && (
+          <span data-part="cue" className="flex shrink-0">
+            <OverlapCue label={cue} compact />
+          </span>
+        )}
+        <span
+          data-part="time"
+          className={`inline-flex shrink-0 ${hasCopyNote ? "" : ROW_TIME_CLASS}`}
+        >
           <InboxRowTime item={item} />
         </span>
       </ListboxItem>

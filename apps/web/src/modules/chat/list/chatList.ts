@@ -51,11 +51,13 @@ function addSettled(
     ({ id, arrivedAt }) =>
       arrivedAt < item.arrivedAt || (arrivedAt === item.arrivedAt && id > item.id),
   );
+  const marked = readMarkedItem(item);
   const added = {
-    ...readMarkedItem(item),
+    ...marked,
     ...describeSettledTime(item.arrivedAt, clock),
     triageState: "settled",
     unread: false,
+    hasUnreadInSettled: item.staysUnread === true && !marked.flagged,
   } as const;
   return settled.toSpliced(place === -1 ? settled.length : place, 0, added);
 }

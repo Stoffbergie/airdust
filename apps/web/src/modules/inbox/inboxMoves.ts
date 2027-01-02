@@ -96,7 +96,7 @@ export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string):
   const leaving = ctx.leavesWhenRestored(id) ? ctx.leaveList(id, "elsewhere") : undefined;
   try {
     await callMove(ctx, id, { method: "inbox.undo", reopen: leaving?.putBack });
-    await ctx.refreshSnapshot();
+    await ctx.whenSnapshotCurrent();
     leaving?.finish();
   } catch (err) {
     leaving?.putBack();
@@ -140,7 +140,7 @@ export async function moveInboxItem(
     if (mail === "blocked") {
       tellMailAccess("denied");
     }
-    await ctx.refreshSnapshot();
+    await ctx.whenSnapshotCurrent();
     leaving.finish();
     return true;
   } catch (err) {

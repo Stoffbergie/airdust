@@ -5,7 +5,10 @@ import type { InboxItemView } from "@airdust/contracts";
 import { sqlAll } from "../../../store/queryRows.ts";
 import type { ChangesByTable, ListRow, TrackedList } from "../../../store/trackedList.ts";
 import { CHAT_INBOX_PREFIX } from "../../chat/store/list/chatsWithoutRow.ts";
-import { readNewestArrivals } from "../../chat/store/list/settledChatRows.ts";
+import {
+  findUnreadOnceSettled,
+  readNewestArrivals,
+} from "../../chat/store/list/settledChatRows.ts";
 import { readSettledChats } from "../../chat/store/list/SettledChatsQuery.ts";
 import {
   CHAT_LIST_TABLES,
@@ -53,18 +56,26 @@ function findRowsOfPresence(db: DatabaseSync, before: string): ReadonlyArray<str
   ).map(({ id }) => id);
 }
 
-/** Adds where chats go once they are settled, when that is not by the message their row shows. */
+/** Adds where chats go once they are settled and whether they are unread there, if not as usual. */
 function addSettledPlace(
   db: DatabaseSync,
   rows: ReadonlyArray<PlacedInboxItem>,
 ): Array<PlacedInboxItem> {
-  const arrivals = readNewestArrivals(
-    db,
-    rows.map(({ id }) => id),
-  );
+  const rowIds = rows.map(({ id }) => id);
+  const arrivals = readNewestArrivals(db, rowIds);
+  const unreadIds = findUnreadOnceSettled(db, rowIds);
   return rows.map((row) => {
     const settlesAt = arrivals.get(row.id);
-    return settlesAt === undefined ? row : { ...row, item: { ...row.item, settlesAt } };
+    const staysUnread = unreadIds.has(row.id);
+    if (settlesAt === undefined && !staysUnread) return row;
+    return {
+      ...row,
+      item: {
+        ...row.item,
+        ...(settlesAt !== undefined && { settlesAt }),
+        ...(staysUnread && { staysUnread }),
+      },
+    };
   });
 }
 
