@@ -1,5 +1,5 @@
-import type { AgentLevel, AgentRights } from "@airdust/contracts";
-import { AGENT_LEVELS, isCalendarId, levelOf } from "@airdust/shared/agents/agentRights";
+import type { AgentRights } from "@airdust/contracts";
+import { isCalendarId } from "@airdust/shared/agents/agentRights";
 
 import type { GrantableAccount } from "./store/AgentConnectionQueries.ts";
 
@@ -42,7 +42,7 @@ function nameAccount({ id, name, calendar, isPrivate, state }: GrantableAccount)
   const note = STATE_NOTES[state];
   const secrecy = isPrivate ? "private " : "";
   if (calendar === undefined) return `${secrecy}${quoted}${note}`;
-  const owner = sanitizeLabel(calendar.owner.replace(/[()]/g, ""), "");
+  const owner = sanitizeLabel(calendar.owner.replaceAll("(", "[").replaceAll(")", "]"), "");
   return `the ${secrecy}calendar ${quoted}${owner === "" ? "" : ` (${owner})`}${note}`;
 }
 
@@ -66,37 +66,49 @@ function countAccounts(accounts: ReadonlyArray<GrantableAccount>): string {
   return notes.length === 0 ? subject : `${subject} (${notes.join(", ")})`;
 }
 
-/** Says everything that is new, the most it can do first. Empty when nothing is. */
-function describeAdded(
-  { read, draft, write }: AgentRights,
-  { findAccounts, mostNamed }: Naming,
-): string {
-  const describe = (ids: ReadonlyArray<string>) => {
-    const accounts = findAccounts(ids);
-    return ids.length <= mostNamed
-      ? list.format(accounts.map(nameAccount))
-      : countAccounts(accounts);
-  };
-  const messaging = write.filter((id) => !isCalendarId(id));
-  const calendars = write.filter(isCalendarId);
-  const drafting = draft.filter((id) => !write.includes(id));
-  const writing = [
-    ...(messaging.length > 0 ? [`send messages by itself from ${describe(messaging)}`] : []),
-    ...(calendars.length > 0
-      ? [`add events and invite people by itself in ${describe(calendars)}`]
-      : []),
-    ...(drafting.length > 0 ? [`write drafts in ${describe(drafting)}`] : []),
-  ];
-  const written = new Set([...write, ...drafting]);
-  const isReadSame = read.length === written.size && read.every((id) => written.has(id));
-  const reading = isReadSame
-    ? `read ${read.length === 1 ? "it" : "them"}`
-    : `read ${describe(read)}`;
-  return [...writing, ...(read.length > 0 ? [reading] : [])].join(", and ");
+const isMessaging = (id: string) => !isCalendarId(id);
+
+function findDrafting({ draft, write }: AgentRights): ReadonlyArray<string> {
+  return draft.filter((id) => !write.includes(id));
 }
 
-function describeGrant({ kind, name, added }: Grant, naming: Naming): string {
-  const abilities = describeAdded(added, naming);
+function readsWhatItWrites(added: AgentRights): boolean {
+  const written = new Set([...added.write, ...added.draft]);
+  return added.read.length === written.size && added.read.every((id) => written.has(id));
+}
+
+/** Says everything that is new, the most it can do first. Empty when nothing is. */
+function describeAdded(grants: ReadonlyArray<Grant>, { findAccounts, mostNamed }: Naming): string {
+  const collect = (pick: (added: AgentRights) => ReadonlyArray<string>) => [
+    ...new Set(grants.flatMap(({ added }) => pick(added))),
+  ];
+  const describe = (words: string, ids: ReadonlyArray<string>) => {
+    if (ids.length === 0) return [];
+    const accounts = findAccounts(ids);
+    const isNamed = ids.length <= mostNamed;
+    return [
+      `${words} ${isNamed ? list.format(accounts.map(nameAccount)) : countAccounts(accounts)}`,
+    ];
+  };
+  const reading = collect(({ read }) => read);
+  const isReadSame = reading.length > 0 && grants.every(({ added }) => readsWhatItWrites(added));
+  return [
+    ...describe(
+      "send messages by itself from",
+      collect(({ write }) => write.filter(isMessaging)),
+    ),
+    ...describe(
+      "add events and invite people by itself in",
+      collect(({ write }) => write.filter(isCalendarId)),
+    ),
+    ...describe("write drafts in", collect(findDrafting)),
+    ...(isReadSame ? [`read ${reading.length === 1 ? "it" : "them"}`] : describe("read", reading)),
+  ].join(", and ");
+}
+
+function describeGrant(grant: Grant, naming: Naming): string {
+  const { kind, name } = grant;
+  const abilities = describeAdded([grant], naming);
   if (kind === "widen") return `let “${name}” ${abilities}`;
   const isEmpty = abilities === "";
   return `${kind} “${name}” ${isEmpty ? "with no account access" : `and let it ${abilities}`}`;
@@ -104,15 +116,21 @@ function describeGrant({ kind, name, added }: Grant, naming: Naming): string {
 
 /** Puts together what several connections get, where naming each with its own would be cut off. */
 function describeTogether(grants: ReadonlyArray<Grant>, naming: Naming): string {
-  const collect = (right: AgentLevel) => [...new Set(grants.flatMap(({ added }) => added[right]))];
-  const all = { read: collect("read"), draft: collect("draft"), write: collect("write") };
-  const abilities = describeAdded(all, naming);
-  const agents = `${String(grants.length)} agents`;
-  const isConnecting = grants.every(({ kind }) => kind === "connect");
-  const someOfThem = "let one or more of them";
-  return isConnecting
-    ? `connect ${agents}, and ${someOfThem} ${abilities}`
-    : `give ${agents} more, and ${someOfThem} ${abilities}`;
+  const newcomers = grants.filter(({ kind }) => kind === "connect").length;
+  const others = grants.length - newcomers;
+  const count = (agents: number) => `${String(agents)} ${agents === 1 ? "agent" : "agents"}`;
+  return [
+    ...(newcomers > 0 ? [`connect ${count(newcomers)}`] : []),
+    ...(others > 0 ? [`give ${count(others)} more`] : []),
+    `and let one or more of them ${describeAdded(grants, naming)}`,
+  ].join(", ");
+}
+
+/** Higher the further it goes, in the order the words have. */
+function rankReach({ added }: Grant): number {
+  if (added.write.some(isMessaging)) return 3;
+  if (added.write.length > 0) return 2;
+  return added.draft.length > 0 ? 1 : 0;
 }
 
 /**
@@ -120,10 +138,7 @@ function describeTogether(grants: ReadonlyArray<Grant>, naming: Naming): string 
  * comes first. Names give way to counts where there are many, and never what it may do with them.
  */
 export function describeGrants(grants: ReadonlyArray<Grant>, findAccounts: FindAccounts): string {
-  const byReach = grants.toSorted(
-    (one, other) =>
-      AGENT_LEVELS.indexOf(levelOf(other.added)) - AGENT_LEVELS.indexOf(levelOf(one.added)),
-  );
+  const byReach = grants.toSorted((one, other) => rankReach(other) - rankReach(one));
   const each = MOST_NAMED.map((mostNamed) =>
     byReach.map((grant) => describeGrant(grant, { findAccounts, mostNamed })).join("; and "),
   );
