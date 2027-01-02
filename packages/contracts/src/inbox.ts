@@ -148,6 +148,8 @@ export const InboxItemView = Schema.Struct({
    * settled.
    */
   settlesAt: Schema.optional(Schema.Number),
+  /** Set for an open chat in which something else is unread, which it still is once it is settled. */
+  staysUnread: Schema.optional(Schema.Boolean),
   eventStartAt: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),

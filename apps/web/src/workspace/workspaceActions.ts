@@ -66,6 +66,8 @@ export interface WorkspaceActionContext {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
+  /** Waits until what the daemon changed is on screen, also when a load fails or is replaced. */
+  readonly whenSnapshotCurrent: () => Promise<void>;
   readonly setMailDetail: (detail: MailThreadDetail | null) => void;
   readonly replaceRsvpHorizon: (inviteId: string, horizon: RsvpHorizonView | null) => void;
   readonly setSelectedInboxId: (

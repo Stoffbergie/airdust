@@ -76,6 +76,7 @@ function buildActionsForWorkspace(args: {
     "findItem" | "leavesWhenRestored" | "leaveList"
   >;
   readonly refreshSnapshot: () => Promise<void>;
+  readonly whenSnapshotCurrent: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
   const { ui, slices, refreshSnapshot, inboxLoad } = args;
@@ -86,6 +87,7 @@ function buildActionsForWorkspace(args: {
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
+    whenSnapshotCurrent: args.whenSnapshotCurrent,
     setMailDetail: inboxLoad.setMailDetail,
     replaceRsvpHorizon: inboxLoad.replaceRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
@@ -256,6 +258,7 @@ export function useAirdustWorkspace() {
     slices,
     listActions,
     refreshSnapshot,
+    whenSnapshotCurrent: connection.whenSnapshotCurrent,
     inboxLoad,
   });
   useOpenedLinks({ ...ui, ...slices, ...actions, ...connection, snapshot });

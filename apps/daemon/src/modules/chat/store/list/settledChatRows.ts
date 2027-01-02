@@ -39,6 +39,23 @@ export function readNewestArrivals(
   );
 }
 
+/** Finds the open chats in which something newer than their inbox row stays unread once settled. */
+export function findUnreadOnceSettled(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  const rows = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT n.id FROM inbox_items n JOIN containers c ON c.id = n.channel_id
+     WHERE n.kind = 'channel' AND n.id IN (SELECT value FROM json_each(?))
+       AND EXISTS (SELECT 1 FROM items i WHERE ${IS_SAID_BY_OTHERS_SQL}
+         AND (i.flags_mask & ${String(READ_FLAG)}) = 0
+         AND i.created_at > MAX(${DM_READ_UP_TO_SQL}, IFNULL(${SETTLED_UP_TO_SQL}, 0), n.arrived_at))`,
+    JSON.stringify(rowIds),
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
 /**
  * Has settled rows of the inbox show the newest message that comes in from their chat, also when it
  * was read elsewhere and never opened a row. Talk that the person keeps out moves nothing, and

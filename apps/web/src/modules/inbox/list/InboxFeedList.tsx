@@ -26,6 +26,7 @@ import {
   useHeldRows,
 } from "./inboxRows.ts";
 import { resolveRowName } from "./inboxRowText.ts";
+import { useRowButtons } from "./useRowButtons.ts";
 import { useRowMotion } from "./useRowMotion.ts";
 
 const LOAD_MORE_DISTANCE = 600;
@@ -156,12 +157,14 @@ export function InboxFeedList(props: InboxFeedListProps) {
   const { items, noticeById, lines, listKey, isChats = false, pointedId } = props;
   const sizes = INBOX_SIZES[lines];
   const listRef = useRef<HTMLDivElement>(null);
+  const travelRef = useRef<HTMLDivElement>(null);
   const scrollTopRef = useRef(0);
   const inView = useRowsInView(listRef);
   useListScroll(listRef, listKey);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const groups = useMemo(() => groupItems(items, { lines, isChats }), [items, lines, isChats]);
-  useRowMotion(listRef, scrollTopRef, { listKey, lines, groups });
+  const buttons = useRowButtons();
+  useRowMotion({ listRef, travelRef, scrollTopRef, buttons }, { listKey, lines, groups });
   const options = useRowOptions(items, noticeById);
   const selectedIndex = items.findIndex((item) => item.id === props.selectedId);
   const focusedIndex = items.findIndex((item) => item.id === focusedId);
@@ -184,7 +187,11 @@ export function InboxFeedList(props: InboxFeedListProps) {
         if (next !== null) props.onSelectItem(next, { markRead: reason === "item-press" });
       }}
       onHighlight={setFocusedId}
-      onFocus={(event) => setFocusedId(inboxIdAt(event))}
+      onFocus={(event) => {
+        setFocusedId(inboxIdAt(event));
+        buttons.focus(inboxIdAt(event), event.target);
+      }}
+      onBlur={() => buttons.blur()}
       onClick={(event) =>
         handleRowClick(event, {
           selectedId: props.selectedId,
@@ -203,8 +210,10 @@ export function InboxFeedList(props: InboxFeedListProps) {
       }}
       onPointerOver={(event) => {
         const id = inboxIdAt(event);
+        buttons.pointAt(id);
         if (id !== null) props.onPointAt(id);
       }}
+      onPointerLeave={() => buttons.pointAt(null)}
       onScroll={(event) => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
         scrollTopRef.current = scrollTop;
@@ -241,6 +250,7 @@ export function InboxFeedList(props: InboxFeedListProps) {
         skipped={groups.slice((near.at(-1) ?? -1) + 1)}
         lines={lines}
       />
+      <div ref={travelRef} inert className="absolute inset-x-2 top-0 z-[2] h-0 overflow-clip" />
     </Listbox>
   );
 }
