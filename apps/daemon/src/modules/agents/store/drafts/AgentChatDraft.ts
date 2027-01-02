@@ -3,7 +3,7 @@ import { readPlainText } from "@airdust/shared/writing/writtenText";
 
 import { parseJsonSafe } from "../../../../store/queryRows.ts";
 import type { StoreDb } from "../../../../store/StoreDb.ts";
-import { findChatAppOf } from "../../../appModules.ts";
+import { canQuoteMessage, findChatAppOf } from "../../../appModules.ts";
 import type { ChatToAnswer } from "../../../chat/store/list/chatToAnswer.ts";
 import { validateChatFiles } from "../../../chat/store/messages/chatSendChecks.ts";
 import { rememberWhatIsAnswered } from "../../../outbox/answeredMeanwhile.ts";
@@ -58,6 +58,14 @@ function linkAnswer(
   return { threadId: channelId, answeredItemId, isQuoted, quotedRootId };
 }
 
+/** Finds where an answer goes, without its quote when its app cannot quote that message. */
+function linkQuotable(store: StoreDb, chat: ChatToAnswer, isQuoted: boolean | undefined) {
+  const { rootId, channelId, answered } = chat;
+  const namesMessage = isQuoted === true && rootId !== undefined;
+  const lacksQuote = namesMessage && !canQuoteMessage(store, channelId, answered.id);
+  return { link: linkAnswer(chat, isQuoted && !lacksQuote), lacksQuote };
+}
+
 /** Has a reply to a chat message wait for the person, on behalf of a connection. */
 export function createAgentChatDraft(
   store: StoreDb,
@@ -69,7 +77,7 @@ export function createAgentChatDraft(
   const { text, written } = nameMentions(store, channelId, request);
   if (isTooLong(accountId, { text, written })) return { ok: false, problem: "tooLong" };
   validateChatFiles(request.files ?? []);
-  const link = linkAnswer(chat, request.isQuoted);
+  const { link, lacksQuote } = linkQuotable(store, chat, request.isQuoted);
   if (link === undefined) return { ok: false, problem: "cannotQuote" };
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
@@ -91,7 +99,7 @@ export function createAgentChatDraft(
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });
-  return { ok: true, id, accountId, to: name, subject, channelId, text };
+  return { ok: true, id, accountId, to: name, subject, channelId, text, lacksQuote };
 }
 
 /**

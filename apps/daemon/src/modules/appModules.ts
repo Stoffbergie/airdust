@@ -1,5 +1,6 @@
 import type { ChatSourceId, UnquotedWay } from "@airdust/contracts";
 
+import type { StoreDb } from "../store/StoreDb.ts";
 import type {
   AppCalls,
   AppFiles,
@@ -132,6 +133,11 @@ export function findUnsentReason(code: string): string | undefined {
 export function findUnquotedWay(code: string): UnquotedWay | undefined {
   const app = listChatApps().find(({ quoteProblems }) => quoteProblems?.[code] !== undefined);
   return app?.quoteProblems?.[code];
+}
+
+/** Whether the app of a chat can quote one of its messages, as far as that is known beforehand. */
+export function canQuoteMessage(store: StoreDb, channelId: string, itemId: string): boolean {
+  return findChatAppOf(channelId)?.canQuoteMessage?.(store, itemId) ?? true;
 }
 
 /** Finds the app that keeps the files sent to an address. */

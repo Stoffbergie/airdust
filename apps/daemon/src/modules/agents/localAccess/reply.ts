@@ -57,6 +57,12 @@ const SEND_PROBLEMS = {
   sendingOff: SENDING_OFF,
 } as const;
 
+function describeLostQuote({ lacksQuote }: { readonly lacksQuote?: boolean | undefined }) {
+  return lacksQuote === true
+    ? "WhatsApp cannot quote this message, so it goes out without"
+    : undefined;
+}
+
 function readReply(scoped: ScopedDb, params: CallArguments) {
   return { ...readWrittenMessage(scoped, params), isQuoted: readSwitch(params, "quote") };
 }
@@ -82,7 +88,7 @@ export const sendReply: Operation = async (scoped, params) => {
         files: nameFiles(message),
         state: GOES_OUT_SOON,
       };
-      return { ok: true, data, use: describeReply(outcome) };
+      return { ok: true, data, use: describeReply(outcome), note: describeLostQuote(outcome) };
     },
   );
 };
@@ -107,7 +113,7 @@ export const draftReply: Operation = async (scoped, params) => {
         files: nameFiles(message),
         state: WAITING,
       };
-      return { ok: true, data, use: describeDraft(outcome) };
+      return { ok: true, data, use: describeDraft(outcome), note: describeLostQuote(outcome) };
     },
   );
 };

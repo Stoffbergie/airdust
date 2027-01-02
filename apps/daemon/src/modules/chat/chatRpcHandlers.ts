@@ -19,6 +19,7 @@ import {
   editOwnChatMessage,
   readOwnChatMessage,
 } from "./messages/chatOwnMessages.ts";
+import { canQuoteAnswered } from "./quotableAnswers.ts";
 import {
   findUsableConversation,
   askForOlderMessages,
@@ -116,6 +117,13 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     return reportStaged(ctx, res);
   },
+  "chat.canQuote": (ctx, p) => ({
+    canQuote: canQuoteAnswered(ctx.store, {
+      channelId: str(p, "channelId"),
+      parentId: optStr(p, "parentId"),
+      answersId: optStr(p, "answersId"),
+    }),
+  }),
   "chat.isStored": (ctx, p) => isChatOutboxMessageStored(ctx.store, p),
   "chat.sendAgain": async (ctx, p) => {
     const result = await sendHeldChat(ctx.store, str(p, "outboxId"), {

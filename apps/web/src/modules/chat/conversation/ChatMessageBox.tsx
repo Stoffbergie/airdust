@@ -13,6 +13,7 @@ import { useSuggestedReply } from "../../writing/editor/useSuggestedReply.ts";
 import { chatDraftKey } from "../messages/chatDelivery.ts";
 import { endEdit, startLastEdit, useEditCount, useStrandedEdit } from "../messages/messageEdits.ts";
 import { AnsweredLine } from "./AnsweredLine.tsx";
+import { useLacksQuote } from "./useLacksQuote.ts";
 
 /** Goes back to the message box when an edit above it is over. */
 function useFocusAfterEdit(boxKey: string, boxRef: RefObject<HTMLDivElement | null>): void {
@@ -70,6 +71,13 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
   const boxKey = chatDraftKey(channelId, parentId);
   const suggestion = useSuggestedReply({ boxKey, channelId, parentId, messages: props.messages });
   const isInWhatsApp = isWhatsApp(props.accountId);
+  const { answered } = useSavedReply(boxKey);
+  const lacksQuote = useLacksQuote({
+    accountId: props.accountId,
+    channelId,
+    parentId,
+    answersId: answered?.messageId,
+  });
   return (
     <LockedComposerBar
       isChat
@@ -81,12 +89,13 @@ function OwnMessageBox(props: ChatMessageBoxProps) {
       label={props.label}
       placeholder={props.placeholder}
       isAnswer={isInWhatsApp && parentId !== undefined}
+      lacksQuote={lacksQuote}
       allowSend={props.allowSend}
       onEnableSend={props.onEnableSend}
       notice={
         <>
           {!props.isLoading && <StrandedEdit boxKey={boxKey} messages={props.messages} />}
-          <AnsweredLine boxKey={boxKey} boxRef={boxRef} />
+          <AnsweredLine boxKey={boxKey} boxRef={boxRef} lacksQuote={lacksQuote} />
         </>
       }
       onEditLast={props.allowSend ? () => startLastEdit(boxKey, props.messages) : undefined}
