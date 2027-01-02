@@ -2,7 +2,8 @@ import type { HoverCardController } from "@ui-sdk/react/hover-card";
 
 import type { InboxItem, RsvpStatus } from "../../../workspace/workspaceTypes.ts";
 import { readFirstName } from "../../people/firstName.ts";
-import { isFolderRow, isPutAway, isSameItem } from "../inboxItems.ts";
+import { isFolderRow, isSameItem } from "../inboxItems.ts";
+import { listPlaceActions } from "../placeActions.ts";
 
 /** Who or what a row is from: a chat goes by its own name. */
 export function resolveRowName(item: InboxItem): string {
@@ -34,12 +35,16 @@ export function resolveRowCue(item: InboxItem, rsvp: RsvpStatus | undefined): st
 export const ROW_TIME_CLASS =
   "group-hover:hidden group-has-[[aria-selected=true]:focus-visible]:hidden";
 
+const SPACE_BY_COUNT: Readonly<Record<number, string>> = {
+  1: "group-hover:pr-[32px] aria-selected:focus-visible:pr-[32px]",
+  2: "group-hover:pr-[58px] aria-selected:focus-visible:pr-[58px]",
+  3: "group-hover:pr-[84px] aria-selected:focus-visible:pr-[84px]",
+};
+
 /** The room that a row leaves for its buttons while they show, so that nothing is under them. */
 export function resolveRowActionSpace(item: InboxItem): string {
   if (isFolderRow(item)) return "";
-  return isPutAway(item)
-    ? "group-hover:pr-[32px] aria-selected:focus-visible:pr-[32px]"
-    : "group-hover:pr-[58px] aria-selected:focus-visible:pr-[58px]";
+  return SPACE_BY_COUNT[listPlaceActions(item).length] ?? "";
 }
 
 /** What a row of the inbox is made from, on one line or on two. */

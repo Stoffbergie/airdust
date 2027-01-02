@@ -118,6 +118,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
     hoverController: hoverPeek.controller,
     onPointAt: hoverPeek.preloadAround,
     onSettle: props.onSettle,
+    onArchive: props.onArchive,
     onRestoreToInbox: props.onRestoreToInbox,
     onOpenSnoozeFor: props.onOpenSnoozeFor,
     onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => {

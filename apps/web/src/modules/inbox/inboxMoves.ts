@@ -8,6 +8,7 @@ import type { WorkspaceActionContext } from "../../workspace/workspaceActions.ts
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
 import { isKeptByFlag } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
+import type { LeavesTo } from "./list/useListedItems.ts";
 
 /** One way of moving an inbox item out of its list. */
 export interface InboxMove {
@@ -76,10 +77,14 @@ export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string):
   }
 }
 
-/** Settles what its flag keeps in its place: only its unread look goes, and what is open stays. */
-async function settleFlaggedItem(ctx: WorkspaceActionContext, item: InboxItem): Promise<void> {
+/** Puts away what its flag keeps in its place: only its unread look goes, and what is open stays. */
+async function putAwayInPlace(
+  ctx: WorkspaceActionContext,
+  item: InboxItem,
+  method: "inbox.settle" | "inbox.archive",
+): Promise<void> {
   const settled = runRpcAndTell(ctx, {
-    method: "inbox.settle",
+    method,
     failure: "That could not be done",
     params: { id: item.id },
   });
@@ -87,14 +92,18 @@ async function settleFlaggedItem(ctx: WorkspaceActionContext, item: InboxItem): 
   await changeMark(item, { name: "unread", isOn: false }, () => settled);
 }
 
+const LEAVES_TO: Readonly<Partial<Record<InboxMove["method"], LeavesTo>>> = {
+  "inbox.settle": "settled",
+  "inbox.archive": "archived",
+};
+
 /** Moves an inbox item. Returns whether it moved. */
 export async function moveInboxItem(
   ctx: WorkspaceActionContext,
   id: string,
   move: InboxMove,
 ): Promise<boolean> {
-  const isSettled = move.method === "inbox.settle" || move.method === "inbox.archive";
-  const leaving = ctx.leaveList(id, isSettled ? "settled" : "elsewhere");
+  const leaving = ctx.leaveList(id, LEAVES_TO[move.method] ?? "elsewhere");
   try {
     const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
     if (mail === "blocked") {
@@ -114,6 +123,14 @@ export async function moveInboxItem(
 export async function settleInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
   const item = ctx.findItem(id);
   const isKept = item !== undefined && item !== null && isKeptByFlag(readMarkedItem(item));
-  if (isKept) await settleFlaggedItem(ctx, item);
+  if (isKept) await putAwayInPlace(ctx, item, "inbox.settle");
   else await moveInboxItem(ctx, id, { method: "inbox.settle" });
+}
+
+/** Archives an item. A flagged chat stays where it is until its flag is taken off. */
+export async function archiveInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
+  const item = ctx.findItem(id);
+  const isKept = item?.kind === "channel" && isKeptByFlag(readMarkedItem(item));
+  if (isKept) await putAwayInPlace(ctx, item, "inbox.archive");
+  else await moveInboxItem(ctx, id, { method: "inbox.archive" });
 }

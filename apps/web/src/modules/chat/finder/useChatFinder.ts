@@ -21,6 +21,8 @@ const NO_WORDS: ReadonlyArray<string> = [];
 export interface ChatFinderSource {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
+  /** The ones that are out of the list, which only this search still has. */
+  readonly archivedChats: ReadonlyArray<InboxItem>;
   readonly clock: SearchClock;
   /** The chat on screen, when it was opened from somewhere else than the list. */
   readonly openedChatId: string | undefined;
@@ -60,12 +62,13 @@ function useFoundRows(
   const facts = useChatFacts(isOpen);
   const clockKey = source?.clock.nowMs ?? 0;
   const useUtc = source?.clock.useUtc ?? false;
-  const { channels, directMessages } = source ?? {};
+  const { channels, directMessages, archivedChats } = source ?? {};
   const findable = useMemo(() => {
     if (!isOpen || channels === undefined || directMessages === undefined) return undefined;
     const clock = { nowMs: clockKey, useUtc };
-    return prepareChats({ channels, directMessages, items, ...facts, clock });
-  }, [isOpen, channels, directMessages, items, facts, clockKey, useUtc]);
+    const rows = [...(archivedChats ?? []), ...items];
+    return prepareChats({ channels, directMessages, items: rows, ...facts, clock });
+  }, [isOpen, channels, directMessages, archivedChats, items, facts, clockKey, useUtc]);
   return useMemo(() => {
     if (findable === undefined) return undefined;
     if (text.trim() !== "") return findChats(findable, { text, app });

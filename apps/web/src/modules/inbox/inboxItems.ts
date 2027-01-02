@@ -25,6 +25,16 @@ export function readPlaceChange(item: InboxItem): "settle" | "restore" | undefin
   return isKeptByFlag(item) ? undefined : "restore";
 }
 
+/** Whether a chat is settled and can still leave the list for good. */
+export function canArchiveSettled({ kind, triageState }: InboxItem): boolean {
+  return kind === "channel" && triageState === "settled";
+}
+
+/** Whether a chat is out of the list until somebody writes in it, which its flag would prevent. */
+export function isArchivedAway({ kind, flagged, triageState }: InboxItem): boolean {
+  return kind === "channel" && triageState === "archived" && !flagged;
+}
+
 /** Whether an item is settled while its flag keeps it in its place. */
 export function isSettledInFlagged(item: InboxItem): boolean {
   return isPutAway(item) && isKeptByFlag(item);

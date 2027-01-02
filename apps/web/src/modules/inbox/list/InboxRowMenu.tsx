@@ -4,8 +4,9 @@ import type { MenuEntry } from "../../../ui/popups/menu-entry.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { listAgentCopyEntries } from "../../agents/AgentCopyButton.tsx";
 import { isSettledChat } from "../../chat/list/chatList.ts";
-import { isFolderRow, isSettledInFlagged, readPlaceChange } from "../inboxItems.ts";
+import { isFolderRow, isSettledInFlagged } from "../inboxItems.ts";
 import { useMarkedItem } from "../inboxMarks.ts";
+import { listMenuPlaces, PLACE_LOOKS, type PlaceAction } from "../placeActions.ts";
 
 interface InboxRowMenuProps {
   readonly item: InboxItem;
@@ -26,31 +27,22 @@ function appendPlaceEntries(
   item: InboxItem,
   props: InboxRowMenuProps,
 ): void {
-  const placeChange = readPlaceChange(item);
-  if (placeChange === "restore" && props.onRestoreToInbox !== undefined) {
+  const handlers: Readonly<Record<PlaceAction, ((id: string) => void) | undefined>> = {
+    settle: props.onSettle,
+    archive: props.onArchive,
+    snooze: props.onOpenSnoozeFor,
+    restore: props.onRestoreToInbox,
+  };
+  for (const place of listMenuPlaces(item)) {
+    const handle = handlers[place];
+    if (handle === undefined) continue;
+    const { label, icon } = PLACE_LOOKS[place];
     entries.push({
       type: "item",
-      id: "restore",
-      label: "Move to New",
-      icon: <Icon name="move-up" />,
-      onSelect: () => props.onRestoreToInbox?.(item.id),
-    });
-  } else if (placeChange !== undefined && props.onSettle !== undefined) {
-    entries.push({
-      type: "item",
-      id: "settle",
-      label: "Settle",
-      icon: <Icon name="check" />,
-      onSelect: () => props.onSettle?.(item.id),
-    });
-  }
-  if (props.onOpenSnoozeFor !== undefined) {
-    entries.push({
-      type: "item",
-      id: "snooze",
-      label: "Snooze…",
-      icon: <Icon name="clock" />,
-      onSelect: () => props.onOpenSnoozeFor?.(item.id),
+      id: place,
+      label: place === "snooze" ? `${label}…` : label,
+      icon: <Icon name={icon} />,
+      onSelect: () => handle(item.id),
     });
   }
 }
@@ -76,15 +68,6 @@ function appendMarkEntries(
       label: item.unread ? "Mark as read" : "Mark as unread",
       icon: <Icon name={item.unread ? "mail-open" : "mail"} />,
       onSelect: () => void props.onSetUnread(item.id, !item.unread),
-    });
-  }
-  if (props.onArchive !== undefined && !isSettledChat(item)) {
-    entries.push({
-      type: "item",
-      id: "archive",
-      label: "Archive",
-      icon: <Icon name="archive" />,
-      onSelect: () => props.onArchive?.(item.id),
     });
   }
   entries.push({ type: "separator", id: "sep-actions" });

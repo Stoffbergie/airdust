@@ -40,7 +40,7 @@ function readInboxPlace(store: StoreDb, id: string): InboxPlace | undefined {
 
 /**
  * Moves an inbox item and returns where it was, or undefined when Airdust has no such item. What is
- * flagged by then keeps its place among the flagged ones when it is settled.
+ * flagged by then keeps its place among the flagged ones when it is settled or archived.
  */
 export function setInboxItemState(
   store: StoreDb,
@@ -56,7 +56,7 @@ export function setInboxItemState(
            inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at, is_flag_kept, settled_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, (SELECT arrived_at FROM inbox_items WHERE id = ?1),
            (SELECT flagged FROM inbox_items WHERE id = ?1),
-           (SELECT ?5 FROM inbox_items WHERE id = ?1 AND flagged = 1 AND ?2 = 'settled'))
+           (SELECT ?5 FROM inbox_items WHERE id = ?1 AND flagged = 1 AND ?2 IN ('settled', 'archived')))
          ON CONFLICT(inbox_id) DO UPDATE SET
            state = excluded.state,
            snoozed_until = excluded.snoozed_until,

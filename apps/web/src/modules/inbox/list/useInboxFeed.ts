@@ -17,7 +17,7 @@ import { isPutAway, orderForDisplay } from "../inboxItems.ts";
 import { noteLoadedItems } from "../inboxMarks.ts";
 import { useOpenedItemLoader } from "../useOpenedItemLoader.ts";
 import { useOpenInboxThread } from "../useOpenInboxThread.ts";
-import { type LeavesTo, useListedItems } from "./useListedItems.ts";
+import { type LeavesTo, useArchivedChats, useListedItems } from "./useListedItems.ts";
 
 const NOTHING_LEAVING: ReadonlyMap<string, LeavesTo> = new Map();
 
@@ -236,6 +236,26 @@ function useNextItems(items: ReadonlyArray<InboxItem>, isChats: boolean) {
   );
 }
 
+/** Looks items up among everything that is loaded: the list, what a filter leaves out, the archive. */
+function useFinders(
+  slices: ReturnType<typeof deriveSnapshotSlices>,
+  leavingIds: ReadonlyMap<string, LeavesTo>,
+  shown: { readonly items: ReadonlyArray<InboxItem>; readonly openItem: InboxItem | null },
+) {
+  const archivedChats = useArchivedChats(slices, leavingIds);
+  const { items, openItem } = shown;
+  return {
+    archivedChats,
+    /** The row of a chat: the one in the list, or one that a filter leaves out or is archived. */
+    findChatRow: (channelId: string) => {
+      const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
+      return findRowOfChat([...items, ...staying, ...archivedChats], channelId);
+    },
+    findItem: (id: string) =>
+      [...items, ...slices.inboxItems, ...archivedChats, openItem].find((item) => item?.id === id),
+  };
+}
+
 /** Lets the marks that were put on items meanwhile know what the loaded ones say. */
 function useNotedItems(
   open: ReadonlyArray<InboxItem>,
@@ -281,29 +301,26 @@ export function useInboxFeed(
     [selectedInboxItem, slices.drafts],
   );
   const { openItem, ...openThread } = useOpenInboxThread(placedItem, openedAs);
-  /** The row of a chat: the one in the list on screen, or one that a filter leaves out. */
-  const findChatRow = (channelId: string) => {
-    const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
-    return findRowOfChat([...visibleInboxItems, ...staying], channelId);
-  };
+  const shown = { items: visibleInboxItems, openItem };
+  const { findItem, ...finders } = useFinders(slices, leavingIds, shown);
   useNotedItems(slices.inboxItems, listed, openItem);
 
   return {
     mailFolder: folder === null ? undefined : mailFolder,
     visibleInboxItems,
+    ...finders,
     inboxListKey: describeList(ui),
     selectedInboxItem: openItem,
     selectedKnowledgeItem,
     openedAs,
     ...openThread,
-    findChatRow,
     listActions: {
-      findItem: (id: string) =>
-        [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
+      findItem,
       leavesWhenRestored: (id: string) =>
         folder !== null && visibleInboxItems.some((item) => item.id === id),
       leaveList: (id: string, to: LeavesTo) => {
-        const isOpenedChat = ui.section === "chats" && findChatRow(ui.activeChannelId)?.id === id;
+        const isOpenedChat =
+          ui.section === "chats" && finders.findChatRow(ui.activeChannelId)?.id === id;
         const list = {
           items: nextItems,
           openId: selectedInboxItem?.id,
