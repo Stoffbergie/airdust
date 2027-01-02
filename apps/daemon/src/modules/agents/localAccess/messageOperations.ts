@@ -25,6 +25,9 @@ async function sendHeld(scoped: ScopedDb, id: string, given: CallArguments) {
     );
   }
   const { id: _id, to: _to, ...changes } = given;
+  if (held.kind === "message" && changes["quote"] !== undefined) {
+    throw new ArgumentError("That is a new message, which answers nothing. Leave quote out");
+  }
   held.isTaken = true;
   let isSent = false;
   try {

@@ -57,6 +57,8 @@ interface ChatDraftLink {
   readonly parentId?: string | undefined;
   /** Whether it quotes that message, in a chat where a plain answer is a message like any other. */
   readonly isQuoted?: true | undefined;
+  /** The thread an answer with a quote goes out in, while its draft stands in the chat itself. */
+  readonly quotedRootId?: string | undefined;
 }
 
 /**
@@ -64,14 +66,15 @@ interface ChatDraftLink {
  * it only quotes the message when that is asked for. Nothing when it cannot be quoted.
  */
 function linkAnswer(
-  { accountId, channelId, parentId, rootId, answered }: ChatToAnswer,
+  { accountId, source, channelId, parentId, rootId, answered }: ChatToAnswer,
   isQuoted = false,
 ): ChatDraftLink | undefined {
   const answeredItemId = answered.id;
   if (!isQuoted) return { threadId: parentId ?? channelId, answeredItemId, parentId };
   const canQuote = parentId === undefined && findChatAppOf(accountId)?.canQuoteForAgent?.();
   if (canQuote !== true || rootId === undefined) return undefined;
-  return { threadId: channelId, answeredItemId, parentId: rootId, isQuoted };
+  const quotedRootId = source === "whatsapp" ? undefined : rootId;
+  return { threadId: channelId, answeredItemId, isQuoted, quotedRootId };
 }
 
 /** Has a reply to a chat message wait for the person, on behalf of a connection. */
@@ -90,6 +93,7 @@ export function createAgentChatDraft(
   const obstacle = findObstacle(store, request, { accountId, channelId, ...link });
   if (obstacle !== undefined) return { ok: false, problem: obstacle };
   const subject = `Reply in ${name}`;
+  const showsAnswered = link.parentId !== undefined || link.isQuoted === true;
   const id = insertAgentDraft(store, {
     connectionId: request.connectionId,
     session: request.session,
@@ -102,7 +106,7 @@ export function createAgentChatDraft(
     isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
-    answeredJson: link.parentId === undefined ? undefined : describeAnswered(chat),
+    answeredJson: showsAnswered ? describeAnswered(chat) : undefined,
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });
@@ -126,21 +130,19 @@ export function stageChatDraft(
   if (reaction !== undefined) {
     return stageReaction(store, row, { reaction, isSentByAgent: options.isSentByAgent });
   }
-  const { parentId, answeredItemId, isQuoted } = parseJsonSafe<Partial<ChatDraftLink>>(
-    row.reply_json ?? "{}",
-    {},
-  );
+  const link = parseJsonSafe<Partial<ChatDraftLink>>(row.reply_json ?? "{}", {});
+  const { answeredItemId } = link;
   const paragraphs = parseJsonSafe<Array<string>>(row.body_paragraphs_json, []);
   const closing =
     readWritten(parseJsonSafe(row.closing_written_json, undefined)) ??
     options.closingWritten ??
     readPlainText(row.closing_text);
   const body = [...paragraphs, row.closing_text].filter((part) => part.length > 0).join("\n\n");
-  const isUnquoted = isQuoted === true && body.trim() === "";
+  const hasQuote = link.isQuoted === true && body.trim() !== "";
   const { outboxId, state } = stageChatMessage(store, {
     channelId: row.channel_id ?? "",
-    parentId: isUnquoted ? undefined : parentId,
-    answersId: isQuoted === true && !isUnquoted ? answeredItemId : undefined,
+    parentId: hasQuote ? link.quotedRootId : link.parentId,
+    answersId: hasQuote ? answeredItemId : undefined,
     answeredItemId,
     body,
     written: buildChatDraftWritten(row.body_paragraphs_json, closing),
