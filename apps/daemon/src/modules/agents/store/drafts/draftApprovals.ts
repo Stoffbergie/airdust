@@ -5,6 +5,7 @@ import { sqlAll, sqlGet } from "../../../../store/queryRows.ts";
 import type { StoreDb } from "../../../../store/StoreDb.ts";
 import { DRAFT_EVENT_KINDS_SQL } from "../../../calendar/store/meetingPayload.ts";
 import { setInboxItemState } from "../../../inbox/store/InboxMutations.ts";
+import { takeBackParts } from "../../../outbox/chat/partsBehind.ts";
 
 interface DraftApproval {
   readonly id: string;
@@ -52,6 +53,7 @@ function takeBackMail(store: StoreDb, outboxId: string): void {
     )
     .run(Date.now(), outboxId);
   hideChatMessage(store, outboxId);
+  takeBackParts(store, outboxId);
 }
 
 /**

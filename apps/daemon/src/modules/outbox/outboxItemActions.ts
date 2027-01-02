@@ -8,6 +8,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { returnToDraft } from "../agents/store/drafts/draftApprovals.ts";
 import { rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import { requireChatLength } from "./chat/chatLength.ts";
+import { holdPartsBehind } from "./chat/partsBehind.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
 import { heldStateSql } from "./store/heldState.ts";
 import { hideQueuedChatMessage, showQueuedChatMessage } from "./store/queuedChatMessage.ts";
@@ -99,8 +100,8 @@ export function changeOutboxText(store: StoreDb, outboxId: string, { body, writt
 
 /**
  * Takes a message out of the outbox. It is kept, so that it can be brought back. A reply is looked
- * at again then, because its conversation goes on meanwhile. One that came from a draft is that
- * draft again.
+ * at again then, because its conversation goes on meanwhile. The parts behind one wait for the
+ * person. One that came from a draft is that draft again.
  */
 export function discardOutboxItem(store: StoreDb, outboxId: string) {
   return store.transaction(() => {
@@ -117,7 +118,10 @@ export function discardOutboxItem(store: StoreDb, outboxId: string) {
     if (discarded.changes === 0) {
       throw new KnownFailure("This message is already being sent or has been sent");
     }
-    if (CHAT_KINDS.has(kind)) hideQueuedChatMessage(store, outboxId);
+    if (CHAT_KINDS.has(kind)) {
+      hideQueuedChatMessage(store, outboxId);
+      holdPartsBehind(store, outboxId);
+    }
     const reopenedDraftInboxId = returnToDraft(store, payload);
     store.bumpRevision();
     return { cancelled: true, reopenedDraftInboxId } as const;
