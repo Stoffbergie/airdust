@@ -1,6 +1,17 @@
+import type { MouseEvent } from "react";
+
 import { Icon } from "../../../ui/icons/icon.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { listPlaceActions, PLACE_LOOKS, type PlaceAction } from "../placeActions.ts";
+
+/**
+ * Leaves the keyboard on the row that has it. The pressed button goes away with its own row, and
+ * the list would scroll back to the one that had the keyboard before.
+ */
+function keepFocusInList(event: MouseEvent<HTMLButtonElement>): void {
+  const list = event.currentTarget.closest('[role="listbox"]');
+  if (list?.contains(document.activeElement) === true) event.preventDefault();
+}
 
 function RowButton({ action }: { readonly action: PlaceAction }) {
   const { label, icon } = PLACE_LOOKS[action];
@@ -11,6 +22,7 @@ function RowButton({ action }: { readonly action: PlaceAction }) {
       data-line-action={action}
       aria-label={label}
       title={label}
+      onMouseDown={keepFocusInList}
       className="pointer-events-auto inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-ink"
     >
       <Icon name={icon} />
