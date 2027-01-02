@@ -92,15 +92,16 @@ function closeEditor() {
   if (back) ax.act(back, "AXPress");
   ax.wait(0.5);
 }
-/** The one recipient the editor names is written in full, by the first word, or as "You". */
+/** The one recipient the editor names is written in full, by the first word, by number, or as "You". */
 function isForChat(window, chat) {
   const people = findAnywhere(
     (element, id) => id.startsWith(EDITOR_PERSON) && ax.text(element, "AXRole") === "AXButton",
   );
   if (people.length !== 1) return false;
   const name = labelOf(people[0]);
-  const names = [...chat.names.map(clean), readHeader(window)].filter((known) => known !== "");
-  return chat.isSelf || (name !== "" && names.some((known) => known === name || known.startsWith(name + " ")));
+  const names = [...chat.names, ...chat.searches, readHeader(window)].map(clean).filter((known) => known !== "");
+  if (chat.isSelf || isNumber(name, chat.phone)) return true;
+  return name !== "" && names.some((known) => known === name || known.startsWith(name + " "));
 }
 function sendFile(window, chat, path) {
   const composer = requireComposer(window);
@@ -126,7 +127,7 @@ function sendFile(window, chat, path) {
   try {
     if (!isOurFile) refuse("whatsapp_in_use");
     if (!send) refuse("whatsapp_file_refused");
-    if (!isForChat(window, chat)) refuse("whatsapp_chat_not_found");
+    if (!isForChat(window, chat)) refuse("whatsapp_other_recipient");
     pressSend(send);
   } finally {
     isLeft = !mayBeSent && isInUse();

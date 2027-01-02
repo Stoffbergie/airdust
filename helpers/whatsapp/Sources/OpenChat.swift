@@ -90,8 +90,9 @@ struct OpenedChat {
 /// Has a conversation open while WhatsApp stays out of sight, and proves that it is the right one.
 /// Does nothing more when it is open already.
 func open(_ chat: Chat, in app: WhatsApp) throws -> OpenedChat {
+    /// Only one that was left here by a task that broke off can be open while WhatsApp is out of sight.
+    try closeEditor(in: app)
     guard let window = ChatWindow(of: app) else { throw Refusal("whatsapp_no_window") }
-    if window.hasEditor { throw Refusal("whatsapp_busy") }
     if window.isChanging { throw Refusal("whatsapp_draft") }
     if window.composer != nil && window.isShowing(chat) {
         return OpenedChat(chat: chat, window: window, foundAs: nil)

@@ -3,10 +3,12 @@ import Foundation
 
 /// Something to do in WhatsApp, one line of JSON each.
 struct Task: Decodable {
-    enum Kind: String, Decodable { case access, text, answer, change, react, open, close }
+    enum Kind: String, Decodable { case access, text, answer, change, react, file, open, close }
     let kind: Kind
     let chat: Chat?
     let text: String?
+    /// Where the file is that a task sends.
+    let path: String?
     /// The message that an answer quotes, or that a change is for.
     let messageId: String?
     /// The text a changed message has until then.
@@ -75,11 +77,15 @@ private func run(_ task: Task, progress: inout Progress) throws {
         hasNamesake: given.hasNamesake, longerNames: given.longerNames,
         messages: given.messages.map(\.comparable))
     let opened = try openAtNewest(chat, for: task, in: app)
-    /// After a change the box hears nothing until the conversation was opened again.
-    defer { if task.kind == .change, app.isOutOfSight { try? closeChat(in: app) } }
+    let leavesDeafBox = task.kind == .change || task.kind == .file
+    /// After a change or a file the box hears nothing until the conversation was opened again.
+    defer { if leavesDeafBox, app.isOutOfSight { try? closeChat(in: app) } }
     if task.kind == .react, let emoji = task.emoji, let isOn = task.isOn {
         let message = try findNewest(for: task, in: chat)
         return try react(Reaction(emoji: emoji, isOn: isOn), to: message, in: opened, of: app)
+    }
+    if task.kind == .file, let path = task.path {
+        return try send(fileAt: path, to: opened, in: app, progress: &progress)
     }
     guard let text = task.text else { return }
     let purpose = try findPurpose(of: task, in: chat)

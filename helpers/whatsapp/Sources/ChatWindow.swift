@@ -15,7 +15,9 @@ private enum PartId {
     static let closeSearch = "TokenizedSearchBar_DeleteButton"
     static let foundChat = "ChatListSearchView_ChatResult"
     static let reaction = "ReactionsTray_ReactionButton"
-    static let editor = "MultiSend_BackButton"
+    static let closeEditor = "MultiSend_BackButton"
+    static let editedFile = "MultiSend_MediaBrowserItem"
+    static let recipient = "WAMultiSendBottomBarView_AudienceSelector"
 }
 private let maxLookedAt = 4000
 private let telling = 3
@@ -35,7 +37,7 @@ struct Chat: Decodable {
 }
 
 /// Whether WhatsApp shows someone by this number, which it reads out in groups of digits.
-private func isNumber(_ shown: String, _ phone: String) -> Bool {
+func isNumber(_ shown: String, _ phone: String) -> Bool {
     !phone.isEmpty && shown.allSatisfy { $0.isNumber || " +,()-.".contains($0) }
         && shown.filter(\.isNumber) == phone
 }
@@ -51,7 +53,8 @@ struct Composer {
     var text: String { box.text(kAXValueAttribute) }
 }
 
-/// WhatsApp's window with its list of conversations, as it was at one moment.
+/// WhatsApp's window with its list of conversations, or with the editor for files that takes the
+/// place of that, as it was at one moment.
 struct ChatWindow {
     let window: Element
     let parts: [Part]
@@ -59,7 +62,7 @@ struct ChatWindow {
     init?(of app: WhatsApp) {
         for window in app.root.elements(kAXWindowsAttribute) {
             let parts = ChatWindow.look(through: window)
-            if parts.contains(where: { $0.id == PartId.list }) {
+            if parts.contains(where: { [PartId.list, PartId.closeEditor].contains($0.id) }) {
                 self.window = window
                 self.parts = parts
                 return
@@ -98,7 +101,14 @@ struct ChatWindow {
     var searchBox: Element? { first(PartId.searchBox)?.element }
     var isSearching: Bool { first(PartId.closeSearch) != nil }
     /// Whether WhatsApp shows a file or picture that is about to be sent.
-    var hasEditor: Bool { first(PartId.editor) != nil }
+    var hasEditor: Bool { closeEditorButton != nil }
+    var closeEditorButton: Element? { first(PartId.closeEditor)?.element }
+    /// Whether there is more than one file in that editor, which lists them only then.
+    var hasSeveralFiles: Bool { first(PartId.editedFile) != nil }
+    /// Who the editor sends to.
+    var recipients: [String] {
+        parts.filter { $0.id.hasPrefix(PartId.recipient) && $0.role == kAXButtonRole }.map(\.label)
+    }
     /// Whether the box has a message in it that was sent before, to change it.
     var isChanging: Bool { first(PartId.cancel) != nil }
     /// What WhatsApp offers to react with: six quick ones, then those the person used before.
@@ -170,14 +180,16 @@ struct ChatWindow {
         let isExact = isNumber(title, chat.phone)
         let isNamed =
             isExact || names.contains(title)
-            || (chat.isSelf && title.hasPrefix(names.first ?? title))
+            || (chat.isSelf && names.contains { title.hasPrefix($0 + " (") })
         let isLikeOwn = chat.isSelf && title.hasSuffix(")") && title.contains("(")
         guard isNamed || isLikeOwn || foundLabel == title else { return false }
-        if chat.messages.allSatisfy({ $0.words.isEmpty }) {
-            return isExact || (isNamed && !chat.hasNamesake)
-        }
+        let isOnlyOne = isExact || (isNamed && !chat.hasNamesake)
+        if chat.messages.allSatisfy({ $0.words.isEmpty }) { return isOnlyOne }
         let shown = readBubbles()
-        let known = shown.map { readings in chat.messages.contains { isLike(readings, $0) } }
+        /// Only an album from somebody else has no time in its label. It tells nothing.
+        let dated = shown.filter { !$0.isEmpty }
+        if !shown.isEmpty && dated.isEmpty { return isOnlyOne && !chat.isSelf }
+        let known = dated.map { readings in chat.messages.contains { isLike(readings, $0) } }
         let certain = findAnchors(shown, chat.messages).filter {
             !chat.messages[$0.message].isAlsoElsewhere
         }
@@ -186,7 +198,7 @@ struct ChatWindow {
             ? isExact || !chat.hasNamesake || certain.count >= telling
             : !certain.isEmpty || (foundLabel == title && !known.contains(false))
         let knownCount = known.filter { $0 }.count
-        return isTold && !shown.isEmpty && knownCount * 2 >= min(shown.count, chat.messages.count)
+        return isTold && !dated.isEmpty && knownCount * 2 >= min(dated.count, chat.messages.count)
     }
 
     /// The conversations a search came up with that can be the one that is meant. Someone who is not

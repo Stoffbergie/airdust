@@ -9,7 +9,7 @@ private let comparedInQuote = 40
 
 /// Has the box listen to keys, without which nothing may be written in it. Looks for it each time,
 /// as waking WhatsApp can put another one in its place.
-private func focusBox(in window: ChatWindow, of app: WhatsApp) throws -> Element {
+func focusBox(in window: ChatWindow, of app: WhatsApp) throws -> Element {
     func findBox() -> Element? { window.again().composer?.box }
     _ = try app.assure(
         in: window.window, { findBox()?.set(kAXFocusedAttribute, kCFBooleanTrue) },
