@@ -232,13 +232,12 @@ function isRightChat(window, chat) {
     (chat.isSelf && header.startsWith(names[0]));
   const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
   if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
-  const hasOwnTitle = names.includes(header) || isLikeOwn;
-  const isOnlyOne = isExact || (hasOwnTitle && !chat.hasNamesake);
+  const isOnlyOne = isExact || (isNamed && !chat.hasNamesake);
   if (chat.messages.every(({ words }) => words === "")) return isOnlyOne;
   const bubbles = listBubbles(window).reverse().map(readLabel);
-  /** An album from somebody else has no time in its label, so it tells nothing. */
+  /** Only an album from somebody else has no time in its label. It tells nothing. */
   const dated = bubbles.filter((readings) => readings.length > 0);
-  if (bubbles.length > 0 && dated.length === 0) return isOnlyOne;
+  if (bubbles.length > 0 && dated.length === 0) return isOnlyOne && !chat.isSelf;
   const isKnown = (readings) => chat.messages.some((message) => isLike(readings, message));
   const wanted = Math.min(dated.length, chat.messages.length) / 2;
   const telling = findAnchors(bubbles, chat.messages).filter(

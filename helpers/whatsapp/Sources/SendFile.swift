@@ -66,9 +66,9 @@ private func paste(_ file: URL, in window: ChatWindow, of opened: OpenedChat, _ 
         || app.whileAwake(
             window.window, atMost: editorSeconds, pace: editorSeconds, startsAfter: lateSeconds,
             { if clipboard.isOurs { app.press(.v, with: .maskCommand) } }, hasEditor)
-    guard isOpen else { throw Refusal("whatsapp_file_refused") }
-    pause(takingSeconds)
+    if isOpen { pause(takingSeconds) }
     guard clipboard.isOurs else { throw Refusal("whatsapp_in_use") }
+    guard isOpen else { throw Refusal("whatsapp_file_refused") }
 }
 
 /// Whether the editor sends to this conversation only. It names someone in full, by the first word
