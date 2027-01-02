@@ -6,7 +6,7 @@ import { isSettledChat } from "../../chat/list/chatList.ts";
 import type { InboxLines } from "../../settings/look.ts";
 import { FLAGGED_GROUP } from "../inboxItems.ts";
 import { findHeadingTop, findRowTop, type InboxGroup, projectScrollTop } from "./inboxRows.ts";
-import { showExit } from "./rowExit.ts";
+import { endExits, showExit } from "./rowExit.ts";
 import { readTravelTime, RowJourneys, type Trip } from "./rowJourney.ts";
 import { slide, slideAlong } from "./slide.ts";
 import type { RowButtons } from "./useRowButtons.ts";
@@ -14,8 +14,8 @@ import type { RowButtons } from "./useRowButtons.ts";
 const FADE_IN = { duration: 120, delay: 120, easing: "ease-out", fill: "backwards" } as const;
 /** More rows than this changing place at once is another list, not something that happened in it. */
 const MOST_MOVED_ROWS = 8;
-/** As far as rows go when that many come back above them, with a heading. */
-const FURTHEST_PX = 480;
+/** As far as rows go when that many come back above them, with their headings. */
+const FURTHEST_PX = 520;
 
 interface ShownLayout {
   readonly listKey: string | undefined;
@@ -189,18 +189,19 @@ interface Change {
 /** Has the rows that left the list go off to the side, unless so many did that it is no event. */
 function showExits(list: HTMLElement, layer: HTMLElement, journeys: RowJourneys, change: Change) {
   const { before, after, scrolledBy, rows, buttons } = change;
+  endExits(layer, (id) => after.has(id));
   const gone = [...before].filter(([id]) => !after.has(id));
   const { scrollTop, clientHeight } = list;
   for (const [id, place] of gone) {
     if (journeys.has(id)) {
-      journeys.leave(id);
+      journeys.leave(id, scrolledBy);
       continue;
     }
     const row = rows.get(id);
     const top = place.top + scrolledBy;
     const isInSight = top > scrollTop - ROW_HEIGHT && top < scrollTop + clientHeight;
     if (row === undefined || !isInSight || gone.length > MOST_MOVED_ROWS) continue;
-    showExit(layer, { row, top, hasButtons: buttons.areShownOn(id, row) });
+    showExit(layer, { id, row, top, hasButtons: buttons.areShownOn(id, row) });
   }
 }
 

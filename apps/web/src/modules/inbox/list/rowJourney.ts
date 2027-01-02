@@ -154,12 +154,13 @@ export class RowJourneys {
   }
 
   /** Has a row on its way leave the list from where it is now. */
-  leave(id: string): void {
+  leave(id: string, scrolledBy: number): void {
     const journey = this.journeys.get(id);
     if (journey === undefined) return;
     this.journeys.delete(id);
     journey.hidden?.cancel();
-    exitSideways(journey.root);
+    journey.root.style.top = `${String(journey.top + scrolledBy)}px`;
+    exitSideways(journey.root, id);
   }
 
   endAll(): void {
