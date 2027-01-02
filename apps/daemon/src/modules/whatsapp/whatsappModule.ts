@@ -10,6 +10,7 @@ import {
   syncLiveWhatsApp,
   unlockWhatsApp,
 } from "./syncWhatsapp.ts";
+import { isInWhatsAppAlbum } from "./whatsappAlbums.ts";
 import { fetchWhatsAppFile, isWhatsAppMedia } from "./whatsappFiles.ts";
 import { hasWhatsAppChats, whatsAppChatsPath } from "./whatsappFolder.ts";
 import { describePhone } from "./whatsappIds.ts";
@@ -45,6 +46,7 @@ export const whatsappModule: ChatAppModule = {
   rpcHandlers: WHATSAPP_RPC_HANDLERS,
   canSendTexts,
   canQuoteForAgent: canQuoteInWhatsApp,
+  canQuoteMessage: (store, itemId) => !isInWhatsAppAlbum(store, itemId),
   unsentReasons: WHATSAPP_REASONS,
   quoteProblems: WHATSAPP_QUOTE_PROBLEMS,
   openChatWithNumber,

@@ -43,6 +43,8 @@ export type DraftReplyOutcome =
       readonly text: string;
       /** The chat it is written in. Nothing for a mail. */
       readonly channelId?: string | undefined;
+      /** Whether it goes out without the quote that was asked for, as the app cannot quote that. */
+      readonly lacksQuote?: boolean | undefined;
     }
   | { readonly ok: false; readonly problem: DraftProblem };
 

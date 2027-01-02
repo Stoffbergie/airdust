@@ -57,6 +57,8 @@ interface LockedComposerBarProps {
   readonly answeredItemId?: string | undefined;
   /** Whether the text answers a message although none was picked, as in a thread in WhatsApp. */
   readonly isAnswer?: boolean | undefined;
+  /** Whether the message it answers is left out when it goes out. */
+  readonly lacksQuote?: boolean | undefined;
   readonly canFollowNewest?: boolean | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
@@ -216,7 +218,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     const sending = sendLockedDraft({
       isChat,
       draftKey,
-      saved,
+      saved: props.lacksQuote === true ? { ...saved, answered: undefined } : saved,
       people,
       onSend,
       onSent: (textInBox) => leaveSoon(boxRef, textInBox),
@@ -243,7 +245,9 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         onEditLast={hasContent ? undefined : props.onEditLast}
         files={files}
         suggestion={props.suggestion}
-        isAnswer={props.isAnswer === true || saved.answered !== undefined}
+        isAnswer={
+          props.lacksQuote !== true && (props.isAnswer === true || saved.answered !== undefined)
+        }
         top={
           <>
             {props.notice}

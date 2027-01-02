@@ -224,6 +224,8 @@ export interface ChatAppModule {
   readonly canSendTexts?: (() => boolean) | undefined;
   /** Whether an assistant can have its reply in a chat quote a message. Never when left out. */
   readonly canQuoteForAgent?: (() => boolean) | undefined;
+  /** Whether the app can quote this message. It can quote any when left out. */
+  readonly canQuoteMessage?: ((store: StoreDb, itemId: string) => boolean) | undefined;
   /** Why the app did not send something, in words for the person, by the code of the reason. */
   readonly unsentReasons?: Readonly<Record<string, string>> | undefined;
   /** Which of those reasons an answer can get around without its quote. */
