@@ -22,6 +22,8 @@ export interface GrantableAccount {
   readonly name: string;
   /** Not known for an account that is no longer set up. */
   readonly source?: SourceKind | undefined;
+  /** The two parts of the name of a calendar, and no owner where that says the same. */
+  readonly calendar?: { readonly name: string; readonly owner: string } | undefined;
   readonly isPrivate: boolean;
   /** Whether it is a calendar that Apple Calendar allows no changes to. */
   readonly readOnly: boolean;
@@ -71,6 +73,10 @@ export function hasValidSignature(store: StoreDb, row: SignedConnectionRow): boo
   return store.verifyConnectionRecord(toMacRecord(row), row.mac);
 }
 
+function splitCalendarName(row: { readonly display_name: string; readonly label: string }) {
+  return { name: row.display_name, owner: row.label === row.display_name ? "" : row.label };
+}
+
 function nameGrantableAccount(row: {
   readonly source: string;
   readonly display_name: string;
@@ -78,8 +84,8 @@ function nameGrantableAccount(row: {
   readonly address: string;
 }): string {
   if (row.source === "calendar") {
-    const owner = row.label === row.display_name ? "" : ` (${row.label})`;
-    return `calendar ${row.display_name}${owner}`;
+    const { name, owner } = splitCalendarName(row);
+    return `calendar ${name}${owner === "" ? "" : ` (${owner})`}`;
   }
   if (row.source === "teams") return `Teams ${row.address || row.display_name}`;
   if (row.source === "slack") return `Slack ${row.display_name}`;
@@ -110,6 +116,7 @@ export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
       id: row.id,
       name: nameGrantableAccount(row),
       source: row.source,
+      calendar: row.source === "calendar" ? splitCalendarName(row) : undefined,
       isPrivate: row.is_personal === 1,
       readOnly: row.source === "calendar" && row.read_only === 1,
       state: row.enabled === 1 ? "on" : "off",
