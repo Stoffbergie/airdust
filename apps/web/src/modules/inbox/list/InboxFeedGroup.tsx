@@ -28,6 +28,7 @@ export function InboxFeedGroup(props: {
   return (
     <ListboxGroup style={{ marginTop: firstIndex === 0 ? 0 : groupMargin }}>
       <ListboxGroupLabel
+        data-heading={name}
         style={{ height: labelHeight, top: -listPadding }}
         className={`sticky z-[1] bg-[var(--sheet-list)] text-[11.5px] font-medium text-ink-muted select-none ${
           lines === "one" ? "px-2 pt-2.5 pb-[3px] leading-4" : "px-2.5 pt-2 pb-1 leading-[17px]"

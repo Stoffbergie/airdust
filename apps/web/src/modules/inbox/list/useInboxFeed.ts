@@ -11,7 +11,7 @@ import {
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { findOpenRequest } from "../../agents/accessRequests.ts";
 import { useDraftFailureEnd } from "../../agents/drafts/draftFailures.ts";
-import { arrangeChats } from "../../chat/list/chatList.ts";
+import { arrangeChats, isSettledChat, landSettled } from "../../chat/list/chatList.ts";
 import { useMailFolder } from "../../mail/folders/useMailFolder.ts";
 import { joinDraftRows, placeDraftRow } from "../../writing/drafts/chatDrafts.ts";
 import { isPutAway, orderForDisplay } from "../inboxItems.ts";
@@ -19,7 +19,10 @@ import { noteLoadedItems } from "../inboxMarks.ts";
 import { useOpenedItemLoader } from "../useOpenedItemLoader.ts";
 import { useOpenInboxThread } from "../useOpenInboxThread.ts";
 
-const NO_IDS: ReadonlySet<string> = new Set();
+/** Where an item that leaves goes: among the settled chats below, or out of the list. */
+export type LeavesTo = "settled" | "elsewhere";
+
+const NOTHING_LEAVING: ReadonlyMap<string, LeavesTo> = new Map();
 
 interface OpenedPlace {
   readonly listKey: string;
@@ -77,18 +80,18 @@ interface OpenList {
 }
 
 function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
-  const [leavingIds, setLeavingIds] = useState(NO_IDS);
+  const [leavingIds, setLeavingIds] = useState(NOTHING_LEAVING);
   const latestSelectedId = useRef(ui.selectedInboxId);
   useEffect(() => {
     latestSelectedId.current = ui.selectedInboxId;
   }, [ui.selectedInboxId]);
   const finish = (id: string) =>
-    setLeavingIds((prev) => new Set([...prev].filter((entry) => entry !== id)));
-  const leaveList = (id: string, list: OpenList): LeavingItem => {
+    setLeavingIds((prev) => new Map([...prev].filter(([entry]) => entry !== id)));
+  const leaveList = (id: string, list: OpenList, to: LeavesTo): LeavingItem => {
     const neighbourId = findNeighbourId(list.items, id);
     const openedFromId = list.openId === id ? list.inspectedId : id;
     if (list.openId === id) ui.countOpening();
-    setLeavingIds((prev) => new Set([...prev, id]));
+    setLeavingIds((prev) => new Map([...prev, [id, to]]));
     ui.setInspectedHistoryId((prev) => (prev === openedFromId ? null : prev));
     ui.setSelectedInboxId((prev) => (prev === id ? neighbourId : prev));
     return {
@@ -106,14 +109,15 @@ function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
    * what was open there when a filter hides the row. When it fails the chat opens again as it was,
    * unless something else was opened since.
    */
-  const leaveOpenedChat = (id: string, list: OpenList): LeavingItem => {
+  const leaveOpenedChat = (id: string, list: OpenList, to: LeavesTo): LeavingItem => {
     const isListed = list.items.some((item) => item.id === id);
     ui.setSection("inbox");
     if (isListed) {
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
     }
-    const leaving = leaveList(id, isListed ? { ...list, openId: id, inspectedId: null } : list);
+    const openList = isListed ? { ...list, openId: id, inspectedId: null } : list;
+    const leaving = leaveList(id, openList, to);
     const hasOpenedOther = ui.watchOpenings();
     return {
       finish: leaving.finish,
@@ -194,15 +198,21 @@ function useOpenItem(
 /** What the open list has: the chats with what is new, or a mail folder. */
 function useListedItems(
   slices: ReturnType<typeof deriveSnapshotSlices>,
+  leavingIds: ReadonlyMap<string, LeavesTo>,
   folderItems: ReadonlyArray<InboxItem> | undefined,
 ): ReadonlyArray<InboxItem> {
   const { visibleInboxItems, visibleSettledChats, daemonMode, nowMs } = slices;
   const useUtc = daemonMode === "local-fixtures";
   const todayMs = timeOnDay(nowMs, {}, useUtc);
-  const chats = useMemo(
-    () => arrangeChats(visibleInboxItems, visibleSettledChats, { nowMs: todayMs, useUtc }),
-    [visibleInboxItems, visibleSettledChats, todayMs, useUtc],
-  );
+  const chats = useMemo(() => {
+    const clock = { nowMs: todayMs, useUtc };
+    const isSettling = (id: string) => leavingIds.get(id) === "settled";
+    const { open, settled } = landSettled(visibleInboxItems, visibleSettledChats, {
+      isSettling,
+      clock,
+    });
+    return arrangeChats(open, settled, clock);
+  }, [visibleInboxItems, visibleSettledChats, leavingIds, todayMs, useUtc]);
   return folderItems ?? chats;
 }
 
@@ -211,7 +221,7 @@ function useVisibleItems(
   listed: ReadonlyArray<InboxItem>,
   options: {
     readonly slices: ReturnType<typeof deriveSnapshotSlices>;
-    readonly leavingIds: ReadonlySet<string>;
+    readonly leavingIds: ReadonlyMap<string, LeavesTo>;
     readonly selectedId: string | null;
   },
 ) {
@@ -222,8 +232,13 @@ function useVisibleItems(
     [slices.inboxItems],
   );
   const items = useMemo(() => {
-    const hasComeBack = (item: InboxItem) => isPutAway(item) && openIds.has(item.id);
-    const staying = listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item));
+    const isStaying = (item: InboxItem) => {
+      const leavesTo = leavingIds.get(item.id);
+      if (leavesTo !== undefined) return leavesTo === "settled" && isSettledChat(item);
+      const hasComeBack = isPutAway(item) && openIds.has(item.id);
+      return !hasComeBack;
+    };
+    const staying = listed.filter(isStaying);
     return orderForDisplay(
       joinDraftRows(
         staying.map((item) => placeDraftRow(item, slices.drafts)),
@@ -271,7 +286,7 @@ export function useInboxFeed(
   const mailFolder = useMailFolder(folder, revision);
   useDraftFailureEnd(slices.drafts);
   const { leavingIds, leaveList, leaveOpenedChat } = useLeavingItems(ui);
-  const listed = useListedItems(slices, folder === null ? undefined : mailFolder.items);
+  const listed = useListedItems(slices, leavingIds, folder === null ? undefined : mailFolder.items);
   const visibleInboxItems = useVisibleItems(listed, {
     slices,
     leavingIds,
@@ -311,14 +326,14 @@ export function useInboxFeed(
         [...visibleInboxItems, ...slices.inboxItems, openItem].find((item) => item?.id === id),
       leavesWhenRestored: (id: string) =>
         folder !== null && visibleInboxItems.some((item) => item.id === id),
-      leaveList: (id: string) => {
+      leaveList: (id: string, to: LeavesTo) => {
         const isOpenedChat = ui.section === "chats" && findChatRow(ui.activeChannelId)?.id === id;
         const list = {
           items: nextItems,
           openId: selectedInboxItem?.id,
           inspectedId: ui.inspectedHistoryId,
         };
-        return isOpenedChat ? leaveOpenedChat(id, list) : leaveList(id, list);
+        return isOpenedChat ? leaveOpenedChat(id, list, to) : leaveList(id, list, to);
       },
     },
   };

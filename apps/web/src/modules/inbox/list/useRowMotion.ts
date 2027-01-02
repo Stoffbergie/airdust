@@ -4,14 +4,13 @@ import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../../chat/list/chatList.ts";
 import type { InboxLines } from "../../settings/look.ts";
 import { FLAGGED_GROUP } from "../inboxItems.ts";
-import { findRowTop, type InboxGroup, projectScrollTop } from "./inboxRows.ts";
+import { findHeadingTop, findRowTop, type InboxGroup, projectScrollTop } from "./inboxRows.ts";
 
-const CLOSE_GAP = { duration: 150, easing: "cubic-bezier(.2,0,0,1)" } as const;
-const FADE_IN = { duration: 120, delay: 70, easing: "ease-out", fill: "backwards" } as const;
+const CLOSE_GAP = { duration: 200, easing: "cubic-bezier(.3,0,.2,1)" } as const;
+const FADE_IN = { duration: 120, delay: 120, easing: "ease-out", fill: "backwards" } as const;
 const MOTION_ID = "row-motion";
 /** More rows than this changing place at once is another list, not something that happened in it. */
 const MOST_MOVED_ROWS = 3;
-/** A row that has further to go than this appears in its new place instead of crossing the list. */
 const FURTHEST_PX = 130;
 
 interface ShownLayout {
@@ -58,41 +57,79 @@ function measureShift(
   return 0;
 }
 
-function readRunningOffset(row: HTMLElement): number {
-  const running = row.getAnimations().filter(({ id }) => id === MOTION_ID);
-  if (running.length === 0) return 0;
-  const offset = new DOMMatrix(getComputedStyle(row).transform).m42;
-  for (const animation of running) animation.cancel();
-  return offset;
+/** How far something still is from its place, on the way from an earlier one. */
+function readRunningOffset(element: HTMLElement): number {
+  const isRunning = element.getAnimations().some(({ id }) => id === MOTION_ID);
+  return isRunning ? new DOMMatrix(getComputedStyle(element).transform).m42 : 0;
 }
 
-function slideFrom(row: HTMLElement, distance: number): void {
-  const offset = distance + readRunningOffset(row);
-  if (Math.abs(offset) < 1 || Math.abs(offset) > FURTHEST_PX) return;
+function slideFrom(element: HTMLElement, offset: number): void {
   const frames = [{ transform: `translateY(${String(offset)}px)` }, { transform: "none" }];
-  row.animate(frames, { ...CLOSE_GAP, id: MOTION_ID });
+  element.animate(frames, { ...CLOSE_GAP, id: MOTION_ID });
 }
 
-/** Has the rows around one that moved close its gap, while that one fades in where it landed. */
-function animateRows(
-  list: HTMLElement,
-  before: ReadonlyMap<string, RowPlace>,
-  after: ReadonlyMap<string, RowPlace>,
-  scrolledBy: number,
-): void {
-  const moved = [...after].filter(([id, place]) => hasMoved(before.get(id), place));
-  if (moved.length > MOST_MOVED_ROWS) return;
-  const movedIds = new Set(moved.map(([id]) => id));
-  for (const row of list.querySelectorAll<HTMLElement>("[data-row]")) {
-    const id = row.dataset["row"] ?? "";
-    const from = before.get(id);
-    const to = after.get(id);
-    if (to === undefined) continue;
-    const distance = from === undefined ? 0 : from.top - to.top + scrolledBy;
-    if (!movedIds.has(id)) slideFrom(row, distance);
-    else if (from === undefined || Math.abs(distance) >= 1) {
-      row.animate([{ opacity: 0 }, { opacity: 1 }], FADE_IN);
-    }
+/** How far everything in the list was from its new place, by its id or the name of its heading. */
+interface Distances {
+  readonly rows: ReadonlyMap<string, number>;
+  readonly headings: ReadonlyMap<string, number>;
+}
+
+/** What is looked at: the groups as they are, and how far the list is scrolled. */
+interface ScrolledLayout {
+  readonly groups: ReadonlyArray<InboxGroup>;
+  readonly scrollTop: number;
+}
+
+/** Measures it in sight, for what stayed in the list. */
+function measureDistances(before: ScrolledLayout, after: ScrolledLayout): Distances {
+  const scrolledBy = after.scrollTop - before.scrollTop;
+  const places = readPlaces(before.groups);
+  const rows = new Map<string, number>();
+  for (const [id, { top }] of readPlaces(after.groups)) {
+    const from = places.get(id);
+    if (from !== undefined) rows.set(id, from.top - top + scrolledBy);
+  }
+  const headings = new Map<string, number>();
+  for (const group of after.groups) {
+    const from = before.groups.find(({ name }) => name === group.name);
+    if (from === undefined) continue;
+    const fromTop = findHeadingTop(from, before.scrollTop);
+    headings.set(group.name, fromTop - findHeadingTop(group, after.scrollTop) + scrolledBy);
+  }
+  return { rows, headings };
+}
+
+function findDistance(element: HTMLElement, { rows, headings }: Distances): number | undefined {
+  const { row, heading } = element.dataset;
+  return row === undefined ? headings.get(heading ?? "") : rows.get(row);
+}
+
+/** Whether something moves. What has too far to go appears in its new place instead. */
+function isWithinReach(distance: number): boolean {
+  return Math.abs(distance) >= 1 && Math.abs(distance) <= FURTHEST_PX;
+}
+
+function fadeIn(element: HTMLElement): void {
+  element.animate([{ opacity: 0 }, { opacity: 1 }], FADE_IN);
+}
+
+/**
+ * Has the rows and headings around one that moved close its gap together, while that one fades in
+ * where it landed. It goes along with what is below it, which makes room for it.
+ */
+function animateList(list: HTMLElement, distances: Distances, movedIds: ReadonlySet<string>): void {
+  let offsetBelow = 0;
+  const elements = list.querySelectorAll<HTMLElement>("[data-row], [data-heading]");
+  for (const element of [...elements].toReversed()) {
+    const distance = findDistance(element, distances);
+    const isArriving = distance === undefined || movedIds.has(element.dataset["row"] ?? "");
+    const travelled = isArriving ? offsetBelow : distance;
+    const isSliding = isWithinReach(travelled);
+    const runningOffset = isArriving ? 0 : readRunningOffset(element);
+    offsetBelow = (isSliding ? travelled : 0) + runningOffset;
+    const isInPlace = distance !== undefined && Math.abs(distance) < 1;
+    if (isArriving && !isInPlace) fadeIn(element);
+    if (isSliding) slideFrom(element, offsetBelow);
   }
 }
 
@@ -127,6 +164,13 @@ export function useRowMotion(
     const after = readPlaces(groups);
     if (scrollTop > 0) scrollTo(scrollTop + measureShift(before, after, scrollTop));
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    animateRows(list, before, after, scrollTopRef.current - scrollTop);
+    const moved = [...after].filter(([id, place]) => hasMoved(before.get(id), place));
+    if (moved.length > MOST_MOVED_ROWS) return;
+    const movedIds = new Set(moved.map(([id]) => id));
+    const distances = measureDistances(
+      { groups: shown.groups, scrollTop },
+      { groups, scrollTop: scrollTopRef.current },
+    );
+    animateList(list, distances, movedIds);
   }, [listRef, scrollTopRef, listKey, lines, groups]);
 }

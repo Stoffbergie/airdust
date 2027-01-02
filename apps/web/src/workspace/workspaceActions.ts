@@ -18,7 +18,7 @@ import {
   restoreInboxItem,
   settleInboxItem,
 } from "../modules/inbox/inboxMoves.ts";
-import type { LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
+import type { LeavesTo, LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
 import type { ChosenFolder } from "../modules/mail/folders/moveFolders.ts";
 import { createForwardMailAction } from "../modules/mail/reply/forwardMailAction.ts";
 import {
@@ -72,7 +72,7 @@ export interface WorkspaceActionContext {
   readonly findItem: (id: string) => InboxItemView | null | undefined;
   /** Whether the open list is one of what is put away, which an item leaves for the inbox. */
   readonly leavesWhenRestored: (id: string) => boolean;
-  readonly leaveList: (id: string) => LeavingItem;
+  readonly leaveList: (id: string, to: LeavesTo) => LeavingItem;
   readonly countPick: () => void;
   readonly watchOpenings: () => () => boolean;
   readonly setInspectedHistoryId: (

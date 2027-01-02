@@ -111,7 +111,7 @@ async function finishStandaloneApproval(
   { inboxId, list, shouldOpen, showsAsMessage }: ApprovedDraft,
 ): Promise<void> {
   const item = ctx.findItem(inboxId);
-  const leaving = ctx.leaveList(inboxId);
+  const leaving = ctx.leaveList(inboxId, "elsewhere");
   const isShownInChat =
     list === undefined && shouldOpen && showsAsMessage === true && res.state === "pending_undo";
   if (item !== undefined && item !== null && !isShownInChat) tellApproved(ctx, res, { item, list });

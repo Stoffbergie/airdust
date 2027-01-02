@@ -1,4 +1,5 @@
 import { formatDayLabel, timeOnDay } from "@airdust/shared/inbox/inboxTime";
+import { type ChatClock, describeSettledTime } from "@airdust/shared/inbox/settledTime";
 
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { FLAGGED_GROUP, isPutAway } from "../../inbox/inboxItems.ts";
@@ -11,17 +12,11 @@ export function isSettledChat(item: InboxItem): boolean {
   return item.kind === "channel" && isPutAway(item);
 }
 
-/** Which days the list counts from, and in which time zone. */
-interface ListClock {
-  readonly nowMs: number;
-  readonly useUtc: boolean;
-}
-
 /**
  * The time beside something new: the clock until yesterday, then the day of the week, then the
  * date. It is about when the thing came in, also when it was snoozed and came back later.
  */
-function readTimeInNew(item: InboxItem, { nowMs, useUtc }: ListClock): string {
+function readTimeInNew(item: InboxItem, { nowMs, useUtc }: ChatClock): string {
   if (!KINDS_DATED_BY_ARRIVAL.has(item.kind)) return item.time;
   if (item.arrivedAt === 0) return "";
   const label = formatDayLabel(item.arrivedAt, nowMs, useUtc);
@@ -37,11 +32,55 @@ function nameOpenGroup({ kind, flagged }: InboxItem): string {
 }
 
 /** A settled item that stays among the flagged ones. */
-function showInFlagged(item: InboxItem, clock: ListClock): InboxItem {
+function showInFlagged(item: InboxItem, clock: ChatClock): InboxItem {
   return {
     ...item,
     group: FLAGGED_GROUP,
     time: readTimeInNew(item, clock),
+  };
+}
+
+/** Puts one chat among the settled ones, where the daemon puts it once it is stored as settled. */
+function addSettled(
+  settled: ReadonlyArray<InboxItem>,
+  item: InboxItem,
+  clock: ChatClock,
+): ReadonlyArray<InboxItem> {
+  const place = settled.findIndex(
+    ({ id, arrivedAt }) =>
+      arrivedAt < item.arrivedAt || (arrivedAt === item.arrivedAt && id > item.id),
+  );
+  const added = {
+    ...item,
+    ...describeSettledTime(item.arrivedAt, clock),
+    triageState: "settled",
+    unread: false,
+  } as const;
+  return settled.toSpliced(place === -1 ? settled.length : place, 0, added);
+}
+
+/**
+ * Shows the chats that are on their way to the settled ones as if they were there already, so that
+ * the list changes once and not again when the daemon answers.
+ */
+export function landSettled(
+  open: ReadonlyArray<InboxItem>,
+  settled: ReadonlyArray<InboxItem>,
+  {
+    isSettling,
+    clock,
+  }: { readonly isSettling: (id: string) => boolean; readonly clock: ChatClock },
+): { readonly open: ReadonlyArray<InboxItem>; readonly settled: ReadonlyArray<InboxItem> } {
+  const landing = open.filter((item) => item.kind === "channel" && isSettling(item.id));
+  if (landing.length === 0) return { open, settled };
+  const landingIds = new Set(landing.map(({ id }) => id));
+  const others = settled.filter(({ id }) => !landingIds.has(id));
+  return {
+    open: open.filter(({ id }) => !landingIds.has(id)),
+    settled: landing.reduce<ReadonlyArray<InboxItem>>(
+      (list, item) => addSettled(list, item, clock),
+      others,
+    ),
   };
 }
 
@@ -52,7 +91,7 @@ function showInFlagged(item: InboxItem, clock: ListClock): InboxItem {
 export function arrangeChats(
   open: ReadonlyArray<InboxItem>,
   settled: ReadonlyArray<InboxItem>,
-  clock: ListClock,
+  clock: ChatClock,
 ): ReadonlyArray<InboxItem> {
   const placed = open.map((item) => ({
     ...item,

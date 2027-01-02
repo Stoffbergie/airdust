@@ -25,6 +25,7 @@
     "./feedback/traceFailure": "./src/feedback/traceFailure.ts",
     "./files/fileTypes": "./src/files/fileTypes.ts",
     "./inbox/inboxTime": "./src/inbox/inboxTime.ts",
+    "./inbox/settledTime": "./src/inbox/settledTime.ts",
     "./links/itemLink": "./src/links/itemLink.ts",
     "./links/pageLinks": "./src/links/pageLinks.ts",
     "./links/webAddressNames": "./src/links/webAddressNames.ts",

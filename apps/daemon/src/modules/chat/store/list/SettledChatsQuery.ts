@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { InboxItemView } from "@airdust/contracts";
+import { describeSettledTime } from "@airdust/shared/inbox/settledTime";
 
 import { filterByIds, sqlAll } from "../../../../store/queryRows.ts";
 import {
@@ -11,7 +12,7 @@ import {
 } from "../../../inbox/store/InboxQueries.ts";
 import { buildInboxSelect } from "../../../inbox/store/inboxSelect.ts";
 import { findPicturesFor } from "../../../people/store/personPictures.ts";
-import { type ChatClock, describeSettledTime } from "../messages/chatTimeLabels.ts";
+import type { ChatClock } from "../messages/chatTimeLabels.ts";
 import { CHAT_INBOX_PREFIX, CHATS_WITHOUT_ROW_SQL } from "./chatsWithoutRow.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { buildNewestMessageRows, IS_UNREAD_IN_SETTLED_SQL } from "./settledChatRows.ts";
