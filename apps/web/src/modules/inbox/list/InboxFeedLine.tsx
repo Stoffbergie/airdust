@@ -5,11 +5,11 @@ import { memo } from "react";
 import { OverlapCue } from "../../../ui/overlap-cue.tsx";
 import { useAgentCopyNote } from "../../agents/agentCopy.ts";
 import { FoundText } from "../../search/FoundText.tsx";
-import { isFolderRow } from "../inboxItems.ts";
 import { useMarkedItem } from "../inboxMarks.ts";
 import { InboxRowActions } from "./InboxRowActions.tsx";
 import { InboxRowPicture } from "./InboxRowPicture.tsx";
 import {
+  hasRowActions,
   type InboxRowProps,
   isSameRow,
   resolveRowActionSpace,
@@ -32,7 +32,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
   const item = useMarkedItem(loadedItem);
   const cue = resolveRowCue(item, rsvp);
   const isUnread = item.unread || item.hasUnreadInSettled === true;
-  const hasActions = !isFolderRow(item);
+  const hasActions = hasRowActions(item);
   const reached = useReachedRow();
   const hasCopyNote = useAgentCopyNote(item.id) !== undefined;
   return (

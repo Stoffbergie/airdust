@@ -1,6 +1,6 @@
 import type { IconName } from "../../ui/icons/icon.tsx";
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
-import { canArchiveSettled, readPlaceChange } from "./inboxItems.ts";
+import { canArchiveSettled, isFlaggedChat, isKeptByFlag, readPlaceChange } from "./inboxItems.ts";
 
 /** What the person can do with an item to change its place. */
 export type PlaceAction = "settle" | "archive" | "snooze" | "restore";
@@ -20,26 +20,28 @@ export const PLACE_LOOKS: Readonly<Record<PlaceAction, PlaceLook>> = {
 
 const PLACES_OF_NEW: ReadonlyArray<PlaceAction> = ["settle", "archive", "snooze"];
 
-/**
- * What the buttons of a row offer, in their order. One that its flag keeps in place has nothing to
- * move back.
- */
-export function listPlaceActions(item: InboxItem): ReadonlyArray<PlaceAction> {
+function listMainPlaces(item: InboxItem): ReadonlyArray<PlaceAction> {
   const placeChange = readPlaceChange(item);
   if (placeChange === "settle") return PLACES_OF_NEW;
-  const isInPlace = placeChange === undefined;
-  if (canArchiveSettled(item)) return isInPlace ? ["archive", "snooze"] : ["archive"];
-  return isInPlace ? ["snooze"] : ["restore"];
+  if (canArchiveSettled(item)) return ["archive"];
+  return placeChange === "restore" ? ["restore"] : [];
 }
 
-/** What the header of an open item offers: the same, and always a snooze. */
+/** What the buttons of a row offer, in their order. A row among the flagged ones has none. */
+export function listPlaceActions(item: InboxItem): ReadonlyArray<PlaceAction> {
+  return isKeptByFlag(item) ? [] : listMainPlaces(item);
+}
+
+/** What the header of an open item offers: a snooze too, and nothing for a flagged chat. */
 export function listHeaderPlaces(item: InboxItem): ReadonlyArray<PlaceAction> {
-  const places = listPlaceActions(item);
+  if (isFlaggedChat(item)) return [];
+  const places = listMainPlaces(item);
   return places.includes("snooze") ? places : [...places, "snooze"];
 }
 
 /** What the menu of a row offers, also what its buttons have no room for. */
 export function listMenuPlaces(item: InboxItem): ReadonlyArray<PlaceAction> {
+  if (isFlaggedChat(item)) return [];
   const placeChange = readPlaceChange(item);
   if (placeChange === "settle") return PLACES_OF_NEW;
   const places: Array<PlaceAction> = ["snooze"];
