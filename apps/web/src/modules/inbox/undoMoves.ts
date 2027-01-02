@@ -4,7 +4,6 @@ import type { InboxBefore, InboxPutBackResult } from "@airdust/contracts";
 
 import { endTold, tell } from "../../window/headerNotices.ts";
 import { showFailure } from "../../window/notices.ts";
-import { endRowNotice } from "../../window/rowNotices.ts";
 import type { LeavingItem } from "./list/useInboxFeed.ts";
 
 /** What comes this soon after the last thing that was done is undone together with it. */
@@ -31,8 +30,8 @@ interface InboxMoveMade {
   readonly before: Promise<InboxBefore | undefined>;
   /** Opens it again when it was open, unless something else was opened since. */
   readonly reopen?: LeavingItem["putBack"] | undefined;
-  /** Its own row or its chat says what happened. */
-  readonly isToldElsewhere?: boolean | undefined;
+  /** Ends what its own row or its chat says about it, which the header then leaves out. */
+  readonly endOwnWords?: (() => void) | undefined;
 }
 
 interface Bunch {
@@ -74,7 +73,7 @@ export function forgetMovesOf(id: string): void {
 
 function tellLastBunch(refresh: () => Promise<void>): void {
   const bunch = bunches.at(-1);
-  if (bunch === undefined || bunch.moves.every(({ isToldElsewhere }) => isToldElsewhere === true)) {
+  if (bunch === undefined || bunch.moves.every(({ endOwnWords }) => endOwnWords !== undefined)) {
     endTold(NOTICE_ID);
     return;
   }
@@ -127,7 +126,7 @@ async function putBack(bunch: Bunch, refresh: () => Promise<void>): Promise<void
     const stayed = new Set(problems.map(({ id }) => id));
     for (const { move } of made) {
       if (stayed.has(move.id)) continue;
-      endRowNotice(move.id);
+      move.endOwnWords?.();
       move.reopen?.();
     }
     tellProblems(problems, bunch);

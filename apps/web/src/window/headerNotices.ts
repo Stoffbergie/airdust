@@ -99,15 +99,17 @@ function startClock(notice: HeaderNotice): void {
   setTimeout(() => removeUnlessHeld(notice), notice.duration);
 }
 
-/** Words about a list belong to the one in sight at once, so that no other list says them. */
+/** Words about a list only belong to a list, so that they are there when it comes in sight. */
+function bindToPage(notice: HeaderNotice): void {
+  const place = findPlaceOf(notice);
+  const isOffList = notice.isAboutList === true && place?.level !== "list";
+  if (place === undefined || isOffList || pageOf.has(notice) || !notices.includes(notice)) return;
+  pageOf.set(notice, place.page);
+}
+
 function settleSoon(notice: HeaderNotice): void {
-  const now = notice.isAboutList === true ? findPlaceOf(notice) : undefined;
-  if (now?.level === "list") pageOf.set(notice, now.page);
-  setTimeout(() => {
-    if (pageOf.has(notice)) return;
-    const page = findPlaceOf(notice)?.page;
-    if (page !== undefined && notices.includes(notice)) pageOf.set(notice, page);
-  }, SETTLES_AFTER_MS);
+  if (notice.isAboutList === true) bindToPage(notice);
+  setTimeout(() => bindToPage(notice), SETTLES_AFTER_MS);
 }
 
 /** What a window said goes with it, apart from what came from before. */

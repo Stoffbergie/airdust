@@ -19,8 +19,8 @@ export interface InboxMove {
     | "inbox.snooze"
     | "inbox.moveToFolder";
   readonly params?: Record<string, unknown> | undefined;
-  /** Its own row or its chat says that it moved. */
-  readonly isToldElsewhere?: boolean | undefined;
+  /** Ends what its own row or its chat says about it, for once it is back. */
+  readonly endOwnWords?: (() => void) | undefined;
 }
 
 const MAIL_ACCESS_NOTICE = "mail-access";
@@ -82,12 +82,12 @@ function callMove(
     readonly reopen?: (() => void) | undefined;
   },
 ): Promise<InboxTriageResult> {
-  const { method, params, reopen, isToldElsewhere } = move;
+  const { method, params, reopen, endOwnWords } = move;
   const item = ctx.findItem(id);
   const name = item?.kind === "channel" ? item.title : (item?.sender ?? "");
   const result = callDaemonRpc<InboxTriageResult>(method, { ...params, id });
   const before = readBefore(result);
-  noteMove({ id, name, method, before, reopen, isToldElsewhere }, ctx.refreshSnapshot);
+  noteMove({ id, name, method, before, reopen, endOwnWords }, ctx.refreshSnapshot);
   return result;
 }
 

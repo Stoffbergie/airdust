@@ -21,8 +21,11 @@ export interface WaitingDrafts {
   readonly isChatRead: boolean;
   readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onAskForChanges: AskForChanges;
-  /** Returns whether the chat has to say that it was discarded, as no row in the list does. */
-  readonly onDiscardDraft: (inboxId: string) => Promise<boolean>;
+  /**
+   * Returns whether the chat has to say that it was discarded, as no row in the list does. Calls
+   * `onBack` when the draft was brought back from the list.
+   */
+  readonly onDiscardDraft: (inboxId: string, onBack: () => void) => Promise<boolean>;
   readonly onRestoreDraft: (inboxId: string) => Promise<boolean>;
   readonly onApproveDraft: (input: ApproveDraftInput) => Promise<DraftApproval>;
   readonly onNavigateCitation: JumpTo;
@@ -92,16 +95,13 @@ export function useDiscardedDraft() {
     const timer = setTimeout(() => setDiscardedId(undefined), UNDO_MS);
     return () => clearTimeout(timer);
   }, [discardedId]);
-  const isBack = waiting?.drafts.some(
-    ({ inboxId, isWaiting }) => inboxId === discardedId && isWaiting === true,
-  );
-  if (isBack === true) setDiscardedId(undefined);
+  const endNotice = (inboxId: string) => setDiscardedId((id) => (id === inboxId ? undefined : id));
   const discard = async (inboxId: string) => {
-    if ((await waiting?.onDiscardDraft(inboxId)) === true) setDiscardedId(inboxId);
+    const hasToSay = await waiting?.onDiscardDraft(inboxId, () => endNotice(inboxId));
+    if (hasToSay === true) setDiscardedId(inboxId);
   };
   const restore = async (inboxId: string) => {
-    if ((await waiting?.onRestoreDraft(inboxId)) !== true) return;
-    setDiscardedId((id) => (id === inboxId ? undefined : id));
+    if ((await waiting?.onRestoreDraft(inboxId)) === true) endNotice(inboxId);
   };
   return { discardedId, discard, restore };
 }
