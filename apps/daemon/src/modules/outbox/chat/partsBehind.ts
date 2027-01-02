@@ -32,13 +32,16 @@ export function holdPartsBehind(store: StoreDb, outboxId: string): void {
   if (held.length > 0) store.bumpRevision();
 }
 
-/** Takes out the parts of a message that is a draft again, which has all of them itself. */
+/**
+ * Takes out the parts of a message that is a draft again, which has all of them itself. None can be
+ * brought back after that, also not one the person took out before.
+ */
 export function takeBackParts(store: StoreDb, outboxId: string): void {
   const taken = sqlAll<{ readonly itemId: string }>(
     store.db,
     `UPDATE outbox SET state = 'cancelled', updated_at = ?,
        payload_json = json_remove(payload_json, '$.heldAs')
-     WHERE payload_json ->> '$.partOf' = ? AND state IN ('pending_undo', 'staged_no_send', 'failed')
+     WHERE payload_json ->> '$.partOf' = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'cancelled')
      RETURNING op_id AS itemId`,
     Date.now(),
     outboxId,
