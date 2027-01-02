@@ -33,15 +33,19 @@ function pickSettleKey(options: InboxShortcutOptions, item: InboxItem): (() => v
   return placeChange === undefined ? () => undefined : undefined;
 }
 
-/** The keys that put an item away. On a flagged chat they do nothing, also not write in it. */
+/**
+ * The keys that put an item away. On a flagged chat they do nothing, also not write in it, and its
+ * flag counts from the moment it was pressed.
+ */
 function pickPlaceKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
-  const stay = () => undefined;
-  if (isFlaggedChat(item)) return { e: stay, a: stay, h: stay };
-  const canArchive = !isSettledChat(item) || canArchiveSettled(item);
+  const snooze = () => {
+    if (!isFlaggedChat(readMarkedItem(item))) options.onOpenSnooze();
+  };
+  const canArchive = isFlaggedChat(item) || !isSettledChat(item) || canArchiveSettled(item);
   return {
     e: pickSettleKey(options, item),
     a: canArchive ? () => options.onArchive(item.id) : undefined,
-    h: options.onOpenSnooze,
+    h: snooze,
   };
 }
 

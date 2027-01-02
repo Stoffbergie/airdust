@@ -20,7 +20,8 @@ export function isFlaggedChat({ kind, flagged }: InboxItem): boolean {
  */
 export function isKeptByFlag(item: InboxItem): boolean {
   if (item.kind === "channel") return item.flagged;
-  return item.group === FLAGGED_GROUP && item.kind !== "agent" && item.triageState !== "snoozed";
+  const canStay = item.kind === "mail" || item.kind === "calendar";
+  return canStay && item.group === FLAGGED_GROUP && item.triageState !== "snoozed";
 }
 
 /** How an item can change places: settled, moved back to New, or not at all while its flag keeps it. */

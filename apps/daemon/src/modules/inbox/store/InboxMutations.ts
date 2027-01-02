@@ -184,8 +184,8 @@ function syncFlaggedChatItems(store: StoreDb, id: string): void {
 }
 
 /**
- * Toggles the local flag on an inbox item and persists the override across syncs. A snoozed chat
- * opens with it, and an archived one counts as settled, so that it stays in the list.
+ * Toggles the local flag on an inbox item and persists the override across syncs. An archived or
+ * snoozed chat is open again from then on, so that it stays in the list.
  */
 export function toggleInboxItemFlag(store: StoreDb, id: string): void {
   const now = Date.now();
@@ -194,8 +194,7 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
     store.db
       .prepare(
         `UPDATE inbox_items SET flagged = CASE WHEN flagged = 1 THEN 0 ELSE 1 END,
-           state = CASE WHEN kind != 'channel' THEN state WHEN state = 'archived' THEN 'settled'
-             WHEN state = 'snoozed' THEN 'open' ELSE state END,
+           state = IIF(kind = 'channel' AND state IN ('archived', 'snoozed'), 'open', state),
            rev = rev + 1
          WHERE id = ?`,
       )
