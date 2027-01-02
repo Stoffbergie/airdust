@@ -246,13 +246,18 @@ function useFinders(
   const { items, openItem } = shown;
   return {
     archivedChats,
-    /** The row of a chat: the one in the list, or one that a filter leaves out or is archived. */
+    /** The row of a chat: the one in the list, or one that is archived or left out by a filter. */
     findChatRow: (channelId: string) => {
       const staying = slices.inboxItems.filter((item) => !leavingIds.has(item.id));
-      return findRowOfChat([...items, ...staying, ...archivedChats], channelId);
+      return findRowOfChat(
+        [...items, ...staying, ...archivedChats, ...slices.settledChats],
+        channelId,
+      );
     },
     findItem: (id: string) =>
-      [...items, ...slices.inboxItems, ...archivedChats, openItem].find((item) => item?.id === id),
+      [...items, ...slices.inboxItems, ...archivedChats, ...slices.settledChats, openItem].find(
+        (item) => item?.id === id,
+      ),
   };
 }
 

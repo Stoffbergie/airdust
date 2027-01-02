@@ -3,14 +3,14 @@ import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { listPlaceActions, PLACE_LOOKS, type PlaceAction } from "../placeActions.ts";
 
 function RowButton({ action }: { readonly action: PlaceAction }) {
-  const { label, shortcut, icon } = PLACE_LOOKS[action];
+  const { label, icon } = PLACE_LOOKS[action];
   return (
     <button
       type="button"
       tabIndex={-1}
       data-line-action={action}
       aria-label={label}
-      title={shortcut === undefined ? label : `${label} (${shortcut})`}
+      title={label}
       className="pointer-events-auto inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-ink"
     >
       <Icon name={icon} />

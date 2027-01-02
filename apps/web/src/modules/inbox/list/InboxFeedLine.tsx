@@ -4,7 +4,6 @@ import { memo } from "react";
 
 import { OverlapCue } from "../../../ui/overlap-cue.tsx";
 import { useAgentCopyNote } from "../../agents/agentCopy.ts";
-import { FOUND_BY_PERSON } from "../../chat/finder/findChats.ts";
 import { FoundText } from "../../search/FoundText.tsx";
 import { isFolderRow } from "../inboxItems.ts";
 import { useMarkedItem } from "../inboxMarks.ts";
@@ -72,7 +71,7 @@ export const InboxFeedLine = memo(function InboxFeedLine({
             isUnread ? "text-ink-secondary" : "text-ink-muted"
           }`}
         >
-          {item.group === FOUND_BY_PERSON ? (
+          {item.isFoundByPerson === true ? (
             <FoundText text={item.snippet} />
           ) : (
             resolveRowSubtitle(item, rsvp)

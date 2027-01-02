@@ -59,6 +59,8 @@ export type {
 export interface InboxItem extends InboxItemView {
   readonly draftId?: string;
   readonly draftText?: string;
+  /** Set when a search found it by somebody in it, whom its text then names. */
+  readonly isFoundByPerson?: boolean;
 }
 
 export type MailSourceConfig = SourceConfigMap["mail"];

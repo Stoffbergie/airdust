@@ -10,7 +10,7 @@ import { formatResultTime, type SearchClock } from "../../search/resultTime.ts";
 import { foldWords, matchesFoldedWords } from "./chatSearch.ts";
 
 const FOUND_BY_NAME = "By name";
-export const FOUND_BY_PERSON = "By who is in it";
+const FOUND_BY_PERSON = "By who is in it";
 const FOUND_ARCHIVED = "Archived";
 
 const NO_PEOPLE: ReadonlyArray<number> = [];
@@ -130,7 +130,7 @@ export function findChats(
     if (place === undefined) continue;
     const { draftText: _, answeredArrivedAt: __, ...row } = item;
     const snippet = `with ${foundPeople.get(place) ?? ""}`;
-    const found = { ...row, sender: item.title, snippet };
+    const found = { ...row, sender: item.title, snippet, isFoundByPerson: true };
     if (isArchived) archived.push({ ...found, group: FOUND_ARCHIVED });
     else byPerson.push({ ...found, group: FOUND_BY_PERSON });
   }

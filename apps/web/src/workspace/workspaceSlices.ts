@@ -37,6 +37,8 @@ const EMPTY_SNAPSHOT_SLICES = {
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleSettledChats: [] as WorkspaceSnapshot["inboxItems"],
+  /** The settled chats of every account. */
+  settledChats: [] as WorkspaceSnapshot["inboxItems"],
   archivedChats: [] as WorkspaceSnapshot["inboxItems"],
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
@@ -196,6 +198,7 @@ export function deriveSnapshotSlices(
     inboxItems: snapshot.inboxItems,
     visibleInboxItems: filterByAccount(snapshot.inboxItems, accountFilter),
     visibleSettledChats: filterByAccount(listed, accountFilter),
+    settledChats: listed,
     archivedChats: archived,
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
