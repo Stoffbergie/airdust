@@ -56,8 +56,8 @@ function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyAct
     ...pickPlaceKeys(options, item),
     s: () => options.onToggleFlag(item.id),
   };
+  if (isSettledChat(item) && !item.flagged) return everywhere;
   const canMarkUnread = item.kind !== "reminder" && !isSettledInFlagged(item);
-  if (isSettledChat(item)) return everywhere;
   return {
     ...everywhere,
     u: canMarkUnread ? toggleUnread : undefined,

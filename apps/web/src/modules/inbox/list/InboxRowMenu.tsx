@@ -83,7 +83,8 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
     appendMarkEntries(entries, item, props);
   }
   entries.push(...listAgentCopyEntries(item.id));
-  if (!isFromFolder && !isSettledChat(item) && props.onDelete !== undefined) {
+  const canDelete = !isFromFolder && (!isSettledChat(item) || item.flagged);
+  if (canDelete && props.onDelete !== undefined) {
     entries.push({
       type: "item",
       id: "delete",
