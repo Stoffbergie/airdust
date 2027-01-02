@@ -65,7 +65,7 @@ private func paste(_ file: URL, in window: ChatWindow, of opened: OpenedChat, _ 
         try becomesTrue(heardSeconds, hasEditor)
         || app.whileAwake(
             window.window, atMost: editorSeconds, pace: editorSeconds, startsAfter: lateSeconds,
-            { app.press(.v, with: .maskCommand) }, hasEditor)
+            { if clipboard.isOurs { app.press(.v, with: .maskCommand) } }, hasEditor)
     guard isOpen else { throw Refusal("whatsapp_file_refused") }
     pause(takingSeconds)
     guard clipboard.isOurs else { throw Refusal("whatsapp_in_use") }

@@ -232,7 +232,8 @@ function isRightChat(window, chat) {
     (chat.isSelf && header.startsWith(names[0]));
   const isLikeOwn = chat.isSelf && /\(.+\)$/u.test(header);
   if (!isNamed && !isLikeOwn && chat.foundLabel !== header) return false;
-  const isOnlyOne = isExact || (isNamed && !chat.hasNamesake);
+  const hasOwnTitle = names.includes(header) || isLikeOwn;
+  const isOnlyOne = isExact || (hasOwnTitle && !chat.hasNamesake);
   if (chat.messages.every(({ words }) => words === "")) return isOnlyOne;
   const bubbles = listBubbles(window).reverse().map(readLabel);
   /** An album from somebody else has no time in its label, so it tells nothing. */

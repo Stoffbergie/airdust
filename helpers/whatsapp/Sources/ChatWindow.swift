@@ -183,7 +183,8 @@ struct ChatWindow {
             || (chat.isSelf && title.hasPrefix(names.first ?? title))
         let isLikeOwn = chat.isSelf && title.hasSuffix(")") && title.contains("(")
         guard isNamed || isLikeOwn || foundLabel == title else { return false }
-        let isOnlyOne = isExact || (isNamed && !chat.hasNamesake)
+        let hasOwnTitle = names.contains(title) || isLikeOwn
+        let isOnlyOne = isExact || (hasOwnTitle && !chat.hasNamesake)
         if chat.messages.allSatisfy({ $0.words.isEmpty }) { return isOnlyOne }
         let shown = readBubbles()
         /// An album from somebody else has no time in its label, so it tells nothing.
