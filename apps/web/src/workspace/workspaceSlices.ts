@@ -6,6 +6,7 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { isArchivedAway } from "../modules/inbox/inboxItems.ts";
 import type { OpenedItem } from "../modules/inbox/useOpenedItemLoader.ts";
 import { MAILBOX_ROLES } from "../modules/mail/folders/mailboxRoles.ts";
 import type {
@@ -36,6 +37,9 @@ const EMPTY_SNAPSHOT_SLICES = {
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleSettledChats: [] as WorkspaceSnapshot["inboxItems"],
+  /** The settled chats of every account. */
+  settledChats: [] as WorkspaceSnapshot["inboxItems"],
+  archivedChats: [] as WorkspaceSnapshot["inboxItems"],
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
   directMessages: [] as WorkspaceSnapshot["directMessages"],
@@ -160,6 +164,25 @@ function filterByAccount(
 
 const NO_ITEMS: WorkspaceSnapshot["inboxItems"] = [];
 
+interface SplitChats {
+  readonly listed: WorkspaceSnapshot["inboxItems"];
+  readonly archived: WorkspaceSnapshot["inboxItems"];
+}
+
+const splitChats = new WeakMap<WorkspaceSnapshot["inboxItems"], SplitChats>();
+
+/** Parts the archived chats from the settled ones, once for every list that the daemon sends. */
+function splitArchived(putAway: WorkspaceSnapshot["inboxItems"]): SplitChats {
+  const known = splitChats.get(putAway);
+  if (known !== undefined) return known;
+  const split = {
+    listed: putAway.filter((item) => !isArchivedAway(item)),
+    archived: putAway.filter(isArchivedAway),
+  };
+  splitChats.set(putAway, split);
+  return split;
+}
+
 /** Derives the filtered inbox and flat collection slices from a daemon `WorkspaceSnapshot`. */
 export function deriveSnapshotSlices(
   snapshot: WorkspaceSnapshot | null,
@@ -168,12 +191,15 @@ export function deriveSnapshotSlices(
   if (snapshot === null) {
     return EMPTY_SNAPSHOT_SLICES;
   }
+  const { listed, archived } = splitArchived(snapshot.settledChats ?? NO_ITEMS);
   return {
     daemonMode: snapshot.mode,
     permissions: snapshot.permissions,
     inboxItems: snapshot.inboxItems,
     visibleInboxItems: filterByAccount(snapshot.inboxItems, accountFilter),
-    visibleSettledChats: filterByAccount(snapshot.settledChats ?? NO_ITEMS, accountFilter),
+    visibleSettledChats: filterByAccount(listed, accountFilter),
+    settledChats: listed,
+    archivedChats: archived,
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
     directMessages: snapshot.directMessages,

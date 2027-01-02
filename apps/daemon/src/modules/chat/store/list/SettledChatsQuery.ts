@@ -32,8 +32,9 @@ interface SettledRowSql extends ListedRowSql {
 }
 
 /**
- * Reads the chats that are not in the inbox, by when something was last written in them, or only
- * those of certain inbox rows. A snooze that ended counts only while the chat is in the inbox.
+ * Reads the chats that are not in the inbox, archived ones too, by when something was last written
+ * in them, or only those of certain inbox rows. A snooze that ended counts only while the chat is
+ * in the inbox.
  */
 export function readSettledChats(
   db: DatabaseSync,
@@ -69,7 +70,7 @@ export function readSettledChats(
     targetId: row.target_id,
     cameAt: row.came_at,
     item: {
-      ...mapInboxRow({ ...row, state: "settled", unread: 0 }, undefined, findPicture),
+      ...mapInboxRow({ ...row, unread: 0 }, undefined, findPicture),
       ...describeSettledTime(row.came_at, clock),
       hasUnreadInSettled: row.is_unread === 1 || undefined,
     },

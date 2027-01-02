@@ -47,6 +47,7 @@ function describeChatFinder(ws: Workspace): ChatFinderSource | undefined {
   return {
     channels: ws.channels,
     directMessages: ws.directMessages,
+    archivedChats: ws.archivedChats,
     clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
     openedChatId: ws.section === "chats" ? ws.conversation.channelId : undefined,
     onOpenChat: (chatId, { isForWriting }) => {

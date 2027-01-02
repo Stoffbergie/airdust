@@ -5,11 +5,13 @@ import type {
   DirectMessageThread,
   InboxItem,
 } from "../../../workspace/workspaceTypes.ts";
+import { isArchivedAway } from "../../inbox/inboxItems.ts";
 import { formatResultTime, type SearchClock } from "../../search/resultTime.ts";
 import { foldWords, matchesFoldedWords } from "./chatSearch.ts";
 
 const FOUND_BY_NAME = "By name";
-export const FOUND_BY_PERSON = "By who is in it";
+const FOUND_BY_PERSON = "By who is in it";
+const FOUND_ARCHIVED = "Archived";
 
 const NO_PEOPLE: ReadonlyArray<number> = [];
 
@@ -29,7 +31,7 @@ export interface FindableChats {
 interface ChatSources {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
-  /** The rows of the list, which most chats have. */
+  /** The rows of the list and of the archived chats, which most chats have. */
   readonly items: ReadonlyArray<InboxItem>;
   readonly latest: ReadonlyArray<ChannelLatestView>;
   readonly people: ChatPeopleView;
@@ -98,7 +100,10 @@ export function prepareChats(sources: ChatSources): FindableChats {
   return { chats, people: people.names.map((name) => ({ name, words: foldWords(name) })) };
 }
 
-/** The chats with this in their name, and below them the ones with somebody of that name in it. */
+/**
+ * The chats with this in their name, and below them the ones with somebody of that name in it. What
+ * is archived comes after both.
+ */
 export function findChats(
   { chats, people }: FindableChats,
   { text, app }: { readonly text: string; readonly app: string | undefined },
@@ -112,17 +117,22 @@ export function findChats(
   );
   const byName: Array<InboxItem> = [];
   const byPerson: Array<InboxItem> = [];
+  const archived: Array<InboxItem> = [];
   for (const { item, nameWords, people: places } of chats) {
     if (app !== undefined && item.source !== app) continue;
+    const isArchived = isArchivedAway(item);
     if (matchesFoldedWords(nameWords, typed)) {
-      byName.push({ ...item, group: FOUND_BY_NAME });
+      if (isArchived) archived.push({ ...item, group: FOUND_ARCHIVED });
+      else byName.push({ ...item, group: FOUND_BY_NAME });
       continue;
     }
     const place = foundPeople.size === 0 ? undefined : places.find((one) => foundPeople.has(one));
     if (place === undefined) continue;
     const { draftText: _, answeredArrivedAt: __, ...row } = item;
     const snippet = `with ${foundPeople.get(place) ?? ""}`;
-    byPerson.push({ ...row, group: FOUND_BY_PERSON, sender: item.title, snippet });
+    const found = { ...row, sender: item.title, snippet, isFoundByPerson: true };
+    if (isArchived) archived.push({ ...found, group: FOUND_ARCHIVED });
+    else byPerson.push({ ...found, group: FOUND_BY_PERSON });
   }
-  return [...byName, ...byPerson];
+  return [...byName, ...byPerson, ...archived];
 }

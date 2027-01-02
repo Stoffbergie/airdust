@@ -3,7 +3,12 @@ import { useEffect, useRef } from "react";
 import { type KeyActions, useSingleKeyShortcuts } from "../../window/useSingleKeyShortcuts.ts";
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../chat/list/chatList.ts";
-import { isFolderRow, isSettledInFlagged, readPlaceChange } from "./inboxItems.ts";
+import {
+  canArchiveSettled,
+  isFolderRow,
+  isSettledInFlagged,
+  readPlaceChange,
+} from "./inboxItems.ts";
 import { readMarkedItem } from "./inboxMarks.ts";
 
 interface InboxShortcutOptions {
@@ -26,6 +31,12 @@ function pickSettleKey(options: InboxShortcutOptions, item: InboxItem): (() => v
   return placeChange === undefined ? () => undefined : undefined;
 }
 
+/** The same for a chat that is archived while its flag keeps it in its place. */
+function pickArchiveKey(options: InboxShortcutOptions, item: InboxItem): (() => void) | undefined {
+  if (canArchiveSettled(item)) return () => options.onArchive(item.id);
+  return isSettledInFlagged(item) ? () => undefined : undefined;
+}
+
 function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
   const remove = () => options.onDelete(item.id);
   const toggleUnread = () => void options.onSetUnread(item.id, !readMarkedItem(item).unread);
@@ -35,7 +46,7 @@ function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyAct
   };
   const settle = pickSettleKey(options, item);
   const canMarkUnread = item.kind !== "reminder" && !isSettledInFlagged(item);
-  if (isSettledChat(item)) return { ...everywhere, e: settle };
+  if (isSettledChat(item)) return { ...everywhere, e: settle, a: pickArchiveKey(options, item) };
   return {
     ...everywhere,
     e: settle,

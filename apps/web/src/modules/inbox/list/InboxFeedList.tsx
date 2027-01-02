@@ -37,6 +37,7 @@ function handleRowClick(
     readonly onClickSelected: (id: string) => void;
     readonly closeHover: () => void;
     readonly onSettle?: ((id: string) => void) | undefined;
+    readonly onArchive?: ((id: string) => void) | undefined;
     readonly onRestoreToInbox?: ((id: string) => void) | undefined;
     readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   },
@@ -51,6 +52,7 @@ function handleRowClick(
   handlers.closeHover();
   const action = button.dataset["lineAction"];
   if (action === "settle") handlers.onSettle?.(id);
+  if (action === "archive") handlers.onArchive?.(id);
   if (action === "restore") handlers.onRestoreToInbox?.(id);
   if (action === "snooze") handlers.onOpenSnoozeFor?.(id);
 }
@@ -128,6 +130,7 @@ export interface InboxRowListProps {
   readonly pointedId?: string | undefined;
   readonly onPointAt: (id: string) => void;
   readonly onSettle?: ((id: string) => void) | undefined;
+  readonly onArchive?: ((id: string) => void) | undefined;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
@@ -188,6 +191,7 @@ export function InboxFeedList(props: InboxFeedListProps) {
           onClickSelected: props.onClickSelected,
           closeHover: props.hoverController.close,
           onSettle: props.onSettle,
+          onArchive: props.onArchive,
           onRestoreToInbox: props.onRestoreToInbox,
           onOpenSnoozeFor: props.onOpenSnoozeFor,
         })

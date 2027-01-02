@@ -13,6 +13,7 @@ import type {
 
 import { createDraftActions } from "../modules/agents/drafts/draftActions.ts";
 import {
+  archiveInboxItem,
   type InboxMove,
   moveInboxItem,
   restoreInboxItem,
@@ -193,7 +194,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
   return {
     settleItem: (id: string) => void settleInboxItem(ctx, id),
-    archiveItem: (id: string) => runMove(id, { method: "inbox.archive" }),
+    archiveItem: (id: string) => void archiveInboxItem(ctx, id),
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete" }),
     moveToFolder: (id: string, folder: ChosenFolder) =>
       runMove(id, { method: "inbox.moveToFolder", params: folder }),

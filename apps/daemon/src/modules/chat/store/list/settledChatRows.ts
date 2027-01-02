@@ -47,7 +47,8 @@ export function readNewestArrivals(
 export function buildNewestMessageRows(rowsFrom: string): string {
   return `SELECT r.id, r.account_id, r.account_label, r.source, r.kind, r.channel_id,
       r.calendar_day, r.calendar_day_num, r.draft_ref, r.agent_client, r.title, r.time_label,
-      r.group_label, r.event_start_at, 'settled' AS state, r.unread, r.flagged, r.overlap_cue, r.rev,
+      r.group_label, r.event_start_at, IIF(r.state = 'archived', 'archived', 'settled') AS state, r.unread,
+      r.flagged, r.overlap_cue, r.rev,
       IFNULL(newest.id, r.target_id) AS target_id,
       IIF(newest.id IS NULL, r.thread_id, IFNULL(newest.parent_item_id, c.id)) AS thread_id,
       IFNULL(newest.created_at, r.arrived_at) AS arrived_at,

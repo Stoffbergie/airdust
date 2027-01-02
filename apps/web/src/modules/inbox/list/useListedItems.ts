@@ -6,8 +6,23 @@ import type { deriveSnapshotSlices } from "../../../workspace/workspaceSlices.ts
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { arrangeChats, landSettled } from "../../chat/list/chatList.ts";
 
-/** Where an item that leaves goes: among the settled chats below, or out of the list. */
-export type LeavesTo = "settled" | "elsewhere";
+/** Where an item that leaves goes: among the settled chats below, to the archived ones, or away. */
+export type LeavesTo = "settled" | "archived" | "elsewhere";
+
+/** The archived chats, with the ones that are on their way there. */
+export function useArchivedChats(
+  { archivedChats, inboxItems, visibleSettledChats }: ReturnType<typeof deriveSnapshotSlices>,
+  leavingIds: ReadonlyMap<string, LeavesTo>,
+): ReadonlyArray<InboxItem> {
+  return useMemo(() => {
+    const isLeaving = ({ id }: InboxItem) => leavingIds.get(id) === "archived";
+    const leaving = [...inboxItems, ...visibleSettledChats]
+      .filter((item) => item.kind === "channel" && isLeaving(item))
+      .map((item) => ({ ...item, triageState: "archived", unread: false }) as const);
+    if (leaving.length === 0) return archivedChats;
+    return [...leaving, ...archivedChats.filter((item) => !isLeaving(item))];
+  }, [archivedChats, inboxItems, visibleSettledChats, leavingIds]);
+}
 
 /** What the open list has: the chats with what is new, or a mail folder. */
 export function useListedItems(

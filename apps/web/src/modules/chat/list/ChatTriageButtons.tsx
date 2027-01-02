@@ -2,7 +2,7 @@ import { Icon } from "../../../ui/icons/icon.tsx";
 import type { MenuEntry } from "../../../ui/popups/menu-entry.tsx";
 import { PopMenu } from "../../../ui/popups/pop-menu.tsx";
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
-import { isSettledInFlagged } from "../../inbox/inboxItems.ts";
+import { canArchiveSettled, isSettledInFlagged, readPlaceChange } from "../../inbox/inboxItems.ts";
 import { useMarkedItem } from "../../inbox/inboxMarks.ts";
 import { InboxTriageButtons } from "../../inbox/InboxTriageButtons.tsx";
 
@@ -26,15 +26,16 @@ function listMoreEntries(item: InboxItem, triage: ChatTriage): ReadonlyArray<Men
     icon: unread ? <Icon name="mail-open" /> : <Icon name="mail" />,
     onSelect: () => void triage.onSetUnread(id, !unread),
   };
+  const restoreEntry: MenuEntry = {
+    type: "item",
+    id: "restore",
+    label: "Move to New",
+    icon: <Icon name="move-up" />,
+    onSelect: () => triage.onRestoreToInbox(id),
+  };
   return [
     ...(isSettledInFlagged(item) ? [] : [unreadEntry]),
-    {
-      type: "item",
-      id: "archive",
-      label: "Archive",
-      icon: <Icon name="archive" />,
-      onSelect: () => triage.onArchive(id),
-    },
+    ...(canArchiveSettled(item) && readPlaceChange(item) === "restore" ? [restoreEntry] : []),
     { type: "separator", id: "sep-delete" },
     {
       type: "item",
@@ -60,6 +61,7 @@ export function ChatTriageButtons(props: {
       <InboxTriageButtons
         item={item}
         onSettle={triage.onSettle}
+        onArchive={triage.onArchive}
         onRestoreToInbox={triage.onRestoreToInbox}
         onOpenSnooze={() => triage.onOpenSnoozeFor(item.id)}
         onToggleFlag={triage.onToggleFlag}
