@@ -6,6 +6,7 @@ import type { HoverPeekView, InboxItem } from "../../../workspace/workspaceTypes
 import { formatHourOfDay } from "../../calendar/meeting/meetingTimes.ts";
 import { PeekDay } from "../../calendar/meeting/PeekDay.tsx";
 import type { ShownCalendars } from "../../calendar/views/calendarColors.ts";
+import { describeUnlistedChat, listOwnNames } from "../../chat/list/chatHeading.ts";
 import { usePeekPicture } from "../../files/usePeekPicture.ts";
 import { InboxChatPeek } from "./InboxChatPeek.tsx";
 import { splitLead } from "./splitLead.ts";
@@ -142,7 +143,13 @@ export function InboxHoverPeekContent(props: {
   const { item, peek } = props;
   switch (peek?.kind) {
     case "channel":
-      return <InboxChatPeek accountId={item.accountId} messages={peek.messages} />;
+      return (
+        <InboxChatPeek
+          accountId={item.accountId}
+          messages={peek.messages}
+          ownNames={listOwnNames(describeUnlistedChat(item))}
+        />
+      );
     case "agent":
       return <DraftPeek peek={peek} />;
     case "reminder":

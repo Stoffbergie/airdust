@@ -65,7 +65,9 @@ export function describeUnlistedChat(item: InboxItem): ChatHeading {
  * What a mention of a conversation itself, or of everyone in it, says. Teams names the channel or
  * its team.
  */
-export function listOwnNames(heading: ChatHeading): ReadonlyArray<string> {
+export function listOwnNames(
+  heading: Pick<ChatHeading, "source" | "name" | "workspaceName" | "isDirectMessage">,
+): ReadonlyArray<string> {
   const { source, name, workspaceName } = heading;
   if (source === "slack") return ["here", "channel", "everyone", `#${name}`];
   if (heading.isDirectMessage) return ["Everyone"];

@@ -1,4 +1,4 @@
-import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+import type { ChatBodyBlock, ChatTextSpan, QuotedMessageView } from "@airdust/contracts";
 import { splitWebLinks } from "@airdust/shared/links/webLinks";
 
 type Line = ReadonlyArray<ChatTextSpan>;
@@ -169,6 +169,11 @@ export function splitChatText(spans: Line, followsList = false): ReadonlyArray<C
 /** The length of the longest marker in a list. */
 export function readMarkerLength(items: ReadonlyArray<ChatListItem>): number {
   return Math.max(...items.map((item) => item.marker.length));
+}
+
+/** Whether a quote was passed on from a conversation that is not here. */
+export function isQuotedFromElsewhere(quoted: QuotedMessageView | undefined): boolean {
+  return quoted !== undefined && quoted.messageId === undefined;
 }
 
 /** Names each part of a message by its kind, the same before and after the message was stored. */
