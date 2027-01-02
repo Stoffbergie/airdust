@@ -30,8 +30,11 @@ const MAX_LOOKS = 360;
 const MAX_QUITS = 10;
 /** Three minutes, as there is a look every 15 seconds while the Mac is awake. */
 const MAX_LOOKS_AT_OPEN_TEAMS = 12;
-/** How long somebody who asked for a sign-in waits before they are asked to help. It took 36 s once. */
-const RENEW_NOW_MS = 45_000;
+/**
+ * How long somebody who asked for a sign-in waits before they are asked to help. It takes about 35
+ * s.
+ */
+const RENEW_NOW_MS = 90_000;
 const WAITS_AFTER_FAILURE_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
 const SIGN_IN_PAGE = "https://login.microsoftonline.com/";
 
