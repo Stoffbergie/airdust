@@ -42,7 +42,7 @@ function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "
 function returnFocus(opener: Element | null): void {
   window.requestAnimationFrame(() => {
     const isFocusFree = document.activeElement === null || document.activeElement === document.body;
-    if (isFocusFree && opener instanceof HTMLElement) opener.focus();
+    if (isFocusFree && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
   });
 }
 
