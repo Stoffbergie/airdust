@@ -139,7 +139,7 @@ function sendFile(window, chat, path) {
 
 /** Finds the bubble of a message, from the newest one up when it is not in sight. */
 function findBubble(window, chat, messageId) {
-  const table = until(3, () => find(window, MESSAGES)) || refuse("whatsapp_message_not_found");
+  const table = until(3, () => find(window, MESSAGES)) || refuse("whatsapp_window_changed");
   const wanted = chat.messages.findIndex(({ id }) => id === messageId);
   if (wanted < 0) refuse("whatsapp_message_not_found");
   const look = () => {
@@ -162,14 +162,14 @@ function findBubble(window, chat, messageId) {
   const label = labelOf(bubble);
   ax.act(bubble, "AXScrollToVisible");
   ax.wait(0.2);
-  return labelOf(bubble) === label ? bubble : refuse("whatsapp_message_not_found");
+  return labelOf(bubble) === label ? bubble : refuse("whatsapp_other_message");
 }
 /**
  * The menu brings WhatsApp to the front, and can close when that is undone before something in it
  * is pressed.
  */
 function pressInMenu(bubble, id) {
-  if (!ax.act(bubble, "AXShowMenu")) refuse("whatsapp_message_not_found");
+  if (!ax.act(bubble, "AXShowMenu")) refuse("whatsapp_window_changed");
   const item = until(2, () => findById(id));
   const isPressed = Boolean(item) && ax.act(item, "AXPress");
   hideMenu();

@@ -204,7 +204,7 @@ function mapItem(db: DatabaseSync, row: OutboxItemRow): OutboxItemView {
       state !== "sent" &&
       row.state !== "dispatching",
     writtenAt,
-    answered: describeAnswered(db, text("answersId"), text("channelId")),
+    answered: describeAnswered(db, text("answersId") || text("quotesId"), text("channelId")),
     ...describeRow(row, payload, text),
   };
 }

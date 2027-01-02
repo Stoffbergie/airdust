@@ -38,7 +38,7 @@ interface HandedOverMessage extends SentContent {
   readonly handedOverAtMs: number;
   /** When it was last handed over, which is later when it was sent again. */
   readonly lastAtMs: number;
-  /** Messages with the same text that were there before. */
+  /** Messages with the same text that were there before, also without what it answers. */
   readonly earlierIds: ReadonlyArray<string>;
 }
 
@@ -136,7 +136,7 @@ export function rememberHandedOver(
     ...(file !== undefined && { file: { name: file.name, mimeType: file.mimeType } }),
   };
   const earlierIds = message.inChat
-    .filter((earlier) => isSameContent(content, earlier))
+    .filter((earlier) => isSameContent({ ...content, mayLackQuote: true }, earlier))
     .map(({ externalId }) => externalId);
   const nowMs = Date.now();
   const isOutOfSight = !message.isInSight;

@@ -134,6 +134,19 @@ function splitAuthor([first, ...rest]: ReadonlyArray<ChatTextSpan>): {
   return { name, words: words.filter((span) => span.text.length > 0) };
 }
 
+function hasWords(spans: ReadonlyArray<ChatTextSpan>): boolean {
+  return spans.some(({ text }) => text.trim() !== "");
+}
+
+/** Has a quote that only names who wrote it say that it is of a message. */
+function fillEmptyQuote(block: ChatBodyBlock): ChatBodyBlock {
+  const words = splitAuthor(block.spans)?.words ?? block.spans;
+  if (hasWords(words)) return block;
+  const lineBreak = block.spans.length === 0 ? "" : "\n";
+  const named = { text: `${lineBreak}${nameWordlessMessage([])}` };
+  return { ...block, spans: [...block.spans, named] };
+}
+
 /** What stands in the place of a deleted message, and of its words in a quote. */
 export const DELETED_TEXT = "This message was deleted.";
 
@@ -296,7 +309,8 @@ export function createQuoteLinker(
     const isOfMessage = quotedExternalId !== undefined || passedOnFrom !== undefined;
     if (here === undefined || !isOfMessage) return block;
     const { row, sentMs, ...location } = locateQuoted(db, here, stored);
-    if (location.messageId === undefined && passedOnFrom === undefined) return block;
+    if (location.messageId === undefined && passedOnFrom === undefined)
+      return fillEmptyQuote(block);
     const said = passedOnFrom?.isUnnamed === true ? null : splitAuthor(block.spans);
     const author =
       row === undefined
@@ -304,10 +318,9 @@ export function createQuoteLinker(
         : describeStoredAuthor(db, row);
     const time = sentMs > 0 ? formatChatActivityTime(sentMs, clock) : "";
     const words = said?.words ?? block.spans;
-    const hasWords = words.some(({ text }) => text.trim() !== "");
     return {
       ...block,
-      spans: hasWords ? words : [{ text: describeQuotedWords(db, location.messageId, row) }],
+      spans: hasWords(words) ? words : [{ text: describeQuotedWords(db, location.messageId, row) }],
       quoted: { ...author, ...location, time },
     };
   };

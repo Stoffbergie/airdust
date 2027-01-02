@@ -104,7 +104,7 @@ function OutboxFooter(props: {
         )}
         <span className="min-w-0 break-words">{statusText}</span>
       </span>
-      <div className="ml-auto flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
         <button
           ref={props.discardButtonRef}
           type="button"
@@ -145,10 +145,8 @@ async function runOutboxPrimaryAction(
     else await props.onTryNow();
     return;
   }
-  await sendFromOutbox(props.item, {
-    withoutQuote,
-    onCancel: () => props.onCancelOutbox(props.item),
-  });
+  const sent = withoutQuote ? { ...props.item, parentId: undefined } : props.item;
+  await sendFromOutbox(sent, { withoutQuote, onCancel: () => props.onCancelOutbox(sent) });
 }
 
 /** Right-hand detail panel for an Outbox item with in-place editing, Discard, and Send/Try again. */
