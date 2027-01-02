@@ -1,3 +1,4 @@
+import { exitSideways } from "./rowExit.ts";
 import {
   changeLook,
   makeGround,
@@ -5,6 +6,7 @@ import {
   type PartsNow,
   readGroundHeight,
   readPartsNow,
+  removeFromLayer,
   stopParts,
   updateLook,
 } from "./rowLook.ts";
@@ -151,9 +153,14 @@ export class RowJourneys {
     this.endWhenDone(id, journey);
   }
 
-  /** Ends what is on its way to a place that the list does not have any more. */
-  endWithout(ids: { readonly has: (id: string) => boolean }): void {
-    for (const id of this.journeys.keys()) if (!ids.has(id)) this.end(id);
+  /** Has a row on its way leave the list from where it is now. */
+  leave(id: string, scrolledBy: number): void {
+    const journey = this.journeys.get(id);
+    if (journey === undefined) return;
+    this.journeys.delete(id);
+    journey.hidden?.cancel();
+    journey.root.style.top = `${String(journey.top + scrolledBy)}px`;
+    exitSideways(journey.root, id);
   }
 
   endAll(): void {
@@ -172,9 +179,7 @@ export class RowJourneys {
     this.journeys.delete(id);
     stopSliding(journey.root);
     journey.hidden?.cancel();
-    const layer = journey.root.parentElement;
-    journey.root.remove();
-    if (this.isEmpty() && layer !== null) layer.style.height = "";
+    removeFromLayer(journey.root);
   }
 
   private endWhenDone(id: string, journey: Journey): void {

@@ -6,14 +6,16 @@ import { isSettledChat } from "../../chat/list/chatList.ts";
 import type { InboxLines } from "../../settings/look.ts";
 import { FLAGGED_GROUP } from "../inboxItems.ts";
 import { findHeadingTop, findRowTop, type InboxGroup, projectScrollTop } from "./inboxRows.ts";
+import { endExits, showExit } from "./rowExit.ts";
 import { readTravelTime, RowJourneys, type Trip } from "./rowJourney.ts";
 import { slide, slideAlong } from "./slide.ts";
 import type { RowButtons } from "./useRowButtons.ts";
 
 const FADE_IN = { duration: 120, delay: 120, easing: "ease-out", fill: "backwards" } as const;
 /** More rows than this changing place at once is another list, not something that happened in it. */
-const MOST_MOVED_ROWS = 3;
-const FURTHEST_PX = 130;
+const MOST_MOVED_ROWS = 8;
+/** As far as rows go when that many come back above them, with their headings. */
+const FURTHEST_PX = 520;
 
 interface ShownLayout {
   readonly listKey: string | undefined;
@@ -184,6 +186,25 @@ interface Change {
   readonly buttons: RowButtons;
 }
 
+/** Has the rows that left the list go off to the side, unless so many did that it is no event. */
+function showExits(list: HTMLElement, layer: HTMLElement, journeys: RowJourneys, change: Change) {
+  const { before, after, scrolledBy, rows, buttons } = change;
+  endExits(layer, (id) => after.has(id));
+  const gone = [...before].filter(([id]) => !after.has(id));
+  const { scrollTop, clientHeight } = list;
+  for (const [id, place] of gone) {
+    if (journeys.has(id)) {
+      journeys.leave(id, scrolledBy);
+      continue;
+    }
+    const row = rows.get(id);
+    const top = place.top + scrolledBy;
+    const isInSight = top > scrollTop - ROW_HEIGHT && top < scrollTop + clientHeight;
+    if (row === undefined || !isInSight || gone.length > MOST_MOVED_ROWS) continue;
+    showExit(layer, { id, row, top, hasButtons: buttons.areShownOn(id, row) });
+  }
+}
+
 /**
  * Sends a row that changes places on its way, and takes the ones along that are on theirs. Says how
  * long that takes.
@@ -196,7 +217,6 @@ function startJourneys(
 ): number {
   let durationMs = readTravelTime(0);
   const startedIds = new Set<string>();
-  journeys.endWithout(after);
   for (const [id, place] of after) {
     const old = before.get(id);
     if (old === undefined || !isTrip(old, place)) continue;
@@ -307,8 +327,9 @@ export function useRowMotion(refs: ListRefs, layout: ShownLayout): void {
       { groups, scrollTop: scrollTopRef.current },
     );
     const change = { before, after, scrolledBy, rows: rowsRef.current, buttons };
+    showExits(list, layer, journeys, change);
     const durationMs = startJourneys(list, layer, journeys, change);
-    if (!journeys.isEmpty()) fitLayer(list, layer);
+    if (layer.childElementCount > 0) fitLayer(list, layer);
     animateList(list, journeys, { distances, movedIds, durationMs });
   }, [listRef, travelRef, scrollTopRef, buttons, journeys, listKey, lines, groups]);
   useLayoutEffect(() => {

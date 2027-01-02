@@ -262,3 +262,10 @@ export function readGroundHeight(root: HTMLElement, ground: HTMLElement): number
   const bottom = ground.lastElementChild?.getBoundingClientRect().bottom ?? 0;
   return (bottom - root.getBoundingClientRect().top) / root.currentCSSZoom;
 }
+
+/** Removes a copy of a row from the layer over the list, which takes no room once it is empty. */
+export function removeFromLayer(root: HTMLElement): void {
+  const layer = root.parentElement;
+  root.remove();
+  if (layer?.childElementCount === 0) layer.style.height = "";
+}
