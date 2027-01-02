@@ -42,12 +42,26 @@ export function toFileUrl(
   return size === "whole" ? base : `${base}&size=${size}`;
 }
 
+/** Where the window reads the small picture of a file from, anew once there is a better one. */
+export function toPreviewUrl(
+  itemId: string,
+  file: Pick<AttachmentView, "id" | "previewVersion">,
+): string {
+  const url = toFileUrl(itemId, file.id, "preview");
+  return file.previewVersion === undefined ? url : `${url}&version=${file.previewVersion}`;
+}
+
+/** Whether only the small picture of a photo is here, until its app has downloaded the photo. */
+export function isStillComing(photo: AttachmentView): boolean {
+  return photo.hasPreview === true && !photo.isDownloaded && photo.webUrl === undefined;
+}
+
 /** The best picture of a photo the window can show, which for some kinds is only the small one. */
 export function toPhotoUrl(itemId: string, photo: AttachmentView): string {
-  if (!photo.isDownloaded) return toFileUrl(itemId, photo.id, "preview");
+  if (!photo.isDownloaded) return toPreviewUrl(itemId, photo);
   const mimeType = photo.mimeType.toLowerCase();
   const canShowWhole = SHOWN_PICTURE.test(mimeType) || photo.hasPreview !== true;
-  return toFileUrl(itemId, photo.id, canShowWhole ? "whole" : "preview");
+  return canShowWhole ? toFileUrl(itemId, photo.id, "whole") : toPreviewUrl(itemId, photo);
 }
 
 /** Whether the browser can display the full-size photo when its thumbnail fails. */

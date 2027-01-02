@@ -7,8 +7,10 @@ import {
   canShowWholePhoto,
   groupFiles,
   isOnlyInWindow,
+  isStillComing,
   toFileUrl,
   toPhotoUrl,
+  toPreviewUrl,
 } from "../chat/messages/messageFiles.ts";
 import { handleFileResult } from "./fileFailures.ts";
 import { openFile, saveFile } from "./fileTransfers.ts";
@@ -60,6 +62,15 @@ function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => vo
     return () => openExternalLink(opened.webUrl ?? "");
   }
   return undefined;
+}
+
+/** Says why a photo is blurry. Waits a moment, as most photos are here before that. */
+function StillComingLabel() {
+  return (
+    <span className="absolute bottom-2 left-2 max-w-[calc(100%-16px)] [animation:airdust-fade-in_300ms_ease-out_3s_both] truncate rounded-[6px] bg-[var(--media-scrim)] px-[7px] py-0.5 text-[12px] leading-4 text-[var(--media-ink)]">
+      Not downloaded yet
+    </span>
+  );
 }
 
 /** The photos of a message side by side. Pressing one shows it large. */
@@ -114,13 +125,16 @@ export function PhotoGrid(props: {
           aria-label={`Open photo ${photo.name}`}
           onClick={() => setOpenedId(photo.id)}
           style={isAlone ? { aspectRatio: tile.width / tile.height } : { height: tile.height }}
-          className="group/photo block cursor-pointer overflow-hidden bg-ink/6 focus-visible:outline-offset-[-2px]"
+          className="group/photo relative block cursor-pointer overflow-hidden bg-ink/6 focus-visible:outline-offset-[-2px]"
         >
           <img
-            src={toFileUrl(itemId, photo.id, wholeIds.has(photo.id) ? "whole" : "preview")}
+            src={
+              wholeIds.has(photo.id)
+                ? toFileUrl(itemId, photo.id, "whole")
+                : toPreviewUrl(itemId, photo)
+            }
             alt=""
             loading="lazy"
-            decoding="async"
             onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
               if (naturalWidth <= 0 || naturalHeight <= 0) return;
               setLoadedSizes((prev) => {
@@ -133,6 +147,7 @@ export function PhotoGrid(props: {
             onError={() => handleTileError(photo)}
             className="h-full w-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
           />
+          {isStillComing(photo) && <StillComingLabel />}
         </button>
       ))}
       {opened !== undefined && (
@@ -143,9 +158,7 @@ export function PhotoGrid(props: {
               ? toFileUrl(itemId, opened.id, "whole")
               : toPhotoUrl(itemId, opened)
           }
-          previewSrc={
-            opened.hasPreview === true ? toFileUrl(itemId, opened.id, "preview") : undefined
-          }
+          previewSrc={opened.hasPreview === true ? toPreviewUrl(itemId, opened) : undefined}
           att={opened}
           onSave={canSave ? () => void saveOpenedPhoto(itemId, opened) : undefined}
           onOpenExternal={buildPhotoOpenAction(itemId, opened)}

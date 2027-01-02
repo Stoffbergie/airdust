@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView, SharedFilesView, SharedFileView } from "@airdust/contracts";
@@ -65,6 +67,11 @@ function describeSize(row: ChatFileRow, place: ChatFilePlace): string {
   return bytes > 0 ? formatBytesLabel(bytes) : "";
 }
 
+function toPreviewVersion({ previewUrl }: ChatFilePlace): string | undefined {
+  if (previewUrl === undefined) return undefined;
+  return NodeCrypto.createHash("sha256").update(previewUrl).digest("hex").slice(0, 8);
+}
+
 function toAttachment(db: DatabaseSync, row: ChatFileRow): AttachmentView {
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
   const { width, height, durationMs, waveform, webUrl } = place;
@@ -80,6 +87,7 @@ function toAttachment(db: DatabaseSync, row: ChatFileRow): AttachmentView {
     isDownloaded: place.url !== undefined || isShared,
     isPlaceMissing: row.storage_ref === null && !isOnItsWay(row) ? true : undefined,
     hasPreview: place.previewUrl !== undefined || isSharedPicture ? true : undefined,
+    previewVersion: toPreviewVersion(place),
     width,
     height,
     durationMs,

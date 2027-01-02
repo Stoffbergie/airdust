@@ -72,6 +72,7 @@ function PeekAttachment(props: {
           partId: file.id,
           isDownloaded: isPicture && file.isDownloaded,
           hasPreview: file.hasPreview,
+          previewVersion: file.previewVersion,
         }
       : undefined,
   );
