@@ -220,6 +220,7 @@ export function InboxSection({ ws }: { readonly ws: Workspace }) {
         onSettle={ws.settleItem}
         onRestoreToInbox={ws.restoreToInbox}
         onArchive={ws.archiveItem}
+        onUndo={ws.undoMoves}
         onDelete={ws.deleteItem}
         onDiscardDraft={(id) => void ws.discardDraft(id)}
         onApproveDraft={ws.approveDraft}

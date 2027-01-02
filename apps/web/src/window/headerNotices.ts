@@ -23,6 +23,8 @@ interface NoticeOptions {
   /** About something from before, so closing the window that happened to be open keeps it. */
   readonly outlivesWindow?: boolean | undefined;
   readonly isError?: boolean | undefined;
+  /** A few words about the list, for its own header to say while that is in sight. */
+  readonly isAboutList?: boolean | undefined;
   readonly action?: { readonly label: string; readonly onAction: () => unknown } | undefined;
   readonly onDismiss?: (() => void) | undefined;
 }
@@ -60,10 +62,15 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function findFrontPlace(): HeaderPlace | undefined {
+/** The header that says a notice: the one in front, unless the list says it. */
+function findPlaceOf(notice: HeaderNotice): HeaderPlace | undefined {
   const seen = places.filter(
-    ({ element }) => element.current?.checkVisibility({ visibilityProperty: true }) === true,
+    ({ element }) =>
+      element.current?.checkVisibility({ visibilityProperty: true }) === true &&
+      element.current.closest("[inert]") === null,
   );
+  const list = seen.find(({ level }) => level === "list");
+  if (notice.isAboutList === true && list !== undefined) return list;
   return seen.reduce<HeaderPlace | undefined>((front, place) => {
     const isBehind =
       front !== undefined && LEVELS.indexOf(place.level) < LEVELS.indexOf(front.level);
@@ -92,11 +99,17 @@ function startClock(notice: HeaderNotice): void {
   setTimeout(() => removeUnlessHeld(notice), notice.duration);
 }
 
+/** Words about a list only belong to a list, so that they are there when it comes in sight. */
+function bindToPage(notice: HeaderNotice): void {
+  const place = findPlaceOf(notice);
+  const isOffList = notice.isAboutList === true && place?.level !== "list";
+  if (place === undefined || isOffList || pageOf.has(notice) || !notices.includes(notice)) return;
+  pageOf.set(notice, place.page);
+}
+
 function settleSoon(notice: HeaderNotice): void {
-  setTimeout(() => {
-    const page = findFrontPlace()?.page;
-    if (page !== undefined && notices.includes(notice)) pageOf.set(notice, page);
-  }, SETTLES_AFTER_MS);
+  if (notice.isAboutList === true) bindToPage(notice);
+  setTimeout(() => bindToPage(notice), SETTLES_AFTER_MS);
 }
 
 /** What a window said goes with it, apart from what came from before. */
@@ -145,10 +158,11 @@ export function holdNotice(id: string | undefined): void {
 }
 
 function findShown(slotId: string): HeaderNotice | undefined {
-  const front = findFrontPlace();
-  if (front?.slotId !== slotId) return undefined;
-  const here = notices.filter((notice) => (pageOf.get(notice) ?? front.page) === front.page);
-  return here.at(-1);
+  const isHere = (notice: HeaderNotice) => {
+    const place = findPlaceOf(notice);
+    return place?.slotId === slotId && (pageOf.get(notice) ?? place.page) === place.page;
+  };
+  return notices.findLast(isHere);
 }
 
 /** What the header has to say now, when it is the one in front. */

@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 
-/** Actions keyed by lower-case `KeyboardEvent.key`. A missing action leaves the key alone. */
+/**
+ * Actions keyed by lower-case `KeyboardEvent.key`, with `mod+` before it for one that goes with
+ * Command or Control. A missing action leaves the key alone.
+ */
 export type KeyActions = Readonly<Record<string, (() => void) | undefined>>;
 
 /** How long someone who typed counts as still typing. */
@@ -18,8 +21,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
 }
 
-function hasModifier(event: KeyboardEvent): boolean {
-  return event.metaKey || event.ctrlKey || event.altKey;
+function readKeyName(event: KeyboardEvent): string | undefined {
+  const key = event.key.toLowerCase();
+  const hasCommand = event.metaKey || event.ctrlKey;
+  if (event.altKey || (hasCommand && event.shiftKey)) return undefined;
+  return hasCommand ? `mod+${key}` : key;
 }
 
 function isArrowForFocusedList(key: string): boolean {
@@ -43,8 +49,8 @@ export function useSingleKeyShortcuts(enabled: boolean, actions: KeyActions): vo
         typingUntil = event.key.length === 1 ? event.timeStamp + TYPING_PAUSE_MS : 0;
         return;
       }
-      const key = event.key.toLowerCase();
-      if (!latest.current.enabled || event.defaultPrevented || hasModifier(event)) return;
+      const key = readKeyName(event);
+      if (!latest.current.enabled || event.defaultPrevented || key === undefined) return;
       if (event.repeat && !REPEATABLE_KEYS.has(key)) return;
       if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]') !== null) return;
       if (isArrowForFocusedList(key)) return;

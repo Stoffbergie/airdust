@@ -6,6 +6,7 @@ import {
   type AgentRights,
   type CalendarEventMutationInput,
   type CalendarEventView,
+  type InboxBefore,
   type InboxItemView,
   type MailFolderKind,
   NewCalendarRepeat,
@@ -249,17 +250,17 @@ function setWakeTime(
 /**
  * Puts an item back in the inbox. The mail of an approval is stopped when its `outboxId` is given,
  * and a draft whose mail is not sent waits again. Without such mail the item counts as new, like
- * one that woke from a snooze. A chat that was put away keeps its time.
+ * one that woke from a snooze. A chat that was put away keeps its time. Returns how it was.
  */
 export function applyInboxUndo(
   store: StoreDb,
   p: Record<string, unknown>,
   nowMs: number,
   setState: typeof setInboxItemState,
-): void {
+): InboxBefore | undefined {
   const id = str(p, "id");
   const outboxId = optStr(p, "outboxId");
-  store.transaction(() => {
+  return store.transaction(() => {
     if (outboxId !== undefined) {
       const existing = sqlGet<{ readonly state: string }>(
         store.db,
@@ -282,6 +283,7 @@ export function applyInboxUndo(
     }
     reopenUnsentDraft(store, id);
     if (outboxId === undefined) setWakeTime(store, { id, previousState: previous?.state, nowMs });
+    return previous;
   });
 }
 

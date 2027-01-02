@@ -908,27 +908,28 @@
 }
 
 /* The words in a header get their room from its title, and in the narrowest from
-   the buttons too until they are dismissed. */
+   the buttons too until they are dismissed.
+   A few words about the list fit beside its title and its buttons. */
 :is(header, header > div):has(> [data-header-words]) {
   container: airdust-header / inline-size;
 }
 
-:is(header, header > div):has(> [data-said]) > :is(h1, h2, .truncate) {
+:is(header, header > div):has(> [data-said="long"]) > :is(h1, h2, .truncate) {
   flex-shrink: 1000;
 }
 
 @container airdust-header (max-width: 580px) {
-  :is(header, header > div) > [data-said] {
+  :is(header, header > div) > [data-said="long"] {
     padding-left: 0;
   }
 
-  :is(header, header > div):has(> [data-said]) > :is(h1, h2, .truncate) {
+  :is(header, header > div):has(> [data-said="long"]) > :is(h1, h2, .truncate) {
     display: none;
   }
 }
 
 @container airdust-header (max-width: 440px) {
-  :is(header, header > div):has(> [data-said]:not([data-level="window"]))
+  :is(header, header > div):has(> [data-said="long"]:not([data-level="window"]))
     > :not([data-said], :focus-within) {
     display: none;
   }

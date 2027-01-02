@@ -79,9 +79,31 @@ export const InboxPlace = Schema.Struct({
 });
 export type InboxPlace = typeof InboxPlace.Type;
 
+/** How an item was before it was moved, which is all it takes to put it back as it was. */
+export const InboxBefore = Schema.Struct({
+  ...InboxPlace.fields,
+  id: Schema.String,
+  /** When its newest message came. One that came later is news, which is never put away again. */
+  arrivedAt: Schema.Number,
+  unread: Schema.Boolean,
+  wokeAt: Schema.optional(Schema.Number),
+  seenArrivedAt: Schema.optional(Schema.Number),
+  isFlagKept: Schema.Boolean,
+  settledAt: Schema.optional(Schema.Number),
+});
+export type InboxBefore = typeof InboxBefore.Type;
+
+/** What could not be put back, and why not. Everything else was. */
+export const InboxPutBackResult = Schema.Struct({
+  problems: Schema.Array(Schema.Struct({ id: Schema.String, reason: Schema.String })),
+});
+export type InboxPutBackResult = typeof InboxPutBackResult.Type;
+
 /** Outcome of moving an inbox item, including whether Apple Mail will follow. */
 export const InboxTriageResult = Schema.Struct({
   ok: Schema.Literal(true),
+  /** Missing when nothing moved. */
+  before: Schema.optional(InboxBefore),
   mail: Schema.optional(Schema.Literals(["queued", "local", "blocked"])),
 });
 export type InboxTriageResult = typeof InboxTriageResult.Type;

@@ -1,14 +1,14 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { InboxTriageResult, MailAccessNews } from "@airdust/contracts";
+import type { InboxBefore, InboxTriageResult, MailAccessNews } from "@airdust/contracts";
 
 import { endTold } from "../../window/headerNotices.ts";
 import { showFailure, showFailureNotice } from "../../window/notices.ts";
-import { runRpcAndTell } from "../../workspace/workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "../../workspace/workspaceActions.ts";
 import type { InboxItem } from "../../workspace/workspaceTypes.ts";
 import { isKeptByFlag } from "./inboxItems.ts";
 import { changeMark, readMarkedItem } from "./inboxMarks.ts";
 import type { LeavesTo } from "./list/useListedItems.ts";
+import { forgetMovesOf, noteMove } from "./undoMoves.ts";
 
 /** One way of moving an inbox item out of its list. */
 export interface InboxMove {
@@ -19,6 +19,8 @@ export interface InboxMove {
     | "inbox.snooze"
     | "inbox.moveToFolder";
   readonly params?: Record<string, unknown> | undefined;
+  /** Ends what its own row or its chat says about it, for once it is back. */
+  readonly endOwnWords?: (() => void) | undefined;
 }
 
 const MAIL_ACCESS_NOTICE = "mail-access";
@@ -48,6 +50,7 @@ export async function undoInboxMove(
   },
 ): Promise<boolean> {
   const hasOpenedOther = ctx.watchOpenings();
+  forgetMovesOf(options.id);
   try {
     await callDaemonRpc("inbox.undo", {
       id: options.id,
@@ -64,15 +67,39 @@ export async function undoInboxMove(
   }
 }
 
-/** Moves a settled, archived or snoozed item back to the inbox and opens the next one. */
+/** Reads how an item was before a move, from the answer to it. A failed move has no such thing. */
+async function readBefore(result: Promise<InboxTriageResult>): Promise<InboxBefore | undefined> {
+  const { before } = await result.catch(() => ({ before: undefined }));
+  return before;
+}
+
+/** Moves an item, and remembers how it was so that the move can be undone. */
+function callMove(
+  ctx: WorkspaceActionContext,
+  id: string,
+  move: Omit<InboxMove, "method"> & {
+    readonly method: InboxMove["method"] | "inbox.undo";
+    readonly reopen?: (() => void) | undefined;
+  },
+): Promise<InboxTriageResult> {
+  const { method, params, reopen, endOwnWords } = move;
+  const item = ctx.findItem(id);
+  const name = item?.kind === "channel" ? item.title : (item?.sender ?? "");
+  const result = callDaemonRpc<InboxTriageResult>(method, { ...params, id });
+  const before = readBefore(result);
+  noteMove({ id, name, method, before, reopen, endOwnWords }, ctx.refreshSnapshot);
+  return result;
+}
+
+/** Moves a settled, archived or snoozed item back to New. In a list of those the next one opens. */
 export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
-  const leaving = ctx.leaveList(id, "elsewhere");
+  const leaving = ctx.leavesWhenRestored(id) ? ctx.leaveList(id, "elsewhere") : undefined;
   try {
-    await callDaemonRpc("inbox.undo", { id });
+    await callMove(ctx, id, { method: "inbox.undo", reopen: leaving?.putBack });
     await ctx.refreshSnapshot();
-    leaving.finish();
+    leaving?.finish();
   } catch (err) {
-    leaving.putBack();
+    leaving?.putBack();
     showFailure(err, "That could not be moved");
   }
 }
@@ -83,11 +110,15 @@ async function putAwayInPlace(
   item: InboxItem,
   method: "inbox.settle" | "inbox.archive",
 ): Promise<void> {
-  const settled = runRpcAndTell(ctx, {
-    method,
-    failure: "That could not be done",
-    params: { id: item.id },
-  });
+  const settled = callMove(ctx, item.id, { method })
+    .then(() => ctx.refreshSnapshot())
+    .then(
+      () => true,
+      (err: unknown) => {
+        showFailure(err, "That could not be done");
+        return false;
+      },
+    );
   if (!readMarkedItem(item).unread) return;
   await changeMark(item, { name: "unread", isOn: false }, () => settled);
 }
@@ -105,7 +136,7 @@ export async function moveInboxItem(
 ): Promise<boolean> {
   const leaving = ctx.leaveList(id, LEAVES_TO[move.method] ?? "elsewhere");
   try {
-    const { mail } = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
+    const { mail } = await callMove(ctx, id, { ...move, reopen: leaving.putBack });
     if (mail === "blocked") {
       tellMailAccess("denied");
     }

@@ -17,6 +17,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "inbox.snooze": "You snoozed {item}",
   "inbox.flag": "You flagged {item}",
   "inbox.undo": "You took back what you did with {item}",
+  "inbox.putBack": "You undid what you did in the list",
   "inbox.markRead": "You read {item}",
   "inbox.markUnread": "You marked {item} as unread",
   "inbox.moveToFolder": "You moved {item} to a folder",

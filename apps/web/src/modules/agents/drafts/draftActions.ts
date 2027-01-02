@@ -4,6 +4,7 @@ import type { InboxItemView, WrittenText } from "@airdust/contracts";
 import { tell } from "../../../window/headerNotices.ts";
 import { describeFailure, type FailureNotice, showFailure } from "../../../window/notices.ts";
 import {
+  endRowNotice,
   readRowName,
   readShownList,
   type ShownList,
@@ -120,10 +121,20 @@ async function finishStandaloneApproval(
 }
 
 /** Discards a draft. Returns whether its own row did not say so, so that its chat has to. */
-async function discardDraft(ctx: WorkspaceActionContext, inboxId: string): Promise<boolean> {
+async function discardDraft(
+  ctx: WorkspaceActionContext,
+  inboxId: string,
+  onBack?: () => void,
+): Promise<boolean> {
   const item = ctx.findItem(inboxId);
   const list = readShownList(inboxId);
-  const isDiscarded = await moveInboxItem(ctx, inboxId, { method: "inbox.delete" });
+  const isDiscarded = await moveInboxItem(ctx, inboxId, {
+    method: "inbox.delete",
+    endOwnWords: () => {
+      endRowNotice(inboxId);
+      onBack?.();
+    },
+  });
   if (!isDiscarded) return false;
   if (item === undefined || item === null) return true;
   if (list === undefined && item.channelId !== undefined) return true;
@@ -198,7 +209,7 @@ async function approveDraft(
 /** Creates update, approval and discard actions for pending agent drafts. */
 export function createDraftActions(ctx: WorkspaceActionContext, helpers: DraftApprovalHelpers) {
   return {
-    discardDraft: (inboxId: string) => discardDraft(ctx, inboxId),
+    discardDraft: (inboxId: string, onBack?: () => void) => discardDraft(ctx, inboxId, onBack),
     restoreDraft: (inboxId: string) => undoInboxMove(ctx, { id: inboxId }),
     /**
      * Changes a draft. Returns whether it is as asked, which it also is when an address to add is
