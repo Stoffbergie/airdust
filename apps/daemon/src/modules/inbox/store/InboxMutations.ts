@@ -12,7 +12,7 @@ import {
 import { sqlGet } from "../../../store/queryRows.ts";
 import type { StoreDb } from "../../../store/StoreDb.ts";
 import type { MeetingAskDetails } from "../../calendar/store/MeetingAskQuery.ts";
-import { storeMissingChatRow } from "../../chat/store/list/chatsWithoutRow.ts";
+import { CHAT_INBOX_PREFIX, storeMissingChatRow } from "../../chat/store/list/chatsWithoutRow.ts";
 import { FLAGGED_CHAT_FLAG } from "../../chat/store/list/shownInChannel.ts";
 import type { SignedMail } from "../../outbox/mail/mailSignature.ts";
 import type { OutgoingFile } from "../../outbox/outgoingFiles.ts";
@@ -86,27 +86,39 @@ export function setAbsentInboxItemState(
   return updated.changes > 0;
 }
 
-/** Reopens any snoozed inbox items whose `snoozed_until` timestamp is due (`<= nowMs`). */
+/**
+ * Whether an item is a chat with a flag, which is not put away until the flag is taken off.
+ * Anything else is told by its id, without a read.
+ */
+export function isFlaggedChat(store: StoreDb, id: string): boolean {
+  if (!id.startsWith(CHAT_INBOX_PREFIX)) return false;
+  const sql = `SELECT 1 FROM inbox_items WHERE id = ? AND flagged = 1`;
+  return sqlGet(store.db, sql, id) !== undefined;
+}
+
+const ENDED_SNOOZES_SQL = `SELECT t.inbox_id FROM local_triage_intent t WHERE t.state = 'snoozed'
+  AND (t.snoozed_until <= ?1 OR EXISTS (SELECT 1 FROM inbox_items i
+    WHERE i.id = t.inbox_id AND i.kind = 'channel' AND i.flagged = 1))`;
+
+/**
+ * Reopens any snoozed inbox items whose `snoozed_until` timestamp is due (`<= nowMs`), and a chat
+ * that is flagged at once, which then is not news.
+ */
 export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
   const woken = store.transaction(() => {
     const res = store.db
       .prepare(
-        `UPDATE inbox_items
-         SET state = 'open', rev = rev + 1
-         WHERE id IN (
-           SELECT inbox_id FROM local_triage_intent
-           WHERE state = 'snoozed' AND snoozed_until IS NOT NULL AND snoozed_until <= ?
-         )`,
+        `UPDATE inbox_items SET state = 'open', rev = rev + 1 WHERE id IN (${ENDED_SNOOZES_SQL})`,
       )
       .run(nowMs);
     store.db
       .prepare(
         `UPDATE local_triage_intent
-         SET state = 'open', snoozed_until = NULL, snooze_label = NULL, woke_at = ?,
-             updated_at = ?
-         WHERE state = 'snoozed' AND snoozed_until IS NOT NULL AND snoozed_until <= ?`,
+         SET state = 'open', snoozed_until = NULL, snooze_label = NULL,
+             woke_at = IIF(snoozed_until <= ?1, ?1, woke_at), updated_at = ?1
+         WHERE inbox_id IN (${ENDED_SNOOZES_SQL})`,
       )
-      .run(nowMs, nowMs, nowMs);
+      .run(nowMs);
     return Number(res.changes);
   });
   if (woken > 0) {
@@ -171,14 +183,21 @@ function syncFlaggedChatItems(store: StoreDb, id: string): void {
     .run(row.channel_id);
 }
 
-/** Toggles the local flag on an inbox item and persists the override across syncs. */
+/**
+ * Toggles the local flag on an inbox item and persists the override across syncs. A snoozed chat
+ * opens with it, and an archived one counts as settled, so that it stays in the list.
+ */
 export function toggleInboxItemFlag(store: StoreDb, id: string): void {
   const now = Date.now();
   store.transaction(() => {
     storeMissingChatRow(store, id);
     store.db
       .prepare(
-        `UPDATE inbox_items SET flagged = CASE WHEN flagged = 1 THEN 0 ELSE 1 END, rev = rev + 1 WHERE id = ?`,
+        `UPDATE inbox_items SET flagged = CASE WHEN flagged = 1 THEN 0 ELSE 1 END,
+           state = CASE WHEN kind != 'channel' THEN state WHEN state = 'archived' THEN 'settled'
+             WHEN state = 'snoozed' THEN 'open' ELSE state END,
+           rev = rev + 1
+         WHERE id = ?`,
       )
       .run(id);
     syncFlaggedChatItems(store, id);
@@ -187,6 +206,7 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
         `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, is_flag_kept, updated_at, seen_arrived_at)
          SELECT id, state, flagged, flagged, ?, arrived_at FROM inbox_items WHERE id = ?
          ON CONFLICT(inbox_id) DO UPDATE SET flagged_override = excluded.flagged_override,
+           state = IIF(inbox_id LIKE 'chat-inbox:%', excluded.state, state),
            is_flag_kept = excluded.is_flag_kept,
            updated_at = excluded.updated_at, seen_arrived_at = excluded.seen_arrived_at`,
       )

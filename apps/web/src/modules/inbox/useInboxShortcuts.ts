@@ -5,6 +5,7 @@ import type { InboxItem } from "../../workspace/workspaceTypes.ts";
 import { isSettledChat } from "../chat/list/chatList.ts";
 import {
   canArchiveSettled,
+  isFlaggedChat,
   isFolderRow,
   isSettledInFlagged,
   readPlaceChange,
@@ -32,26 +33,33 @@ function pickSettleKey(options: InboxShortcutOptions, item: InboxItem): (() => v
   return placeChange === undefined ? () => undefined : undefined;
 }
 
-/** The same for a chat that is archived while its flag keeps it in its place. */
-function pickArchiveKey(options: InboxShortcutOptions, item: InboxItem): (() => void) | undefined {
-  if (canArchiveSettled(item)) return () => options.onArchive(item.id);
-  return isSettledInFlagged(item) ? () => undefined : undefined;
+/**
+ * The keys that put an item away. On a flagged chat they do nothing, also not write in it, and its
+ * flag counts from the moment it was pressed.
+ */
+function pickPlaceKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
+  const snooze = () => {
+    if (!isFlaggedChat(readMarkedItem(item))) options.onOpenSnooze();
+  };
+  const canArchive = isFlaggedChat(item) || !isSettledChat(item) || canArchiveSettled(item);
+  return {
+    e: pickSettleKey(options, item),
+    a: canArchive ? () => options.onArchive(item.id) : undefined,
+    h: snooze,
+  };
 }
 
 function buildTriageKeys(options: InboxShortcutOptions, item: InboxItem): KeyActions {
   const remove = () => options.onDelete(item.id);
   const toggleUnread = () => void options.onSetUnread(item.id, !readMarkedItem(item).unread);
   const everywhere = {
-    h: options.onOpenSnooze,
+    ...pickPlaceKeys(options, item),
     s: () => options.onToggleFlag(item.id),
   };
-  const settle = pickSettleKey(options, item);
+  if (isSettledChat(item) && !item.flagged) return everywhere;
   const canMarkUnread = item.kind !== "reminder" && !isSettledInFlagged(item);
-  if (isSettledChat(item)) return { ...everywhere, e: settle, a: pickArchiveKey(options, item) };
   return {
     ...everywhere,
-    e: settle,
-    a: () => options.onArchive(item.id),
     u: canMarkUnread ? toggleUnread : undefined,
     backspace: remove,
     delete: remove,

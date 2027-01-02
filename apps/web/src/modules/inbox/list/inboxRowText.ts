@@ -41,9 +41,14 @@ const SPACE_BY_COUNT: Readonly<Record<number, string>> = {
   3: "group-hover:pr-[84px] aria-selected:focus-visible:pr-[84px]",
 };
 
+/** Whether a row has buttons. One without them keeps its time while the pointer is on it. */
+export function hasRowActions(item: InboxItem): boolean {
+  return !isFolderRow(item) && listPlaceActions(item).length > 0;
+}
+
 /** The room that a row leaves for its buttons while they show, so that nothing is under them. */
 export function resolveRowActionSpace(item: InboxItem): string {
-  if (isFolderRow(item)) return "";
+  if (!hasRowActions(item)) return "";
   return SPACE_BY_COUNT[listPlaceActions(item).length] ?? "";
 }
 

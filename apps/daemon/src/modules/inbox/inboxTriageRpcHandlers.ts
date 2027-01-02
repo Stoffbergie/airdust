@@ -16,6 +16,7 @@ import {
 import { markPassedMessageRead } from "../chat/reading/chatReadMarks.ts";
 import type { MailTargetFolder } from "../mailApp.ts";
 import {
+  isFlaggedChat,
   setInboxItemState,
   setInboxItemUnread,
   toggleInboxItemFlag,
@@ -81,6 +82,7 @@ function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): Inb
       markSeenRead(ctx, place);
       return { ok: true };
     }
+    if (place.state !== "deleted" && isFlaggedChat(ctx.store, place.id)) return { ok: true };
     cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const before = setInboxItemState(ctx.store, place);

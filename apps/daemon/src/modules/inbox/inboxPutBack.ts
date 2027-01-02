@@ -8,6 +8,7 @@ import { reopenUnsentDraft } from "../agents/store/drafts/draftApprovals.ts";
 import { forgetOwedReadOfRow, oweReadOfPutAwayRow } from "../chat/reading/chatOwedReads.ts";
 import { markInboxItem, recordMailMove, takeBackMailMove } from "./inboxTriageRpcHandlers.ts";
 import { readInboxBefore, restoreInboxPlace } from "./store/InboxBeforeStore.ts";
+import { isFlaggedChat } from "./store/InboxMutations.ts";
 
 const decodeMoves = Schema.decodeUnknownSync(Schema.Array(InboxBefore));
 
@@ -18,7 +19,8 @@ function putBack(ctx: DaemonRpcContext, before: InboxBefore): void {
   takeBackMailMove(ctx, id);
   if (now === undefined) throw new KnownFailure("That item is no longer in Airdust");
   const hasNews = now.state === "open" && now.arrivedAt > before.arrivedAt;
-  if (hasNews) return;
+  const wouldPutAway = before.state !== "open" && now.state !== "deleted";
+  if (hasNews || (wouldPutAway && isFlaggedChat(store, id))) return;
   restoreInboxPlace(store, before);
   if (before.state === "open") reopenUnsentDraft(store, id);
   else recordMailMove(ctx, id, before.state);
