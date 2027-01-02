@@ -9,6 +9,13 @@ export const OutboxPersonView = Schema.Struct({
 });
 export type OutboxPersonView = typeof OutboxPersonView.Type;
 
+/**
+ * Whether an answer that was not sent can go out without its quote. `only` when trying again with
+ * it cannot help.
+ */
+export const UnquotedWay = Schema.Literals(["possible", "only"]);
+export type UnquotedWay = typeof UnquotedWay.Type;
+
 /** A mail or chat message in the outbox. Only the page after coming back online shows sent ones. */
 export const OutboxItemView = Schema.Struct({
   id: Schema.String,
@@ -19,6 +26,9 @@ export const OutboxItemView = Schema.Struct({
   state: Schema.Literals(["waiting", "sending", "held", "failed", "sent"]),
   /** A code for what it waits for or what went wrong, or a sentence when a chat message failed. */
   reason: Schema.optional(Schema.String),
+  withoutQuote: Schema.optional(UnquotedWay),
+  /** The message it quotes. */
+  answered: Schema.optional(Schema.Struct({ author: Schema.String, text: Schema.String })),
   /** Who gets it, or the name of the conversation it is for. */
   title: Schema.String,
   /** The connection that wrote it, when nobody approved it. */

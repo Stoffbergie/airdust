@@ -7,6 +7,7 @@ import type {
   ConfiguredSourceId,
   OutOfOffice,
   SourceConfigMap,
+  UnquotedWay,
 } from "@airdust/contracts";
 
 import type { LocalFixturePaths } from "../madeUpData/fixtureBuilder.ts";
@@ -225,6 +226,8 @@ export interface ChatAppModule {
   readonly canQuoteForAgent?: (() => boolean) | undefined;
   /** Why the app did not send something, in words for the person, by the code of the reason. */
   readonly unsentReasons?: Readonly<Record<string, string>> | undefined;
+  /** Which of those reasons an answer can get around without its quote. */
+  readonly quoteProblems?: Readonly<Record<string, UnquotedWay>> | undefined;
   /** Finds the chat with a phone number, or opens one, for an app that knows people by theirs. */
   readonly openChatWithNumber?:
     | ((store: StoreDb, accountId: string, digits: string) => Promise<string>)

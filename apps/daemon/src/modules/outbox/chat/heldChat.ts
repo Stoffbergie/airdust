@@ -6,6 +6,7 @@ import type { StoreDb } from "../../../store/StoreDb.ts";
 import { refreshOpenedChat, refreshOpenedThread } from "../../chat/reading/chatReading.ts";
 import { parseOutgoingFiles, requireOutgoingFiles } from "../outgoingFiles.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
+import { leaveOutQuote } from "../store/queuedChatMessage.ts";
 import { isChatMessageStored } from "../store/queuedChatSend.ts";
 import { IS_LOOKING_SQL, SENT_AGAIN_SQL, SENT_BY_PERSON_SQL } from "../waitReasons.ts";
 import { readMessageText } from "../writtenContent.ts";
@@ -57,6 +58,7 @@ async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promi
 export async function sendHeldChat(
   store: StoreDb,
   outboxId: string,
+  { withoutQuote = false }: { readonly withoutQuote?: boolean | undefined } = {},
 ): Promise<{ readonly state: string; readonly isShared?: boolean }> {
   if (!store.allowSend) throw new KnownFailure("Turn on sending first");
   const held = readOutboxRow(store, outboxId);
@@ -88,6 +90,7 @@ export async function sendHeldChat(
       .prepare(`UPDATE items SET created_at = ?, flags_mask = flags_mask & ~64
          WHERE id = (SELECT op_id FROM outbox WHERE id = ?)`)
       .run(now, outboxId);
+    if (withoutQuote) leaveOutQuote(store, outboxId);
   });
   store.bumpRevision();
   return { state: "pending_undo", ...shared };

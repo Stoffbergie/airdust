@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import type { WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writing/writtenText";
 
@@ -7,7 +6,6 @@ import type { StoreDb } from "../../../../store/StoreDb.ts";
 import { findChatAppOf } from "../../../appModules.ts";
 import type { ChatToAnswer } from "../../../chat/store/list/chatToAnswer.ts";
 import { validateChatFiles } from "../../../chat/store/messages/chatSendChecks.ts";
-import { formatChatActivityTime } from "../../../chat/store/messages/chatTimeLabels.ts";
 import { rememberWhatIsAnswered } from "../../../outbox/answeredMeanwhile.ts";
 import { readDraftReaction, stageReaction } from "../../../outbox/chat/agentReaction.ts";
 import { requireChatLength } from "../../../outbox/chat/chatLength.ts";
@@ -21,24 +19,7 @@ import {
 import { type AgentText, insertAgentDraft } from "./agentDraftRow.ts";
 import { nameMentions } from "./agentMentions.ts";
 import { type DraftReplyOutcome, findObstacle, type ReplyRequest } from "./agentReplyRequest.ts";
-
-/** Describes the message a draft is about, to show it above that draft. */
-export function describeAnswered({
-  name,
-  answered,
-}: Pick<ChatToAnswer, "name" | "answered">): string {
-  const { author, initials, tint, avatarUrl, text } = answered;
-  const time = formatChatActivityTime(answered.createdAt, { nowMs: Date.now(), useUtc: false });
-  return JSON.stringify({
-    author,
-    recipientsLine: `in ${name}`,
-    time,
-    initials,
-    tint,
-    avatarUrl: avatarUrl ?? undefined,
-    excerpt: text,
-  });
-}
+import { describeAnswered } from "./answeredChatMessage.ts";
 
 /** Whether a chat takes no message as long as this. */
 export function isTooLong(accountId: string, { text, written }: AgentText): boolean {
@@ -106,7 +87,7 @@ export function createAgentChatDraft(
     isHeld: request.isHeld,
     receiver: name,
     toJson: "[]",
-    answeredJson: showsAnswered ? describeAnswered(chat) : undefined,
+    answeredJson: showsAnswered ? describeAnswered(store, chat) : undefined,
     replyJson: JSON.stringify(link),
     chat: { id: channelId, name, source: chat.source },
   });

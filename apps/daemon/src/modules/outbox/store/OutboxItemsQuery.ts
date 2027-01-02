@@ -9,6 +9,7 @@ import { parseJsonSafe, sqlAll } from "../../../store/queryRows.ts";
 import type { SnapshotParts } from "../../../store/SnapshotParts.ts";
 import { DRAFT_EVENT_KINDS, DRAFT_EVENT_KINDS_SQL } from "../../calendar/store/meetingPayload.ts";
 import { describeChatDelivery } from "../../chat/store/messages/chatDelivery.ts";
+import { describeAnswered } from "../../chat/store/messages/chatQuotes.ts";
 import { readQueuedReaction } from "../chat/agentReaction.ts";
 import { toReplySubject } from "../mail/replyContext.ts";
 import { isBehindUnsentPartSql } from "../outboxLanes.ts";
@@ -159,6 +160,7 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
     kind: isDraft ? "agent-draft" : "chat",
     source: readChatSource(row),
     reason: waitsFor ?? delivery?.reason,
+    withoutQuote: delivery?.withoutQuote,
     title: row.chat_name ?? text("channelName"),
     people: [],
     fileNames,
@@ -180,7 +182,7 @@ function describeRow(row: OutboxItemRow, payload: Record<string, unknown>, text:
   return isChat ? mapChat(row, payload, text) : mapMail(row, payload, text);
 }
 
-function mapItem(row: OutboxItemRow): OutboxItemView {
+function mapItem(db: DatabaseSync, row: OutboxItemRow): OutboxItemView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
   const state = readState(row);
@@ -202,6 +204,7 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
       state !== "sent" &&
       row.state !== "dispatching",
     writtenAt,
+    answered: describeAnswered(db, text("answersId"), text("channelId")),
     ...describeRow(row, payload, text),
   };
 }
@@ -238,7 +241,7 @@ export function queryOutboxItemsWhere(
          OR o.kind IN (${DRAFT_EVENT_KINDS_SQL}) AND o.payload_json ->> '$.draftId' IS NOT NULL)
      ORDER BY o.created_at, o.rowid`,
     ...params,
-  ).map(mapItem);
+  ).map((row) => mapItem(db, row));
 }
 
 /** Lists every mail and chat message that waits or was not sent. One on its way counts as sent. */

@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
 import { sqlGet } from "../../../../store/queryRows.ts";
-import { findUnsentReason } from "../../../appModules.ts";
+import { findUnquotedWay, findUnsentReason } from "../../../appModules.ts";
 import { isBehindUnsentPartSql } from "../../../outbox/outboxLanes.ts";
 import {
   ANSWERED_MEANWHILE,
@@ -85,11 +85,11 @@ const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR
 
 function describeFailure(
   providerRef: string | null,
-): Pick<ChatDeliveryView, "reason" | "refusalCode"> {
+): Pick<ChatDeliveryView, "reason" | "refusalCode" | "withoutQuote"> {
   if (providerRef?.startsWith("error:") === false) return { reason: providerRef };
   const code = (providerRef ?? "").replace(/^error:/, "");
   const reason = FAILURE_REASONS[code] ?? findUnsentReason(code);
-  if (reason !== undefined) return { reason };
+  if (reason !== undefined) return { reason, withoutQuote: findUnquotedWay(code) };
   const refusalCode = /^\w+$/.test(code) ? code : "no code";
   return { reason: "Airdust did not expect this", refusalCode };
 }

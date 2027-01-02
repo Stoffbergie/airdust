@@ -18,6 +18,7 @@
     "./chat/chatPlace": "./src/chat/chatPlace.ts",
     "./chat/everyoneMention": "./src/chat/everyoneMention.ts",
     "./chat/teamsLinks": "./src/chat/teamsLinks.ts",
+    "./chat/nameWordless": "./src/chat/nameWordless.ts",
     "./chat/tidyMessage": "./src/chat/tidyMessage.ts",
     "./emoji/countryFlag": "./src/emoji/countryFlag.ts",
     "./emoji/emojiNames": "./src/emoji/emojiNames.ts",

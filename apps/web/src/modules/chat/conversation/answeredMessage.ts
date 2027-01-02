@@ -1,3 +1,5 @@
+import { nameWordlessMessage } from "@airdust/shared/chat/nameWordless";
+
 import type { ChatEntry } from "../../../workspace/workspaceTypes.ts";
 import { readReply, saveReply } from "../../writing/drafts/savedDrafts.ts";
 
@@ -7,7 +9,7 @@ function describeWords({ blocks, attachments }: ChatEntry): string {
     .map(({ spans }) => spans.map(({ text }) => text).join(""))
     .join(" ")
     .trim();
-  return words === "" ? (attachments[0]?.name ?? "") : words;
+  return words || nameWordlessMessage(attachments.map(({ name }) => name));
 }
 
 /** Makes the text in the box of a chat an answer to one of its messages. */

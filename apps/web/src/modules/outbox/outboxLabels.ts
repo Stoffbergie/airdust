@@ -178,6 +178,9 @@ const TERMINAL_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], s
   sent: "Sent",
 };
 
+/** What sends an answer that cannot quote its message as a plain one. */
+export const SEND_WITHOUT_QUOTE = "Send without quote";
+
 const RETRY_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], string>>> = {
   failed: "Try again",
 };
@@ -198,6 +201,7 @@ export function primaryOutboxActionLabel(
   if (!options.allowSend && needsAllowSend(item) && options.canEnableSend !== false) {
     return "Turn on sending";
   }
+  if (item.withoutQuote === "only") return SEND_WITHOUT_QUOTE;
   const retry = RETRY_ACTION_LABELS[item.state];
   if (retry !== undefined) return retry;
   return SEND_ANYWAY_REASONS.has(item.reason ?? "") ? "Send anyway" : "Send";
@@ -222,13 +226,19 @@ export async function saveOutboxEdit(
 /** Sends or retries an item from the Outbox page, with a way to cancel it until it goes out. */
 export async function sendFromOutbox(
   { id: outboxId, kind, people }: Pick<OutboxItemView, "id" | "kind" | "people">,
-  onCancel?: () => void,
+  {
+    withoutQuote = false,
+    onCancel,
+  }: {
+    readonly withoutQuote?: boolean | undefined;
+    readonly onCancel?: (() => void) | undefined;
+  },
 ): Promise<boolean> {
   try {
     const res = await callDaemonRpc<{
       readonly state: string;
       readonly isWaiting?: boolean;
-    }>("outbox.send", { outboxId });
+    }>("outbox.send", { outboxId, withoutQuote });
     if (res.state === "confirmed") {
       const isOnlyAdded = kind === "event" && people.length === 0;
       tell(isOnlyAdded ? "This is in your calendar" : "This was already sent");

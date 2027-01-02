@@ -265,9 +265,15 @@ export async function takeBackChatMessage(
 }
 
 /** Sends a message again that was held back or failed. The message itself shows how that goes. */
-export async function sendChatMessageAgain(outboxId: string): Promise<void> {
+export async function sendChatMessageAgain(
+  outboxId: string,
+  { withoutQuote = false }: { readonly withoutQuote?: boolean } = {},
+): Promise<void> {
   try {
-    const res = await callDaemonRpc<{ readonly state: string }>("chat.sendAgain", { outboxId });
+    const res = await callDaemonRpc<{ readonly state: string }>("chat.sendAgain", {
+      outboxId,
+      withoutQuote,
+    });
     if (res.state === "confirmed") {
       forgetChatDraftKey(outboxId);
       forgetSharedChatSend(outboxId);

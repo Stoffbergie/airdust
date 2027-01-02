@@ -236,6 +236,24 @@ export function leaveOutGoneQuote(store: StoreDb, outboxId: string): void {
   });
 }
 
+/**
+ * Has a queued answer go out as a plain message of the conversation. An earlier try that did arrive
+ * with its quote is still recognised, so that it never goes out twice.
+ */
+export function leaveOutQuote(store: StoreDb, outboxId: string): void {
+  store.transaction(() => {
+    store.db
+      .prepare(
+        `UPDATE outbox SET payload_json = json_replace(
+           json_remove(payload_json, '$.answersId', '$.quotesId', '$.parentId'),
+           '$.handedOver', json_set(payload_json -> '$.handedOver', '$.mayLackQuote', json('true')))
+         WHERE id = ?`,
+      )
+      .run(outboxId);
+    showQueuedChatMessage(store, outboxId);
+  });
+}
+
 /** Takes a queued message out of its conversation. */
 export function hideQueuedChatMessage(store: StoreDb, outboxId: string): void {
   store.deleteItem(readQueuedChat(store, outboxId).message.itemId);

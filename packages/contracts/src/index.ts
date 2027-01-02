@@ -169,7 +169,7 @@ export {
 } from "./notes.ts";
 export { KeepRange, KeptDataView } from "./keptData.ts";
 export { ItemInView, NotificationsView, NotifyingApp } from "./notifications.ts";
-export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
+export { OutboxItemView, OutboxPersonView, UnquotedWay } from "./outbox.ts";
 export {
   CloseSearchView,
   ContactSuggestionView,

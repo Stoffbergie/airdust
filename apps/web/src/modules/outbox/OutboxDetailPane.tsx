@@ -1,20 +1,19 @@
 import { type RefObject, useRef, useState } from "react";
 
 import type { OutboxItemView } from "@airdust/contracts";
-import { showAddress } from "@airdust/shared/mail/automaticMail";
 
-import { AvatarBadge } from "../../ui/icons/avatar-badge.tsx";
 import { Icon } from "../../ui/icons/icon.tsx";
 import { PaneDivider } from "../../ui/pane-divider.tsx";
-import { initialsOf } from "../people/initials.ts";
 import { ComposerTextBox } from "../writing/editor/ComposerTextBox.tsx";
 import { discardOutboxWithUndo } from "./networkActions.ts";
+import { OutboxDetailRows } from "./OutboxDetailRows.tsx";
 import {
   canRunPrimaryOutboxAction,
   describeOutboxReason,
   isOutboxProblem,
   needsAllowSend,
   primaryOutboxActionLabel,
+  SEND_WITHOUT_QUOTE,
   sendFromOutbox,
 } from "./outboxLabels.ts";
 import { useOutboxEditor } from "./useOutboxEditor.ts";
@@ -32,63 +31,6 @@ interface OutboxDetailPaneProps {
   readonly onOpenConversation: (item: OutboxItemView) => void;
   readonly onEditMail: (item: OutboxItemView) => Promise<boolean>;
   readonly onCancelOutbox: (item: OutboxItemView) => void;
-}
-
-function RecipientsRow({ item }: { readonly item: OutboxItemView }) {
-  const { people } = item;
-  const fallbackTitle = item.kind === "event" ? "" : item.title;
-  if (people.length === 0 && fallbackTitle.length === 0) return null;
-  const single = people.length === 1 ? people[0] : undefined;
-  return (
-    <div className="flex items-start gap-3.5">
-      <Icon name="users" className="mt-1 text-ink-muted" />
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        {people.length === 0 ? (
-          <span className="text-[14px] font-medium text-ink">{fallbackTitle}</span>
-        ) : (
-          people.map((person) => (
-            <span
-              key={person.address ?? person.name}
-              title={person.address}
-              className="inline-flex items-center gap-2 rounded-full bg-surface-selected py-0.5 pr-3 pl-0.5 text-[13.5px] font-medium text-ink"
-            >
-              <AvatarBadge
-                initials={initialsOf(person.name)}
-                tint="a"
-                senderEmail={person.address}
-                size="sm"
-              />
-              <span className="truncate">{person.name}</span>
-            </span>
-          ))
-        )}
-        {single?.address !== undefined && showAddress(single.address) !== single.name && (
-          <span title={single.address} className="truncate text-[13px] text-ink-muted">
-            {showAddress(single.address)}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FilesRow({ fileNames }: { readonly fileNames: ReadonlyArray<string> }) {
-  if (fileNames.length === 0) return null;
-  return (
-    <div className="flex items-start gap-3.5">
-      <Icon name="paperclip" className="mt-1 text-ink-muted" />
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-        {fileNames.map((name) => (
-          <span
-            key={name}
-            className="rounded-[8px] bg-soft px-2.5 py-1 text-[12.5px] font-medium text-ink-secondary"
-          >
-            {name}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 function OutboxDetailHeader(props: {
@@ -143,6 +85,7 @@ function OutboxFooter(props: {
   readonly discardButtonRef: RefObject<HTMLButtonElement | null>;
   readonly onDiscard: () => void;
   readonly onPrimary: () => void;
+  readonly onSendWithoutQuote: () => void;
 }) {
   const { item, isOffline, allowSend, canEnableSend, busy } = props;
   const statusText = describeOutboxReason(item, isOffline, true);
@@ -153,42 +96,59 @@ function OutboxFooter(props: {
   return (
     <footer
       role="status"
-      className="flex shrink-0 items-center gap-3 border-t border-hairline px-5 py-3.5"
+      className="flex shrink-0 flex-wrap items-center gap-3 border-t border-hairline px-5 py-3.5"
     >
-      <span className="inline-flex min-w-0 flex-1 items-start gap-2 text-[12.5px] leading-snug text-ink-secondary">
+      <span className="inline-flex min-w-0 grow basis-36 items-start gap-2 text-[12.5px] leading-snug text-ink-secondary">
         {problem && !isOffline && (
           <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-flag" aria-hidden="true" />
         )}
         <span className="min-w-0 break-words">{statusText}</span>
       </span>
-      <button
-        ref={props.discardButtonRef}
-        type="button"
-        disabled={busy || item.state === "sending"}
-        onClick={props.onDiscard}
-        className="shrink-0 cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13.5px] font-semibold text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-default disabled:opacity-50"
-      >
-        Discard
-      </button>
-      <button
-        type="button"
-        disabled={!canPrimary}
-        onClick={props.onPrimary}
-        className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-semibold text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-50"
-      >
-        {actionLabel}
-      </button>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        <button
+          ref={props.discardButtonRef}
+          type="button"
+          disabled={busy || item.state === "sending"}
+          onClick={props.onDiscard}
+          className="shrink-0 cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13.5px] font-semibold text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-default disabled:opacity-50"
+        >
+          Discard
+        </button>
+        {item.withoutQuote === "possible" && canPrimary && allowSend && !isOffline && (
+          <button
+            type="button"
+            onClick={props.onSendWithoutQuote}
+            className="shrink-0 cursor-pointer rounded-[8px] px-2.5 py-1.5 text-[13.5px] font-semibold text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+          >
+            {SEND_WITHOUT_QUOTE}
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!canPrimary}
+          onClick={props.onPrimary}
+          className="airdust-press inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-[13.5px] font-semibold text-accent-fg enabled:hover:bg-accent-deep disabled:cursor-default disabled:opacity-50"
+        >
+          {actionLabel}
+        </button>
+      </div>
     </footer>
   );
 }
 
-async function runOutboxPrimaryAction(props: OutboxDetailPaneProps): Promise<void> {
+async function runOutboxPrimaryAction(
+  props: OutboxDetailPaneProps,
+  { withoutQuote }: { readonly withoutQuote: boolean },
+): Promise<void> {
   if (props.isOffline) {
     if (props.isStayingOffline) await props.onStayOffline(false);
     else await props.onTryNow();
     return;
   }
-  await sendFromOutbox(props.item, () => props.onCancelOutbox(props.item));
+  await sendFromOutbox(props.item, {
+    withoutQuote,
+    onCancel: () => props.onCancelOutbox(props.item),
+  });
 }
 
 /** Right-hand detail panel for an Outbox item with in-place editing, Discard, and Send/Try again. */
@@ -210,15 +170,16 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
     }
   };
 
-  const handlePrimary = async () => {
-    if (!isOffline && !allowSend && needsAllowSend(item)) {
-      if (canEnableSend) props.onEnableSend();
-      return;
-    }
-    await runBusy(async () => {
+  const sendNow = (options: { readonly withoutQuote: boolean }) =>
+    runBusy(async () => {
       resumeFlush();
-      if (await commitEdit()) await runOutboxPrimaryAction(props);
+      if (await commitEdit()) await runOutboxPrimaryAction(props, options);
     });
+
+  const needsSending = !isOffline && !allowSend && needsAllowSend(item);
+  const handlePrimary = async () => {
+    if (!needsSending) await sendNow({ withoutQuote: item.withoutQuote === "only" });
+    else if (canEnableSend) props.onEnableSend();
   };
 
   const handleDiscard = () =>
@@ -251,8 +212,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
         onOpenConversation={() => props.onOpenConversation(item)}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-3">
-        <RecipientsRow item={item} />
-        <FilesRow fileNames={item.fileNames} />
+        <OutboxDetailRows item={item} />
         <div
           className="flex items-start gap-3.5"
           onBlur={(event) => {
@@ -291,6 +251,7 @@ export function OutboxDetailPane(props: OutboxDetailPaneProps) {
         discardButtonRef={discardButtonRef}
         onDiscard={() => void handleDiscard()}
         onPrimary={() => void handlePrimary()}
+        onSendWithoutQuote={() => void sendNow({ withoutQuote: true })}
       />
       <PaneDivider pane="side" label="Resize details" edge="left" />
     </section>

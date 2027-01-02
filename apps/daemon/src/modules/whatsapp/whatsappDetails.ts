@@ -41,6 +41,10 @@ const QUOTED_KINDS = [
   { path: [26], words: [0], name: "Sticker" },
   { path: [4], words: [1], name: "Contact" },
   { path: [5], words: [3], name: "Location" },
+  { path: [25], words: [0], name: "Message with buttons" },
+  { path: [36], words: [0], name: "Message with a list" },
+  { path: [42], words: [0], name: "Message with buttons" },
+  { path: [45], words: [0], name: "Message with buttons" },
 ];
 
 /** The message that a message answers. */
@@ -70,8 +74,8 @@ function readText(fields: ReadonlyArray<ProtobufField>, number: number): string 
 function describeQuoted(message: Uint8Array): string {
   const kinds = new Set(readProtobufFields(message).map(({ field }) => field));
   const kind = QUOTED_KINDS.find(({ path: [first = 0] }) => kinds.has(first));
-  if (kind === undefined) return "Message";
-  return decodeProtobufText(readNestedMessage(message, ...kind.path, ...kind.words)) || kind.name;
+  const words = kind && decodeProtobufText(readNestedMessage(message, ...kind.path, ...kind.words));
+  return words || kind?.name || "Message";
 }
 
 /** Reads which message is answered and who is mentioned. */
