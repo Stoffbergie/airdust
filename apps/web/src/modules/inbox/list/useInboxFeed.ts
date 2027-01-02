@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { WorkspaceSnapshot } from "@airdust/contracts";
-import { timeOnDay } from "@airdust/shared/inbox/inboxTime";
 
 import type { useWorkspaceUiState } from "../../../workspace/useWorkspaceUiState.ts";
 import {
@@ -11,16 +10,14 @@ import {
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { findOpenRequest } from "../../agents/accessRequests.ts";
 import { useDraftFailureEnd } from "../../agents/drafts/draftFailures.ts";
-import { arrangeChats, isSettledChat, landSettled } from "../../chat/list/chatList.ts";
+import { isSettledChat } from "../../chat/list/chatList.ts";
 import { useMailFolder } from "../../mail/folders/useMailFolder.ts";
 import { joinDraftRows, placeDraftRow } from "../../writing/drafts/chatDrafts.ts";
 import { isPutAway, orderForDisplay } from "../inboxItems.ts";
 import { noteLoadedItems } from "../inboxMarks.ts";
 import { useOpenedItemLoader } from "../useOpenedItemLoader.ts";
 import { useOpenInboxThread } from "../useOpenInboxThread.ts";
-
-/** Where an item that leaves goes: among the settled chats below, or out of the list. */
-export type LeavesTo = "settled" | "elsewhere";
+import { type LeavesTo, useListedItems } from "./useListedItems.ts";
 
 const NOTHING_LEAVING: ReadonlyMap<string, LeavesTo> = new Map();
 
@@ -193,27 +190,6 @@ function useOpenItem(
   const { selectedInboxItem: item } = selection;
   if (item !== null) remember(item);
   return { ...selection, openedAs: item === null ? "" : findOpenedAs(item.id) };
-}
-
-/** What the open list has: the chats with what is new, or a mail folder. */
-function useListedItems(
-  slices: ReturnType<typeof deriveSnapshotSlices>,
-  leavingIds: ReadonlyMap<string, LeavesTo>,
-  folderItems: ReadonlyArray<InboxItem> | undefined,
-): ReadonlyArray<InboxItem> {
-  const { visibleInboxItems, visibleSettledChats, daemonMode, nowMs } = slices;
-  const useUtc = daemonMode === "local-fixtures";
-  const endOfTodayMs = timeOnDay(nowMs, { dayOffset: 1 }, useUtc) - 1;
-  const chats = useMemo(() => {
-    const clock = { nowMs: endOfTodayMs, useUtc };
-    const isSettling = (id: string) => leavingIds.get(id) === "settled";
-    const { open, settled } = landSettled(visibleInboxItems, visibleSettledChats, {
-      isSettling,
-      clock,
-    });
-    return arrangeChats(open, settled, clock);
-  }, [visibleInboxItems, visibleSettledChats, leavingIds, endOfTodayMs, useUtc]);
-  return folderItems ?? chats;
 }
 
 /** The rows of the open list, without what is on its way out. */

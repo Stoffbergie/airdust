@@ -1,8 +1,10 @@
+import type { ChatChannelView, DirectMessageView } from "@airdust/contracts";
 import { formatDayLabel, timeOnDay } from "@airdust/shared/inbox/inboxTime";
 import { type ChatClock, describeSettledTime } from "@airdust/shared/inbox/settledTime";
 
 import type { InboxItem } from "../../../workspace/workspaceTypes.ts";
 import { FLAGGED_GROUP, isPutAway } from "../../inbox/inboxItems.ts";
+import { readMarkedItem } from "../../inbox/inboxMarks.ts";
 
 const DAY_MS = 86_400_000;
 const KINDS_DATED_BY_ARRIVAL: ReadonlySet<string> = new Set(["mail", "channel", "agent"]);
@@ -45,18 +47,39 @@ function addSettled(
   settled: ReadonlyArray<InboxItem>,
   item: InboxItem,
   clock: ChatClock,
-): ReadonlyArray<InboxItem> {
+): Array<InboxItem> {
   const place = settled.findIndex(
     ({ id, arrivedAt }) =>
       arrivedAt < item.arrivedAt || (arrivedAt === item.arrivedAt && id > item.id),
   );
   const added = {
-    ...item,
+    ...readMarkedItem(item),
     ...describeSettledTime(item.arrivedAt, clock),
     triageState: "settled",
     unread: false,
   } as const;
   return settled.toSpliced(place === -1 ? settled.length : place, 0, added);
+}
+
+type ChatWithActivity =
+  | Pick<ChatChannelView, "id" | "lastForUser">
+  | Pick<DirectMessageView, "id" | "lastMessage">;
+
+/** What decides which chats are on their way to the settled ones, and where they land. */
+interface Landing {
+  readonly isSettling: (id: string) => boolean;
+  readonly chats: ReadonlyArray<ChatWithActivity>;
+  readonly clock: ChatClock;
+}
+
+/** When something last came in for the user, also what was read elsewhere and not in their row. */
+function readLastForUser(chats: ReadonlyArray<ChatWithActivity>): ReadonlyMap<string, number> {
+  return new Map(
+    chats.map((chat) => {
+      const last = "lastMessage" in chat ? chat.lastMessage : chat.lastForUser;
+      return [chat.id, last?.atMs ?? 0];
+    }),
+  );
 }
 
 /**
@@ -66,22 +89,18 @@ function addSettled(
 export function landSettled(
   open: ReadonlyArray<InboxItem>,
   settled: ReadonlyArray<InboxItem>,
-  {
-    isSettling,
-    clock,
-  }: { readonly isSettling: (id: string) => boolean; readonly clock: ChatClock },
+  { isSettling, chats, clock }: Landing,
 ): { readonly open: ReadonlyArray<InboxItem>; readonly settled: ReadonlyArray<InboxItem> } {
   const landing = open.filter((item) => item.kind === "channel" && isSettling(item.id));
   if (landing.length === 0) return { open, settled };
   const landingIds = new Set(landing.map(({ id }) => id));
-  const others = settled.filter(({ id }) => !landingIds.has(id));
-  return {
-    open: open.filter(({ id }) => !landingIds.has(id)),
-    settled: landing.reduce<ReadonlyArray<InboxItem>>(
-      (list, item) => addSettled(list, item, clock),
-      others,
-    ),
-  };
+  const lastForUser = readLastForUser(chats);
+  let settledToo = settled.filter(({ id }) => !landingIds.has(id));
+  for (const item of landing) {
+    const arrivedAt = Math.max(item.arrivedAt, lastForUser.get(item.channelId ?? "") ?? 0);
+    settledToo = addSettled(settledToo, { ...item, arrivedAt }, clock);
+  }
+  return { open: open.filter(({ id }) => !landingIds.has(id)), settled: settledToo };
 }
 
 /**

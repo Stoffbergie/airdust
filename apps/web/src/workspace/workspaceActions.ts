@@ -18,7 +18,8 @@ import {
   restoreInboxItem,
   settleInboxItem,
 } from "../modules/inbox/inboxMoves.ts";
-import type { LeavesTo, LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
+import type { LeavingItem } from "../modules/inbox/list/useInboxFeed.ts";
+import type { LeavesTo } from "../modules/inbox/list/useListedItems.ts";
 import type { ChosenFolder } from "../modules/mail/folders/moveFolders.ts";
 import { createForwardMailAction } from "../modules/mail/reply/forwardMailAction.ts";
 import {
