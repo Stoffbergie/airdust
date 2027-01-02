@@ -14,21 +14,25 @@ interface PhotoGridProps {
   readonly onShowMessage: (message: FocusedChatMessage) => void;
 }
 
-/** The small picture of a file, or what stands for it. One that failed is tried again once online. */
+/**
+ * The small picture of a file, or what stands for it. One that failed is tried again once online or
+ * changed.
+ */
 function SmallPicture(props: { readonly photo: SharedFileView; readonly fallback: ReactNode }) {
-  const [isFailed, setIsFailed] = useState(false);
+  const src = toPreviewUrl(props.photo.messageId, props.photo);
+  const [failedSrc, setFailedSrc] = useState<string>();
   useEffect(() => {
-    const retry = () => setIsFailed(false);
+    const retry = () => setFailedSrc(undefined);
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, []);
-  if (isFailed) return props.fallback;
+  if (failedSrc === src) return props.fallback;
   return (
     <img
-      src={toPreviewUrl(props.photo.messageId, props.photo)}
+      src={src}
       alt=""
       loading="lazy"
-      onError={() => setIsFailed(true)}
+      onError={() => setFailedSrc(src)}
       className="size-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
     />
   );

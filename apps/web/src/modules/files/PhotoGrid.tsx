@@ -64,11 +64,13 @@ function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => vo
   return undefined;
 }
 
+const STILL_COMING = "Not downloaded yet";
+
 /** Says why a photo is blurry. Waits a moment, as most photos are here before that. */
 function StillComingLabel() {
   return (
     <span className="absolute bottom-2 left-2 max-w-[calc(100%-16px)] [animation:airdust-fade-in_300ms_ease-out_3s_both] truncate rounded-[6px] bg-[var(--media-scrim)] px-[7px] py-0.5 text-[12px] leading-4 text-[var(--media-ink)]">
-      Not downloaded yet
+      {STILL_COMING}
     </span>
   );
 }
@@ -122,7 +124,7 @@ export function PhotoGrid(props: {
         <button
           key={toPhotoKey(photo, files)}
           type="button"
-          aria-label={`Open photo ${photo.name}`}
+          aria-label={`Open photo ${photo.name}${isStillComing(photo) ? `, ${STILL_COMING}` : ""}`}
           onClick={() => setOpenedId(photo.id)}
           style={isAlone ? { aspectRatio: tile.width / tile.height } : { height: tile.height }}
           className="group/photo relative block cursor-pointer overflow-hidden bg-ink/6 focus-visible:outline-offset-[-2px]"
