@@ -23,7 +23,7 @@ const PROGRAM = [
 ].join("\n");
 const ASK_TIMEOUT_MS = 20_000;
 const TASK_TIMEOUT_MS = 120_000;
-const HELPER_TIMEOUT_MS = 30_000;
+const HELPER_TIMEOUT_MS = 45_000;
 /**
  * How long a chat stays open out of sight for the next message, before nothing in it counts as
  * read.
@@ -38,12 +38,21 @@ const NOT_FREE = new Set(["whatsapp_in_use", "whatsapp_locked", "whatsapp_uncove
  * Why a reaction goes through the menu of the message, which has every emoji, needs no box, is
  * there for older messages too, and comes with a slower way to find the chat.
  */
-const NEEDS_MENU = new Set([
+const REACTION_NEEDS_MENU = new Set([
   "whatsapp_not_offered",
   "whatsapp_draft",
   "whatsapp_read_only",
   "whatsapp_other_message",
   "whatsapp_chat_not_found",
+]);
+/** Why an answer that is begun with a swipe does, as the menu needs neither a swipe nor a cover. */
+const SWIPE_NEEDS_MENU = new Set([
+  "whatsapp_message_not_found",
+  "whatsapp_not_offered",
+  "whatsapp_other_message",
+  "whatsapp_chat_not_found",
+  "whatsapp_no_window",
+  "whatsapp_uncovered",
 ]);
 
 /** Whether something cannot be done in WhatsApp at this moment, while it may be a little later. */
@@ -104,14 +113,18 @@ function closeChatLater(): void {
   closeTimer.unref();
 }
 
-/** Whether keys alone can do something. They only reach the newest message, by its words. */
-function isForKeys(task: WindowTask, { messages: [newest] }: WindowChat): boolean {
-  if (task.kind === "text" || task.kind === "change") return true;
-  if (task.kind !== "answer" && task.kind !== "react") return false;
-  return newest?.id === task.messageId && newest.words !== "";
+/** Whether the arrow keys reach a message. They only go to the newest one, by its words. */
+function isForKeys(messageId: string, { messages: [newest] }: WindowChat): boolean {
+  return newest?.id === messageId && newest.words !== "";
 }
 
-async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
+/** Whether the helper can do something out of sight. It only reacts with the arrow keys. */
+function isForHelper(task: WindowTask, chat: WindowChat): boolean {
+  if (task.kind === "react") return isForKeys(task.messageId, chat);
+  return task.kind === "text" || task.kind === "change" || task.kind === "answer";
+}
+
+async function runByHelper(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
   clearTimeout(closeTimer);
   try {
     return await askWhatsAppHelper({ ...task, chat }, HELPER_TIMEOUT_MS);
@@ -120,11 +133,17 @@ async function runByKeys(task: WindowTask, chat: WindowChat): Promise<Record<str
   }
 }
 
+/** Whether the menu of the message can still do what the helper refused. */
+function needsMenu(task: WindowTask, chat: WindowChat, reason: unknown): boolean {
+  if (task.kind === "react") return REACTION_NEEDS_MENU.has(String(reason));
+  if (task.kind !== "answer" || isForKeys(task.messageId, chat)) return false;
+  return SWIPE_NEEDS_MENU.has(String(reason));
+}
+
 async function runTask(task: WindowTask, chat: WindowChat): Promise<Record<string, unknown>> {
-  if (isForKeys(task, chat) && (await canTypeOutOfSight())) {
-    const answer = await runByKeys(task, chat);
-    const needsMenu = task.kind === "react" && NEEDS_MENU.has(String(answer["reason"]));
-    if (!needsMenu) return answer;
+  if (isForHelper(task, chat) && (await canTypeOutOfSight())) {
+    const answer = await runByHelper(task, chat);
+    if (!needsMenu(task, chat, answer["reason"])) return answer;
   }
   if (task.kind === "change") return { reason: "whatsapp_in_use", mayBeSent: false };
   return runProgram({ ...task, chat }, TASK_TIMEOUT_MS);

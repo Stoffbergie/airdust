@@ -6,17 +6,21 @@ private let smallest = CGSize(width: 800, height: 600)
 /// Stays clear of round corners, and of a title bar that lets shapes through.
 private let margin = 40.0
 
-private struct ShownWindow {
+/// A window on the screen, as macOS lists it.
+struct ShownWindow {
+    let number: Int
     let processId: pid_t
     let frame: CGRect
     let isSolid: Bool
 
     init?(_ facts: [String: Any]) {
         guard facts[kCGWindowLayer as String] as? Int == 0,
+            let number = facts[kCGWindowNumber as String] as? Int,
             let processId = facts[kCGWindowOwnerPID as String] as? pid_t,
             let bounds = facts[kCGWindowBounds as String] as? NSDictionary,
             let frame = CGRect(dictionaryRepresentation: bounds)
         else { return nil }
+        self.number = number
         self.processId = processId
         self.frame = frame
         isSolid = facts[kCGWindowAlpha as String] as? Double == 1

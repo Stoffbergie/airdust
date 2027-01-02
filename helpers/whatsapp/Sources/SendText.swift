@@ -74,16 +74,36 @@ private func isQuote(_ quote: String, of message: KnownMessage) -> Bool {
     return shown.contains(message.words.prefix(comparedInQuote))
 }
 
-/// Has the box answer or change the newest message, by the arrow keys WhatsApp has for that, and
-/// proves that it took the right one.
-private func prepare(_ purpose: Purpose, in window: ChatWindow, of app: WhatsApp) throws {
+/// Whether the box quotes a message. One without words is known by its place, where only one right
+/// beside it could be taken instead.
+private func isQuoting(_ message: KnownMessage, of chat: Chat, in window: ChatWindow) -> Bool {
+    guard let quote = window.composer?.quote else { return false }
+    if !message.words.isEmpty { return isQuote(quote, of: message) }
+    guard let place = chat.messages.firstIndex(where: { $0.id == message.id }) else { return false }
+    let beside = chat.messages.indices.filter { $0 != place && abs($0 - place) <= 2 }
+    return !beside.contains {
+        !chat.messages[$0].words.isEmpty && isQuote(quote, of: chat.messages[$0])
+    }
+}
+
+/// Has the box answer a message or change the newest one, and proves that it took the right one.
+/// WhatsApp has arrow keys for the newest message, which it hears without being woken.
+private func prepare(
+    _ purpose: Purpose, in window: ChatWindow, of opened: OpenedChat, _ app: WhatsApp
+) throws {
     switch purpose {
     case .new: return
     case .answer(let message):
-        guard window.again().endsWith(message) else { throw Refusal("whatsapp_other_message") }
-        _ = try app.assure(
-            in: window.window, { app.press(.left) }, { window.again().composer?.quote != nil })
-        if !isQuote(window.again().composer?.quote ?? "", of: message) { throw Refusal("whatsapp_other_message") }
+        let isNewest = opened.chat.messages.first?.id == message.id
+        if isNewest && !message.words.isEmpty && window.again().endsWith(message) {
+            _ = try app.assure(
+                in: window.window, { app.press(.left) }, { window.again().composer?.quote != nil })
+        } else {
+            try swipeToAnswer(message, in: opened, window, of: app)
+        }
+        if !isQuoting(message, of: opened.chat, in: window.again()) {
+            throw Refusal("whatsapp_other_message")
+        }
     case .change(let message, let original):
         guard window.again().endsWith(message) else { throw Refusal("whatsapp_other_message") }
         _ = try app.assure(in: window.window, { app.press(.up) }, { window.again().isChanging })
@@ -166,7 +186,7 @@ func send(
         }
     }
     _ = try focusBox(in: window, of: app)
-    try prepare(purpose, in: window, of: app)
+    try prepare(purpose, in: window, of: opened, app)
     let box = try focusBox(in: window, of: app)
     guard holdsNothingElse(box, for: purpose), isPrepared(purpose, in: window.again()) else {
         throw Refusal("whatsapp_draft")
