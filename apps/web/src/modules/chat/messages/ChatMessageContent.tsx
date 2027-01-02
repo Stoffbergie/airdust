@@ -13,7 +13,7 @@ import {
 import { ChatQuote } from "./ChatQuote.tsx";
 import { ChatTable } from "./ChatTable.tsx";
 import { ChatText } from "./ChatText.tsx";
-import { nameBlocks, readMarkerLengthBefore } from "./chatTextParts.ts";
+import { isQuotedFromElsewhere, nameBlocks, readMarkerLengthBefore } from "./chatTextParts.ts";
 import { namesDayOrClock, readOwnWords } from "./chatTimeParts.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { findPlacedFiles } from "./messageFiles.ts";
@@ -54,6 +54,7 @@ function ChatBlock(props: {
       <ChatText
         spans={spans}
         markerLength={props.markerLength}
+        isFromElsewhere={isQuotedFromElsewhere(quoted)}
         onOpenChannel={props.onOpenChannel}
       />
     );

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { SearchResultView } from "@airdust/contracts";
 
+import { listOwnNames } from "../chat/list/chatHeading.ts";
 import { InboxChatPeek } from "../inbox/list/InboxChatPeek.tsx";
 import { MailParagraphs } from "../mail/message/MailParagraphs.tsx";
 import { boldMatches } from "./boldMatches.ts";
@@ -57,6 +58,7 @@ function PreviewContent(
 ) {
   const { shown, context } = props;
   const { result, preview } = shown;
+  const chat = result.chatId === undefined ? undefined : context.chats.get(result.chatId);
   const hasFixedHeading = result.kind === "person" || preview?.kind === "chat";
   const startsAtNewest = preview?.kind === "chat" && preview.foundId === undefined;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -95,6 +97,9 @@ function PreviewContent(
                   ? boldMatches(message, context.words, extractExactWords(context.text))
                   : message,
               )}
+              ownNames={
+                chat && listOwnNames({ ...chat, isDirectMessage: !("unreadForUser" in chat) })
+              }
               foundId={preview.foundId}
               isInPane
             />

@@ -5,7 +5,10 @@ import { AvatarBadge } from "../../../ui/icons/avatar-badge.tsx";
 import { FileTypeIcon } from "../../../ui/icons/file-type-icon.tsx";
 import type { ChatEntry } from "../../../workspace/workspaceTypes.ts";
 import { ChatText } from "../../chat/messages/ChatText.tsx";
-import { readMarkerLengthBefore } from "../../chat/messages/chatTextParts.ts";
+import {
+  isQuotedFromElsewhere,
+  readMarkerLengthBefore,
+} from "../../chat/messages/chatTextParts.ts";
 import { ChatPersonContext, resolveSelfPersonId } from "../../chat/people/chatPersonContext.ts";
 import { FileStartRows } from "../../files/FileStartRows.tsx";
 import { useKnownFileStart } from "../../files/fileStarts.ts";
@@ -147,6 +150,7 @@ function PeekMessage({
               <ChatText
                 spans={readSpans(block)}
                 markerLength={readMarkerLengthBefore(msg.blocks, index)}
+                isFromElsewhere={isQuotedFromElsewhere(block.quoted)}
                 onOpenChannel={openNothing}
               />
             </div>
@@ -169,18 +173,21 @@ const PANE_LAYOUT_CLASS = "pointer-events-none px-3 [--peek-gap:18px]";
 export function InboxChatPeek(props: {
   readonly accountId: string;
   readonly messages: ReadonlyArray<ChatEntry>;
+  /** What a mention of everyone in the chat says. */
+  readonly ownNames: ReadonlyArray<string> | undefined;
   /** The message a search found, which stands out. */
   readonly foundId?: string | undefined;
   /** Beside the search, where it is read and scrolls, instead of on a card. */
   readonly isInPane?: boolean;
 }) {
-  const { accountId, messages, foundId, isInPane = false } = props;
+  const { accountId, messages, ownNames, foundId, isInPane = false } = props;
   return (
     <ChatPersonContext
       value={{
         channelId: "",
         accountId,
         selfPersonId: resolveSelfPersonId(accountId),
+        ownNames,
         revision: 0,
         onOpenChat: openNothing,
       }}

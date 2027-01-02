@@ -9,7 +9,11 @@ import { ExternalLink, MESSAGE_LINK } from "../../links/ExternalLink.tsx";
 import { LinkPeek } from "../../links/LinkPeek.tsx";
 import { ChatGroupCard } from "../people/ChatGroupCard.tsx";
 import { ChatPersonCard } from "../people/ChatPersonCard.tsx";
-import { ChatMessageContext, ChatPersonContext } from "../people/chatPersonContext.ts";
+import {
+  ChatMessageContext,
+  ChatPersonContext,
+  type ChatPersonContextValue,
+} from "../people/chatPersonContext.ts";
 import {
   type ChatTextPart,
   CONTINUED_SPACES,
@@ -71,6 +75,25 @@ function isSlackGroup(accountId: string | undefined, text: string): boolean {
   return accountId?.startsWith("slack:") === true && /^@(?!(?:here|channel|everyone)$)/.test(text);
 }
 
+/** Older messages only say a name, and a `#` in front of it makes that a link to the channel. */
+function isForEveryoneHere(span: ChatTextSpan, ownNames: ReadonlyArray<string> = []): boolean {
+  if (span.everyoneId !== undefined) return true;
+  if (span.personId !== undefined || span.groupId !== undefined) return false;
+  return !span.text.startsWith("#") && ownNames.includes(span.text.replace(/^@/, ""));
+}
+
+/** Whether a mention names the signed-in person, a group they are in or everyone in their chat. */
+function isForPerson(
+  span: ChatTextSpan,
+  { selfPersonId, ownNames }: ChatPersonContextValue,
+  isFromElsewhere: boolean,
+): boolean {
+  if (span.mention !== true) return false;
+  if (span.isForMe === true) return true;
+  if (selfPersonId !== undefined && span.personId?.toLowerCase() === selfPersonId) return true;
+  return !isFromElsewhere && isForEveryoneHere(span, ownNames);
+}
+
 function MentionButton({
   span,
   isSelfMention,
@@ -95,11 +118,12 @@ function MentionButton({
 
 function ChatSpan(props: {
   readonly span: ChatTextSpan;
+  readonly isFromElsewhere: boolean;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
-  const { span, onOpenChannel } = props;
+  const { span, isFromElsewhere, onOpenChannel } = props;
   const context = useContext(ChatPersonContext);
-  const { channelId: activeChannelId, accountId, selfPersonId, onShowPeople } = context;
+  const { channelId: activeChannelId, accountId, onShowPeople } = context;
   const message = useContext(ChatMessageContext);
   const { channelId } = span;
   if (channelId !== undefined) {
@@ -113,10 +137,7 @@ function ChatSpan(props: {
       </button>
     );
   }
-  const isSelfMention =
-    span.mention === true &&
-    (span.isForMe === true ||
-      (selfPersonId !== undefined && span.personId?.toLowerCase() === selfPersonId));
+  const isSelfMention = isForPerson(span, context, isFromElsewhere);
   if (span.mention === true && activeChannelId.length > 0) {
     const name = span.text.replace(/^@/, "");
     const trigger = <MentionButton span={span} isSelfMention={isSelfMention} />;
@@ -239,6 +260,8 @@ export function ChatText(props: {
   readonly isOnlyText?: boolean | undefined;
   /** All the words of the message, as these can be a part of them. */
   readonly ownWords?: string | undefined;
+  /** Whether it was passed on from a conversation the person may not be in. */
+  readonly isFromElsewhere?: boolean | undefined;
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const parts = splitChatText(props.spans, props.markerLength !== undefined);
@@ -251,7 +274,14 @@ export function ChatText(props: {
       const [first] = part;
       if (first === undefined) return null;
       if (first.href !== undefined) return <ChatLink key={key} href={first.href} spans={part} />;
-      return <ChatSpan key={key} span={first} onOpenChannel={props.onOpenChannel} />;
+      return (
+        <ChatSpan
+          key={key}
+          span={first}
+          isFromElsewhere={props.isFromElsewhere === true}
+          onOpenChannel={props.onOpenChannel}
+        />
+      );
     });
   const renderSpans = (spans: ReadonlyArray<ChatTextSpan>) =>
     keyByOffset(splitAtTimes(spans, sent), ({ spans }) => textLength(spans)).map(
