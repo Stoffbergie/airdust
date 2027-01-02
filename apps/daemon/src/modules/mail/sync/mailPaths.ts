@@ -92,3 +92,10 @@ export function readIndexFileStamp(indexPath: string): string {
   };
   return `${part(indexPath)}|${part(`${indexPath}-wal`)}`;
 }
+
+export function readIndexWrittenAt(indexPath: string): number {
+  const times = [indexPath, `${indexPath}-wal`].map(
+    (path) => NodeFS.statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0,
+  );
+  return Math.max(...times);
+}

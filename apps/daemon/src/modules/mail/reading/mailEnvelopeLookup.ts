@@ -10,7 +10,12 @@ import {
   readEnvelopesByRowId,
   readMailboxCatalog,
 } from "../sync/envelopeReader.ts";
-import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "../sync/mailPaths.ts";
+import {
+  decodeUrlSegment,
+  findEnvelopeIndex,
+  isInboxPath,
+  readIndexWrittenAt,
+} from "../sync/mailPaths.ts";
 
 /** Where Apple Mail keeps a stored message now, under the number it has there now. */
 export interface MailScriptTarget {
@@ -23,6 +28,9 @@ export interface MailScriptTarget {
   readonly isGmail: boolean;
   readonly isInInbox: boolean;
   readonly hasArchive: boolean;
+  /** The inbox of its account, by the name it has there. */
+  /** The inbox it is in, or nothing when it is in none or that is not certain. */
+  readonly inboxPath?: ReadonlyArray<string> | undefined;
 }
 
 /** Splits a mailbox URL into what a script names it by, with every folder name as Mail has it. */
@@ -73,8 +81,10 @@ function readLabelledInboxRows(
 function readMailboxRoles(db: DatabaseSync): {
   readonly inboxIds: ReadonlySet<number>;
   readonly accountsWithArchive: ReadonlySet<string>;
+  readonly inboxPaths: ReadonlyMap<string, ReadonlyArray<ReadonlyArray<string>>>;
 } {
   const inboxIds = new Set<number>();
+  const inboxPaths = new Map<string, Array<ReadonlyArray<string>>>();
   const accountsWithArchive = new Set<string>();
   const gmailAccounts = new Set<string>();
   for (const row of db
@@ -83,13 +93,21 @@ function readMailboxRoles(db: DatabaseSync): {
     const parsed = parseMailboxUrlForScript(row.url);
     if (parsed === null) continue;
     const path = toMailboxName(parsed.mailboxPath);
-    if (isInboxPath(path)) inboxIds.add(row.id);
+    if (isInboxPath(path)) {
+      inboxIds.add(row.id);
+      const earlier = inboxPaths.get(parsed.accountUuid) ?? [];
+      inboxPaths.set(parsed.accountUuid, [...earlier, parsed.mailboxPath]);
+    }
     if (parsed.isGmail) gmailAccounts.add(parsed.accountUuid);
     if (ARCHIVE_MAILBOX_NAMES.some((name) => name === path)) {
       accountsWithArchive.add(parsed.accountUuid);
     }
   }
-  return { inboxIds, accountsWithArchive: accountsWithArchive.difference(gmailAccounts) };
+  return {
+    inboxIds,
+    inboxPaths,
+    accountsWithArchive: accountsWithArchive.difference(gmailAccounts),
+  };
 }
 
 /** Everything in the index that may be one of the messages, by number or else by Message-ID. */
@@ -117,8 +135,9 @@ function readCandidates(
 function readScriptTargets(
   db: DatabaseSync,
   messages: ReadonlyArray<StoredMailIdentity>,
+  leftOut: ReadonlyArray<string> | undefined,
 ): Array<MailScriptTarget> {
-  const { inboxIds, accountsWithArchive } = readMailboxRoles(db);
+  const { inboxIds, inboxPaths, accountsWithArchive } = readMailboxRoles(db);
   const candidates = readCandidates(db, messages);
   const labelledInbox = readLabelledInboxRows(
     db,
@@ -128,14 +147,18 @@ function readScriptTargets(
   const located = candidates.flatMap((env) => {
     const mailbox = parseMailboxUrlForScript(env.mailboxUrl);
     if (mailbox === null) return [];
-    const isInInbox =
-      isInboxPath(toMailboxName(mailbox.mailboxPath)) || labelledInbox.has(env.rowId);
+    const isInbox = isInboxPath(toMailboxName(mailbox.mailboxPath));
+    const isInInbox = isInbox || labelledInbox.has(env.rowId);
     const hasArchive = accountsWithArchive.has(mailbox.accountUuid);
     const { rowId, conversationId } = env;
-    const target = { ...mailbox, rowId: String(rowId), conversationId, isInInbox, hasArchive };
+    const [onlyInbox, ...others] = inboxPaths.get(mailbox.accountUuid) ?? [];
+    const labelled = isInInbox && others.length === 0 ? onlyInbox : undefined;
+    const inboxPath = isInbox ? mailbox.mailboxPath : labelled;
+    const place = { isInInbox, hasArchive, inboxPath };
+    const target = { ...mailbox, rowId: String(rowId), conversationId, ...place };
     return [{ env, target }];
   });
-  const takenRowIds = new Set<string>();
+  const takenRowIds = new Set(leftOut);
   return messages.flatMap((message) => {
     const copies = located
       .filter(({ env, target }) => !takenRowIds.has(target.rowId) && isSameMessage(message, env))
@@ -143,30 +166,68 @@ function readScriptTargets(
     const target =
       copies.find((copy) => copy.rowId === message.external_id) ??
       copies.find((copy) => copy.isInInbox) ??
-      copies[0];
+      (leftOut === undefined || copies.length === 1 ? copies[0] : undefined);
     if (target === undefined) return [];
     takenRowIds.add(target.rowId);
     return [{ ...target, message }];
   });
 }
 
-/**
- * Finds where Apple Mail keeps stored messages now, leaving out those it no longer has. Undefined
- * when its index cannot be found.
- */
-export function lookupMailScriptTargets(
-  messages: ReadonlyArray<StoredMailIdentity>,
-  overrideIndexPath?: string,
-): Array<MailScriptTarget> | undefined {
-  if (messages.length === 0) return [];
-  const indexPath = overrideIndexPath ?? findEnvelopeIndex()?.indexPath;
+/** Reads Apple Mail's index. Undefined when that cannot be found. */
+function readIndex<Result>(read: (db: DatabaseSync) => Result): Result | undefined {
+  const indexPath = findEnvelopeIndex()?.indexPath;
   if (indexPath === undefined) return undefined;
   const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 1500 });
   try {
-    return readScriptTargets(db, messages);
+    return read(db);
   } finally {
     db.close();
   }
+}
+
+/**
+ * Finds where Apple Mail keeps stored messages now, leaving out those it no longer has. With
+ * `leftOut`, the row ids of copies that are not meant, it also leaves out a message that can still
+ * be more than one copy. Undefined when Apple Mail's index cannot be found.
+ */
+export function lookupMailScriptTargets(
+  messages: ReadonlyArray<StoredMailIdentity>,
+  leftOut?: ReadonlyArray<string>,
+): Array<MailScriptTarget> | undefined {
+  if (messages.length === 0) return [];
+  return readIndex((db) => readScriptTargets(db, messages, leftOut));
+}
+
+/**
+ * Reads where messages are before they are moved: the one inbox they are all in, if that is
+ * certain, and the row ids of their copies elsewhere, such as in Sent. Undefined when none is in an
+ * inbox.
+ */
+export function lookupMoveStart(messages: ReadonlyArray<StoredMailIdentity>):
+  | {
+      readonly inboxPath: ReadonlyArray<string> | undefined;
+      readonly otherCopies: ReadonlyArray<string>;
+    }
+  | undefined {
+  return readIndex((db) => {
+    const inInbox = readScriptTargets(db, messages, undefined).filter((copy) => copy.isInInbox);
+    const [first] = inInbox;
+    if (first === undefined) return undefined;
+    const inInboxIds = new Set(inInbox.map((target) => target.rowId));
+    const keys = messages.map((message) => message.global_key);
+    const rowIds = readEnvelopesByMessageId(db, keys).map((env) => String(env.rowId));
+    const inboxes = new Set(inInbox.map(({ inboxPath }) => inboxPath?.join("/")));
+    return {
+      inboxPath: inboxes.size === 1 ? first.inboxPath : undefined,
+      otherCopies: rowIds.filter((rowId) => !inInboxIds.has(rowId)),
+    };
+  });
+}
+
+/** Whether Apple Mail wrote its index after this moment, so that it knows what was done before. */
+export function isIndexWrittenSince(moment: number): boolean {
+  const indexPath = findEnvelopeIndex()?.indexPath;
+  return indexPath !== undefined && readIndexWrittenAt(indexPath) > moment;
 }
 
 /** Finds an Apple Mail imported local mailbox path (`Import/<name>` or `Import-N/<name>`). */

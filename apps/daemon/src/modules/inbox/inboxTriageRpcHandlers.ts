@@ -1,4 +1,9 @@
-import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
+import type {
+  InboxBefore,
+  InboxPlace,
+  InboxTriageResult,
+  InboxTriageState,
+} from "@airdust/contracts";
 import { KnownFailure } from "@airdust/shared/app/knownFailure";
 
 import type { DaemonRpcContext } from "../../server/DaemonRpcHandlers.ts";
@@ -36,7 +41,9 @@ export function recordMailMove(
   ctx: DaemonRpcContext,
   id: string,
   state: InboxTriageState,
+  folder?: MailTargetFolder,
 ): InboxTriageResult["mail"] {
+  if (folder !== undefined) return ctx.mailTriage?.record(id, { action: "folder", folder });
   const action = MAIL_MOVE_BY_STATE[state];
   return action === undefined ? undefined : ctx.mailTriage?.record(id, { action });
 }
@@ -47,11 +54,11 @@ function cancelEarlierMove(ctx: DaemonRpcContext, id: string): void {
   }
 }
 
+export const ALREADY_MOVED = "Already moved in Apple Mail. Move it back there to see it here";
+
 /** Takes back what Apple Mail was going to do with an item, for when it is brought back here. */
 export function takeBackMailMove(ctx: DaemonRpcContext, id: string): void {
-  if (ctx.mailTriage?.cancelMove(id) === false) {
-    throw new KnownFailure("Already moved in Apple Mail. Move it back there to see it here");
-  }
+  if (ctx.mailTriage?.cancelMove(id) === false) throw new KnownFailure(ALREADY_MOVED);
 }
 
 /** An inbox item, and the message that was seen in it when it can have changed since. */
@@ -76,6 +83,16 @@ function markSeenRead(ctx: DaemonRpcContext, { id, targetId }: SeenItem): boolea
   return markPassedMessageRead(ctx.store, { inboxId: id, itemId: targetId });
 }
 
+function describeMove(
+  ctx: DaemonRpcContext,
+  before: InboxBefore,
+  mail: InboxTriageResult["mail"],
+): InboxTriageResult {
+  const isMoved = mail === "queued" || mail === "blocked";
+  const mailMoveId = isMoved ? ctx.mailTriage?.readMoveId(before.id) : undefined;
+  return { ok: true, before: { ...before, mailMoveId }, mail };
+}
+
 function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): InboxTriageResult {
   const result = ctx.store.transaction((): InboxTriageResult => {
     if (hasMovedOn(ctx, place)) {
@@ -90,7 +107,7 @@ function moveInboxItem(ctx: DaemonRpcContext, place: InboxPlace & SeenItem): Inb
     const mail = recordMailMove(ctx, place.id, place.state);
     if (mail === "local") getMailApp().filing.dropWaitingMove(ctx.store, place.id);
     if (place.state !== "snoozed") oweReadOfPutAwayRow(ctx.store, place.id);
-    return { ok: true, before, mail };
+    return describeMove(ctx, before, mail);
   });
   ctx.onMutate();
   return result;
@@ -110,7 +127,7 @@ function moveToFolder(
     if (mail === undefined || mail === "local") {
       throw new KnownFailure("That mail is no longer in the inbox of Apple Mail");
     }
-    return { ok: true, before, mail };
+    return describeMove(ctx, before, mail);
   });
   ctx.onMutate();
   return result;
@@ -215,10 +232,11 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.undo": (ctx, p): InboxTriageResult => {
     const id = str(p, "id");
     const before = ctx.store.transaction(() => {
+      const mailFolder = ctx.mailTriage?.readWaitingFolder(id);
       takeBackMailMove(ctx, id);
       const wasAt = applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
       forgetOwedReadOfRow(ctx.store, id);
-      return wasAt;
+      return wasAt && { ...wasAt, mailFolder };
     });
     ctx.notifier?.ignore(id);
     ctx.onMutate();

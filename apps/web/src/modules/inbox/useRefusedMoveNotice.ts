@@ -10,16 +10,20 @@ function describeRefusedMove({ action, sender, folderName }: RefusedMailMove): s
   if (action === "folder") {
     return `move the message from ${sender} to ${folderName ?? "that folder"}`;
   }
+  if (action === "back") return `move the message from ${sender} back to the inbox`;
   return `${action === "archive" ? "archive" : "delete"} the message from ${sender}`;
 }
 
 function describeRefusedMoves(moves: ReadonlyArray<RefusedMailMove>): string | undefined {
   const [first] = moves;
   if (first === undefined) return undefined;
+  const isBackInNew = moves.every(({ action }) => action !== "back");
   if (moves.length > 1) {
-    return `Apple Mail refused ${String(moves.length)} changes. The messages are back in New`;
+    const refused = `Apple Mail refused ${String(moves.length)} changes`;
+    return isBackInNew ? `${refused}. The messages are back in New` : refused;
   }
-  return `Apple Mail would not ${describeRefusedMove(first)}. It is back in New`;
+  const refused = `Apple Mail would not ${describeRefusedMove(first)}`;
+  return isBackInNew ? `${refused}. It is back in New` : refused;
 }
 
 /** Says once when Apple Mail or macOS has refused a move, also when that was while away. */

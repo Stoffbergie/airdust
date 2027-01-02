@@ -2,7 +2,11 @@ import { sqlAll, sqlGet } from "../../../store/queryRows.ts";
 import type { StoreDb } from "../../../store/StoreDb.ts";
 import type { MailChange, MailWritebackAction } from "../../mailApp.ts";
 import { ARCHIVE_MAILBOX_NAMES } from "../folders/mailboxCatalog.ts";
-import { lookupMailScriptTargets, type MailScriptTarget } from "../reading/mailEnvelopeLookup.ts";
+import {
+  isIndexWrittenSince,
+  lookupMailScriptTargets,
+  type MailScriptTarget,
+} from "../reading/mailEnvelopeLookup.ts";
 import type { StoredMailIdentity } from "../store/mailIdentity.ts";
 import { readMailCursor } from "../sync/mailCursors.ts";
 import {
@@ -24,10 +28,13 @@ export type MailWritebackResult =
   | { readonly status: "refused" }
   | { readonly status: "closed" }
   | { readonly status: "unasked" }
+  /** Apple Mail's index may not know of the move yet that has to be taken back. */
+  | { readonly status: "unknown" }
   | { readonly status: "unavailable"; readonly automationDenied: boolean };
 
 type LookupTargets = (
   messages: ReadonlyArray<StoredMailIdentity>,
+  leftOut?: ReadonlyArray<string>,
 ) => Array<MailScriptTarget> | undefined;
 
 const AUTOMATION_DENIED = "-1743";
@@ -81,10 +88,16 @@ function buildActionCommand(
   }
 }
 
+/** Messages that are in one mailbox now, which one script changes together. */
+interface MailboxGroup {
+  readonly mailbox: ScriptMailbox;
+  readonly rowIds: Array<string>;
+}
+
 /** What the change needs in the script: the lines before the messages, and the one for each. */
 function planCommands(
   change: MailChange,
-  mailbox: ScriptMailbox,
+  { mailbox }: Pick<MailboxGroup, "mailbox">,
 ): { readonly before: ReadonlyArray<string>; readonly toCommand: (msgExpr: string) => string } {
   if (change.action === "folder") {
     const { folder } = change;
@@ -102,12 +115,9 @@ function planCommands(
   };
 }
 
-function buildMailActionScript(
-  change: MailChange,
-  mailbox: ScriptMailbox,
-  rowIds: ReadonlyArray<string>,
-): string {
-  const { before, toCommand } = planCommands(change, mailbox);
+function buildMailActionScript(change: MailChange, group: MailboxGroup): string {
+  const { mailbox, rowIds } = group;
+  const { before, toCommand } = planCommands(change, group);
   const perMessage = rowIds.flatMap((rowId) => [
     "try",
     ...indent(1, [toCommand(messageSpecifier(mailbox, rowId)), 'set end of outcomes to "ok"']),
@@ -147,11 +157,8 @@ function collectInboxMessages(store: StoreDb, inboxId: string): Array<StoredMail
 
 function groupTargetsByMailbox(
   targets: ReadonlyArray<MailScriptTarget>,
-): Map<string, { readonly mailbox: ScriptMailbox; readonly rowIds: Array<string> }> {
-  const groups = new Map<
-    string,
-    { readonly mailbox: ScriptMailbox; readonly rowIds: Array<string> }
-  >();
+): Map<string, MailboxGroup> {
+  const groups = new Map<string, MailboxGroup>();
   for (const target of targets) {
     const key = `${target.isLocal ? "local" : target.accountUuid}::${target.mailboxPath.join("/")}`;
     const existing = groups.get(key);
@@ -176,6 +183,16 @@ function isActionable(action: MailWritebackAction, target: MailScriptTarget): bo
   if (action !== "archive" && action !== "folder") return true;
   const hasPlace = action === "folder" || target.hasArchive;
   return target.isInInbox && hasPlace && !target.isLocal && !target.isGmail;
+}
+
+/** Whether a change takes back a move that Apple Mail made. */
+export function isMoveBack(change: MailChange): boolean {
+  return change.action === "folder" && change.folder.backFrom !== undefined;
+}
+
+/** What is in the inbox again needs no move back, such as when Apple Mail never moved it. */
+function canMoveBack(target: MailScriptTarget): boolean {
+  return !target.isInInbox && !target.isLocal;
 }
 
 function pickNewestMessage(
@@ -254,10 +271,26 @@ async function runChangeScript(
   return { status: "unavailable", automationDenied: result.reason === "automation_denied" };
 }
 
+/** Why messages cannot be moved back yet or at all, or nothing when it is certain which they are. */
+function findDoubt(
+  found: ReadonlyArray<MailScriptTarget>,
+  options: {
+    readonly messages: ReadonlyArray<StoredMailIdentity>;
+    readonly movedAt?: number | undefined;
+  },
+): MailWritebackResult | undefined {
+  const isSeenInInbox = found.some((target) => target.isInInbox);
+  if (isSeenInInbox && !isIndexWrittenSince(options.movedAt ?? 0)) return { status: "unknown" };
+  const isEachFound = found.length === options.messages.length;
+  const isCertain = isEachFound && found.every((copy) => copy.isInInbox || canMoveBack(copy));
+  return isCertain ? undefined : { status: "refused" };
+}
+
 /**
  * Applies a planned change in Apple Mail, leaving out messages that have since left the inbox. It
  * counts as refused when Apple Mail no longer has one of the messages, or has one in the inbox that
- * can no longer be moved, and as unasked when Apple Mail was not given the change at all.
+ * can no longer be moved, and as unasked when Apple Mail was not given the change at all. A move
+ * back is all or nothing: without being sure which copy each message is, none is moved.
  */
 export async function runMailWriteback(
   options: MailChange & {
@@ -265,22 +298,29 @@ export async function runMailWriteback(
     readonly runner: MailScriptRunner;
     readonly canStartMail?: boolean | undefined;
     readonly isAllowed?: (() => boolean) | undefined;
+    /** When Apple Mail was done with the move that a move back is for. */
+    readonly movedAt?: number | undefined;
     readonly lookupTargets?: LookupTargets | undefined;
   },
 ): Promise<MailWritebackResult> {
   const lookupTargets = options.lookupTargets ?? lookupMailScriptTargets;
-  const canChange = (target: MailScriptTarget) => isActionable(options.action, target);
-  const found = lookupTargets(options.messages);
+  const isBack = isMoveBack(options);
+  const canChange = (target: MailScriptTarget) =>
+    isBack ? canMoveBack(target) : isActionable(options.action, target);
+  const leftOut = options.action === "folder" ? options.folder.otherCopies : undefined;
+  const found = lookupTargets(options.messages, leftOut);
   if (found === undefined) return { status: "unasked" };
+  const doubt = isBack ? findDoubt(found, options) : undefined;
+  if (doubt !== undefined) return doubt;
   const targets = found.filter(canChange);
   let isRefused =
     found.length < options.messages.length ||
-    found.some((target) => target.isInInbox && !canChange(target));
+    found.some((target) => target.isInInbox !== isBack && !canChange(target));
   for (const group of groupTargetsByMailbox(targets).values()) {
-    const script = buildMailActionScript(options, group.mailbox, group.rowIds);
+    const script = buildMailActionScript(options, group);
     const stillApplies = () => {
       if (options.isAllowed?.() === false) return false;
-      const current = lookupTargets(options.messages)?.filter(canChange) ?? [];
+      const current = lookupTargets(options.messages, leftOut)?.filter(canChange) ?? [];
       return group.rowIds.every((rowId) => current.some((target) => target.rowId === rowId));
     };
     const result = await runChangeScript(options, script, stillApplies);

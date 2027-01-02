@@ -90,12 +90,22 @@ export const InboxBefore = Schema.Struct({
   seenArrivedAt: Schema.optional(Schema.Number),
   isFlagKept: Schema.Boolean,
   settledAt: Schema.optional(Schema.Number),
+  /** The move that Apple Mail makes of its messages too, for them to come back there as well. */
+  mailMoveId: Schema.optional(Schema.Number),
+  /** The folder its messages were on their way to, when that was taken back in time. */
+  mailFolder: Schema.optional(
+    Schema.Struct({
+      name: Schema.String,
+      path: Schema.Array(Schema.String),
+      isNew: Schema.Boolean,
+    }),
+  ),
 });
 export type InboxBefore = typeof InboxBefore.Type;
 
-/** What could not be put back, and why not. Everything else was. */
+/** What is not back, or not yet, and why. Everything else is. */
 export const InboxPutBackResult = Schema.Struct({
-  problems: Schema.Array(Schema.Struct({ id: Schema.String, reason: Schema.String })),
+  missing: Schema.Array(Schema.Struct({ id: Schema.String, reason: Schema.String })),
 });
 export type InboxPutBackResult = typeof InboxPutBackResult.Type;
 
@@ -111,9 +121,12 @@ export type InboxTriageResult = typeof InboxTriageResult.Type;
 /** Whether macOS lets Airdust change Apple Mail, when that turned out to be different. */
 export type MailAccessNews = "denied" | "allowed";
 
-/** A move Apple Mail would not make, so its thread is back in the inbox. */
+/**
+ * A move Apple Mail would not make, so its thread is back in the inbox. One that was to go back
+ * there is still where it was moved to.
+ */
 export const RefusedMailMove = Schema.Struct({
-  action: Schema.Literals(["archive", "trash", "folder"]),
+  action: Schema.Literals(["archive", "trash", "folder", "back"]),
   sender: Schema.String,
   /** The name of the folder, for a move to one. */
   folderName: Schema.optional(Schema.String),
