@@ -16,7 +16,6 @@ export function useListedItems(
   folderItems: ReadonlyArray<InboxItem> | undefined,
 ): ReadonlyArray<InboxItem> {
   const { visibleInboxItems, visibleSettledChats, daemonMode, nowMs } = slices;
-  const { channels, directMessages } = slices;
   const useUtc = daemonMode === "local-fixtures";
   const endOfTodayMs = timeOnDay(nowMs, { dayOffset: 1 }, useUtc) - 1;
   const chats = useMemo(() => {
@@ -24,18 +23,9 @@ export function useListedItems(
     const isSettling = (id: string) => leavingIds.get(id) === "settled";
     const { open, settled } = landSettled(visibleInboxItems, visibleSettledChats, {
       isSettling,
-      chats: [...channels, ...directMessages],
       clock,
     });
     return arrangeChats(open, settled, clock);
-  }, [
-    visibleInboxItems,
-    visibleSettledChats,
-    channels,
-    directMessages,
-    leavingIds,
-    endOfTodayMs,
-    useUtc,
-  ]);
+  }, [visibleInboxItems, visibleSettledChats, leavingIds, endOfTodayMs, useUtc]);
   return folderItems ?? chats;
 }

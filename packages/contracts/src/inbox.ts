@@ -118,6 +118,12 @@ export const InboxItemView = Schema.Struct({
   answeredArrivedAt: Schema.optional(Schema.Number),
   /** Set for a chat that a reaction brought in: when the message was written that it is on. */
   reactedMessageAt: Schema.optional(Schema.Number),
+  /**
+   * Set for an open chat in which something newer came in for the person that its row does not
+   * show, as it was read elsewhere: when that was, which is where the chat goes once it is
+   * settled.
+   */
+  settlesAt: Schema.optional(Schema.Number),
   eventStartAt: Schema.optional(Schema.Number),
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),

@@ -1,3 +1,6 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { sqlAll } from "../../../../store/queryRows.ts";
 import { buildChatFileNamesSql } from "../../messages/chatFileNames.ts";
 import { DM_READ_UP_TO_SQL, SETTLED_UP_TO_SQL } from "./ChatListQuery.ts";
 import { MOVES_CHAT_SQL } from "./chatsWithoutRow.ts";
@@ -13,6 +16,28 @@ import {
 const IS_SAID_BY_OTHERS_SQL = `(i.container_id = c.id
   AND (i.flags_mask & ${String(DELETED_FLAG | SELF_FLAG)}) = 0
   AND (NOT ${IS_THREAD_REPLY_SQL} OR ${HAS_QUOTED_THREADS_SQL}))`;
+
+/** The newest message that moves chat `c` and came after the one that its inbox row `r` is for. */
+const selectNewestMessage = (column: string) => `(
+      SELECT i.${column} FROM items i WHERE ${MOVES_CHAT_SQL} AND i.created_at > r.arrived_at
+      ORDER BY i.created_at DESC LIMIT 1)`;
+
+/** Reads when the newest message came in some open chats, where their inbox row is for an older one. */
+export function readNewestArrivals(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<string>,
+): ReadonlyMap<string, number> {
+  const rows = sqlAll<{ readonly id: string; readonly newest_ms: number | null }>(
+    db,
+    `SELECT r.id, ${selectNewestMessage("created_at")} AS newest_ms
+     FROM inbox_items r JOIN containers c ON c.id = r.channel_id
+     WHERE r.kind = 'channel' AND r.id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(rowIds),
+  );
+  return new Map(
+    rows.flatMap(({ id, newest_ms: newestMs }) => (newestMs === null ? [] : [[id, newestMs]])),
+  );
+}
 
 /**
  * Has settled rows of the inbox show the newest message that comes in from their chat, also when it
@@ -33,9 +58,7 @@ export function buildNewestMessageRows(rowsFrom: string): string {
       IIF(newest.id IS NULL, r.tint, newest.sender_tint) AS tint,
       IIF(newest.id IS NULL, r.avatar_url, NULL) AS avatar_url
     FROM (${rowsFrom}) r JOIN containers c ON c.id = r.channel_id
-    LEFT JOIN items newest ON newest.rowid = (
-      SELECT i.rowid FROM items i WHERE ${MOVES_CHAT_SQL} AND i.created_at > r.arrived_at
-      ORDER BY i.created_at DESC LIMIT 1)`;
+    LEFT JOIN items newest ON newest.rowid = ${selectNewestMessage("rowid")}`;
 }
 
 /**

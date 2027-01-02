@@ -1,4 +1,3 @@
-import type { ChatChannelView, DirectMessageView } from "@airdust/contracts";
 import { formatDayLabel, timeOnDay } from "@airdust/shared/inbox/inboxTime";
 import { type ChatClock, describeSettledTime } from "@airdust/shared/inbox/settledTime";
 
@@ -61,25 +60,10 @@ function addSettled(
   return settled.toSpliced(place === -1 ? settled.length : place, 0, added);
 }
 
-type ChatWithActivity =
-  | Pick<ChatChannelView, "id" | "lastForUser">
-  | Pick<DirectMessageView, "id" | "lastMessage">;
-
 /** What decides which chats are on their way to the settled ones, and where they land. */
 interface Landing {
   readonly isSettling: (id: string) => boolean;
-  readonly chats: ReadonlyArray<ChatWithActivity>;
   readonly clock: ChatClock;
-}
-
-/** When something last came in for the user, also what was read elsewhere and not in their row. */
-function readLastForUser(chats: ReadonlyArray<ChatWithActivity>): ReadonlyMap<string, number> {
-  return new Map(
-    chats.map((chat) => {
-      const last = "lastMessage" in chat ? chat.lastMessage : chat.lastForUser;
-      return [chat.id, last?.atMs ?? 0];
-    }),
-  );
 }
 
 /**
@@ -89,15 +73,14 @@ function readLastForUser(chats: ReadonlyArray<ChatWithActivity>): ReadonlyMap<st
 export function landSettled(
   open: ReadonlyArray<InboxItem>,
   settled: ReadonlyArray<InboxItem>,
-  { isSettling, chats, clock }: Landing,
+  { isSettling, clock }: Landing,
 ): { readonly open: ReadonlyArray<InboxItem>; readonly settled: ReadonlyArray<InboxItem> } {
   const landing = open.filter((item) => item.kind === "channel" && isSettling(item.id));
   if (landing.length === 0) return { open, settled };
   const landingIds = new Set(landing.map(({ id }) => id));
-  const lastForUser = readLastForUser(chats);
   let settledToo = settled.filter(({ id }) => !landingIds.has(id));
   for (const item of landing) {
-    const arrivedAt = Math.max(item.arrivedAt, lastForUser.get(item.channelId ?? "") ?? 0);
+    const arrivedAt = Math.max(item.arrivedAt, item.settlesAt ?? 0);
     settledToo = addSettled(settledToo, { ...item, arrivedAt }, clock);
   }
   return { open: open.filter(({ id }) => !landingIds.has(id)), settled: settledToo };
